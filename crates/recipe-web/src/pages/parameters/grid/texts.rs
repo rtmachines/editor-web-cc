@@ -5,47 +5,42 @@ use recipe_domain::plant::{IecLiteral, LeafClass, PlcPlatform, Primitive, RuleSe
 
 use crate::pages::Texts;
 
-/// The hint of one class of leaves: its fixed `id`, its key, and its argument.
-pub(super) struct HintKey {
-    /// The `id` of the hint element. It comes from the class, never from user data.
-    pub(super) id: String,
-    /// The key of the sentence in the bundles.
-    pub(super) key: &'static str,
-    /// The name and the text of the argument of the sentence, if it has one.
-    pub(super) arg: Option<(&'static str, String)>,
+/// The hint of one class of leaves, as a small value. Its `Display` writes the fixed `id` of the
+/// hint element, for example `grid-hint-integer`. The `id` comes from the class, never from user
+/// data. A leaf holds this value and not a text (change `grid-build-memory`, D6).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) enum HintId {
+    /// The hint of a `REAL` or `LREAL` leaf.
+    Number,
+    /// The hint of an integer leaf.
+    Integer,
+    /// The hint of a string leaf. It names the length.
+    String(u16),
+    /// The hint of a time leaf. It shows an example with the prefix of the type.
+    Time(Primitive),
 }
 
 /// Return the hint of a leaf, or `None` for a `BOOL` or a `CHAR` leaf (design D8).
 ///
 /// A time hint shows an example with the prefix of its type, so each prefix has its own hint. A
 /// string hint names the length, so each length has its own hint.
-pub(super) fn hint_key(primitive: Primitive, string_length: Option<u16>) -> Option<HintKey> {
-    let plain = |id: &str, key| HintKey {
-        id: id.to_owned(),
-        key,
-        arg: None,
-    };
+pub(super) fn hint_id(primitive: Primitive, string_length: Option<u16>) -> Option<HintId> {
     match primitive.leaf_class() {
         LeafClass::Numeric => Some(match primitive {
-            Primitive::Real | Primitive::Lreal => plain("grid-hint-number", "grid-hint-number"),
-            _integer => plain("grid-hint-integer", "grid-hint-integer"),
+            Primitive::Real | Primitive::Lreal => HintId::Number,
+            _integer => HintId::Integer,
         }),
-        LeafClass::String => {
-            let length = string_length.unwrap_or_default();
-            Some(HintKey {
-                id: format!("grid-hint-string-{length}"),
-                key: "grid-hint-string",
-                arg: Some(("length", length.to_string())),
-            })
+        LeafClass::String => Some(HintId::String(string_length.unwrap_or_default())),
+        LeafClass::Duration | LeafClass::Instant => {
+            time_example(primitive).map(|_| HintId::Time(primitive))
         }
-        LeafClass::Duration | LeafClass::Instant => time_hint(primitive),
         LeafClass::Bool | LeafClass::Char => None,
     }
 }
 
-/// Return the hint of a time leaf with an example literal of its type.
-fn time_hint(primitive: Primitive) -> Option<HintKey> {
-    let (key, example) = match primitive {
+/// Return the key and the example literal of the hint of a time type.
+fn time_example(primitive: Primitive) -> Option<(&'static str, &'static str)> {
+    Some(match primitive {
         Primitive::Time => ("grid-hint-duration", "T#1m30s"),
         Primitive::Ltime => ("grid-hint-duration", "LT#1m30s"),
         Primitive::S5Time => ("grid-hint-duration", "S5T#1s"),
@@ -57,20 +52,62 @@ fn time_hint(primitive: Primitive) -> Option<HintKey> {
         Primitive::Ldt => ("grid-hint-date-time", "LDT#2026-10-12-12:30:00"),
         Primitive::Dtl => ("grid-hint-date-time", "DTL#2026-10-12-12:30:00"),
         _other => return None,
-    };
-    let (prefix, _rest) = example.split_once('#')?;
-    Some(HintKey {
-        id: format!("{key}-{}", prefix.to_ascii_lowercase()),
-        key,
-        arg: Some(("example", example.to_owned())),
     })
 }
 
-/// Write the type of a leaf, such as `INT` or `STRING(20)`.
-pub(super) fn type_text(primitive: Primitive, string_length: Option<u16>) -> String {
-    match string_length {
-        Some(length) => format!("{}({length})", primitive.name()),
-        None => primitive.name().to_owned(),
+impl HintId {
+    /// Return the key of the sentence in the bundles and its argument, if it has one.
+    pub(super) fn sentence(self) -> (&'static str, Option<(&'static str, String)>) {
+        match self {
+            Self::Number => ("grid-hint-number", None),
+            Self::Integer => ("grid-hint-integer", None),
+            Self::String(length) => ("grid-hint-string", Some(("length", length.to_string()))),
+            Self::Time(primitive) => {
+                let (key, example) = time_example(primitive).unwrap_or(("grid-hint-duration", ""));
+                (key, Some(("example", example.to_owned())))
+            }
+        }
+    }
+}
+
+impl std::fmt::Display for HintId {
+    fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Number => out.write_str("grid-hint-number"),
+            Self::Integer => out.write_str("grid-hint-integer"),
+            Self::String(length) => write!(out, "grid-hint-string-{length}"),
+            Self::Time(primitive) => {
+                let (key, example) = time_example(*primitive).unwrap_or(("grid-hint-duration", ""));
+                let prefix = example.split_once('#').map_or("", |(prefix, _rest)| prefix);
+                write!(out, "{key}-{}", prefix.to_ascii_lowercase())
+            }
+        }
+    }
+}
+
+/// The type of a leaf as a `Copy` view. `Display` writes it, such as `INT` or `STRING(20)`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct TypeText {
+    primitive: Primitive,
+    string_length: Option<u16>,
+}
+
+impl TypeText {
+    /// Name the type of a leaf by its primitive and its string length.
+    pub(super) const fn new(primitive: Primitive, string_length: Option<u16>) -> Self {
+        Self {
+            primitive,
+            string_length,
+        }
+    }
+}
+
+impl std::fmt::Display for TypeText {
+    fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self.string_length {
+            Some(length) => write!(out, "{}({length})", self.primitive.name()),
+            None => out.write_str(self.primitive.name()),
+        }
     }
 }
 

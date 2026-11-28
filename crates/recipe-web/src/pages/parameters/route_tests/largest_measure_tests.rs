@@ -183,7 +183,7 @@ const PAGE_EN: Pin = Pin {
     len: 22_569_867,
     sha256: "991cd75f4ba221611535ac9c030258efe389a55f05b78489a893785992409852",
     request_peak: 163_423_651,
-    render_peak: 54_149_637,
+    render_peak: 36_498_403,
 };
 
 /// The full page in `pl`.
@@ -192,7 +192,7 @@ const PAGE_PL: Pin = Pin {
     len: 22_521_311,
     sha256: "1b8855e386884083942e766a6665d08e90fd462ce536cfe0b15cd678fd433ca7",
     request_peak: 163_423_651,
-    render_peak: 54_101_623,
+    render_peak: 36_450_389,
 };
 
 /// The fragment in `pl` with `HX-Request: true` and `HX-Target: content`.
@@ -201,7 +201,7 @@ const FRAGMENT_PL: Pin = Pin {
     len: 22_518_784,
     sha256: "108e46f54ddd7e62de384c4a1acb6b26213df0f59cc15ff43dc412cd7fca6474",
     request_peak: 163_423_658,
-    render_peak: 54_099_096,
+    render_peak: 36_447_862,
 };
 
 #[tokio::test]
@@ -300,7 +300,7 @@ const READ_PAGE_PL: Pin = Pin {
     len: 6_331_619,
     sha256: "114dbf384b1b6af8fcef1a5db9e354e5c77e0501ffaeeae53876a97199a71b00",
     request_peak: 132_556_885,
-    render_peak: 42_322_128,
+    render_peak: 31_979_736,
 };
 
 #[tokio::test]

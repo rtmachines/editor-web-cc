@@ -5,7 +5,7 @@
 //! this input.
 
 use recipe_domain::plant::{LeafPath, Primitive, TypeTree};
-use recipe_domain::recipe::{ParameterTag, PrecisionField, RecipeError};
+use recipe_domain::recipe::{ParameterTag, PrecisionField, RecipeError, RuleField};
 
 use super::limits::LimitTexts;
 use super::{GridSource, GridView, LeafInput, ValueTexts};
@@ -196,4 +196,21 @@ fn grid_fault_of_a_limit_on_a_bool_leaf_names_no_input() {
         expected: recipe_domain::recipe::Expected::Scalar,
     };
     assert_eq!(view.input_of(&fault), Some("value-0".to_owned()));
+}
+
+#[test]
+fn grid_fault_of_all_elements_lists_the_inputs_of_eleven_elements_by_index_not_by_text() {
+    let rows: Vec<(String, &str, &str)> = (1..=12).map(|n| (format!("[{n}]"), "0", "1")).collect();
+    let borrowed: Vec<(&str, &str, &str)> = rows
+        .iter()
+        .map(|(path, min, max)| (path.as_str(), *min, *max))
+        .collect();
+    let view = grid(&array_tree(Primitive::Int, &[(1, 12)]), &borrowed);
+    let field = RuleField::LimitMin(LeafPath::parse("[*]").unwrap());
+    let found = view.inputs_of_field(&field);
+    let wanted: Vec<String> = (0..12).map(|n| format!("limits-{n}-min")).collect();
+    assert_eq!(found, wanted);
+    let two = found.iter().position(|id| id == "limits-2-min");
+    let ten = found.iter().position(|id| id == "limits-10-min");
+    assert!(two < ten, "limits-2-min must come before limits-10-min");
 }

@@ -22,9 +22,14 @@ mod fault_tests;
 #[cfg(test)]
 mod index_level_tests;
 #[cfg(test)]
+mod input_id_tests;
+#[cfg(test)]
 mod limit_tests;
 mod limits;
+#[cfg(test)]
+mod size_tests;
 mod texts;
+use texts::{HintId, TypeText};
 #[cfg(test)]
 mod type_level_tests;
 mod walk;
@@ -53,6 +58,8 @@ pub(crate) struct GridView {
     pub(crate) hints: Vec<GridHint>,
     /// The bodies of the table. A group of a large array is one body (ADR-0039 (l)).
     pub(crate) bodies: Vec<GridBody>,
+    /// The text of the row header of a primitive parameter, whose leaf path is empty.
+    pub(crate) root_label: String,
     /// The `id` of the inputs of each leaf path, by the text of the path.
     ids: BTreeMap<String, LeafIds>,
 }
@@ -70,27 +77,74 @@ pub(crate) enum LeafInput {
     LimitMaxLength,
 }
 
+/// The field of a limit row that one limit input holds.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub(crate) enum LimitField {
+    /// The minimum of a numeric or time leaf.
+    Min,
+    /// The maximum of a numeric or time leaf.
+    Max,
+    /// The maximum length of a string leaf.
+    MaxLength,
+}
+
+impl std::fmt::Display for LimitField {
+    fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        out.write_str(match self {
+            Self::Min => "min",
+            Self::Max => "max",
+            Self::MaxLength => "max_length",
+        })
+    }
+}
+
+/// The `id` of one input, as numbers. It replaces a `String` for each input of the grid, so a row
+/// of the walk holds 16 B and not a heap text (change `grid-build-memory`, D6).
+///
+/// `Display` writes the text of the HTML: `value-<n>` or `limits-<i>-<field>`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub(crate) enum InputId {
+    /// The value input `value-<n>`. `n` is the index of the leaf in preorder.
+    Value(usize),
+    /// The limit input `limits-<i>-<field>`. `i` is the number of the limit row.
+    Limit {
+        /// The number of the limit row.
+        index: usize,
+        /// The field of the row that the input holds.
+        field: LimitField,
+    },
+}
+
+impl std::fmt::Display for InputId {
+    fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Value(number) => write!(out, "value-{number}"),
+            Self::Limit { index, field } => write!(out, "limits-{index}-{field}"),
+        }
+    }
+}
+
 /// The `id` of the value input and of each limit input of one leaf path.
 #[derive(Default)]
 struct LeafIds {
-    value: Option<String>,
-    limit: Option<String>,
-    limit_max: Option<String>,
-    limit_max_length: Option<String>,
+    value: Option<InputId>,
+    limit: Option<InputId>,
+    limit_max: Option<InputId>,
+    limit_max_length: Option<InputId>,
 }
 
 /// Return the `id` of the limit input `field` of the limit row number `index`.
 ///
 /// An example is `limits-0-min`. The walk of the grid and the lines of a sent limit row both
 /// build the `id` here, so the line and its input cannot differ.
-pub(crate) fn limit_input_id(index: impl std::fmt::Display, field: &str) -> String {
-    format!("limits-{index}-{field}")
+pub(crate) const fn limit_input_id(index: usize, field: LimitField) -> InputId {
+    InputId::Limit { index, field }
 }
 
 /// One hint above the grid. Each input of its class names it in `aria-describedby`.
 pub(crate) struct GridHint {
-    /// The fixed `id` of the hint, for example `grid-hint-integer`.
-    pub(crate) id: String,
+    /// The hint, whose `Display` is the fixed `id`, for example `grid-hint-integer`.
+    pub(crate) id: HintId,
     /// The sentence of the hint in the UI language.
     pub(crate) text: String,
 }
@@ -105,14 +159,14 @@ pub(crate) struct GridBody {
     pub(crate) rows: Vec<GridRow>,
 }
 
-/// One row of the grid. A leaf row is boxed, so each row stays small (`clippy::large_enum_variant`).
+/// One row of the grid. Every variant is boxed, so each row stays at 16 B (`clippy::large_enum_variant`).
 pub(crate) enum GridRow {
     /// The row of a leaf or a row `[*]` with the limit inputs of all elements.
     Leaf(Box<LeafRow>),
     /// The row with the mode button of an array level.
-    Mode(ModeRow),
+    Mode(Box<ModeRow>),
     /// The row with the toggle button of a group.
-    Toggle(ToggleRow),
+    Toggle(Box<ToggleRow>),
 }
 
 impl GridRow {
@@ -125,17 +179,17 @@ impl GridRow {
     }
 
     /// Return the mode row, or `None` for another kind.
-    pub(crate) const fn mode(&self) -> Option<&ModeRow> {
+    pub(crate) fn mode(&self) -> Option<&ModeRow> {
         match self {
-            Self::Mode(row) => Some(row),
+            Self::Mode(row) => Some(row.as_ref()),
             Self::Leaf(_) | Self::Toggle(_) => None,
         }
     }
 
     /// Return the toggle row, or `None` for another kind.
-    pub(crate) const fn toggle(&self) -> Option<&ToggleRow> {
+    pub(crate) fn toggle(&self) -> Option<&ToggleRow> {
         match self {
-            Self::Toggle(row) => Some(row),
+            Self::Toggle(row) => Some(row.as_ref()),
             Self::Leaf(_) | Self::Mode(_) => None,
         }
     }
@@ -143,18 +197,20 @@ impl GridRow {
 
 /// The row of one leaf, or a row `[*]` that holds the limit of every element of a level.
 pub(crate) struct LeafRow {
-    /// The `id` of the row header, for example `grid-row-3`.
-    pub(crate) id: String,
-    /// The leaf path that the row header shows. The row of a primitive shows the root label.
+    /// The number of the row. The row header has the `id` `grid-row-<number>`.
+    pub(crate) number: usize,
+    /// The leaf path that the row header shows. It is empty for a primitive, whose header shows
+    /// the root label of the view.
     pub(crate) path: String,
     /// The type of the leaf, for example `STRING(20)`.
-    pub(crate) type_text: String,
-    /// The cell "every element" of a row `[*]`. Its inputs name it in `aria-labelledby`.
+    pub(crate) type_text: TypeText,
+    /// The cell "every element" of a row `[*]`. Its `id` is `grid-row-<number>-all`. Its inputs name it in `aria-labelledby`.
     pub(crate) all: Option<AllCell>,
     /// The value input. A row `[*]` has none.
     pub(crate) value: Option<ValueCell>,
-    /// The hidden field `limits[i].leaf_path` of a row with limit inputs.
-    pub(crate) limit_path: Option<HiddenField>,
+    /// The number `i` of the limit row of a row with limit inputs. The names of its inputs are
+    /// `limits[i].<field>`. Its hidden field `limits[i].leaf_path` holds the shown path.
+    pub(crate) limit_index: Option<usize>,
     /// The input of the minimum of a numeric or time leaf.
     pub(crate) min: Option<InputCell>,
     /// The input of the maximum of a numeric or time leaf.
@@ -167,19 +223,17 @@ pub(crate) struct LeafRow {
 
 impl LeafRow {
     /// Return the `id` of each input of the row.
-    fn input_ids(&self) -> impl Iterator<Item = &str> {
-        let value = self.value.as_ref().map(|cell| cell.id.as_str());
+    fn input_ids(&self) -> impl Iterator<Item = InputId> {
+        let value = self.value.as_ref().map(|cell| cell.id);
         let limits = [&self.min, &self.max, &self.max_length]
             .into_iter()
-            .filter_map(|cell| cell.as_ref().map(|cell| cell.id.as_str()));
+            .filter_map(|cell| cell.as_ref().map(|cell| cell.id));
         value.into_iter().chain(limits)
     }
 }
 
-/// The cell "every element" of a row `[*]`.
+/// The cell "every element" of a row `[*]`. Its `id` is `grid-row-<number>-all`.
 pub(crate) struct AllCell {
-    /// The `id` of the cell.
-    pub(crate) id: String,
     /// The words "every element" with the index range of the level.
     pub(crate) text: String,
 }
@@ -187,37 +241,25 @@ pub(crate) struct AllCell {
 /// The value input of a leaf (ADR-0039 (a)).
 pub(crate) struct ValueCell {
     /// The `id` `value-<n>`. `n` is the index of the leaf in preorder.
-    pub(crate) id: String,
-    /// The field name: `value` and the leaf path.
-    pub(crate) name: String,
+    pub(crate) id: InputId,
     /// The text of the input.
     pub(crate) text: String,
     /// True for a `BOOL` leaf. It shows a select with `true` and `false`.
     pub(crate) choice: bool,
     /// The length of a string type. Zero gives no attribute `maxlength`.
     pub(crate) maxlength: u16,
-    /// The `id` of the hint of the class of the leaf. Empty without a hint.
-    pub(crate) hint: String,
+    /// The hint of the class of the leaf. `None` without a hint.
+    pub(crate) hint: Option<HintId>,
 }
 
 /// One limit input of a row.
 pub(crate) struct InputCell {
     /// The `id`, for example `limits-0-min`.
-    pub(crate) id: String,
-    /// The field name, for example `limits[0].min`.
-    pub(crate) name: String,
+    pub(crate) id: InputId,
     /// The text of the input.
     pub(crate) text: String,
-    /// The `id` of the hint of the class of the leaf, for a bound. Empty for a maximum length.
-    pub(crate) hint: String,
-}
-
-/// A hidden field of a row.
-pub(crate) struct HiddenField {
-    /// The field name, for example `limits[0].leaf_path`.
-    pub(crate) name: String,
-    /// The value of the field.
-    pub(crate) value: String,
+    /// The hint of the class of the leaf, for a bound. `None` for a maximum length.
+    pub(crate) hint: Option<HintId>,
 }
 
 /// The row with the mode button of one type level (ADR-0039 (k), ADR-0223).
@@ -260,11 +302,12 @@ impl GridView {
     pub(crate) fn input_id(&self, path: &LeafPath, input: LeafInput) -> Option<String> {
         let ids = self.ids.get(&path.to_string())?;
         match input {
-            LeafInput::Value => ids.value.clone(),
-            LeafInput::Limit => ids.limit.clone(),
-            LeafInput::LimitMax => ids.limit_max.clone(),
-            LeafInput::LimitMaxLength => ids.limit_max_length.clone(),
+            LeafInput::Value => ids.value,
+            LeafInput::Limit => ids.limit,
+            LeafInput::LimitMax => ids.limit_max,
+            LeafInput::LimitMaxLength => ids.limit_max_length,
         }
+        .map(|id| id.to_string())
     }
 
     /// Return the `id` of the input of a fault of a leaf, or `None` (design D9, ADR-0039 (n)).
@@ -304,7 +347,7 @@ impl GridView {
     /// limit input. The address has no leaf and no input in the grid.
     pub(crate) fn input_of_field(&self, field: &RuleField) -> Option<String> {
         let path = field_path(field)?;
-        field_input(field, self.ids.get(&path.to_string())?)
+        field_input(field, self.ids.get(&path.to_string())?).map(|id| id.to_string())
     }
 
     /// Return the `id` of each input that shows the part of a rule fault, in grid order (ADR-0118).
@@ -326,36 +369,37 @@ impl GridView {
                 LeafPath::parse(key).is_ok_and(|shown| covers(path.segments(), shown.segments()))
             })
             .filter_map(|(_key, ids)| field_input(field, ids))
+            .map(|id| id.to_string())
             .map(|id| (id.len(), id))
             .collect();
         found.into_iter().map(|(_len, id)| id).collect()
     }
 
     /// Return the `id` of each maximum length input that the grid shows.
-    pub(crate) fn max_length_ids(&self) -> impl Iterator<Item = &str> {
+    pub(crate) fn max_length_ids(&self) -> impl Iterator<Item = InputId> {
         self.bodies
             .iter()
             .flat_map(|body| body.rows.iter())
             .filter_map(GridRow::leaf)
-            .filter_map(|row| row.max_length.as_ref().map(|cell| cell.id.as_str()))
+            .filter_map(|row| row.max_length.as_ref().map(|cell| cell.id))
     }
 
     /// Return the text of each input of the grid by the `id` of the input.
     ///
     /// A closed group is part of the result, because its inputs still submit.
-    pub(crate) fn input_texts(&self) -> BTreeMap<&str, &str> {
+    pub(crate) fn input_texts(&self) -> BTreeMap<String, &str> {
         self.bodies
             .iter()
             .flat_map(|body| body.rows.iter())
             .filter_map(GridRow::leaf)
             .flat_map(|row| {
-                let value = row.value.as_ref().map(|cell| (&cell.id, &cell.text));
+                let value = row.value.as_ref().map(|cell| (cell.id, &cell.text));
                 let limits = [&row.min, &row.max, &row.max_length]
                     .into_iter()
-                    .filter_map(|cell| cell.as_ref().map(|cell| (&cell.id, &cell.text)));
+                    .filter_map(|cell| cell.as_ref().map(|cell| (cell.id, &cell.text)));
                 value.into_iter().chain(limits)
             })
-            .map(|(id, text)| (id.as_str(), text.as_str()))
+            .map(|(id, text)| (id.to_string(), text.as_str()))
             .collect()
     }
 
@@ -371,7 +415,7 @@ impl GridView {
                     .iter()
                     .filter_map(GridRow::leaf)
                     .flat_map(LeafRow::input_ids)
-                    .any(|id| !errors.lines(id).is_empty())
+                    .any(|id| !errors.lines(&id.to_string()).is_empty())
             })
             .map(|body| body.id.clone())
             .collect();
@@ -425,11 +469,11 @@ const fn field_path(field: &RuleField) -> Option<&LeafPath> {
 }
 
 /// Return the input of `ids` that shows the part `field`. A missing input gives the first limit input.
-fn field_input(field: &RuleField, ids: &LeafIds) -> Option<String> {
+fn field_input(field: &RuleField, ids: &LeafIds) -> Option<InputId> {
     match field {
-        RuleField::Value(_path) => ids.value.clone().or_else(|| ids.limit.clone()),
-        RuleField::LimitMin(_path) => ids.limit.clone(),
-        RuleField::LimitMax(_path) => ids.limit_max.clone().or_else(|| ids.limit.clone()),
+        RuleField::Value(_path) => ids.value.or(ids.limit),
+        RuleField::LimitMin(_path) => ids.limit,
+        RuleField::LimitMax(_path) => ids.limit_max.or(ids.limit),
         RuleField::Address => None,
     }
 }
@@ -448,10 +492,10 @@ fn covers(fault: &[LeafSegment], shown: &[LeafSegment]) -> bool {
 /// Return the row with its toggle expanded when its group is in `open`.
 fn opened(row: GridRow, open: &BTreeSet<String>) -> GridRow {
     match row {
-        GridRow::Toggle(toggle) => GridRow::Toggle(ToggleRow {
-            expanded: toggle.expanded || open.contains(&toggle.group),
-            ..toggle
-        }),
+        GridRow::Toggle(mut toggle) => {
+            toggle.expanded = toggle.expanded || open.contains(&toggle.group);
+            GridRow::Toggle(toggle)
+        }
         other => other,
     }
 }

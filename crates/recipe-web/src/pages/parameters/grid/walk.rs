@@ -8,10 +8,10 @@ use std::collections::{BTreeMap, BTreeSet};
 use recipe_domain::plant::{ArrayDimensions, LeafClass, Primitive, TypeNode, TypeTree};
 
 use super::limits::{LimitSet, ValueTexts, index_texts, type_level};
-use super::texts::{hint_key, message, type_text};
+use super::texts::{HintId, TypeText, hint_id, message};
 use super::{
-    AllCell, GridBody, GridHint, GridRow, GridSource, GridView, HiddenField, InputCell, LeafIds,
-    LeafInput, LeafRow, ModeRow, ToggleRow, ValueCell, limit_input_id,
+    AllCell, GridBody, GridHint, GridRow, GridSource, GridView, InputCell, InputId, LeafIds,
+    LeafInput, LeafRow, LimitField, ModeRow, ToggleRow, ValueCell, limit_input_id,
 };
 use crate::pages::Texts;
 
@@ -62,7 +62,7 @@ struct Walk<'a> {
     group: Option<(String, bool)>,
     counts: Counts,
     hints: Vec<GridHint>,
-    hint_ids: BTreeSet<String>,
+    hint_ids: BTreeSet<HintId>,
     ids: BTreeMap<String, LeafIds>,
     /// The type levels that have a mode row already.
     mode_levels: BTreeSet<String>,
@@ -118,6 +118,7 @@ pub(super) fn build(source: GridSource<'_>, t: Texts<'_>) -> GridView {
     GridView {
         hints: walk.hints,
         bodies: walk.bodies,
+        root_label: walk.root_label,
         ids: walk.ids,
     }
 }
@@ -294,11 +295,11 @@ impl<'a> Walk<'a> {
         self.bodies.push(GridBody {
             id: String::new(),
             hidden: false,
-            rows: vec![GridRow::Toggle(ToggleRow {
+            rows: vec![GridRow::Toggle(Box::new(ToggleRow {
                 group: group.clone(),
                 expanded: open,
                 text,
-            })],
+            }))],
         });
         self.group = Some((group, !open));
     }
@@ -334,13 +335,13 @@ impl<'a> Walk<'a> {
         };
         let args = [("level", level.as_str())];
         let notice = self.notice_of(&level);
-        self.rows.push(GridRow::Mode(ModeRow {
+        self.rows.push(GridRow::Mode(Box::new(ModeRow {
             id: format!("grid-mode-{}", next(&mut self.counts.modes)),
             label: message(self.t, button, &args),
             current: message(self.t, current, &args),
             notice,
             level,
-        }));
+        })));
     }
 
     /// Write the notice of the mode row of the type level `level`, or an empty text.
@@ -365,25 +366,19 @@ impl<'a> Walk<'a> {
 
     /// Write the row of one leaf or of one leaf of the rows `[*]`.
     fn leaf_row(&mut self, spot: &LeafSpot<'_>) {
-        let id = format!("grid-row-{}", next(&mut self.counts.rows));
-        let shown = spot.value.unwrap_or(spot.limit);
-        let path = if shown.is_empty() {
-            self.root_label.clone()
-        } else {
-            shown.to_owned()
-        };
+        let number = next(&mut self.counts.rows);
+        let path = spot.value.unwrap_or(spot.limit).to_owned();
         let all = spot.value.is_none().then(|| AllCell {
-            id: format!("{id}-all"),
             text: message(self.t, "grid-all-elements", &[("range", spot.range)]),
         });
         let value = spot.value.map(|path| self.value_cell(spot, path));
         let mut row = LeafRow {
-            id,
+            number,
             path,
-            type_text: type_text(spot.primitive, spot.string_length),
+            type_text: TypeText::new(spot.primitive, spot.string_length),
             all,
             value,
-            limit_path: None,
+            limit_index: None,
             min: None,
             max: None,
             max_length: None,
@@ -395,11 +390,10 @@ impl<'a> Walk<'a> {
 
     /// Build the value input of a leaf and note its `id` for the error lines.
     fn value_cell(&mut self, spot: &LeafSpot<'_>, path: &str) -> ValueCell {
-        let id = format!("value-{}", next(&mut self.counts.values));
-        self.note(path, LeafInput::Value, &id);
+        let id = InputId::Value(next(&mut self.counts.values));
+        self.note(path, LeafInput::Value, id);
         let class = spot.primitive.leaf_class();
         ValueCell {
-            name: format!("value{path}"),
             text: self.values.get(path).to_owned(),
             choice: class == LeafClass::Bool,
             maxlength: if class == LeafClass::String {
@@ -412,22 +406,17 @@ impl<'a> Walk<'a> {
         }
     }
 
-    /// Return the `id` of the hint of a leaf, and add the hint at its first leaf.
-    fn hint(&mut self, primitive: Primitive, string_length: Option<u16>) -> String {
-        let Some(key) = hint_key(primitive, string_length) else {
-            return String::new();
-        };
-        if self.hint_ids.insert(key.id.clone()) {
-            let text = match &key.arg {
-                Some((name, value)) => message(self.t, key.key, &[(*name, value.as_str())]),
-                None => self.t.get(key.key),
+    /// Return the hint of a leaf, and add its sentence at its first leaf.
+    fn hint(&mut self, primitive: Primitive, string_length: Option<u16>) -> Option<HintId> {
+        let id = hint_id(primitive, string_length)?;
+        if self.hint_ids.insert(id) {
+            let text = match id.sentence() {
+                (key, Some((name, value))) => message(self.t, key, &[(name, value.as_str())]),
+                (key, None) => self.t.get(key),
             };
-            self.hints.push(GridHint {
-                id: key.id.clone(),
-                text,
-            });
+            self.hints.push(GridHint { id, text });
         }
-        key.id
+        Some(id)
     }
 
     /// Fill the limit cells of a row: the inputs, the text of the row `[*]`, or nothing.
@@ -441,56 +430,52 @@ impl<'a> Walk<'a> {
             row.from_all = self.limit_of_all(spot.limit, is_string);
             let all = self.ids.get(spot.limit);
             let found = [
-                (LeafInput::Limit, all.and_then(|ids| ids.limit.clone())),
-                (
-                    LeafInput::LimitMax,
-                    all.and_then(|ids| ids.limit_max.clone()),
-                ),
+                (LeafInput::Limit, all.and_then(|ids| ids.limit)),
+                (LeafInput::LimitMax, all.and_then(|ids| ids.limit_max)),
                 (
                     LeafInput::LimitMaxLength,
-                    all.and_then(|ids| ids.limit_max_length.clone()),
+                    all.and_then(|ids| ids.limit_max_length),
                 ),
             ];
             for (input, id) in found {
                 if let Some(id) = id {
-                    self.note(path, input, &id);
+                    self.note(path, input, id);
                 }
             }
             return;
         }
         let index = next(&mut self.counts.limits);
         let hint = if is_string {
-            String::new()
+            None
         } else {
             self.hint(spot.primitive, spot.string_length)
         };
         let texts = self.limits.get(spot.limit);
-        let input = |field: &str, text: Option<&String>| InputCell {
+        let input = |field: LimitField, text: Option<&String>| InputCell {
             id: limit_input_id(index, field),
-            name: format!("limits[{index}].{field}"),
             text: text.cloned().unwrap_or_default(),
-            hint: hint.clone(),
+            hint,
         };
         if is_string {
-            row.max_length = Some(input("max_length", texts.map(|row| &row.max_length)));
+            row.max_length = Some(input(
+                LimitField::MaxLength,
+                texts.map(|row| &row.max_length),
+            ));
         } else {
-            row.min = Some(input("min", texts.map(|row| &row.min)));
-            row.max = Some(input("max", texts.map(|row| &row.max)));
+            row.min = Some(input(LimitField::Min, texts.map(|row| &row.min)));
+            row.max = Some(input(LimitField::Max, texts.map(|row| &row.max)));
         }
         let first = row.min.as_ref().or(row.max_length.as_ref());
         if let Some(first) = first {
-            self.note(spot.limit, LeafInput::Limit, &first.id);
+            self.note(spot.limit, LeafInput::Limit, first.id);
         }
         if let Some(max) = &row.max {
-            self.note(spot.limit, LeafInput::LimitMax, &max.id);
+            self.note(spot.limit, LeafInput::LimitMax, max.id);
         }
         if let Some(length) = &row.max_length {
-            self.note(spot.limit, LeafInput::LimitMaxLength, &length.id);
+            self.note(spot.limit, LeafInput::LimitMaxLength, length.id);
         }
-        row.limit_path = Some(HiddenField {
-            name: format!("limits[{index}].leaf_path"),
-            value: spot.limit.to_owned(),
-        });
+        row.limit_index = Some(index);
     }
 
     /// Write the limit of the row `[*]` of an element row (design D8).
@@ -517,7 +502,7 @@ impl<'a> Walk<'a> {
     }
 
     /// Note the `id` of one input of the leaf path `path`. The first note of a kind stays.
-    fn note(&mut self, path: &str, input: LeafInput, id: &str) {
+    fn note(&mut self, path: &str, input: LeafInput, id: InputId) {
         let ids = self.ids.entry(path.to_owned()).or_default();
         let slot = match input {
             LeafInput::Value => &mut ids.value,
@@ -525,6 +510,6 @@ impl<'a> Walk<'a> {
             LeafInput::LimitMax => &mut ids.limit_max,
             LeafInput::LimitMaxLength => &mut ids.limit_max_length,
         };
-        slot.get_or_insert_with(|| id.to_owned());
+        slot.get_or_insert(id);
     }
 }

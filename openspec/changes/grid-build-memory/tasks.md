@@ -121,12 +121,12 @@ Terms of this file:
 
 ## 3. Compact rows
 
-- [ ] 3.1 (recipe-web) C3a part 1: `GridRow::Mode` and `GridRow::Toggle` hold a `Box` (`design.md` D6, group 1).
+- [x] 3.1 (recipe-web) C3a part 1: `GridRow::Mode` and `GridRow::Toggle` hold a `Box` (`design.md` D6, group 1).
   - Red: add `grid/size_tests.rs`, a child test module of `grid`. It asserts `size_of::<GridRow>() <= 16`. Today it is 120.
   - Box the toggle row too. Change `grid.rs:109-141`, `walk.rs:297`, `walk.rs:337`, `opened` in `grid.rs:449-457`, and the tests.
   - `leaf`, `mode`, and `toggle` keep their signatures, so no template changes. Then run the heap suite and do the pin update.
   - Check: the heap check passes. `cargo test -p recipe-web --all-features --locked grid` passes. The code check passes.
-- [ ] 3.2 (recipe-web) C3a part 2: the input ids become a `Copy` type `InputId` with a `Display` view (`design.md` D6, group 2).
+- [x] 3.2 (recipe-web) C3a part 2: the input ids become a `Copy` type `InputId` with a `Display` view (`design.md` D6, group 2).
   - Red: add unit tests for the `Display` text of each id kind. Assert `size_of::<LeafIds>() <= 64` in `grid/size_tests.rs`. Today it is 96.
   - Guard: add a case for `inputs_of_field` on a `[*]` fault over at least eleven element inputs. The limit index starts at 0 (`walk.rs:82-86`).
   - The case asserts that `limits-2-min` comes before `limits-10-min`, so a plain sort on the text fails. It passes before and after.
@@ -134,7 +134,7 @@ Terms of this file:
   - Keep the sort of `inputs_of_field` on the id text, the first id of `note`, and the collision check of `fields.rs:645`.
   - Change `components/grid.html` lines 9 to 23. `test/grid.html` and `test/grid-form.html` stay. Then run the heap suite and do the pin update.
   - Check: the heap check passes. `cargo test -p recipe-web --all-features --locked grid` passes. The code check passes.
-- [ ] 3.3 (recipe-web) C3a part 3: the template writes the names and row ids from numbers and the path. A row holds one path (`design.md` D6, group 3).
+- [x] 3.3 (recipe-web) C3a part 3: the template writes the names and row ids from numbers and the path. A row holds one path (`design.md` D6, group 3).
   - Red: assert `size_of::<LeafRow>() <= 400` in `grid/size_tests.rs`. Today it is 584.
   - The bound is an estimate. If the compact row misses it by at most 32 B, record the real size in the test and report it.
   - Add `root_label` to `GridView`. `LeafRow.path` holds the shown path, and the row header writes the root label for the empty path.
@@ -142,7 +142,7 @@ Terms of this file:
   - `grid_component_a_row_all_names_the_cell_every_element_in_its_labels` (`components_tests/grid.rs:180`) passes without a change.
   - Change `walk.rs:368-376`, `:402`, `:470`, `:490-493`, the structs of `grid.rs`, and the templates. Then run the heap suite and do the pin update.
   - Check: the heap check passes. `cargo test -p recipe-web --all-features --locked grid` passes. The code check passes.
-- [ ] 3.4 (recipe-web) C3a part 4: the hints and the type become `Copy` views (`design.md` D6, group 4).
+- [x] 3.4 (recipe-web) C3a part 4: the hints and the type become `Copy` views (`design.md` D6, group 4).
   - Red: change the bound of task 3.3 to `size_of::<LeafRow>() <= 288`. The rule of task 3.3 for a miss of at most 32 B applies.
   - Change `grid/texts.rs:9-75`, `walk.rs:415-431`, the structs of `grid.rs`, and the templates. Then run the heap suite and do the pin update.
   - Check: the heap check passes. `cargo test -p recipe-web --all-features --locked grid` passes. The code check passes.

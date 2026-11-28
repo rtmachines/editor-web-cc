@@ -216,8 +216,8 @@ const WIDE_PAGE_PL: Pin = Pin {
     name: "wide_shape_page_pl",
     len: 22_222_695,
     sha256: "75e3d47bdfcb15bb3240c145b91b5bb7bc956e181b990aa2c18dbbd58e2697ca",
-    request_peak: 68_457_492,
-    render_peak: 64_723_738,
+    request_peak: 46_706_614,
+    render_peak: 42_972_860,
 };
 
 /// Measure the `GET` of the edit page of the wide shape in `pl` as the ProcessEngineer.
@@ -262,7 +262,7 @@ const DEEP_PAGE_PL: Pin = Pin {
     len: 29_362_342,
     sha256: "b05337f36e0f12b62cb88f0ecbc7117849f51aca1374aa2d7044ca6176c87d19",
     request_peak: 183_996_723,
-    render_peak: 82_494_871,
+    render_peak: 57_989_683,
 };
 
 /// Measure the `GET` of the edit page of the deep shape in `pl` as the ProcessEngineer.
@@ -404,7 +404,7 @@ const STRING_PAGE_PL: Pin = Pin {
     name: "string_shape_page_pl",
     len: 27_510_269,
     sha256: "d0d3cb79cd89f0e2db9fc4b043a7c7db69346270d1b3b56afc6a2ebdf9ed710c",
-    request_peak: 57_964_604,
+    request_peak: 55_039_011,
     render_peak: 55_022_647,
 };
 

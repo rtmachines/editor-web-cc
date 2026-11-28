@@ -6,7 +6,7 @@
 //! each leaf path before it parses the path. So a flood of pairs or a long key stops at the first
 //! excess with one line `E-WEB-008`.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 use axum::extract::RawForm;
 use axum::extract::rejection::RawFormRejection;
@@ -14,7 +14,7 @@ use recipe_domain::plant::limits::{MAX_DEPTH, MAX_LEAVES};
 use recipe_domain::plant::{LeafClass, LeafPath, LeafSegment, TypeExpr, TypeTree};
 use recipe_domain::recipe::{LeafTexts, LimitInput, LimitList, MemberValue, ParameterKey};
 
-use super::grid::{GridView, LeafInput, limit_input_id};
+use super::grid::{GridView, InputId, LeafInput, LimitField, limit_input_id};
 use super::request_type::request_type_expr;
 use crate::error::{FieldError, FieldReason, WebError};
 use crate::hex::hex_value;
@@ -630,22 +630,22 @@ impl SentFields {
 ///
 /// `shown` holds the ids of the maximum length inputs of the grid. The first line that needs
 /// them fills it, so one answer scans the grid at most once.
-fn length_line<'g>(
+fn length_line(
     row: &SentLimit,
-    grid: Option<&'g GridView>,
-    shown: &mut Option<BTreeSet<&'g str>>,
+    grid: Option<&GridView>,
+    shown: &mut Option<HashSet<InputId>>,
 ) -> FieldError {
-    let sent = limit_input_id(row.index, "max_length");
+    let sent = limit_input_id(row.index, LimitField::MaxLength);
     let input = match grid {
-        None => sent,
+        None => sent.to_string(),
         Some(grid) => grid
             .input_id(&row.leaf_path, LeafInput::LimitMaxLength)
             .unwrap_or_else(|| {
                 let ids = shown.get_or_insert_with(|| grid.max_length_ids().collect());
-                if ids.contains(sent.as_str()) {
+                if ids.contains(&sent) {
                     String::new()
                 } else {
-                    sent
+                    sent.to_string()
                 }
             }),
     };

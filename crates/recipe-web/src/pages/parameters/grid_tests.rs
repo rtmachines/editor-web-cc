@@ -71,16 +71,28 @@ fn mode_rows(view: &GridView) -> Vec<&ModeRow> {
     rows(view).into_iter().filter_map(GridRow::mode).collect()
 }
 
+/// Return the text of the row header: the path, or the root label for the empty path.
+fn shown<'v>(view: &'v GridView, row: &'v LeafRow) -> &'v str {
+    if row.path.is_empty() {
+        &view.root_label
+    } else {
+        &row.path
+    }
+}
+
 /// Return the shown path of each leaf row and row `[*]`.
 fn paths(view: &GridView) -> Vec<String> {
-    leaf_rows(view).iter().map(|row| row.path.clone()).collect()
+    leaf_rows(view)
+        .iter()
+        .map(|row| shown(view, row).to_owned())
+        .collect()
 }
 
 /// Return the row of the shown path `path`.
 fn row<'v>(view: &'v GridView, path: &str) -> &'v LeafRow {
     leaf_rows(view)
         .into_iter()
-        .find(|row| row.path == path)
+        .find(|row| shown(view, row) == path)
         .unwrap()
 }
 
@@ -102,21 +114,29 @@ fn assert_class(tree: &TypeTree, json: &str, text: &str, input: (bool, u16), hin
     assert_eq!(only.len(), 1, "{json}");
     let value = only.first().unwrap().value.as_ref().unwrap();
     assert_eq!(
-        (value.id.as_str(), value.name.as_str(), value.text.as_str()),
-        ("value-0", "value", text),
+        (
+            value.id.to_string(),
+            only.first().unwrap().path.as_str(),
+            value.text.as_str()
+        ),
+        ("value-0".to_owned(), "", text),
         "{json}"
     );
     assert_eq!((value.choice, value.maxlength), input, "{json}");
-    assert_eq!(value.hint, hint.0, "{json}");
-    let hints: Vec<(&str, &str)> = view
+    assert_eq!(
+        value.hint.map(|id| id.to_string()).unwrap_or_default(),
+        hint.0,
+        "{json}"
+    );
+    let hints: Vec<(String, &str)> = view
         .hints
         .iter()
-        .map(|one| (one.id.as_str(), one.text.as_str()))
+        .map(|one| (one.id.to_string(), one.text.as_str()))
         .collect();
     let expected = if hint.0.is_empty() {
         Vec::new()
     } else {
-        vec![hint]
+        vec![(hint.0.to_owned(), hint.1)]
     };
     assert_eq!(hints, expected, "{json}");
 }
@@ -203,22 +223,15 @@ fn grid_a_row_shows_only_the_limit_inputs_of_its_class() {
     let int = stored_grid(&primitive_tree(Primitive::Int), "1200");
     let row = row(&int, "SPEED");
     assert_eq!(
-        row.min
-            .as_ref()
-            .map(|input| (input.id.as_str(), input.name.as_str())),
-        Some(("limits-0-min", "limits[0].min"))
+        row.min.as_ref().map(|input| input.id.to_string()),
+        Some("limits-0-min".to_owned())
     );
     assert_eq!(
-        row.max.as_ref().map(|input| input.id.as_str()),
-        Some("limits-0-max")
+        row.max.as_ref().map(|input| input.id.to_string()),
+        Some("limits-0-max".to_owned())
     );
     assert!(row.max_length.is_none());
-    assert_eq!(
-        row.limit_path
-            .as_ref()
-            .map(|hidden| (hidden.name.as_str(), hidden.value.as_str())),
-        Some(("limits[0].leaf_path", ""))
-    );
+    assert_eq!((row.limit_index, row.path.as_str()), (Some(0), ""));
     let text = stored_grid(&string_tree(Primitive::String, 20), "\"A\"");
     let text_row = leaf_rows(&text).into_iter().next().unwrap();
     assert!(text_row.min.is_none() && text_row.max.is_none());
@@ -226,8 +239,8 @@ fn grid_a_row_shows_only_the_limit_inputs_of_its_class() {
         text_row
             .max_length
             .as_ref()
-            .map(|input| (input.id.as_str(), input.name.as_str())),
-        Some(("limits-0-max_length", "limits[0].max_length"))
+            .map(|input| input.id.to_string()),
+        Some("limits-0-max_length".to_owned())
     );
     for primitive in [Primitive::Bool, Primitive::Char] {
         let json = if primitive == Primitive::Bool {
@@ -238,7 +251,7 @@ fn grid_a_row_shows_only_the_limit_inputs_of_its_class() {
         let view = stored_grid(&primitive_tree(primitive), json);
         let none = leaf_rows(&view).into_iter().next().unwrap();
         assert!(none.min.is_none() && none.max.is_none() && none.max_length.is_none());
-        assert!(none.limit_path.is_none() && none.from_all.is_empty());
+        assert!(none.limit_index.is_none() && none.from_all.is_empty());
     }
 }
 
@@ -265,13 +278,10 @@ fn grid_an_array_with_one_limit_for_all_has_a_row_all_before_its_eight_rows() {
     assert_eq!(bounds(all), Some(("0".to_owned(), "3000".to_owned())));
     let third = row(&view, "[3]");
     assert_eq!(
-        third.value.as_ref().map(|value| value.id.as_str()),
-        Some("value-2")
+        third.value.as_ref().map(|value| value.id.to_string()),
+        Some("value-2".to_owned())
     );
-    assert_eq!(
-        third.value.as_ref().map(|value| value.name.as_str()),
-        Some("value[3]")
-    );
+    assert_eq!(third.path, "[3]");
     assert_eq!(bounds(third), None);
     assert_eq!(third.from_all, "0 to 3000 (from [*])");
 }
@@ -374,9 +384,9 @@ fn grid_a_struct_in_a_struct_joins_the_member_names() {
         row(&view, ".zone.hold").value.as_ref().unwrap().text,
         "T#1m30s"
     );
-    assert_eq!(row(&view, ".zone.hold").type_text, "TIME");
-    assert_eq!(row(&view, ".name").type_text, "STRING(20)");
-    let ids: Vec<&str> = view.hints.iter().map(|hint| hint.id.as_str()).collect();
+    assert_eq!(row(&view, ".zone.hold").type_text.to_string(), "TIME");
+    assert_eq!(row(&view, ".name").type_text.to_string(), "STRING(20)");
+    let ids: Vec<String> = view.hints.iter().map(|hint| hint.id.to_string()).collect();
     assert_eq!(
         ids,
         [
@@ -387,8 +397,14 @@ fn grid_a_struct_in_a_struct_joins_the_member_names() {
         ]
     );
     assert_eq!(
-        row(&view, ".speed").value.as_ref().unwrap().hint,
-        "grid-hint-integer"
+        row(&view, ".speed")
+            .value
+            .as_ref()
+            .unwrap()
+            .hint
+            .map(|id| id.to_string())
+            .as_deref(),
+        Some("grid-hint-integer")
     );
 }
 
@@ -410,8 +426,8 @@ fn grid_an_array_of_structs_has_rows_all_then_the_element_rows() {
         row(&view, "[4].enabled")
             .value
             .as_ref()
-            .map(|value| value.id.as_str()),
-        Some("value-11")
+            .map(|value| value.id.to_string()),
+        Some("value-11".to_owned())
     );
     assert_eq!(mode_rows(&view).len(), 1);
 }
@@ -454,13 +470,8 @@ fn grid_the_switch_to_a_limit_per_element_copies_the_limit_of_all() {
             Some(("20".to_owned(), "250".to_owned())),
             "{index}"
         );
-        assert_eq!(
-            setpoint
-                .limit_path
-                .as_ref()
-                .map(|hidden| hidden.value.clone()),
-            Some(format!("[{index}].setpoint"))
-        );
+        assert!(setpoint.limit_index.is_some());
+        assert_eq!(setpoint.path, format!("[{index}].setpoint"));
     }
     assert!(!paths(&view).iter().any(|path| path.starts_with("[*]")));
     assert_eq!(
@@ -773,5 +784,7 @@ fn grid_stored_limits_of_a_time_leaf_show_as_iec_literals() {
 fn grid_the_row_of_a_primitive_shows_the_root_label() {
     let view = stored_grid(&primitive_tree(Primitive::Int), "7");
     assert_eq!(paths(&view), ["SPEED"]);
-    assert_eq!(leaf_rows(&view).first().unwrap().id, "grid-row-0");
+    let first = leaf_rows(&view).into_iter().next().unwrap();
+    assert_eq!((first.number, first.path.as_str()), (0, ""));
+    assert_eq!(view.root_label, "SPEED");
 }

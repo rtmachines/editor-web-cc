@@ -245,7 +245,7 @@ impl StoredParts {
 /// The check of a sent form against the stored parts: does an input still show the stored text?
 pub(crate) struct SentEcho<'a> {
     stored: &'a StoredParts,
-    inputs: BTreeMap<&'a str, &'a str>,
+    inputs: BTreeMap<String, &'a str>,
     address: &'a str,
 }
 
