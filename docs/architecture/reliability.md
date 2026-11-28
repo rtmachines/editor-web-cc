@@ -1187,7 +1187,7 @@ This table is the single source for every numeric setting. A key of the first co
 | `diff.leaf_rows` | 1 000 rows of one parameter in one section of a diff (ADR-0050) | api.md 2.5 |
 | `diff.permits` | 2 diffs that run at the same time in `spawn_blocking` (ADR-0050) | 7.4 |
 | `export.permits` | 2 exports that run the read, the rebuild, the hash compare, and the writer at the same time (ADR-0056). The check of the version page of an `Approved` version takes a permit of the same gate (ADR-0122). The pre-check of `RequestRecipeLoad` takes a permit of the same gate (ADR-0227 (cg)) | 7.4 |
-| `export.basic_permits` | 1. The Basic checks that wait for or hold an Argon2 permit at the same time. The UI logins keep the other 3 of `argon2.permits` (ADR-0109 (n)) | 7.4, api.md 7.7 |
+| `export.basic_permits` | 1. The Basic checks that wait for or hold an Argon2 permit at the same time. The UI logins keep the other 2 of `argon2.permits` (ADR-0109 (n)). `adapter.basic_permits` is the second Basic gate and takes 1 more permit (ADR-0227 (i)) | 7.4, api.md 7.7 |
 | `export.basic_header_max` | 1 024 bytes. The longest `Authorization` header of a Basic route. The parser checks it before it decodes (ADR-0109 (ma)) | api.md 7.7 |
 | `adapter.basic_permits` | 1. The Basic checks of the routes under `/adapter/v1/` that wait for or hold an Argon2 permit at the same time (ADR-0227 (i)) | api.md 7.7, api.md 10 |
 | `machine_link.report_interval` | 10 s. The interval of the status reports that `api.md` 10 asks of the adapter. The editor does not enforce it (ADR-0227 (j)) | api.md 10 |
