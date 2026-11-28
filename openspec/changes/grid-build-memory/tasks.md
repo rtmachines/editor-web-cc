@@ -158,7 +158,7 @@ Terms of this file:
 
 ## 4. Targets
 
-- [ ] 4.1 (docs/adr) Measure both targets and record the result in ADR-0226.
+- [x] 4.1 (docs/adr) Measure both targets and record the result in ADR-0226.
   - No red test: the task changes no code. The heap suite and the comparisons below are its checks.
   - Run the heap suite on the branch with every other task. Take each raw measured render peak from the shard logs, without `PEAK_SLACK`.
   - Compare the largest render peak of `largest_page_en`, `largest_page_pl`, and `largest_page_fragment_pl` with 49 653 707.

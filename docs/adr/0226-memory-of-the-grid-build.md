@@ -1,6 +1,6 @@
 # ADR-0226: Memory of the grid build
 
-Status: Proposed. Amends ADR-0223 (its Context line 43 and its section "Measured numbers"). Amends ADR-0225 (its Context line 16 and items (r) and (t)). Amends ADR-0222 (its Context line 20, lines 124 to 125, and line 208)
+Status: Accepted. Amends ADR-0223 (its Context line 43 and its section "Measured numbers"). Amends ADR-0225 (its Context line 16 and items (r) and (t)). Amends ADR-0222 (its Context line 20, lines 124 to 125, and line 208)
 Date: 2026-11-28
 Deciders: project owner
 
@@ -116,7 +116,7 @@ The change `limit-text-cap` moved the other memory decisions to a later change (
   - The built grid of the `GET` holds 31 574 502 B at `cdca4d2`. Its HTML holds 22 569 867 B. The grid is thus larger than the HTML.
   - The risk of ADR-0223 line 298 therefore holds for the size of the grid at `cdca4d2`, not for its peaks.
   - After C3a, the grid is about 13.7 M (estimate), so it is smaller than the HTML.
-  - Task 4.1 gives an upper bound of the held grid after C3a: the render peak minus the page length of `largest_page_en`. It states whether the risk still holds.
+  - Task 4.1 gave an upper bound of the held grid after C3a: 13 928 536 B. The risk no longer holds. The section "Measured numbers" gives the numbers.
 
 ### Amended items
 
@@ -130,14 +130,18 @@ The change `limit-text-cap` moved the other memory decisions to a later change (
   - The new meaning also applies to ADR-0225 (r). The budget `form.grid_memory`, the write check with `E-WEB-018`, A54, and the bound on parallel `GET` pages stay with that change.
   - ADR-0225 (t): the two pins at the cap get new measured values. The section "Measured numbers" of this ADR records them.
 - (n) ADR-0222 Context line 20 cites the lines 148 to 152 of `ready`. C2a moves lines 150 to 152.
-  - C2e also moves `limit_list` from line 149. ADR-0222 lines 124 to 125 and line 208 cite that line as the pin of the order of the limit list. Task 4.1 writes the final line numbers.
+  - C2e also moves `limit_list` from line 149. ADR-0222 lines 124 to 125 and line 208 cite that line as the pin of the order of the limit list. The final lines of `prepare.rs` are these:
+  - `ready` starts at line 142. The call of `leaf_texts` is at line 151. The refusal for a field line is at lines 153 and 154.
+  - The call of `limit_list` is at line 156. The refusal for a bad limit list is at lines 157 to 159. The `match` that builds `Ready` starts at line 161.
+  - The step `refuse_dropping` starts at line 119 and calls `limit_list` at line 127.
   - C2a and C2e lower the memory of each round 1 body. ADR-0222 line 207 names this risk. Round 1 stays a report (ADR-0225 (n)).
 - (o) These items keep their text: ADR-0223 (k), (p), (q), and (t), and ADR-0039 (l) and (n).
   - The memory of a grid answer stays at two parts (ADR-0223 (k)). The save builds the grid only when it renders it (ADR-0223 (p)). The HTML and its SHA-256 stay (ADR-0223 (q)).
 
 ### Status and documents
 
-- (p) This ADR has the status "Proposed". Task 4.1 sets the final status.
+- (p) This ADR has the status "Accepted". Task 4.1 set it, because both targets are met. The section "Measured numbers" records the peaks.
+  - The next three lines are the rule that task 4.1 followed:
   - "Accepted" when both targets are met. This ADR then records the measured peaks.
   - "Accepted" also when the code misses a target and the owner merges the code. This ADR then records the miss.
   - When the owner does not merge the code, this ADR stays "Proposed". The three notes "Amended by ADR-0226" then go out of the branch before a later merge.
@@ -164,7 +168,58 @@ The phases at `cdca4d2` and after the first parts:
 - The build with C1 peaks at most at about 60 672 000 B (upper estimate: 24 987 808 + 35 684 144). `LimitSet::new` consumes its input vector before that peak, so a part of the inputs is free then.
 - The phase of mark 2 lies before the grid. Only C2e changes it.
 
-Task 4.1 writes the table of the new peaks here. The table is for the route fixture of 16 384 leaves. It has the columns answer, status, length, request peak, and render peak. It has no column "Sum of change A".
+The table lists the raw measured values of the final run of the heap suite on the branch, without `PEAK_SLACK`. The label of the run is `t35`.
+The table is for the route fixture of 16 384 leaves. The length is the length of the answer in bytes. The answer `largest_save_redirect_pl` has no body and no render peak.
+
+| Answer | Status | Length (B) | Request peak (B) | Render peak (B) |
+|---|---|---|---|---|
+| `deep_shape_page_pl` | 200 | 29 362 342 | 183 996 723 | 57 989 683 |
+| `largest_again_notice_htmx_pl` | 200 | 22 451 039 | 187 025 150 | 36 379 516 |
+| `largest_again_notice_page_pl` | 200 | 22 453 500 | 187 025 150 | 36 382 410 |
+| `largest_again_refused_htmx_pl` | 409 | 22 517 431 | 243 763 059 | 45 036 039 |
+| `largest_again_refused_page_pl` | 409 | 22 519 615 | 243 763 059 | 45 041 692 |
+| `largest_cap_all_htmx_pl` | 200 | 48 004 340 | 76 038 426 | 72 775 922 |
+| `largest_cap_switch_htmx_pl` | 200 | 56 677 591 | 76 324 409 | 73 061 883 |
+| `largest_page_en` | 200 | 22 569 867 | 163 423 651 | 36 498 403 |
+| `largest_page_fragment_pl` | 200 | 22 518 784 | 163 423 658 | 36 447 862 |
+| `largest_page_pl` | 200 | 22 521 311 | 163 423 651 | 36 450 389 |
+| `largest_read_page_pl` | 200 | 6 331 619 | 132 556 885 | 31 979 736 |
+| `largest_read_save_pl` | 200 | 6 327 677 | 318 202 842 | 6 327 757 |
+| `largest_refused_htmx_en` | 422 | 27 706 793 | 106 454 833 | 55 414 475 |
+| `largest_refused_htmx_pl` | 422 | 27 658 249 | 106 406 777 | 55 317 421 |
+| `largest_refused_lines_htmx_pl` | 422 | 33 315 879 | 208 436 710 | 87 373 501 |
+| `largest_refused_lines_page_pl` | 422 | 33 318 063 | 208 434 846 | 87 376 376 |
+| `largest_refused_page_en` | 422 | 27 708 942 | 106 455 127 | 55 420 092 |
+| `largest_refused_page_pl` | 422 | 27 660 433 | 106 407 072 | 55 323 074 |
+| `largest_save_htmx_pl` | 200 | 22 515 938 | 314 521 796 | 22 516 579 |
+| `largest_save_redirect_pl` | 303 | 0 | 314 519 932 | none |
+| `largest_switch_fields_htmx_pl` | 200 | 22 516 281 | 187 022 810 | 45 906 870 |
+| `largest_switch_fields_page_pl` | 200 | 22 518 742 | 187 022 810 | 36 447 607 |
+| `largest_switch_join_htmx_pl` | 200 | 31 838 777 | 187 022 777 | 63 116 140 |
+| `largest_switch_join_page_pl` | 200 | 31 841 238 | 187 022 777 | 62 979 373 |
+| `string_shape_page_pl` | 422 | 27 510 269 | 55 039 011 | 55 022 647 |
+| `wide_shape_page_pl` | 200 | 22 222 695 | 46 706 614 | 42 972 860 |
+
+The targets of item (a):
+
+- The `GET` target is at most 49 653 707 B. The largest render peak of the three pages is 36 498 403 B (`largest_page_en`). The target is met, with a margin of 13 155 304 B.
+- The refused target is at most 60 959 672 B. The largest render peak of the four round 1 answers is 55 420 092 B (`largest_refused_page_en`). The target is met, with a margin of 5 539 580 B.
+
+The pins against the logs, under the reference rule of item (i):
+
+- The suite has 51 pin constants: 26 request peaks and 25 render peaks. A run of 26 answers compares each constant with its log value.
+- 48 constants equal the log value. 22 answers match in both constants, or in the one constant that they have.
+- Three request pins are 1 864 B below the log value: `largest_again_refused_page_pl`, `largest_read_save_pl`, and `largest_refused_lines_htmx_pl`.
+  - Item (i) names a difference of at most 1 864 B as noise. The pins stay, and each pin is still not above its log value.
+- The answer `largest_save_redirect_pl` has no render pin, because it renders no page. Its request pin equals the log value.
+- No render pin differs from its log value.
+
+The upper bound of the held grid of the `GET`:
+
+- The render peak of `largest_page_en` is 36 498 403 B. Its page length is 22 569 867 B. The difference is 13 928 536 B.
+- The grid is at most 13 928 536 B, because the peak also holds the page and the other data of the render. This is below the page length.
+- The risk of ADR-0223 line 298 ("the row model is larger than the HTML") therefore no longer holds after the change. At `cdca4d2`, the grid held 31 574 502 B against an HTML of 22 569 867 B.
+- The bound is about 0.4 M above the estimate of item (g), which is 13.7 M. The bound is an upper limit and not a measured size of the grid.
 
 ## Consequences
 

@@ -19,6 +19,7 @@ This file records the notable changes of the recipe editor. The format follows [
 
 ### Changed
 
+- The build of a parameter grid holds fewer copies of its inputs (ADR-0226). The largest `GET` page peaks at 36 498 403 B and the largest refused form at 55 420 092 B, and the HTML stays the same.
 - The musl build of `recipe-server` uses `mimalloc` as its global allocator (ADR-0224).
   The change addresses slow concurrent saves on the musl build.
 - The runbook section "Keep the images for a rollback" skips the image ID comparison for releases up to 0.7.1 (ADR-0198 (d)).
