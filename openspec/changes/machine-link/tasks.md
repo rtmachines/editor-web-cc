@@ -171,7 +171,7 @@ Marks: `[opus]` is new normative text (Opus). `[sonnet]` is a Sonnet task. `[mec
 - [x] 2.2 (recipe-domain) [sonnet] Add the module `machine_link` with `MachineState`, `AdapterRunId`, and `ReportSeq`, each with one `parse`.
   - Red test: property tests of `parse`: every listed state parses, every other text fails, `seq` refuses a negative value and a value above `i64::MAX`.
   - Check: `cargo test -p recipe-domain --all-features --locked machine_link`.
-- [ ] 2.3 (recipe-domain) [sonnet] Add `LoadRequestId`, `LoadRequestState` with the seven stored states, and the transition function of D6.
+- [x] 2.3 (recipe-domain) [sonnet] Add `LoadRequestId`, `LoadRequestState` with the seven stored states, and the transition function of D6.
   - Red test: a table test checks each of the 49 pairs of stored states against the table of D6. The lease is the pair `claimed` to `claimed`.
   - Check: `cargo test -p recipe-domain --all-features --locked load_request`.
 - [ ] 2.4 (recipe-domain) [sonnet] Add `LoadFailureReason`, `WrittenExtent`, and `VendorCode`, each with one `parse`.
