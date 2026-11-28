@@ -17,6 +17,7 @@ pub mod audit;
 pub mod error_codes;
 pub mod export;
 pub mod identity;
+pub mod machine_link;
 pub mod plant;
 pub mod recipe;
 pub mod setting;
