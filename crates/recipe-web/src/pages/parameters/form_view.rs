@@ -229,7 +229,10 @@ impl StoredParts {
 
     /// Return the stored text of a rule field. The address text is `address`.
     fn text_of(&self, field: &RuleField) -> Option<&str> {
-        let limit = |path: &LeafPath| self.limits.iter().find(|row| row.path == *path);
+        let limit = |path: &LeafPath| {
+            let text = path.to_string();
+            self.limits.iter().find(|row| row.path == text)
+        };
         match field {
             RuleField::Value(path) => self.values.get(&path.to_string()).map(String::as_str),
             RuleField::LimitMin(path) => limit(path).map(|row| row.min.as_str()),

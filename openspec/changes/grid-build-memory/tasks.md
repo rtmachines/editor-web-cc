@@ -102,7 +102,7 @@ Terms of this file:
   - Change its four test callers (`components_tests/grid.rs:68`, `:430`, `grid_tests.rs:43`, `:251`) to pass the vector by value.
   - Then run the heap suite and do the pin update. No pin measures the stored phase, so its gain stays an estimate.
   - Check: the heap check passes. `cargo test -p recipe-web --all-features --locked form_view` passes. The code check passes.
-- [ ] 2.4 (recipe-web) C2c: `LimitTexts` holds the canonical text of its path, not a `LeafPath` (`design.md` D4).
+- [x] 2.4 (recipe-web) C2c: `LimitTexts` holds the canonical text of its path, not a `LeafPath` (`design.md` D4).
   - Red: add an ignored `peak_in` test in `grid/limit_tests.rs` in the shape of `values_body_tests.rs:116`.
   - The test builds 1 024 `SentLimit` rows with empty bounds and paths of 32 segments and 128 B before `peak_in`.
   - Inside `peak_in`, it calls `LimitTexts::from_sent`. It asserts a peak of at most 1 024 × 256 B.

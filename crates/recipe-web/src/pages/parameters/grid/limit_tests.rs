@@ -16,15 +16,17 @@ use super::limits::{LimitSet, LimitTexts};
 use super::{GridRow, GridSource, GridView, ValueTexts};
 use crate::i18n::{Bundles, Lang};
 use crate::pages::Texts;
+use crate::pages::parameters::fields::SentLimit;
 use crate::pages::parameters::tree_kit::{
     Kit, array_tree, primitive_tree, stored_texts, string_tree, zones_tree,
 };
 use crate::settings::LIMIT_TEXT_MAX;
+use crate::test_support::heap::peak_in;
 
 /// Build one limit row of texts.
 fn limit(path: &str, min: &str, max: &str) -> LimitTexts {
     LimitTexts {
-        path: LeafPath::parse(path).unwrap(),
+        path: path.to_owned(),
         min: min.to_owned(),
         max: max.to_owned(),
         max_length: String::new(),
@@ -388,5 +390,53 @@ fn value_texts_from_stored_moves_each_nonempty_text() {
     for (path, pointer, length) in before {
         assert_ne!(length, 0, "{path}");
         assert_eq!(values.get(&path).as_ptr(), pointer, "{path}");
+    }
+}
+
+/// The count of sent limit rows of the memory test of `LimitTexts::from_sent`.
+const SENT_ROWS: usize = 1_024;
+/// The count of segments of the path of each sent row. The text of one segment has 4 B.
+const SENT_SEGMENTS: usize = 32;
+/// The peak that `LimitTexts::from_sent` may use for each row, in bytes (`design.md` D4).
+const SENT_ROW_PEAK: usize = 256;
+
+#[test]
+fn grid_limits_a_row_with_a_leading_zero_in_its_path_is_found_by_the_canonical_text() {
+    let tree = array_tree(Primitive::Int, &[(1, 5)]);
+    // A literal row that keeps the sent text: `from_sent` could not produce it.
+    let sent = LimitTexts {
+        path: "[01]".to_owned(),
+        ..limit("[1]", "1", "5")
+    };
+    let set = LimitSet::new(&tree, vec![sent], None);
+
+    let row = set.get("[1]").expect("the row of `[1]`");
+
+    assert_eq!(row.path.to_string(), "[1]");
+    assert_eq!(row.min, "1");
+    assert_eq!(row.max, "5");
+}
+
+#[test]
+#[ignore = "measurement test: run alone with --ignored --test-threads=1"]
+fn grid_limits_from_sent_holds_the_path_text_of_each_row_within_256_bytes() {
+    let path = LeafPath::parse(&"[10]".repeat(SENT_SEGMENTS)).unwrap();
+    let sent: Vec<SentLimit> = (0..SENT_ROWS)
+        .map(|index| SentLimit {
+            index,
+            leaf_path: path.clone(),
+            min: String::new(),
+            max: String::new(),
+            max_length: String::new(),
+        })
+        .collect();
+
+    let (rows, peak) = peak_in(|| LimitTexts::from_sent(&sent));
+
+    let bound = SENT_ROWS * SENT_ROW_PEAK;
+    assert!(peak <= bound, "peak {peak} exceeds bound {bound}");
+    assert_eq!(rows.len(), SENT_ROWS);
+    for (row, sent_row) in rows.iter().zip(&sent) {
+        assert_eq!(row.path.to_string(), sent_row.leaf_path.to_string());
     }
 }

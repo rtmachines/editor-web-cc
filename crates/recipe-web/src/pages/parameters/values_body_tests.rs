@@ -64,7 +64,7 @@ fn values_grid(t: Texts<'_>) -> GridView {
         .collect();
     let limits: Vec<LimitTexts> = (1..=LEAVES)
         .map(|index| LimitTexts {
-            path: element(index),
+            path: element(index).to_string(),
             min: "0".to_owned(),
             max: "32767".to_owned(),
             max_length: String::new(),

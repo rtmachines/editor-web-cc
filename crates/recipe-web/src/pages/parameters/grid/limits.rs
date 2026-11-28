@@ -53,8 +53,11 @@ impl ValueTexts {
 /// The texts of one limit row of a grid: the leaf path and the three bound inputs.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct LimitTexts {
-    /// The leaf path of the row. It can hold `[*]`.
-    pub(crate) path: LeafPath,
+    /// The canonical text of the leaf path of the row. It can hold `[*]`.
+    ///
+    /// The row holds the text and not a `LeafPath`, because a path of many segments is far
+    /// larger than its text (`design.md` D4). `LimitSet::new` makes the text canonical.
+    pub(crate) path: String,
     /// The text of the minimum.
     pub(crate) min: String,
     /// The text of the maximum.
@@ -89,7 +92,7 @@ impl LimitTexts {
                     })
                 };
                 Self {
-                    path: limit.leaf_path.clone(),
+                    path: limit.leaf_path.to_string(),
                     min: text(limit.min.map(|bound| bound.to_string())),
                     max: text(limit.max.map(|bound| bound.to_string())),
                     max_length: limit
@@ -105,7 +108,7 @@ impl LimitTexts {
         limits
             .iter()
             .map(|row| Self {
-                path: row.leaf_path.clone(),
+                path: row.leaf_path.to_string(),
                 min: row.min.clone(),
                 max: row.max.clone(),
                 max_length: row.max_length.clone(),
@@ -125,10 +128,23 @@ impl LimitTexts {
         let path = LeafPath::parse(path).ok()?;
         path.resolve(tree)?;
         Some(Self {
-            path,
+            path: path.to_string(),
             ..self.clone()
         })
     }
+}
+
+/// Return the row with the canonical text of its path and that text as key, or `None` when the
+/// tree has no such leaf.
+///
+/// The key is the `Display` text of the parsed path, so no row can carry a key that is not
+/// canonical (`design.md` D4). The parsed path is dropped at once.
+fn canonical_row(tree: &TypeTree, mut row: LimitTexts) -> Option<(String, LimitTexts)> {
+    let parsed = LeafPath::parse(&row.path).ok()?;
+    parsed.resolve(tree)?;
+    let key = parsed.to_string();
+    row.path.clone_from(&key);
+    Some((key, row))
 }
 
 /// Return a row of the leaf path `path` without a bound, or `None` when the tree has no such leaf.
@@ -136,7 +152,7 @@ fn blank_row_at(tree: &TypeTree, path: &str) -> Option<LimitTexts> {
     let path = LeafPath::parse(path).ok()?;
     path.resolve(tree)?;
     Some(LimitTexts {
-        path,
+        path: path.to_string(),
         min: String::new(),
         max: String::new(),
         max_length: String::new(),
@@ -180,8 +196,7 @@ impl LimitSet {
     pub(super) fn new(tree: &TypeTree, limits: Vec<LimitTexts>, toggle: Option<&LeafPath>) -> Self {
         let rows: BTreeMap<String, LimitTexts> = limits
             .into_iter()
-            .filter(|row| row.path.resolve(tree).is_some())
-            .map(|row| (row.path.to_string(), row))
+            .filter_map(|row| canonical_row(tree, row))
             .collect();
         let mut set = Self {
             each_levels: each_type_levels(rows.keys()),
@@ -511,13 +526,13 @@ impl LimitSet {
             if group.equal && group.count == elements {
                 let path = format!("{prefix}{ALL}{tail}");
                 if let Some(joined) = group.first.moved_to(tree, &path) {
-                    self.rows.insert(joined.path.to_string(), joined);
+                    self.rows.insert(joined.path.clone(), joined);
                 }
             } else {
                 // An empty `[*]` row keeps the outer index of the group (ADR-0223 (d)).
                 let path = format!("{prefix}{ALL}{tail}");
                 if let Some(empty) = blank_row_at(tree, &path) {
-                    self.rows.insert(empty.path.to_string(), empty);
+                    self.rows.insert(empty.path.clone(), empty);
                 }
                 unequal_levels.insert(prefix);
             }

@@ -19,7 +19,7 @@ fn grid(tree: &TypeTree, limits: &[(&str, &str, &str)]) -> GridView {
     let limits = limits
         .iter()
         .map(|(path, min, max)| LimitTexts {
-            path: LeafPath::parse(path).unwrap(),
+            path: (*path).to_owned(),
             min: (*min).to_owned(),
             max: (*max).to_owned(),
             max_length: String::new(),

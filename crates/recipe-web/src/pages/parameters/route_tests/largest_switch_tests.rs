@@ -213,7 +213,7 @@ const JOIN_PAGE_PL: Pin = Pin {
     len: 31_841_238,
     sha256: "0856fba95c1a1bbb86607cba98a7819166bac1fca559954343b4eabb62fdb357",
     request_peak: 218_480_985,
-    render_peak: 94_386_855,
+    render_peak: 90_996_125,
 };
 
 /// The switch of the innermost type level, HTMX answer.
@@ -231,7 +231,7 @@ const FIELDS_PAGE_PL: Pin = Pin {
     len: 22_518_742,
     sha256: "2493e8ea459f09e65560812efc3328bd28aa9f0b2b9801758315093d050de3b5",
     request_peak: 218_481_018,
-    render_peak: 59_103_562,
+    render_peak: 54_098_841,
 };
 
 /// The switch of `fields=1`, HTMX answer.

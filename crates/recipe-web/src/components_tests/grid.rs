@@ -55,7 +55,7 @@ fn view(
 /// Build one limit row of texts.
 fn limit(path: &str, min: &str, max: &str) -> LimitTexts {
     LimitTexts {
-        path: LeafPath::parse(path).unwrap(),
+        path: path.to_owned(),
         min: min.to_owned(),
         max: max.to_owned(),
         max_length: String::new(),
