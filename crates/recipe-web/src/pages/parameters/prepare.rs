@@ -132,6 +132,23 @@ fn refuse_checked(
     }
 }
 
+/// Build the error answer of a refused save after it drops the texts of the save.
+///
+/// Solves the problem that the refused form and the texts of the value and the limit rows would
+/// otherwise live at the same time (`design.md` D2). The step keeps only the flag of the limit
+/// rows, because `refuse_checked` reads no text of them. It builds the lines of the bad limit rows
+/// again.
+pub(super) fn refuse_dropping(
+    ctx: Ctx<'_>,
+    parts: (&ParameterForm, &SentFields, Option<&TypeExpr>),
+    lines: Vec<FieldError>,
+    (value, limits): (Option<LeafTexts>, Result<LimitList, Vec<FieldError>>),
+) -> WebError {
+    let limit_error = limits.is_err();
+    drop((value, limits));
+    refuse_checked(ctx, parts, lines, limit_error)
+}
+
 /// Run the form query with the preview of `type_expr` and build the input of the command.
 ///
 /// A save that passes every check builds no grid (ADR-0223 (p)). The limit rows parse without the
@@ -149,7 +166,7 @@ async fn ready(
     let limits = sent.limit_list(None);
     if !lines.is_empty() || limits.is_err() {
         let parts = (&loaded.form, sent, loaded.previewed.as_ref());
-        return Err(refuse_checked(ctx, parts, lines, limits.is_err()));
+        return Err(refuse_dropping(ctx, parts, lines, (value, limits)));
     }
     match (checked.definition, value, limits) {
         (Some(definition), Some(value), Ok(limits)) => Ok(Ready {

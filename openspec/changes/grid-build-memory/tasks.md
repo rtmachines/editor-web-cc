@@ -82,7 +82,7 @@ Terms of this file:
   - `mixed_type_levels` inserts the set `all` with `extend` (`limits.rs:244-249`). This site has no red step (`design.md` D1).
   - Run the heap suite and do the pin update.
   - Check: the heap check passes. `cargo test -p recipe-web --all-features --locked grid` passes. The code check passes.
-- [ ] 2.2 (recipe-web) C2a: a refusal step keeps the flag of the limit list, then drops `value` and `limits` before it calls `refuse_checked` (`design.md` D2).
+- [x] 2.2 (recipe-web) C2a: a refusal step keeps the flag of the limit list, then drops `value` and `limits` before it calls `refuse_checked` (`design.md` D2).
   - Red: set the `render_peak` of the four round 1 pins of `largest_refused_tests.rs` to 64 784 637.
   - Red: set the `request_peak` of the same four pins to their baseline minus 30 000 000 (estimate, `design.md` D2).
   - Red run: `largest_refused_page_en`. It fails.

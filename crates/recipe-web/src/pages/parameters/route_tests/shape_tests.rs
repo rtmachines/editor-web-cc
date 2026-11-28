@@ -404,8 +404,8 @@ const STRING_PAGE_PL: Pin = Pin {
     name: "string_shape_page_pl",
     len: 27_510_269,
     sha256: "d0d3cb79cd89f0e2db9fc4b043a7c7db69346270d1b3b56afc6a2ebdf9ed710c",
-    request_peak: 65_133_372,
-    render_peak: 57_740_881,
+    request_peak: 57_964_604,
+    render_peak: 55_022_647,
 };
 
 /// Measure the refused form of `ARRAY[1..16384] OF STRING(254)` in `pl` as the ProcessEngineer.

@@ -12,7 +12,6 @@ use std::time::{Duration, Instant};
 
 use axum::body::to_bytes;
 use axum::http::StatusCode;
-use recipe_app::ports::NonEmpty;
 use recipe_app::recipe::{RetypeInput, UpdateParameterDefinition, UpdateParameterDefinitionInput};
 use recipe_domain::recipe::{ParameterKey, ValueInput};
 
@@ -26,6 +25,7 @@ use super::measure_kit::{
 use crate::error::{ErrorContext, answer};
 use crate::pages::parameters::definition::check;
 use crate::pages::parameters::fields::{FieldSet, read_body};
+use crate::pages::parameters::prepare::refuse_dropping;
 use crate::pages::parameters::reply::{command_lines, load_shown, refuse, sent_shown};
 use crate::pages::parameters::test_kit::form;
 use crate::test_support::call_bounded;
@@ -121,8 +121,8 @@ async fn assert_refusal(world: &World, headers: &[(&str, &str)], body: &str, htm
 /// Solves the problem that the handler `save` has no sync step that a test can call alone. The
 /// function reads the body, checks the definition fields, and runs the form query outside the
 /// interval. Inside `peak_in` it repeats the sync tail of `ready` in `prepare.rs`: the leaf texts,
-/// the limit rows, `sent_shown`, and `refuse`. It then drops those values, as the handler does
-/// when it returns the error, and calls `answer` of the layer `render_errors`. The caller compares
+/// the limit rows, and the refusal step `refuse_dropping`, which drops them as the handler does.
+/// It then calls `answer` of the layer `render_errors`. The caller compares
 /// the length and the hash with the answer of the router, so a drift fails the test.
 pub(super) async fn measure_render(
     world: &World,
@@ -155,10 +155,8 @@ pub(super) async fn measure_render(
             let value = sent.leaf_texts(tree).unwrap();
             let limits = sent.limit_list(None);
             assert!(limits.is_ok());
-            let shown = sent_shown(ctx, &view.form, &sent, view.previewed.as_ref());
-            let error = refuse(ctx, &view.form, shown, NonEmpty::try_from(lines).unwrap());
-            drop((value, limits));
-            error
+            let parts = (&view.form, &sent, view.previewed.as_ref());
+            refuse_dropping(ctx, parts, lines, (Some(value), limits))
         };
         answer(&error, &errors)
     });
@@ -216,8 +214,8 @@ const REFUSED_PAGE_EN: Pin = Pin {
     name: "largest_refused_page_en",
     len: 27_708_942,
     sha256: "a15ffd16259bcb32fd1c89f281ec361f71aee609c1b2e4086b77aa6bb9dc95c3",
-    request_peak: 186_387_636,
-    render_peak: 126_708_477,
+    request_peak: 124_463_540,
+    render_peak: 64_784_381,
 };
 
 /// The page without `HX-Request` in `pl`.
@@ -225,8 +223,8 @@ const REFUSED_PAGE_PL: Pin = Pin {
     name: "largest_refused_page_pl",
     len: 27_660_433,
     sha256: "5d7f0a6ef3b9806a14f04c08675b38a5123d236b76577a2e459c4496afa2b807",
-    request_peak: 186_388_140,
-    render_peak: 126_708_981,
+    request_peak: 124_464_044,
+    render_peak: 64_784_885,
 };
 
 /// The HTMX answer in `en`.
@@ -234,8 +232,8 @@ const REFUSED_HTMX_EN: Pin = Pin {
     name: "largest_refused_htmx_en",
     len: 27_706_793,
     sha256: "e8f36d7c1bf45593d972b7103ef9dfca8ab6a3fa063097bf2b2db29a99cf4258",
-    request_peak: 186_387_636,
-    render_peak: 126_708_477,
+    request_peak: 124_463_540,
+    render_peak: 64_784_381,
 };
 
 /// The HTMX answer in `pl`.
@@ -243,8 +241,8 @@ const REFUSED_HTMX_PL: Pin = Pin {
     name: "largest_refused_htmx_pl",
     len: 27_658_249,
     sha256: "b97f39be81de685502b9b33083dbd1926deb5b40beabdb496be1a4efdd3a8089",
-    request_peak: 186_388_140,
-    render_peak: 126_708_981,
+    request_peak: 124_464_044,
+    render_peak: 64_784_885,
 };
 
 #[tokio::test]
