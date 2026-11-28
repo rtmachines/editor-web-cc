@@ -40,7 +40,7 @@ Terms of this file:
 
 ## 1. ADR and baseline
 
-- [ ] 1.1 (docs/adr) Write `docs/adr/0226-memory-of-the-grid-build.md` in the shape of ADR-0223. It holds the decisions D1 to D9 of `design.md`.
+- [x] 1.1 (docs/adr) Write `docs/adr/0226-memory-of-the-grid-build.md` in the shape of ADR-0223. It holds the decisions D1 to D9 of `design.md`.
   - No red test: the task changes no code. The `Check:` commands below check it.
   - First check that 0226 is still the next free number of `docs/adr/README.md`. If it is not free, stop and tell the owner.
   - Set the status to "Proposed". Give each gain as in `design.md`, measured or marked as an estimate.
@@ -58,7 +58,7 @@ Terms of this file:
   - Add 0226 to the decision map rows "Frontend", "Pages of recipes, versions, and parameters", and "Test gates".
   - Check: `python -I tools/ste-lint/ste-lint.py docs/adr/0226-memory-of-the-grid-build.md docs/adr/README.md docs/adr/0222-memory-of-the-value-bodies-under-load.md docs/adr/0223-memory-of-the-grid-answers.md docs/adr/0225-limit-text-cap.md` reports 0 hard violations.
   - Check: `grep -c 'ADR-0226' docs/adr/0222-memory-of-the-value-bodies-under-load.md docs/adr/0223-memory-of-the-grid-answers.md docs/adr/0225-limit-text-cap.md` gives 1 for each file. The code check passes.
-- [ ] 1.2 (recipe-web) [mechanical] Measure the baseline and the time of each step on the branch of task 1.1.
+- [x] 1.2 (recipe-web) [mechanical] Measure the baseline and the time of each step on the branch of task 1.1.
   - No red test: the task changes no code. The heap suite is its check.
   - Run the heap build. Then run the heap suite, and record the time of each shard.
   - Record one line for each of the 26 answers in `target/heap/baseline.txt`. The line holds the two pin constants and the two measured peaks.
@@ -70,7 +70,7 @@ Terms of this file:
 
 ## 2. One copy of each input
 
-- [ ] 2.1 (recipe-web) C1: `LimitSet::new` keeps no `index_levels` set and buffers no type levels (`design.md` D1).
+- [x] 2.1 (recipe-web) C1: `LimitSet::new` keeps no `index_levels` set and buffers no type levels (`design.md` D1).
   - Red: set the `render_peak` of `largest_page_en`, `largest_page_pl`, `largest_page_fragment_pl`, and `largest_read_page_pl` to 72 040 843.
   - Red: set the `render_peak` of `largest_refused_page_en`, `largest_refused_page_pl`, `largest_refused_htmx_en`, and `largest_refused_htmx_pl` to 126 708 733.
   - Red run: `largest_page_en` and `largest_refused_page_en`. Both fail.
@@ -82,7 +82,7 @@ Terms of this file:
   - `mixed_type_levels` inserts the set `all` with `extend` (`limits.rs:244-249`). This site has no red step (`design.md` D1).
   - Run the heap suite and do the pin update.
   - Check: the heap check passes. `cargo test -p recipe-web --all-features --locked grid` passes. The code check passes.
-- [ ] 2.2 (recipe-web) C2a: a refusal step keeps the flag of the limit list, then drops `value` and `limits` before it calls `refuse_checked` (`design.md` D2).
+- [x] 2.2 (recipe-web) C2a: a refusal step keeps the flag of the limit list, then drops `value` and `limits` before it calls `refuse_checked` (`design.md` D2).
   - Red: set the `render_peak` of the four round 1 pins of `largest_refused_tests.rs` to 64 784 637.
   - Red: set the `request_peak` of the same four pins to their baseline minus 30 000 000 (estimate, `design.md` D2).
   - Red run: `largest_refused_page_en`. It fails.
@@ -93,7 +93,7 @@ Terms of this file:
   - A request pin that fails shows that `ready` keeps the texts. Stop and report it.
   - Check: the heap check passes. `cargo test -p recipe-web --all-features --locked value_leg_refusal_order` passes.
   - Check: `cargo test -p recipe-web --all-features --locked grid_builds_one_for_a_bad_maximum_length_in_the_summary` passes. The code check passes.
-- [ ] 2.3 (recipe-web) C2b: `GridTexts::stored` drops the `ParameterValue` after its leaf texts, and moves the leaf texts into `ValueTexts` (`design.md` D3).
+- [x] 2.3 (recipe-web) C2b: `GridTexts::stored` drops the `ParameterValue` after its leaf texts, and moves the leaf texts into `ValueTexts` (`design.md` D3).
   - Red: set the `render_peak` of `largest_page_en`, `largest_page_pl`, `largest_page_fragment_pl`, and `largest_read_page_pl` to 66 000 000.
   - Red run: `largest_page_en`. It fails at 72 040 843.
   - Red: add a unit test in `grid/limit_tests.rs`. For each nonempty text, it asserts that `get(path).as_ptr()` equals the pointer of the moved `LeafText.text`.
@@ -102,7 +102,7 @@ Terms of this file:
   - Change its four test callers (`components_tests/grid.rs:68`, `:430`, `grid_tests.rs:43`, `:251`) to pass the vector by value.
   - Then run the heap suite and do the pin update. No pin measures the stored phase, so its gain stays an estimate.
   - Check: the heap check passes. `cargo test -p recipe-web --all-features --locked form_view` passes. The code check passes.
-- [ ] 2.4 (recipe-web) C2c: `LimitTexts` holds the canonical text of its path, not a `LeafPath` (`design.md` D4).
+- [x] 2.4 (recipe-web) C2c: `LimitTexts` holds the canonical text of its path, not a `LeafPath` (`design.md` D4).
   - Red: add an ignored `peak_in` test in `grid/limit_tests.rs` in the shape of `values_body_tests.rs:116`.
   - The test builds 1 024 `SentLimit` rows with empty bounds and paths of 32 segments and 128 B before `peak_in`.
   - Inside `peak_in`, it calls `LimitTexts::from_sent`. It asserts a peak of at most 1 024 × 256 B.
@@ -113,7 +113,7 @@ Terms of this file:
   - The case asserts that `get("[1]")` returns the row, with the path text `[1]`. It does not use `from_sent`.
   - Then run the heap suite and do the pin update.
   - Check: the heap check passes. `cargo test -p recipe-web --all-features --locked grid` passes. The code check passes.
-- [ ] 2.5 (recipe-domain) C2d: `extended` in `plant/leaf_path.rs:23` allocates the exact length (`design.md` D5).
+- [x] 2.5 (recipe-domain) C2d: `extended` in `plant/leaf_path.rs:23` allocates the exact length (`design.md` D5).
   - Red: add a unit test in `leaf_path.rs`. It extends a path of 31 segments and asserts `capacity() == len()`. Today the capacity is 62.
   - The comment of the test names its dependency on the exact allocation of `collect` (`design.md` D5).
   - Change `extended`. Then run the heap suite and do the pin update.
@@ -121,12 +121,12 @@ Terms of this file:
 
 ## 3. Compact rows
 
-- [ ] 3.1 (recipe-web) C3a part 1: `GridRow::Mode` and `GridRow::Toggle` hold a `Box` (`design.md` D6, group 1).
+- [x] 3.1 (recipe-web) C3a part 1: `GridRow::Mode` and `GridRow::Toggle` hold a `Box` (`design.md` D6, group 1).
   - Red: add `grid/size_tests.rs`, a child test module of `grid`. It asserts `size_of::<GridRow>() <= 16`. Today it is 120.
   - Box the toggle row too. Change `grid.rs:109-141`, `walk.rs:297`, `walk.rs:337`, `opened` in `grid.rs:449-457`, and the tests.
   - `leaf`, `mode`, and `toggle` keep their signatures, so no template changes. Then run the heap suite and do the pin update.
   - Check: the heap check passes. `cargo test -p recipe-web --all-features --locked grid` passes. The code check passes.
-- [ ] 3.2 (recipe-web) C3a part 2: the input ids become a `Copy` type `InputId` with a `Display` view (`design.md` D6, group 2).
+- [x] 3.2 (recipe-web) C3a part 2: the input ids become a `Copy` type `InputId` with a `Display` view (`design.md` D6, group 2).
   - Red: add unit tests for the `Display` text of each id kind. Assert `size_of::<LeafIds>() <= 64` in `grid/size_tests.rs`. Today it is 96.
   - Guard: add a case for `inputs_of_field` on a `[*]` fault over at least eleven element inputs. The limit index starts at 0 (`walk.rs:82-86`).
   - The case asserts that `limits-2-min` comes before `limits-10-min`, so a plain sort on the text fails. It passes before and after.
@@ -134,7 +134,7 @@ Terms of this file:
   - Keep the sort of `inputs_of_field` on the id text, the first id of `note`, and the collision check of `fields.rs:645`.
   - Change `components/grid.html` lines 9 to 23. `test/grid.html` and `test/grid-form.html` stay. Then run the heap suite and do the pin update.
   - Check: the heap check passes. `cargo test -p recipe-web --all-features --locked grid` passes. The code check passes.
-- [ ] 3.3 (recipe-web) C3a part 3: the template writes the names and row ids from numbers and the path. A row holds one path (`design.md` D6, group 3).
+- [x] 3.3 (recipe-web) C3a part 3: the template writes the names and row ids from numbers and the path. A row holds one path (`design.md` D6, group 3).
   - Red: assert `size_of::<LeafRow>() <= 400` in `grid/size_tests.rs`. Today it is 584.
   - The bound is an estimate. If the compact row misses it by at most 32 B, record the real size in the test and report it.
   - Add `root_label` to `GridView`. `LeafRow.path` holds the shown path, and the row header writes the root label for the empty path.
@@ -142,11 +142,11 @@ Terms of this file:
   - `grid_component_a_row_all_names_the_cell_every_element_in_its_labels` (`components_tests/grid.rs:180`) passes without a change.
   - Change `walk.rs:368-376`, `:402`, `:470`, `:490-493`, the structs of `grid.rs`, and the templates. Then run the heap suite and do the pin update.
   - Check: the heap check passes. `cargo test -p recipe-web --all-features --locked grid` passes. The code check passes.
-- [ ] 3.4 (recipe-web) C3a part 4: the hints and the type become `Copy` views (`design.md` D6, group 4).
+- [x] 3.4 (recipe-web) C3a part 4: the hints and the type become `Copy` views (`design.md` D6, group 4).
   - Red: change the bound of task 3.3 to `size_of::<LeafRow>() <= 288`. The rule of task 3.3 for a miss of at most 32 B applies.
   - Change `grid/texts.rs:9-75`, `walk.rs:415-431`, the structs of `grid.rs`, and the templates. Then run the heap suite and do the pin update.
   - Check: the heap check passes. `cargo test -p recipe-web --all-features --locked grid` passes. The code check passes.
-- [ ] 3.5 (recipe-web) C2e: `ready` drops `value` before it calls `limit_list` when a line exists.
+- [x] 3.5 (recipe-web) C2e: `ready` drops `value` before it calls `limit_list` when a line exists.
   - Red: set the `render_peak` of the four round 1 pins of `largest_refused_tests.rs` to the target, 60 959 672.
   - Red run: `largest_refused_page_en`. It fails at 62 245 184 or more, by about 236 936 B (`design.md`, Decided Question 1).
   - A red run that passes shows that the target is met already. Then stop and report.
@@ -158,7 +158,7 @@ Terms of this file:
 
 ## 4. Targets
 
-- [ ] 4.1 (docs/adr) Measure both targets and record the result in ADR-0226.
+- [x] 4.1 (docs/adr) Measure both targets and record the result in ADR-0226.
   - No red test: the task changes no code. The heap suite and the comparisons below are its checks.
   - Run the heap suite on the branch with every other task. Take each raw measured render peak from the shard logs, without `PEAK_SLACK`.
   - Compare the largest render peak of `largest_page_en`, `largest_page_pl`, and `largest_page_fragment_pl` with 49 653 707.

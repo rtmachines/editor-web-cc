@@ -3,7 +3,7 @@
 //! Only an array that does not stand inside a group splits into groups. An array inside a group
 //! shows all its rows inside that group and has no toggle of its own.
 
-use recipe_domain::plant::{LeafPath, Primitive, TypeTree};
+use recipe_domain::plant::{Primitive, TypeTree};
 
 use super::grid::{GridBody, GridRow, GridSource, GridView, LimitTexts, ValueTexts};
 use super::tree_kit::Kit;
@@ -133,7 +133,7 @@ fn grid_an_array_member_of_a_struct_outside_a_group_splits_into_groups() {
 #[test]
 fn grid_the_row_all_and_the_mode_row_of_a_nested_type_level_stand_inside_the_group() {
     let limits = vec![LimitTexts {
-        path: LeafPath::parse("[1].arr[*]").unwrap(),
+        path: "[1].arr[*]".to_owned(),
         min: "1".to_owned(),
         max: "5".to_owned(),
         max_length: String::new(),

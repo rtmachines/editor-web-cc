@@ -228,8 +228,8 @@ const ALL_HTMX_PL: Pin = Pin {
     name: "largest_cap_all_htmx_pl",
     len: 48_004_340,
     sha256: "be872cd5a8119186b1685f538bfac7ccbb890a2a64a1ffd0a33067399cd7f3d9",
-    request_peak: 85_535_890,
-    render_peak: 82_273_386,
+    request_peak: 76_038_426,
+    render_peak: 72_775_922,
 };
 
 /// The answer to the switch of `limit_mode` to the element rows, HTMX answer.
@@ -237,8 +237,8 @@ const SWITCH_HTMX_PL: Pin = Pin {
     name: "largest_cap_switch_htmx_pl",
     len: 56_677_591,
     sha256: "052f398015a6865c57fd72d77c208993f90fd079e02d48aeaea35a301e2356e2",
-    request_peak: 88_295_509,
-    render_peak: 85_032_983,
+    request_peak: 76_324_409,
+    render_peak: 73_061_883,
 };
 
 #[tokio::test]

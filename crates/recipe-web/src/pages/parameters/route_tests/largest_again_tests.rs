@@ -375,8 +375,8 @@ const NOTICE_PAGE_PL: Pin = Pin {
     name: "largest_again_notice_page_pl",
     len: 22_453_500,
     sha256: "229d28e748294ef94505dab2fa4fb01d17759db6a5406ae1116e0416c806b53f",
-    request_peak: 218_483_358,
-    render_peak: 106_203_308,
+    request_peak: 187_025_150,
+    render_peak: 36_382_410,
 };
 
 /// The notice of a new type, HTMX answer.
@@ -384,8 +384,8 @@ const NOTICE_HTMX_PL: Pin = Pin {
     name: "largest_again_notice_htmx_pl",
     len: 22_451_039,
     sha256: "bd55cf17389113f1200fa507bc6cb67439fba38701b21f9a0dc67e45307f6a84",
-    request_peak: 218_483_358,
-    render_peak: 106_203_308,
+    request_peak: 187_025_150,
+    render_peak: 36_379_516,
 };
 
 /// The refused command, page without `HX-Request`.
@@ -394,7 +394,7 @@ const REFUSED_PAGE_PL: Pin = Pin {
     len: 22_519_615,
     sha256: "38fd94dbd42025ec30ba5ba1a60f7cec6cfe14b614c9fc14ba71d8c620fa334f",
     request_peak: 243_761_195,
-    render_peak: 106_203_310,
+    render_peak: 45_041_692,
 };
 
 /// The refused command, HTMX answer.
@@ -403,7 +403,7 @@ const REFUSED_HTMX_PL: Pin = Pin {
     len: 22_517_431,
     sha256: "0434661750169f37bf7969d1f7d1c39f5fa494f83862a9c3231b5ead6630948e",
     request_peak: 243_763_059,
-    render_peak: 106_203_310,
+    render_peak: 45_036_039,
 };
 
 #[tokio::test]

@@ -16,15 +16,17 @@ use super::limits::{LimitSet, LimitTexts};
 use super::{GridRow, GridSource, GridView, ValueTexts};
 use crate::i18n::{Bundles, Lang};
 use crate::pages::Texts;
+use crate::pages::parameters::fields::SentLimit;
 use crate::pages::parameters::tree_kit::{
-    Kit, array_tree, primitive_tree, string_tree, zones_tree,
+    Kit, array_tree, primitive_tree, stored_texts, string_tree, zones_tree,
 };
 use crate::settings::LIMIT_TEXT_MAX;
+use crate::test_support::heap::peak_in;
 
 /// Build one limit row of texts.
 fn limit(path: &str, min: &str, max: &str) -> LimitTexts {
     LimitTexts {
-        path: LeafPath::parse(path).unwrap(),
+        path: path.to_owned(),
         min: min.to_owned(),
         max: max.to_owned(),
         max_length: String::new(),
@@ -366,6 +368,93 @@ fn stored_bound_text_fits_the_cap() {
         .iter()
         .max_by_key(|(_label, text)| text.len())
         .unwrap();
-    // The longest text is the canonical `LTIME` literal of 35 bytes (`design.md`, C1).
+    // The longest text is the canonical `LTIME` literal of 35 bytes (ADR-0225, the `LTIME` row).
     assert_eq!(longest.len(), 35, "{longest}");
+}
+
+#[test]
+fn value_texts_from_stored_moves_each_nonempty_text() {
+    // Arrange
+    let tree = array_tree(Primitive::Int, &[(1, 3)]);
+    let texts = stored_texts(&tree, "[100,200,300]");
+    let before: Vec<(String, *const u8, usize)> = texts
+        .iter()
+        .map(|leaf| (leaf.path.to_string(), leaf.text.as_ptr(), leaf.text.len()))
+        .collect();
+
+    // Act
+    let values = ValueTexts::from_stored(texts);
+
+    // Assert
+    assert_eq!(before.len(), 3);
+    for (path, pointer, length) in before {
+        assert_ne!(length, 0, "{path}");
+        assert_eq!(values.get(&path).as_ptr(), pointer, "{path}");
+    }
+}
+
+/// The count of sent limit rows of the memory test of `LimitTexts::from_sent`.
+const SENT_ROWS: usize = 1_024;
+/// The count of segments of the path of each sent row. The text of one segment has 4 B.
+const SENT_SEGMENTS: usize = 32;
+/// The peak that `LimitTexts::from_sent` may use for each row, in bytes (ADR-0226 (e)).
+const SENT_ROW_PEAK: usize = 256;
+/// The count of distinct values of one varying segment. Two such segments number 1 024 rows.
+const SENT_SEGMENT_VALUES: usize = 32;
+/// The lowest value of a varying segment. Every value has two digits, so each segment keeps 4 B.
+const SENT_SEGMENT_BASE: usize = 10;
+
+/// One sent row with a 128-byte path, whose first two segments hold the index, so no two rows share a path.
+fn sent_row(index: usize) -> SentLimit {
+    let high = SENT_SEGMENT_BASE
+        .checked_add(index / SENT_SEGMENT_VALUES)
+        .unwrap();
+    let low = SENT_SEGMENT_BASE
+        .checked_add(index % SENT_SEGMENT_VALUES)
+        .unwrap();
+    let tail = "[10]".repeat(SENT_SEGMENTS - 2);
+    SentLimit {
+        index,
+        leaf_path: LeafPath::parse(&format!("[{high}][{low}]{tail}")).unwrap(),
+        min: String::new(),
+        max: String::new(),
+        max_length: String::new(),
+    }
+}
+
+#[test]
+fn grid_limits_a_row_with_a_leading_zero_in_its_path_is_found_by_the_canonical_text() {
+    let tree = array_tree(Primitive::Int, &[(1, 5)]);
+    // A literal row that keeps the sent text: `from_sent` could not produce it.
+    let sent = LimitTexts {
+        path: "[01]".to_owned(),
+        ..limit("[1]", "1", "5")
+    };
+    let set = LimitSet::new(&tree, vec![sent], None);
+
+    let row = set.get("[1]").expect("the row of `[1]`");
+
+    assert_eq!(row.path.to_string(), "[1]");
+    assert_eq!(row.min, "1");
+    assert_eq!(row.max, "5");
+}
+
+#[test]
+#[ignore = "measurement test: run alone with --ignored --test-threads=1"]
+fn grid_limits_from_sent_holds_the_path_text_of_each_row_within_256_bytes() {
+    let sent: Vec<SentLimit> = (0..SENT_ROWS).map(sent_row).collect();
+
+    let (rows, peak) = peak_in(|| LimitTexts::from_sent(&sent));
+
+    let bound = SENT_ROWS * SENT_ROW_PEAK;
+    assert!(peak <= bound, "peak {peak} exceeds bound {bound}");
+    assert_eq!(rows.len(), SENT_ROWS);
+    let distinct: std::collections::HashSet<&str> =
+        rows.iter().map(|row| row.path.as_str()).collect();
+    assert_eq!(distinct.len(), SENT_ROWS);
+    for (row, expected) in rows.iter().zip(&sent) {
+        let expected = expected.leaf_path.to_string();
+        assert_eq!(expected.len(), SENT_SEGMENTS * 4);
+        assert_eq!(row.path, expected);
+    }
 }

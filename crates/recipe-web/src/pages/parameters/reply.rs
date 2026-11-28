@@ -300,8 +300,10 @@ fn stored_fault_errors(
     let stored = StoredParts::of(form).map_err(|_fault| WebError::Internal { request_id })?;
     Ok(match stored {
         Some(stored) => {
-            let echo = SentEcho::new(&stored, grid, &shown.texts.s7_address);
-            echoed_fault_errors(ctx.texts(), &form.rule_faults, grid, &echo)
+            match SentEcho::for_faults(&form.rule_faults, &stored, grid, &shown.texts.s7_address) {
+                Some(echo) => echoed_fault_errors(ctx.texts(), &form.rule_faults, grid, &echo),
+                None => FormErrors::default(),
+            }
         }
         None => fault_errors(ctx.texts(), &form.rule_faults, grid),
     })

@@ -19,7 +19,7 @@ fn limit(path: &str) -> LimitTexts {
 /// Build one limit row of the bounds `min` to `max`.
 fn bounded(path: &str, min: &str, max: &str) -> LimitTexts {
     LimitTexts {
-        path: LeafPath::parse(path).unwrap(),
+        path: path.to_owned(),
         min: min.to_owned(),
         max: max.to_owned(),
         max_length: String::new(),
@@ -215,4 +215,104 @@ fn grid_index_levels_a_switch_to_a_limit_per_element_of_a_type_level_makes_at_mo
     assert!(set.get("[7][*]").is_none());
     assert!(set.is_each("[7][*]"));
     assert!(set.visits() <= VISIT_BOUND, "{} visits", set.visits());
+}
+
+/// Resolve `ARRAY[-2..2] OF INT`, an array with a negative lower bound.
+fn negative_tree() -> TypeTree {
+    let mut kit = Kit::new();
+    let int = kit.primitive(Primitive::Int);
+    let root = kit.array(int, &[(-2, 2)]);
+    kit.tree(root)
+}
+
+/// Resolve `ARRAY[1..2, 1..3] OF INT`, a two-dimensional array.
+fn plane_tree() -> TypeTree {
+    let mut kit = Kit::new();
+    let int = kit.primitive(Primitive::Int);
+    let root = kit.array(int, &[(1, 2), (1, 3)]);
+    kit.tree(root)
+}
+
+/// Resolve `ARRAY[1..2] OF ST_P`. `ST_P` has the members `a` and `ab`.
+/// Both are `ARRAY[1..3] OF INT`.
+fn members_tree() -> TypeTree {
+    let mut kit = Kit::new();
+    let int = kit.primitive(Primitive::Int);
+    let list = kit.array(int, &[(1, 3)]);
+    let pair = kit.structure("ST_P", &[("a", list), ("ab", list)]);
+    let root = kit.array(pair, &[(1, 2)]);
+    kit.tree(root)
+}
+
+/// Resolve `ARRAY[1..3] OF ST_V`. `ST_V.v` is `ARRAY[1..3] OF INT`.
+fn lists_tree() -> TypeTree {
+    let mut kit = Kit::new();
+    let int = kit.primitive(Primitive::Int);
+    let list = kit.array(int, &[(1, 3)]);
+    let item = kit.structure("ST_V", &[("v", list)]);
+    let root = kit.array(item, &[(1, 3)]);
+    kit.tree(root)
+}
+
+/// Build one blank limit row, which holds no bound.
+fn blank(path: &str) -> LimitTexts {
+    bounded(path, "", "")
+}
+
+/// Assert the mode of each level of `cases` for the limit rows `rows` of `tree`.
+///
+/// Each blank row of `rows` must survive in the set, so that no copy of a mixed level removes it.
+fn assert_tree_modes(tree: &TypeTree, rows: Vec<LimitTexts>, cases: &[(&str, bool)]) {
+    let blank_paths: Vec<String> = rows
+        .iter()
+        .filter(|row| row.min.is_empty() && row.max.is_empty())
+        .map(|row| row.path.clone())
+        .collect();
+    let set = LimitSet::new(tree, rows, None);
+    for path in &blank_paths {
+        assert!(set.get(path).is_some(), "blank row lost: {path}");
+    }
+    for (level, each) in cases {
+        assert_eq!(set.is_each(level), *each, "level: {level}");
+    }
+}
+
+#[test]
+fn grid_index_levels_a_negative_index_next_to_a_blank_row_gives_a_limit_per_element() {
+    let rows = vec![blank("[*]"), limit("[-1]")];
+    assert_tree_modes(&negative_tree(), rows, &[("[*]", true)]);
+}
+
+#[test]
+fn grid_index_levels_a_blank_row_alone_gives_no_limit_per_element() {
+    let rows = vec![blank("[*]")];
+    assert_tree_modes(&negative_tree(), rows, &[("[*]", false)]);
+}
+
+#[test]
+fn grid_index_levels_an_index_of_two_dimensions_next_to_a_blank_row_gives_a_limit_per_element() {
+    let rows = vec![blank("[*]"), limit("[1,2]")];
+    assert_tree_modes(&plane_tree(), rows, &[("[*]", true)]);
+}
+
+#[test]
+fn grid_index_levels_the_member_ab_is_no_index_level_of_the_member_a() {
+    let rows = vec![blank("[*].a[*]"), blank("[*].ab[*]"), limit("[*].ab[2]")];
+    let cases = [("[*].a[*]", false), ("[*].ab[*]", true)];
+    assert_tree_modes(&members_tree(), rows, &cases);
+}
+
+#[test]
+fn grid_index_levels_the_member_a_is_no_index_level_of_the_member_ab() {
+    let rows = vec![blank("[*].a[*]"), limit("[*].a[2]"), blank("[*].ab[*]")];
+    let cases = [("[*].a[*]", true), ("[*].ab[*]", false)];
+    assert_tree_modes(&members_tree(), rows, &cases);
+}
+
+#[test]
+fn grid_index_levels_bound_rows_of_one_type_level_stay_mixed_next_to_a_bound_index_row() {
+    let rows = vec![limit("[1].v[*]"), limit("[3].v[*]"), limit("[2].v[1]")];
+    let set = LimitSet::new(&lists_tree(), rows, None);
+    assert!(set.is_mixed("[*].v[*]"));
+    assert!(!set.is_mixed("[*]"));
 }

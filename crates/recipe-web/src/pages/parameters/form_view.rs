@@ -116,9 +116,12 @@ impl<'a> GridTexts<'a> {
     pub(crate) fn stored(view: &'a ParameterView) -> Result<Self, ValueFault> {
         let tree = view.tree.as_ref().ok_or(ValueFault::WrongTree)?;
         let value = ParameterValue::try_from((&view.parameter.value, tree))?;
+        let texts = value.texts(tree)?;
+        // The value is not needed after its texts. The drop frees it before the limit texts.
+        drop(value);
         Ok(Self {
             tree,
-            values: ValueTexts::from_stored(&value.texts(tree)?),
+            values: ValueTexts::from_stored(texts),
             limits: LimitTexts::from_stored(tree, &view.parameter.limits),
             toggle: None,
         })
@@ -226,7 +229,10 @@ impl StoredParts {
 
     /// Return the stored text of a rule field. The address text is `address`.
     fn text_of(&self, field: &RuleField) -> Option<&str> {
-        let limit = |path: &LeafPath| self.limits.iter().find(|row| row.path == *path);
+        let limit = |path: &LeafPath| {
+            let text = path.to_string();
+            self.limits.iter().find(|row| row.path == text)
+        };
         match field {
             RuleField::Value(path) => self.values.get(&path.to_string()).map(String::as_str),
             RuleField::LimitMin(path) => limit(path).map(|row| row.min.as_str()),
@@ -239,7 +245,7 @@ impl StoredParts {
 /// The check of a sent form against the stored parts: does an input still show the stored text?
 pub(crate) struct SentEcho<'a> {
     stored: &'a StoredParts,
-    inputs: BTreeMap<&'a str, &'a str>,
+    inputs: BTreeMap<String, &'a str>,
     address: &'a str,
 }
 
@@ -251,6 +257,17 @@ impl<'a> SentEcho<'a> {
             inputs: grid.input_texts(),
             address,
         }
+    }
+
+    /// Build the check only when `faults` has a line to match, so a clean parameter
+    /// allocates nothing.
+    pub(crate) fn for_faults(
+        faults: &[RuleFault],
+        stored: &'a StoredParts,
+        grid: &'a GridView,
+        address: &'a str,
+    ) -> Option<Self> {
+        (!faults.is_empty()).then(|| Self::new(stored, grid, address))
     }
 
     /// Return false when the user changed the part of `field` in the input `input`.
@@ -456,6 +473,8 @@ pub(crate) struct ParameterFormFragment<'a> {
     pub(crate) form: ParameterFormView,
 }
 
+#[cfg(test)]
+mod echo_tests;
 #[cfg(test)]
 mod fault_tests;
 #[cfg(test)]

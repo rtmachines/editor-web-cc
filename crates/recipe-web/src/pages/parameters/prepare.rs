@@ -110,18 +110,22 @@ fn leaf_texts(
     }
 }
 
-/// Build the error answer of a save that a check refused, with the grid of the sent texts.
+/// Build the error answer of a refused save after it drops the leaf texts of the save.
 ///
-/// `limit_error` is true when the limit rows had a bad field. The grid then gives the input of the
-/// line of each bad maximum length.
-fn refuse_checked(
+/// Solves the problem that the refused form and the leaf texts would otherwise live at the same
+/// time (ADR-0226 (c) and (h)). The step takes `value` by value and drops it first.
+/// Then it builds the grid of the sent texts and parses the limit rows against that grid.
+/// The line of each bad maximum length names its input. `ready` calls this step at once when a
+/// field line exists, before the first parse of the limit rows.
+pub(super) fn refuse_dropping(
     ctx: Ctx<'_>,
     (form, sent, previewed): (&ParameterForm, &SentFields, Option<&TypeExpr>),
     mut lines: Vec<FieldError>,
-    limit_error: bool,
+    value: Option<LeafTexts>,
 ) -> WebError {
+    drop(value);
     let shown = sent_shown(ctx, form, sent, previewed);
-    if limit_error && let Err(bad) = sent.limit_list(shown.grid.as_ref()) {
+    if let Err(bad) = sent.limit_list(shown.grid.as_ref()) {
         lines.extend(bad);
     }
     match NonEmpty::try_from(lines) {
@@ -146,10 +150,14 @@ async fn ready(
     let mut lines = checked.lines;
     lines.extend(loaded.line);
     let value = leaf_texts(&loaded.form, sent, &mut lines)?;
+    let parts = (&loaded.form, sent, loaded.previewed.as_ref());
+    if !lines.is_empty() {
+        return Err(refuse_dropping(ctx, parts, lines, value));
+    }
     let limits = sent.limit_list(None);
-    if !lines.is_empty() || limits.is_err() {
-        let parts = (&loaded.form, sent, loaded.previewed.as_ref());
-        return Err(refuse_checked(ctx, parts, lines, limits.is_err()));
+    if limits.is_err() {
+        drop(limits);
+        return Err(refuse_dropping(ctx, parts, lines, value));
     }
     match (checked.definition, value, limits) {
         (Some(definition), Some(value), Ok(limits)) => Ok(Ready {

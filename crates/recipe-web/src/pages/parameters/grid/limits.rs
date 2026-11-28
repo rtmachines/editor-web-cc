@@ -3,6 +3,7 @@
 
 use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet};
+use std::ops::Bound;
 
 use recipe_domain::plant::{ArrayDimensions, LeafPath, LeafSegment, TypeNode, TypeTree};
 use recipe_domain::recipe::{LeafText, StoredLimit};
@@ -22,11 +23,13 @@ pub(crate) struct ValueTexts(BTreeMap<String, String>);
 
 impl ValueTexts {
     /// Take the texts of a stored value (`ParameterValue::texts`).
-    pub(crate) fn from_stored(texts: &[LeafText]) -> Self {
+    ///
+    /// The function moves each text and frees its leaf path, so no copy of the texts stays.
+    pub(crate) fn from_stored(texts: Vec<LeafText>) -> Self {
         Self(
             texts
-                .iter()
-                .map(|leaf| (leaf.path.to_string(), leaf.text.clone()))
+                .into_iter()
+                .map(|leaf| (leaf.path.to_string(), leaf.text))
                 .collect(),
         )
     }
@@ -50,8 +53,11 @@ impl ValueTexts {
 /// The texts of one limit row of a grid: the leaf path and the three bound inputs.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct LimitTexts {
-    /// The leaf path of the row. It can hold `[*]`.
-    pub(crate) path: LeafPath,
+    /// The canonical text of the leaf path of the row. It can hold `[*]`.
+    ///
+    /// The row holds the text and not a `LeafPath`, because a path of many segments is far
+    /// larger than its text (ADR-0226 (e)). `LimitSet::new` makes the text canonical.
+    pub(crate) path: String,
     /// The text of the minimum.
     pub(crate) min: String,
     /// The text of the maximum.
@@ -86,7 +92,7 @@ impl LimitTexts {
                     })
                 };
                 Self {
-                    path: limit.leaf_path.clone(),
+                    path: limit.leaf_path.to_string(),
                     min: text(limit.min.map(|bound| bound.to_string())),
                     max: text(limit.max.map(|bound| bound.to_string())),
                     max_length: limit
@@ -102,7 +108,7 @@ impl LimitTexts {
         limits
             .iter()
             .map(|row| Self {
-                path: row.leaf_path.clone(),
+                path: row.leaf_path.to_string(),
                 min: row.min.clone(),
                 max: row.max.clone(),
                 max_length: row.max_length.clone(),
@@ -122,10 +128,25 @@ impl LimitTexts {
         let path = LeafPath::parse(path).ok()?;
         path.resolve(tree)?;
         Some(Self {
-            path,
-            ..self.clone()
+            path: path.to_string(),
+            min: self.min.clone(),
+            max: self.max.clone(),
+            max_length: self.max_length.clone(),
         })
     }
+}
+
+/// Return the row with the canonical text of its path and that text as key, or `None` when the
+/// tree has no such leaf.
+///
+/// The key is the `Display` text of the parsed path, so no row can carry a key that is not
+/// canonical (ADR-0226 (e)). The parsed path is dropped at once.
+fn canonical_row(tree: &TypeTree, mut row: LimitTexts) -> Option<(String, LimitTexts)> {
+    let parsed = LeafPath::parse(&row.path).ok()?;
+    parsed.resolve(tree)?;
+    let key = parsed.to_string();
+    row.path.clone_from(&key);
+    Some((key, row))
 }
 
 /// Return a row of the leaf path `path` without a bound, or `None` when the tree has no such leaf.
@@ -133,7 +154,7 @@ fn blank_row_at(tree: &TypeTree, path: &str) -> Option<LimitTexts> {
     let path = LeafPath::parse(path).ok()?;
     path.resolve(tree)?;
     Some(LimitTexts {
-        path,
+        path: path.to_string(),
         min: String::new(),
         max: String::new(),
         max_length: String::new(),
@@ -150,12 +171,11 @@ fn blank_row_at(tree: &TypeTree, path: &str) -> Option<LimitTexts> {
 /// forged form can send any path, so the set keeps only the rows that the type tree holds. A
 /// switch stops at one row per leaf of the tree.
 ///
-/// A forged form can send more rows than the tree has leaves. The set therefore keeps the levels
-/// that hold an index row, so the mode check of each array node is one lookup and no scan.
+/// A forged form can send more rows than the tree has leaves. The set therefore asks the sorted
+/// rows for an index segment at a level with one range lookup, so the mode check of each array
+/// node is no scan.
 pub(super) struct LimitSet {
     rows: BTreeMap<String, LimitTexts>,
-    /// The text before each index segment of a row path, such as `[*].x` of `[*].x[2].v`.
-    index_levels: BTreeSet<String>,
     /// The type levels that hold an index row at one of their array levels (ADR-0223 (c)).
     each_levels: BTreeSet<String>,
     /// The pressed type level and the mode of all its array levels after the switch.
@@ -178,13 +198,10 @@ impl LimitSet {
     pub(super) fn new(tree: &TypeTree, limits: Vec<LimitTexts>, toggle: Option<&LeafPath>) -> Self {
         let rows: BTreeMap<String, LimitTexts> = limits
             .into_iter()
-            .filter(|row| row.path.resolve(tree).is_some())
-            .map(|row| (row.path.to_string(), row))
+            .filter_map(|row| canonical_row(tree, row))
             .collect();
-        let index_levels = index_levels(rows.keys());
         let mut set = Self {
-            each_levels: each_type_levels(&index_levels),
-            index_levels,
+            each_levels: each_type_levels(rows.keys()),
             rows,
             pressed: None,
             unequal: 0,
@@ -241,12 +258,13 @@ impl LimitSet {
                 .flat_map(|(path, _row)| index_prefixes(path))
                 .map(each_type_level),
         );
-        let all: BTreeSet<String> = self
-            .rows
-            .iter()
-            .filter(|(_path, row)| row.has_bound())
-            .flat_map(|(path, _row)| all_type_levels(path))
-            .collect();
+        let mut all = BTreeSet::new();
+        all.extend(
+            self.rows
+                .iter()
+                .filter(|(_path, row)| row.has_bound())
+                .flat_map(|(path, _row)| all_type_levels(path)),
+        );
         all.intersection(&each).cloned().collect()
     }
 
@@ -298,10 +316,9 @@ impl LimitSet {
         }
     }
 
-    /// Recompute the index levels and the per-element type levels after the rows changed.
+    /// Recompute the per-element type levels after the rows changed.
     fn refresh_levels(&mut self) {
-        self.index_levels = index_levels(self.rows.keys());
-        self.each_levels = each_type_levels(&self.index_levels);
+        self.each_levels = each_type_levels(self.rows.keys());
     }
 
     /// Return the count of the array levels of the type level `level` with unequal limits.
@@ -315,12 +332,23 @@ impl LimitSet {
     }
 
     /// Return true when a row holds an index segment right after the prefix of `level`.
+    ///
+    /// An index segment starts with `-` or a digit. Both sort after `*` and `+`, so one range
+    /// lookup finds the first key at or after `<prefix>[+` and skips the keys of `[*]`. The keys
+    /// are canonical (`LimitSet::new`), so this key decides the answer.
     fn has_index_at(&self, level: &str) -> bool {
         let prefix = level.strip_suffix(ALL).unwrap_or(level);
         #[cfg(test)]
         self.checks
             .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        self.index_levels.contains(prefix)
+        let start = format!("{prefix}[+");
+        self.rows
+            .range::<str, _>((Bound::Included(start.as_str()), Bound::Unbounded))
+            .next()
+            .is_some_and(|(key, _row)| {
+                key.strip_prefix(prefix)
+                    .is_some_and(|rest| element_tail(rest).is_some())
+            })
     }
 
     /// Return the count of the prefix checks so far.
@@ -500,13 +528,13 @@ impl LimitSet {
             if group.equal && group.count == elements {
                 let path = format!("{prefix}{ALL}{tail}");
                 if let Some(joined) = group.first.moved_to(tree, &path) {
-                    self.rows.insert(joined.path.to_string(), joined);
+                    self.rows.insert(joined.path.clone(), joined);
                 }
             } else {
                 // An empty `[*]` row keeps the outer index of the group (ADR-0223 (d)).
                 let path = format!("{prefix}{ALL}{tail}");
                 if let Some(empty) = blank_row_at(tree, &path) {
-                    self.rows.insert(empty.path.to_string(), empty);
+                    self.rows.insert(empty.path.clone(), empty);
                 }
                 unequal_levels.insert(prefix);
             }
@@ -612,14 +640,15 @@ fn split_at_level<'p>(path: &'p str, shape: &[&str]) -> Option<LevelCut<'p>> {
     })
 }
 
-/// Return the text before each index segment of each path, such as `[*].x` of `[*].x[2].v`.
+/// Return the type level of each array level that follows an index segment of one of the paths.
 ///
-/// A level `<prefix>[*]` has a limit per element when the set holds its `<prefix>`.
-fn index_levels<'p>(paths: impl Iterator<Item = &'p String>) -> BTreeSet<String> {
-    paths
-        .flat_map(|path| index_prefixes(path))
-        .map(str::to_owned)
-        .collect()
+/// The function inserts each type level at once. It buffers no string for each prefix.
+fn each_type_levels<'p>(paths: impl Iterator<Item = &'p String>) -> BTreeSet<String> {
+    let mut levels = BTreeSet::new();
+    for path in paths {
+        levels.extend(index_prefixes(path).map(each_type_level));
+    }
+    levels
 }
 
 /// Return the borrowed text before each index segment of one path.
@@ -638,14 +667,6 @@ fn each_type_level(prefix: &str) -> String {
     type_level(&format!("{prefix}{ALL}"))
 }
 
-/// Return the type level of each array level that follows one of the index level prefixes.
-fn each_type_levels(index_levels: &BTreeSet<String>) -> BTreeSet<String> {
-    index_levels
-        .iter()
-        .map(|prefix| each_type_level(prefix))
-        .collect()
-}
-
 /// Return the type level of each `[*]` segment of a path, such as `[*].a[*]` of `[1].a[*]`.
 fn all_type_levels(path: &str) -> impl Iterator<Item = String> + '_ {
     path.match_indices(ALL)
@@ -655,12 +676,12 @@ fn all_type_levels(path: &str) -> impl Iterator<Item = String> + '_ {
 /// Return the tail after the index segment that starts `rest`, or `None` without such a segment.
 ///
 /// The segment `[*]` is no index segment. The tail is empty or starts a new segment.
-fn element_tail(rest: &str) -> Option<String> {
+fn element_tail(rest: &str) -> Option<&str> {
     if !rest.starts_with('[') || rest.starts_with(ALL) {
         return None;
     }
     let (_index, tail) = rest.split_once(']')?;
-    (tail.is_empty() || tail.starts_with(['.', '['])).then(|| tail.to_owned())
+    (tail.is_empty() || tail.starts_with(['.', '['])).then_some(tail)
 }
 
 /// Write the index segment of the first element of an array, such as `[1,1]`.
