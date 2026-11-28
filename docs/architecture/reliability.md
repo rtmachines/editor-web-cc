@@ -1215,7 +1215,7 @@ This table is the single source for every numeric setting. A key of the first co
 | `export.basic_permits` | 1. The Basic checks that wait for or hold an Argon2 permit at the same time. The UI logins keep the other 2 of `argon2.permits` (ADR-0109 (n)). `adapter.basic_permits` is the second Basic gate and takes 1 more permit (ADR-0227 (i)) | 7.4, api.md 7.7 |
 | `export.basic_header_max` | 1 024 bytes. The longest `Authorization` header of a Basic route. The parser checks it before it decodes (ADR-0109 (ma)) | api.md 7.7 |
 | `adapter.basic_permits` | 1. The Basic checks of the routes under `/adapter/v1/` that wait for or hold an Argon2 permit at the same time (ADR-0227 (i)) | api.md 7.7, api.md 10 |
-| `machine_link.report_interval` | 10 s. The interval of the status reports that `api.md` 10 asks of the adapter. The editor does not enforce it (ADR-0227 (j)) | api.md 10 |
+| `machine_link.report_interval` | 10 s. The interval of the status reports that `api.md` 10 asks of the adapter. The editor does not enforce it (ADR-0227 (bn)) | api.md 10 |
 | `machine_link.stale_after` | 30 s. This is three times `machine_link.report_interval`. A link state row of this age or older is stale (ADR-0227 (x)) | api.md 10, data-model.md 3.19 |
 | `machine_link.claim_timeout` | 60 s. The time from a load request to its `claim_deadline` (ADR-0227 (af)) | api.md 10, data-model.md 3.20 |
 | `machine_link.result_timeout` | 120 s. The time from a claim to its `result_deadline`, and the lease of each status report of the claimant (ADR-0227 (af), (ag)) | api.md 10, data-model.md 3.20 |
