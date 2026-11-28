@@ -1,6 +1,7 @@
 //! Types of the adapter link (`domain-model.md` section 2.5, ADR-0227).
 
 mod effective;
+mod error;
 mod load_request;
 mod reason;
 mod run_id;
@@ -11,6 +12,7 @@ pub use effective::{
     EffectiveLinkState, EffectiveLoadRequestState, LoadRequestTimes, StoredLinkState,
     effective_link_state, is_link_stale, last_finished_request,
 };
+pub use error::LinkError;
 pub use load_request::{LoadRequestId, LoadRequestState};
 pub use reason::LinkParseReason;
 pub use run_id::AdapterRunId;

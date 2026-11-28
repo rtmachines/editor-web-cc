@@ -25,7 +25,7 @@ fn every_listed_state_parses_and_prints_its_text() {
 fn no_link_is_not_a_stored_state() {
     assert_eq!(
         MachineState::parse("no_link"),
-        Err(LinkParseReason::UnknownState)
+        Err(LinkParseReason::UnknownMachineState)
     );
 }
 
@@ -41,7 +41,7 @@ fn state_text_is_case_and_space_sensitive() {
     ] {
         assert_eq!(
             MachineState::parse(text),
-            Err(LinkParseReason::UnknownState),
+            Err(LinkParseReason::UnknownMachineState),
             "{text:?}"
         );
     }
@@ -51,7 +51,7 @@ proptest! {
     #[test]
     fn every_text_outside_the_four_states_fails(text in ".*") {
         prop_assume!(STATES.iter().all(|(known, _)| *known != text));
-        prop_assert_eq!(MachineState::parse(&text), Err(LinkParseReason::UnknownState));
+        prop_assert_eq!(MachineState::parse(&text), Err(LinkParseReason::UnknownMachineState));
     }
 
     #[test]
@@ -109,4 +109,16 @@ fn run_id_refuses_text_that_is_no_uuid() {
     for text in ["", "not-a-uuid", "6f1c"] {
         assert_eq!(AdapterRunId::parse(text), Err(LinkParseReason::NotUuid));
     }
+}
+
+#[test]
+fn each_parse_reason_names_its_own_value() {
+    let machine = LinkParseReason::UnknownMachineState.to_string();
+    let request = LinkParseReason::UnknownLoadRequestState.to_string();
+    assert!(machine.contains("ready_for_changeover"), "{machine}");
+    assert!(
+        request.contains("pending") && request.contains("released"),
+        "{request}"
+    );
+    assert!(!request.contains("ready_for_changeover"), "{request}");
 }

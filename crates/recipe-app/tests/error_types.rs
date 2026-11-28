@@ -10,11 +10,12 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 /// The public error types of `reliability.md` section 1.1, with the two carriers of ADR-0027.
-const ERROR_TYPES: [&str; 10] = [
+const ERROR_TYPES: [&str; 11] = [
     "PlantError",
     "RecipeError",
     "IdentityError",
     "ExportError",
+    "LinkError",
     "RecipeErrors",
     "DraftError",
     "AppError",

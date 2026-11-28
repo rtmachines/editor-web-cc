@@ -25,14 +25,14 @@ impl MachineState {
     ///
     /// # Errors
     ///
-    /// Returns [`LinkParseReason::UnknownState`] for every other text.
+    /// Returns [`LinkParseReason::UnknownMachineState`] for every other text.
     pub fn parse(text: &str) -> Result<Self, LinkParseReason> {
         match text {
             "ready_for_changeover" => Ok(Self::ReadyForChangeover),
             "running" => Ok(Self::Running),
             "stopped" => Ok(Self::Stopped),
             "fault" => Ok(Self::Fault),
-            _ => Err(LinkParseReason::UnknownState),
+            _ => Err(LinkParseReason::UnknownMachineState),
         }
     }
 

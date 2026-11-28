@@ -209,3 +209,55 @@ fn check_result_fault_codes_are_in_registry() {
         assert!(REGISTRY.contains(&code));
     }
 }
+
+/// The registry text of `reliability.md` (`include_str!` reads the file at build time).
+const RELIABILITY: &str = include_str!("../../../../docs/architecture/reliability.md");
+
+/// The ten codes of `LinkError` below `E-LNK-011` with the HTTP column of their rows (ADR-0227).
+const LINK_REQUEST_CODES: [(ErrorCode, &str, &str); 10] = [
+    (ErrorCode::LNK_001, "E-LNK-001", "409"),
+    (ErrorCode::LNK_002, "E-LNK-002", "409"),
+    (ErrorCode::LNK_003, "E-LNK-003", "409"),
+    (ErrorCode::LNK_004, "E-LNK-004", "404"),
+    (ErrorCode::LNK_005, "E-LNK-005", "409"),
+    (ErrorCode::LNK_006, "E-LNK-006", "409"),
+    (ErrorCode::LNK_007, "E-LNK-007", "409"),
+    (ErrorCode::LNK_008, "E-LNK-008", "409"),
+    (ErrorCode::LNK_009, "E-LNK-009", "422"),
+    (ErrorCode::LNK_010, "E-LNK-010", "422"),
+];
+
+/// Return the cells of the rows of section 1.2 that start with `code`.
+fn rows_of_code(code: &str) -> Vec<Vec<&'static str>> {
+    let start = format!("| `{code}` |");
+    RELIABILITY
+        .lines()
+        .filter(|line| line.starts_with(&start))
+        .map(|line| line.split('|').map(str::trim).collect())
+        .collect()
+}
+
+#[test]
+fn link_codes_have_the_text_form_and_are_in_registry() {
+    for (code, text, _http) in LINK_REQUEST_CODES {
+        assert_eq!(code.as_str(), text);
+        assert_eq!(ErrorCode::find(text), Some(code), "{text}");
+    }
+}
+
+#[test]
+fn link_codes_have_exactly_one_row_with_their_status() {
+    for (_code, text, http) in LINK_REQUEST_CODES {
+        let rows = rows_of_code(text);
+        assert_eq!(rows.len(), 1, "{text}");
+        assert_eq!(rows.first().and_then(|cells| cells.get(3)), Some(&http));
+    }
+}
+
+#[test]
+fn link_range_check_accepts_the_request_and_trigger_ranges() {
+    for code in ["E-LNK-001", "E-LNK-029", "E-LNK-030", "E-LNK-049"] {
+        assert!(in_registry_range(code), "{code}");
+    }
+    assert!(!in_registry_range("E-LNK-050"));
+}

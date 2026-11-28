@@ -184,7 +184,7 @@ Marks: `[opus]` is new normative text (Opus). `[sonnet]` is a Sonnet task. `[mec
   - Red test: `expired` and `unknown` start at their deadline and not 1 second before it.
   - Red test: two finished requests and one lazy expiry give the expiry as the last one. A tie takes the later `requested_at`, then the higher id.
   - Check: `cargo test -p recipe-domain --all-features --locked machine_link`.
-- [ ] 2.6 (recipe-domain, recipe-app, recipe-server, docs/architecture) [sonnet] Write the rows of `E-LNK-001` to `E-LNK-010` of D12 into `reliability.md` §1.2 first. Then add `LinkError` with `code()` and these variants.
+- [x] 2.6 (recipe-domain, recipe-app, recipe-server, docs/architecture) [sonnet] Write the rows of `E-LNK-001` to `E-LNK-010` of D12 into `reliability.md` §1.2 first. Then add `LinkError` with `code()` and these variants.
   - §1.2 also gets `LNK` in the CTX list with its ranges. `error_codes.rs` gets the same rows.
   - Add the module `error_registry/link.rs` and its entry in `SCOPE` of `crates/recipe-server/tests/error_registry.rs`. Add `LinkError` to `ERROR_TYPES` of `crates/recipe-app/tests/error_types.rs`.
   - Red test: the error code table test requires each of the 10 codes once and each variant to map to its row. It requires a `404` row for `E-LNK-004`.

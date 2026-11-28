@@ -2,13 +2,16 @@
 
 use std::fmt;
 
-/// Reason why an input is not a `MachineState`, `AdapterRunId`, or `ReportSeq` (ADR-0025).
+/// Reason why an input is not a value object of the adapter link (ADR-0025).
 ///
-/// Task 2.6 replaces this enum with variants of `LinkError`.
+/// The enum is a parse reason and owns no code, like `ValueFaults` (`reliability.md` section 1.1).
+/// The adapter routes map a refused value to `LinkError::BadBody`, which adds the path of the field.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LinkParseReason {
-    /// The text is none of the four state texts.
-    UnknownState,
+    /// The text is none of the four machine state texts.
+    UnknownMachineState,
+    /// The text is none of the seven stored load request state texts.
+    UnknownLoadRequestState,
     /// The text is not a UUID.
     NotUuid,
     /// The sequence number is below 0.
@@ -20,10 +23,13 @@ pub enum LinkParseReason {
 impl fmt::Display for LinkParseReason {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let text = match self {
-            Self::UnknownState => {
+            Self::UnknownMachineState => {
                 "a machine state is ready_for_changeover, running, stopped, or fault"
             }
-            Self::NotUuid => "an adapter run id is a UUID",
+            Self::UnknownLoadRequestState => {
+                "a load request state is pending, claimed, succeeded, failed, cancelled, expired, or released"
+            }
+            Self::NotUuid => "an identifier is a UUID",
             Self::SeqNegative => "a report sequence number is not negative",
             Self::SeqTooLarge => "a report sequence number is at most 9223372036854775807",
         };

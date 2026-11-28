@@ -59,7 +59,7 @@ Rules:
 
 ### 1.2 Error code registry
 
-Format: `E-<CTX>-<nnn>`. `CTX` names the layer that reports the code: `PLT` (Plant Model), `RCP` (Recipe Management), `IDN` (Identity and Access), `AUD` (Audit), `EXP` (Export), `DB` (storage adapter), `WEB` (HTTP layer and cross-cutting application results). `nnn` is a three-digit number. Ranges: `E-PLT-001..029` and `E-RCP-001..029` for domain variants, `E-PLT-030..049` and `E-RCP-030..049` for database triggers, `E-PLT-050..069` and `E-RCP-050..069` for domain variants after `E-PLT-029` and `E-RCP-029`, `E-IDN-001..019`, `E-AUD-001..009`, `E-EXP-001..009`, `E-DB-001..009`, `E-WEB-001..019`. A number is never reused after a variant is deleted.
+Format: `E-<CTX>-<nnn>`. `CTX` names the layer that reports the code: `PLT` (Plant Model), `RCP` (Recipe Management), `IDN` (Identity and Access), `AUD` (Audit), `EXP` (Export), `DB` (storage adapter), `WEB` (HTTP layer and cross-cutting application results). `nnn` is a three-digit number. Ranges: `E-PLT-001..029` and `E-RCP-001..029` for domain variants, `E-PLT-030..049` and `E-RCP-030..049` for database triggers, `E-PLT-050..069` and `E-RCP-050..069` for domain variants after `E-PLT-029` and `E-RCP-029`, `E-IDN-001..019`, `E-AUD-001..009`, `E-EXP-001..009`, `E-DB-001..009`, `E-WEB-001..019`. The context `LNK` (Machine Link, ADR-0227) uses `E-LNK-001..029` for domain variants and `E-LNK-030..049` for database triggers. A number is never reused after a variant is deleted.
 
 The registry lives in `crates/recipe-domain/src/error_codes.rs` as one constant table. A test in `recipe-server` collects the `code()` of every variant of every crate and checks that each code is unique and present in the table.
 
@@ -175,6 +175,16 @@ Message templates are English, ASD-STE100. `{…}` marks a value from the varian
 | `E-EXP-003` | `ExportError::VersionNotExportable { reference, number }` | 409 | Version {number} of recipe {reference} is a draft or was discarded. Only approved and retired versions can be exported. |
 | `E-EXP-004` | `ExportError::Serialize` | 500 | The server cannot create the export document. Contact the administrator. Reference: {request_id}. |
 | `E-EXP-005` | `ExportError::EmptyScope { reference, number, path }` | 404 | Version {number} of recipe {reference} has no parameter in unit {path} or below it. |
+| `E-LNK-001` | `LinkError::NoFreshReport { machine }` | 409 | Machine {machine} has no fresh status report. Wait until the adapter sends a report. |
+| `E-LNK-002` | `LinkError::MachineNotReady { machine }` | 409 | Machine {machine} does not report ready for changeover. Wait until the machine is ready. |
+| `E-LNK-003` | `LinkError::LoadRequestActive { machine }` | 409 | Machine {machine} has an active load request. Wait until the request ends. |
+| `E-LNK-004` | `LinkError::LoadRequestNotFound` | 404 | The load request does not exist. |
+| `E-LNK-005` | `LinkError::ClaimDeadlinePassed` | 409 | The claim deadline of the load request passed. |
+| `E-LNK-006` | `LinkError::LoadRequestNotPending` | 409 | The load request is not pending. |
+| `E-LNK-007` | `LinkError::ResultDiffers` | 409 | The load request already has a different result. |
+| `E-LNK-008` | `LinkError::ResultWithoutClaim` | 409 | The load request has no claim, so it cannot get a result. |
+| `E-LNK-009` | `LinkError::BadBody { path }` | 422 | The request body is not valid. |
+| `E-LNK-010` | `LinkError::BadEntryList` | 422 | The report has no entry, too many entries, or a machine code twice. |
 | `E-DB-001` | `StorageError::Deadlock` | 503 | Another operation holds a lock on the same data. Try again. Reference: {request_id}. |
 | `E-DB-002` | `StorageError::StatementTimeout` | 503 | The operation took too long and was stopped. Try again. Reference: {request_id}. |
 | `E-DB-003` | `StorageError::Constraint { code: "E-DB-003", .. }` | 409 | The change violates a database rule. Reference: {request_id}. |

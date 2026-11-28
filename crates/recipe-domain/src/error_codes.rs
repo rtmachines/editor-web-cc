@@ -189,6 +189,26 @@ impl ErrorCode {
     pub const IDN_011: Self = Self::new("E-IDN-011");
     /// E-IDN-012, `IdentityError::ThrottlePolicyInvalid`.
     pub const IDN_012: Self = Self::new("E-IDN-012");
+    /// E-LNK-001, `LinkError::NoFreshReport`.
+    pub const LNK_001: Self = Self::new("E-LNK-001");
+    /// E-LNK-002, `LinkError::MachineNotReady`.
+    pub const LNK_002: Self = Self::new("E-LNK-002");
+    /// E-LNK-003, `LinkError::LoadRequestActive`.
+    pub const LNK_003: Self = Self::new("E-LNK-003");
+    /// E-LNK-004, `LinkError::LoadRequestNotFound`.
+    pub const LNK_004: Self = Self::new("E-LNK-004");
+    /// E-LNK-005, `LinkError::ClaimDeadlinePassed`.
+    pub const LNK_005: Self = Self::new("E-LNK-005");
+    /// E-LNK-006, `LinkError::LoadRequestNotPending`.
+    pub const LNK_006: Self = Self::new("E-LNK-006");
+    /// E-LNK-007, `LinkError::ResultDiffers`.
+    pub const LNK_007: Self = Self::new("E-LNK-007");
+    /// E-LNK-008, `LinkError::ResultWithoutClaim`.
+    pub const LNK_008: Self = Self::new("E-LNK-008");
+    /// E-LNK-009, `LinkError::BadBody`.
+    pub const LNK_009: Self = Self::new("E-LNK-009");
+    /// E-LNK-010, `LinkError::BadEntryList`.
+    pub const LNK_010: Self = Self::new("E-LNK-010");
 
     /// E-DB-001, `StorageError::Deadlock`.
     pub const DB_001: Self = Self::new("E-DB-001");
@@ -342,6 +362,16 @@ pub const REGISTRY: &[ErrorCode] = &[
     ErrorCode::IDN_010,
     ErrorCode::IDN_011,
     ErrorCode::IDN_012,
+    ErrorCode::LNK_001,
+    ErrorCode::LNK_002,
+    ErrorCode::LNK_003,
+    ErrorCode::LNK_004,
+    ErrorCode::LNK_005,
+    ErrorCode::LNK_006,
+    ErrorCode::LNK_007,
+    ErrorCode::LNK_008,
+    ErrorCode::LNK_009,
+    ErrorCode::LNK_010,
     ErrorCode::PLT_001,
     ErrorCode::PLT_002,
     ErrorCode::PLT_003,
@@ -466,6 +496,7 @@ fn in_registry_range(code: &str) -> bool {
     };
     match context {
         "PLT" | "RCP" => (1..=69).contains(&number),
+        "LNK" => (1..=49).contains(&number),
         "IDN" | "WEB" => (1..=19).contains(&number),
         "AUD" | "EXP" | "DB" => (1..=9).contains(&number),
         _ => false,

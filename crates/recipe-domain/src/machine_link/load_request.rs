@@ -72,7 +72,7 @@ impl LoadRequestState {
     ///
     /// # Errors
     ///
-    /// Returns [`LinkParseReason::UnknownState`] for every other text, also for `unknown`.
+    /// Returns [`LinkParseReason::UnknownLoadRequestState`] for every other text, also for `unknown`.
     pub fn parse(text: &str) -> Result<Self, LinkParseReason> {
         match text {
             "pending" => Ok(Self::Pending),
@@ -82,7 +82,7 @@ impl LoadRequestState {
             "cancelled" => Ok(Self::Cancelled),
             "expired" => Ok(Self::Expired),
             "released" => Ok(Self::Released),
-            _ => Err(LinkParseReason::UnknownState),
+            _ => Err(LinkParseReason::UnknownLoadRequestState),
         }
     }
 

@@ -84,7 +84,7 @@ fn load_request_state_refuses_unknown_and_effective_only_texts() {
     for text in ["", "unknown", "Pending", " claimed", "claimed ", "no_link"] {
         assert_eq!(
             LoadRequestState::parse(text),
-            Err(LinkParseReason::UnknownState),
+            Err(LinkParseReason::UnknownLoadRequestState),
             "{text:?}"
         );
     }
@@ -119,7 +119,7 @@ proptest! {
     #[test]
     fn load_request_state_text_outside_the_seven_fails(text in ".*") {
         prop_assume!(STATES.iter().all(|(known, _)| *known != text));
-        prop_assert_eq!(LoadRequestState::parse(&text), Err(LinkParseReason::UnknownState));
+        prop_assert_eq!(LoadRequestState::parse(&text), Err(LinkParseReason::UnknownLoadRequestState));
     }
 
     #[test]
