@@ -1,6 +1,6 @@
 # ADR-0051: Audit, history, and security event views
 
-Status: Accepted
+Status: Accepted. Amended by ADR-0227 (item (by): the entity type `load_request` and seven load actions)
 Date: 2026-10-16
 Deciders: project owner
 

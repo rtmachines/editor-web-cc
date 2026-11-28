@@ -55,7 +55,7 @@ Marks: `[opus]` is new normative text (Opus). `[sonnet]` is a Sonnet task. `[mec
   - ADR-0109 (o): the realm `RecipeAdapter realm="adapter"` of the adapter routes. ADR-0122: the permit and the bound of the pre-check of D7.
   - Red test: none, because the task writes no code.
   - Check: `grep -o 'ADR-0[0-9]*' docs/adr/0227-adapter-link.md | sort -u` holds each of the 18 ADRs of D13. `ste-lint.py` gives 0 hard violations on the file.
-- [ ] 1.4 (docs/adr) [sonnet] Copy "Amended by ADR-0227" into the Status line of each ADR of tasks 1.2 and 1.3. Add the index row to `docs/adr/README.md`.
+- [x] 1.4 (docs/adr) [sonnet] Copy "Amended by ADR-0227" into the Status line of each ADR of tasks 1.2 and 1.3. Add the index row to `docs/adr/README.md`.
   - Add an entry "Also 0227" with the amended rule to each topic of the decision map whose rule an amendment item of ADR-0227 changes.
   - These topics are at least "Export", "Pages of machines, units, and UDT types", "Permissions and approval", "Sessions, login, passwords, bootstrap", and "Concurrency".
   - The other topics are "Audit, history, and security event pages", "Deployment, migrations, backup, panic policy, health", and "Frontend".

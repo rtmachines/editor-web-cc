@@ -1,6 +1,6 @@
 # ADR-0122: Bounds of the parameter table check and the version page check
 
-Status: Accepted
+Status: Accepted. Amended by ADR-0227 (item (cg): the pre-check of `RequestRecipeLoad` takes a permit of `export.permits`)
 Date: 2026-11-04
 Deciders: project owner
 

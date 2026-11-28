@@ -1,6 +1,6 @@
 # ADR-0015: Concurrency and locking model
 
-Status: Accepted. Amended by ADR-0096 (the isolation and the retry of `SetUserRole` and `DeactivateUser`)
+Status: Accepted. Amended by ADR-0096 (the isolation and the retry of `SetUserRole` and `DeactivateUser`). Amended by ADR-0227 (item (bt): two child rows of the machine in the lock order, and the fifth write port `MachineLinkStore::record`)
 Date: 2026-10-12
 Deciders: project owner
 

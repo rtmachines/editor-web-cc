@@ -1,6 +1,6 @@
 # ADR-0013: Fixed role-based permissions checked in each use case
 
-Status: Accepted. Amended by ADR-0022 (separation of duties, Forbidden recorded in security_event) and ADR-0029 (failed record of a Forbidden event). Amended by ADR-0109 (the fourth role `ExportClient` of a technical account). Amended by ADR-0046 (a form route runs its form query first)
+Status: Accepted. Amended by ADR-0022 (separation of duties, Forbidden recorded in security_event) and ADR-0029 (failed record of a Forbidden event). Amended by ADR-0109 (the fourth role `ExportClient` of a technical account). Amended by ADR-0046 (a form route runs its form query first). Amended by ADR-0227 (item (br): the Operator, the ProcessEngineer, and the Administrator hold `RecipeLoadRequest`)
 Date: 2026-10-12
 Deciders: project owner
 

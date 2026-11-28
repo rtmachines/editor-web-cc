@@ -1,6 +1,6 @@
 # ADR-0055: Navigation guard of the export routes
 
-Status: Accepted. Amended by ADR-0109 (items (a) and (e): the prefix `/export/`, the guard runs before the Basic check)
+Status: Accepted. Amended by ADR-0109 (items (a) and (e): the prefix `/export/`, the guard runs before the Basic check). Amended by ADR-0227 (item (ca): the navigation guard also runs on the adapter routes)
 Date: 2026-10-22
 Deciders: project owner
 

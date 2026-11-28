@@ -1,6 +1,6 @@
 # ADR-0158: Request state of a form and the message of a lost answer
 
-Status: Accepted
+Status: Accepted. Amended by ADR-0227 (item (ci): `request-state.js` has at most 45 lines and skips a `data-passive` element)
 Date: 2026-11-12
 Deciders: project owner
 
