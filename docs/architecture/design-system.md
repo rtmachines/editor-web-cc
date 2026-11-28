@@ -1,8 +1,8 @@
 # Design System
 
 Status: Accepted (design stage, 2026-10-14)
-Source of requirements: `general-draft.txt` (R10, R36, R39, R40), A44
-Related: `overview.md`, `api.md`, `reliability.md`, ADR-0001, ADR-0012, ADR-0013, ADR-0015, ADR-0036, ADR-0037
+Source of requirements: `general-draft.txt` (R10, R36, R39, R40), A44, A55
+Related: `overview.md`, `api.md`, `reliability.md`, ADR-0001, ADR-0012, ADR-0013, ADR-0015, ADR-0036, ADR-0037, ADR-0227
 
 ## 1. Scope
 
@@ -16,7 +16,7 @@ The values live in `crates/recipe-web/static/app.css` as CSS custom properties o
 The style rules live in two style sheets (ADR-0037):
 
 - `static/app.css` holds the tokens, the fonts, the base elements, the targets, and the focus. It also holds the page layout, the top bar, and the base rules of the fields and the buttons. It holds the utilities `.actions`, `.target-link`, `.data`, and `.htmx-indicator` too. It holds the busy cursor of a form that waits for an answer: `form[aria-busy="true"]` has `cursor: progress` (ADR-0158 (n)). That rule stands beside `.htmx-indicator`, so a form without an indicator also shows its request.
-- `static/components.css` holds the components of sections 10.4 and 10.6 to 10.11, and of sections 10.12, 10.13, and 10.14. It also holds the parts of section 10.5 that step P3.2 adds. These are the select, the checkbox, the list proposals, the repeated rows, and the danger disclosure. It also holds the multi-line text field of section 10.5 (ADR-0112).
+- `static/components.css` holds the components of sections 10.4 and 10.6 to 10.11, and of sections 10.12 to 10.15. It also holds the parts of section 10.5 that step P3.2 adds. These are the select, the checkbox, the list proposals, the repeated rows, and the danger disclosure. It also holds the multi-line text field of section 10.5 (ADR-0112).
 
 Every full page links `app.css` first and `components.css` second. Only `app.css` holds `:root`.
 
@@ -290,17 +290,17 @@ Every icon tag is fixed and complete. `<name>` is the name of the icon in the ic
 | Icon | Meaning | Shape |
 |---|---|---|
 | `status-draft` | Version state `Draft` | Pencil |
-| `status-approved` | Version state `Approved` | Check mark in a circle |
+| `status-approved` | Version state `Approved`. Link state "Running". Loaded recipe "Approved version" (section 10.15) | Check mark in a circle |
 | `status-retired` | Version state `Retired`. State "Archived" of a machine or a unit. State "Deleted" of a recipe (section 9) | Archive box |
 | `user-active` | Active user | Check mark in a circle |
-| `user-inactive` | Inactive user | Slashed circle |
-| `alert-error` | Error message | Octagon with an exclamation mark |
-| `alert-warning` | Warning message. State "Outdated" of a parameter (section 9) | Triangle with an exclamation mark |
-| `alert-info` | Information message | Circle with the letter i |
-| `alert-success` | Success message | Check mark |
+| `user-inactive` | Inactive user. Link state "No link". Load request states "Cancelled", "Expired", and "Released" (section 10.15) | Slashed circle |
+| `alert-error` | Error message. Link state "Fault". Load request state "Failed" (section 10.15) | Octagon with an exclamation mark |
+| `alert-warning` | Warning message. State "Outdated" of a parameter (section 9). Load request state "Unknown result". Loaded recipes "Other version" and "Unknown recipe" (section 10.15) | Triangle with an exclamation mark |
+| `alert-info` | Information message. Load request states "Pending" and "Claimed" (section 10.15) | Circle with the letter i |
+| `alert-success` | Success message. Link state "Ready for changeover". Load request state "Succeeded" (section 10.15) | Check mark |
 | `tree-collapsed` | Collapsed tree node. Closed danger disclosure (section 10.5) | Chevron that points right |
 | `tree-expanded` | Expanded tree node. Open danger disclosure (section 10.5) | Chevron that points down |
-| `diff-limit` | Diff state "Limit changed" (ADR-0050) | Two vertical bars with a dot between them |
+| `diff-limit` | Diff state "Limit changed" (ADR-0050). Link state "Stopped" (section 10.15) | Two vertical bars with a dot between them |
 | `diff-changed` | Diff states "Value changed", "Definition changed", and "Translation changed" (ADR-0050) | Two arrows that point in opposite directions |
 | `diff-added` | Diff state of a parameter that only the new version holds (ADR-0050) | Plus sign in a square |
 | `diff-removed` | Diff state of a parameter that only the old version holds (ADR-0050) | Minus sign in a square |
@@ -326,6 +326,22 @@ The word key is the message id of the word in the `fluent` bundles `pl` and `en`
 | Diff: translation changed (ADR-0050) | `diff-state-translation` | `--color-info-fg`, `--color-info-bg`, `--color-info-edge` | `diff-changed` |
 | Diff: parameter only in the new version (ADR-0050) | `diff-state-added` | `--color-success-fg`, `--color-success-bg`, `--color-success-edge` | `diff-added` |
 | Diff: parameter only in the old version (ADR-0050) | `diff-state-removed` | `--color-retired-fg`, `--color-retired-bg`, `--color-retired-edge` | `diff-removed` |
+| Link: no link (ADR-0227) | `link-state-no-link` | `--color-retired-fg`, `--color-retired-bg`, `--color-retired-edge` | `user-inactive` |
+| Link: ready for changeover (ADR-0227) | `link-state-ready-for-changeover` | `--color-success-fg`, `--color-success-bg`, `--color-success-edge` | `alert-success` |
+| Link: running (ADR-0227) | `link-state-running` | `--color-success-fg`, `--color-success-bg`, `--color-success-edge` | `status-approved` |
+| Link: stopped (ADR-0227) | `link-state-stopped` | `--color-retired-fg`, `--color-retired-bg`, `--color-retired-edge` | `diff-limit` |
+| Link: fault (ADR-0227) | `link-state-fault` | `--color-error-fg`, `--color-error-bg`, `--color-error-edge` | `alert-error` |
+| Load request: pending (ADR-0227) | `load-state-pending` | `--color-info-fg`, `--color-info-bg`, `--color-info-edge` | `alert-info` |
+| Load request: claimed (ADR-0227) | `load-state-claimed` | `--color-info-fg`, `--color-info-bg`, `--color-info-edge` | `alert-info` |
+| Load request: unknown result (ADR-0227) | `load-state-unknown` | `--color-warning-fg`, `--color-warning-bg`, `--color-warning-edge` | `alert-warning` |
+| Load request: succeeded (ADR-0227) | `load-state-succeeded` | `--color-success-fg`, `--color-success-bg`, `--color-success-edge` | `alert-success` |
+| Load request: failed (ADR-0227) | `load-state-failed` | `--color-error-fg`, `--color-error-bg`, `--color-error-edge` | `alert-error` |
+| Load request: cancelled (ADR-0227) | `load-state-cancelled` | `--color-retired-fg`, `--color-retired-bg`, `--color-retired-edge` | `user-inactive` |
+| Load request: expired (ADR-0227) | `load-state-expired` | `--color-retired-fg`, `--color-retired-bg`, `--color-retired-edge` | `user-inactive` |
+| Load request: released (ADR-0227) | `load-state-released` | `--color-retired-fg`, `--color-retired-bg`, `--color-retired-edge` | `user-inactive` |
+| Loaded recipe: approved version (ADR-0227) | `link-loaded-approved` | `--color-success-fg`, `--color-success-bg`, `--color-success-edge` | `status-approved` |
+| Loaded recipe: other version (ADR-0227) | `link-loaded-other` | `--color-warning-fg`, `--color-warning-bg`, `--color-warning-edge` | `alert-warning` |
+| Loaded recipe: unknown recipe (ADR-0227) | `link-loaded-unknown` | `--color-warning-fg`, `--color-warning-bg`, `--color-warning-edge` | `alert-warning` |
 
 | Feedback | Tokens | Icon |
 |---|---|---|
@@ -639,6 +655,65 @@ The diff page and the approval preview group the changes by kind (ADR-0050):
 - On the audit entry page, an `h2` stands before each `pre` element. In the table of the security events, the column header names the `pre` element.
 - A `pre` element has no `tabindex`.
 - The text comes from the template with its escape. No template uses `|safe` (section 12).
+
+### 10.15 Link panel
+
+The link panel of the machine page shows the link state and the load requests of a machine (ADR-0227). The version page holds the load form. ADR-0227 gives the routes, the `hx-*` literals, the poll, and the conditions of each form. This section gives the structure and the look.
+
+Layout of the panel:
+
+- The page of a live machine holds the link panel after the links of the machine and before the heading of the units. The page of an archived machine holds no link panel.
+- The panel starts with an `h2` with the text of the key `link-panel-heading`. The status part and then the action part follow the `h2`.
+- The `h2` stands outside the status part, so a poll never replaces the heading.
+
+The status part `#machine-link-panel`:
+
+- The status part is one `div`. It holds a description list of section 10.11 and the hidden input `machine_id`.
+- The status part has no role and no `aria-live`. A screen reader therefore does not read the status part again at each poll.
+- The list shows these items in this order: the link state, the time of the last report, and the loaded recipe. Then come the active request, the last finished request, and the render time.
+- Each state shows the normal badge of section 10.9 with the row of its state in section 9. A link state and a request state never show by color alone.
+- Some states share one look, for example "Pending" and "Claimed". The word of the badge then tells the states apart, as in the diff states of section 9.
+- The loaded recipe shows the reference number and the version number in `--font-mono`. The badge of its comparison stands after the version number.
+- A request shows the badge of its state, the reference number, and the version number. The reference number and the version number use `--font-mono`.
+- A failed request also shows the word of its reason and the word of its value `written` from the bundles. The vendor code is a number in `--font-mono`.
+- A missing value, for example the time of a report that never came, shows a word from the bundles in `--color-text-muted`.
+- A time uses the format of section 5. The render time lets a person see that a failed poll kept an old status part.
+- When the status part shows "Unknown result" and the action part holds no release form, the status part shows `alert::notice("info", text)` of section 10.6. The text of the key `link-panel-reload-hint` asks the person to reload the page. Read-only mode shows no such notice (ADR-0227).
+
+The terminal status part:
+
+- The terminal status part is the answer to a poll for a machine that changed (ADR-0227). It keeps the `id` `machine-link-panel`, so its swap replaces the status part.
+- It holds only `alert::notice("warning", text)` of section 10.6 with the text of the key `link-panel-machine-changed`. The text says that the machine changed and that the page needs a reload.
+- It holds no `hx-get`, no `hx-trigger`, no description list, and no input `machine_id`. The swap therefore ends the poll.
+- It has no role and no `aria-live`, as the status part.
+
+The action part `#machine-link-actions`:
+
+- The action part is one `div` after the status part. It holds the cancel form, the release form, or no form.
+- The action part is also on the page when it holds no form, because the answers of its forms replace it.
+- The cancel form and the release form do not use the macros of `components/danger.html`, because their `hx-*` literals differ from those macros (ADR-0227).
+
+The cancel form:
+
+- The cancel form is a danger disclosure of section 10.5, because the system cannot undo a cancel.
+- The `summary` shows the text of the key `load-cancel-summary`. The form inside the `details` element holds the notice and the danger button.
+- The notice is `alert::notice("warning", text)` with the id `danger-notice-cancel` (ADR-0110 (d)). The danger button names that id in `aria-describedby`.
+- The danger button names the reference number and the version number of the request.
+
+The release form:
+
+- The release form holds the notice with the instruction to check the machine. The notice is `alert::notice("warning", text)` with the id `danger-notice-release` and the text of the key `load-release-instruction`.
+- After the notice, the form holds a `details` element with a `summary` of the key `load-release-summary`. The danger button stands inside the `details` element.
+- The notice stands outside the `details` element, so the instruction is visible before the person opens the disclosure. The danger button names the notice in `aria-describedby`.
+- The danger button names the reference number and the version number of the request.
+
+The load form of the version page:
+
+- The element `#version-load` stands after the compare form and before the heading of the parameters. An `h2` with the text of the key `version-load-heading` stands before it.
+- `#version-load` holds the load form or the notice of a `Utf8` machine. A page without the form and without the notice holds neither the `h2` nor `#version-load`.
+- The load form holds one primary button of section 10.5 that names the machine code. It is a plain form, not a danger disclosure. Before the claim, `CancelRecipeLoad` can end the request.
+- A success answer holds the fragment of the request before the fresh load form. The fragment shows the badge of the request state and a link with the class `.target-link` to the machine page.
+- The notice of a `Utf8` machine is `alert::notice("info", text)` with the text of the key `load-utf8-unavailable`. It stands where the load form would stand. The permission rule and the read-only rule of the load form also apply to it.
 
 ## 11. Motion and user preferences
 

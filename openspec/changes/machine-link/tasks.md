@@ -138,7 +138,7 @@ Marks: `[opus]` is new normative text (Opus). `[sonnet]` is a Sonnet task. `[mec
   - §7.8: the read-only list of D9. §7.11: the values of D11. Task 6.1 writes the new split of `argon2.permits`.
   - Red test: none, because the task writes no code.
   - Check: the `ste-lint.py` command of `CLAUDE.md` gives 0 hard violations.
-- [ ] 1.18 (docs/architecture) [opus] Write the link panel in `design-system.md`.
+- [x] 1.18 (docs/architecture) [opus] Write the link panel in `design-system.md`.
   - The status part, the terminal status part, the action part, and the icons of each state.
   - The load form with the notice of a `Utf8` machine, the cancel form, and the release form.
   - Red test: none, because the task writes no code.
