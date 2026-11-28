@@ -1,6 +1,6 @@
 # ADR-0226: Memory of the grid build
 
-Status: Accepted. Amends ADR-0223 (its Context line 43 and its section "Measured numbers"). Amends ADR-0225 (its Context line 16 and items (r) and (t)). Amends ADR-0222 (its Context line 20, lines 124 to 125, and line 208)
+Status: Accepted. Amends ADR-0223 (its Context line 43 and its section "Measured numbers"). Amends ADR-0225 (its Context line 16, line 24, and items (r) and (t)). Amends ADR-0222 (its Context line 20, lines 124 to 125, line 127, and line 208)
 Date: 2026-11-28
 Deciders: project owner
 
@@ -100,6 +100,7 @@ The change `limit-text-cap` moved the other memory decisions to a later change (
   - Gain, estimate: the phase of mark 2 falls from 62 245 184 B to about 40 297 344 B. With C3a, the page phase of 55 416 520 B is the refused peak.
   - The margin to the refused target is then 5 543 152 B (estimate). Without C2e, the refused target is likely missed by 1 285 512 B.
   - C2e moves `limit_list` from line 149 of `prepare.rs`.
+  - Task 3.5 folded `refuse_checked` and the flag `limit_error` of item (c) into `refuse_dropping`. The final code has neither of them.
 
 ### The pins
 
@@ -131,9 +132,14 @@ The change `limit-text-cap` moved the other memory decisions to a later change (
   - ADR-0225 (t): the two pins at the cap get new measured values. The section "Measured numbers" of this ADR records them.
 - (n) ADR-0222 Context line 20 cites the lines 148 to 152 of `ready`. C2a moves lines 150 to 152.
   - C2e also moves `limit_list` from line 149. ADR-0222 lines 124 to 125 and line 208 cite that line as the pin of the order of the limit list. The final lines of `prepare.rs` are these:
-  - `ready` starts at line 142. The call of `leaf_texts` is at line 151. The refusal for a field line is at lines 153 and 154.
-  - The call of `limit_list` is at line 156. The refusal for a bad limit list is at lines 157 to 159. The `match` that builds `Ready` starts at line 161.
-  - The step `refuse_dropping` starts at line 119 and calls `limit_list` at line 127.
+  - `ready` starts at line 143. The call of `leaf_texts` is at line 152. The refusal for a field line is at lines 154 and 155.
+  - The call of `limit_list` is at line 157. The refusal for a bad limit list is at lines 158 to
+    160. The `match` that builds `Ready` starts at line 162.
+  - The step `refuse_dropping` starts at line 120 and calls `limit_list` at line 128.
+  - ADR-0222 line 127 says that `refuse_checked` builds the line of the limit row again. That function is gone. `ready` returns `refuse_dropping` at once when a field line exists.
+  - `refuse_dropping` drops the value texts. Then it parses the limit rows once against the grid, so the line of each bad maximum length names its input.
+  - ADR-0225 line 24 cites `refuse_checked` at `prepare.rs:117-124`. That function is gone. `refuse_dropping` at lines 120 to 137 builds the grid of the sent texts of a refused form.
+  - The option lines of ADR-0225 stay a record. Line 123 (Option E) cites the same `prepare.rs:117-124` as the reason to reject that option. The line states no current fact, so this ADR does not amend it.
   - C2a and C2e lower the memory of each round 1 body. ADR-0222 line 207 names this risk. Round 1 stays a report (ADR-0225 (n)).
 - (o) These items keep their text: ADR-0223 (k), (p), (q), and (t), and ADR-0039 (l) and (n).
   - The memory of a grid answer stays at two parts (ADR-0223 (k)). The save builds the grid only when it renders it (ADR-0223 (p)). The HTML and its SHA-256 stay (ADR-0223 (q)).
@@ -202,13 +208,13 @@ The table is for the route fixture of 16 384 leaves. The length is the length of
 
 The targets of item (a):
 
-- The `GET` target is at most 49 653 707 B. The largest render peak of the three pages is 36 498 403 B (`largest_page_en`). The target is met, with a margin of 13 155 304 B.
-- The refused target is at most 60 959 672 B. The largest render peak of the four round 1 answers is 55 420 092 B (`largest_refused_page_en`). The target is met, with a margin of 5 539 580 B.
+- The `GET` target is at most 49 653 707 B. It applies to `largest_page_en`. The render peak of `largest_page_en` is 36 498 403 B. The target is met, with a margin of 13 155 304 B.
+- The refused target is at most 60 959 672 B. It applies to `largest_refused_page_en`. The render peak of `largest_refused_page_en` is 55 420 092 B. The target is met, with a margin of 5 539 580 B.
 
 The pins against the logs, under the reference rule of item (i):
 
 - The suite has 51 pin constants: 26 request peaks and 25 render peaks. A run of 26 answers compares each constant with its log value.
-- 48 constants equal the log value. 22 answers match in both constants, or in the one constant that they have.
+- 48 constants equal the log value. 23 answers match in both constants, or in the one constant that they have.
 - Three request pins are 1 864 B below the log value: `largest_again_refused_page_pl`, `largest_read_save_pl`, and `largest_refused_lines_htmx_pl`.
   - Item (i) names a difference of at most 1 864 B as noise. The pins stay, and each pin is still not above its log value.
 - The answer `largest_save_redirect_pl` has no render pin, because it renders no page. Its request pin equals the log value.
@@ -219,7 +225,7 @@ The upper bound of the held grid of the `GET`:
 - The render peak of `largest_page_en` is 36 498 403 B. Its page length is 22 569 867 B. The difference is 13 928 536 B.
 - The grid is at most 13 928 536 B, because the peak also holds the page and the other data of the render. This is below the page length.
 - The risk of ADR-0223 line 298 ("the row model is larger than the HTML") therefore no longer holds after the change. At `cdca4d2`, the grid held 31 574 502 B against an HTML of 22 569 867 B.
-- The bound is about 0.4 M above the estimate of item (g), which is 13.7 M. The bound is an upper limit and not a measured size of the grid.
+- The bound is about 0.23 M above the estimate of item (g), which is about 13.7 M. The bound is an upper limit and not a measured size of the grid.
 
 ## Consequences
 
@@ -233,13 +239,13 @@ The upper bound of the held grid of the `GET`:
 ### Negative
 
 - The template writes each id at render time. The render does more work for each input, and it holds no id string between two inputs.
-- A target can miss after the last task. This ADR then records the miss, and the owner decides.
+- Closed: a target could miss after the last task. Task 4.1 met both targets. The render peak of `largest_page_en` is 36 498 403 B against 49 653 707 B. The render peak of `largest_refused_page_en` is 55 420 092 B against 60 959 672 B.
 - The change touches the code of `recipe-web` and one function of `recipe-domain` (item (f)). The review of each part is longer than for a pin change.
 
 ### Risks and mitigations
 
-- Risk: without C2e, the refused target is likely missed. The owner accepted C2e. Task 3.5 runs it after C3a.
-- Risk: a `GET` estimate is wrong. Task 4.1 measures it. A miss stops the plan, and the owner decides option (c) of A26.
+- Closed risk: without C2e, the refused target could miss. The owner accepted C2e, and task 3.5 ran it after C3a. The render peak of `largest_refused_page_en` was 55 420 092 B, below the target of 60 959 672 B.
+- Closed risk: the `GET` estimate could be wrong. Task 4.1 measured it. The render peak of `largest_page_en` was 36 498 403 B, below the target of 49 653 707 B.
 - Risk: a wrong query of `has_index_at` changes a mode row.
   - Mitigation: the SHA-256 pins find it. Task 2.1 adds guard cases on trees that resolve their paths, with an index `[-1]`, the members `.a` and `.ab`, and an index `[1,2]`.
 - Risk: C3a writes an id or a name wrong, or changes the order of the fault lines.

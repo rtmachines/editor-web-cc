@@ -56,7 +56,7 @@ pub(crate) struct LimitTexts {
     /// The canonical text of the leaf path of the row. It can hold `[*]`.
     ///
     /// The row holds the text and not a `LeafPath`, because a path of many segments is far
-    /// larger than its text (`design.md` D4). `LimitSet::new` makes the text canonical.
+    /// larger than its text (ADR-0226 (e)). `LimitSet::new` makes the text canonical.
     pub(crate) path: String,
     /// The text of the minimum.
     pub(crate) min: String,
@@ -129,7 +129,9 @@ impl LimitTexts {
         path.resolve(tree)?;
         Some(Self {
             path: path.to_string(),
-            ..self.clone()
+            min: self.min.clone(),
+            max: self.max.clone(),
+            max_length: self.max_length.clone(),
         })
     }
 }
@@ -138,7 +140,7 @@ impl LimitTexts {
 /// tree has no such leaf.
 ///
 /// The key is the `Display` text of the parsed path, so no row can carry a key that is not
-/// canonical (`design.md` D4). The parsed path is dropped at once.
+/// canonical (ADR-0226 (e)). The parsed path is dropped at once.
 fn canonical_row(tree: &TypeTree, mut row: LimitTexts) -> Option<(String, LimitTexts)> {
     let parsed = LeafPath::parse(&row.path).ok()?;
     parsed.resolve(tree)?;
@@ -674,12 +676,12 @@ fn all_type_levels(path: &str) -> impl Iterator<Item = String> + '_ {
 /// Return the tail after the index segment that starts `rest`, or `None` without such a segment.
 ///
 /// The segment `[*]` is no index segment. The tail is empty or starts a new segment.
-fn element_tail(rest: &str) -> Option<String> {
+fn element_tail(rest: &str) -> Option<&str> {
     if !rest.starts_with('[') || rest.starts_with(ALL) {
         return None;
     }
     let (_index, tail) = rest.split_once(']')?;
-    (tail.is_empty() || tail.starts_with(['.', '['])).then(|| tail.to_owned())
+    (tail.is_empty() || tail.starts_with(['.', '['])).then_some(tail)
 }
 
 /// Write the index segment of the first element of an array, such as `[1,1]`.

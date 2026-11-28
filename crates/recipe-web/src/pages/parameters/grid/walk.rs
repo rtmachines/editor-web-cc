@@ -428,15 +428,7 @@ impl<'a> Walk<'a> {
         }
         if let Some(path) = spot.value.filter(|path| *path != spot.limit) {
             row.from_all = self.limit_of_all(spot.limit, is_string);
-            let all = self.ids.get(spot.limit);
-            let found = [
-                (LeafInput::Limit, all.and_then(|ids| ids.limit)),
-                (LeafInput::LimitMax, all.and_then(|ids| ids.limit_max)),
-                (
-                    LeafInput::LimitMaxLength,
-                    all.and_then(|ids| ids.limit_max_length),
-                ),
-            ];
+            let found = limit_inputs_of_all(self.ids.get(spot.limit));
             for (input, id) in found {
                 if let Some(id) = id {
                     self.note(path, input, id);
@@ -512,4 +504,16 @@ impl<'a> Walk<'a> {
         };
         slot.get_or_insert(id);
     }
+}
+
+/// Return the limit input ids of the row `[*]`, so that an element leaf gets them (ADR-0226 (g)).
+fn limit_inputs_of_all(all: Option<&LeafIds>) -> [(LeafInput, Option<InputId>); 3] {
+    [
+        (LeafInput::Limit, all.and_then(|ids| ids.limit)),
+        (LeafInput::LimitMax, all.and_then(|ids| ids.limit_max)),
+        (
+            LeafInput::LimitMaxLength,
+            all.and_then(|ids| ids.limit_max_length),
+        ),
+    ]
 }

@@ -68,6 +68,30 @@ fn summary_of(page: &str) -> &str {
     after.split("</ul>").next().unwrap()
 }
 
+/// Return the target and the error code of each `<li>` item of `summary`, in page order.
+///
+/// Each item is read alone. An item without a link has the target `""`, so it cannot hide.
+fn summary_items(summary: &str) -> Vec<(String, String)> {
+    const LINK: &str = "<a class=\"target-link\" href=\"#";
+    const CODE: &str = "<span class=\"alert-code\">";
+    let until = |text: &str, end: char| text.chars().take_while(|c| *c != end).collect::<String>();
+    let after = |item: &str, marker: &str| {
+        item.split_once(marker)
+            .map_or_else(String::new, |(_before, rest)| rest.to_owned())
+    };
+    summary
+        .split("<li>")
+        .skip(1)
+        .map(|item| {
+            let item = item.split("</li>").next().unwrap_or_default();
+            (
+                until(&after(item, LINK), '"'),
+                until(&after(item, CODE), '<'),
+            )
+        })
+        .collect()
+}
+
 /// Assert that the refused `page` shows every sent leaf row and one mode row for each type level.
 ///
 /// The refusal must keep the whole grid, so a short page with only the `description_en` line
@@ -162,7 +186,11 @@ async fn value_leg_refusal_order() {
     assert!(!fields.contains(&"form"), "{fields:?}");
     assert_grid_rows(&reply.body);
     // An `LDT` row has no `max_length` input, so only the summary lists its line.
+    // The summary has exactly these two items.
     let summary = summary_of(&reply.body);
-    assert!(summary.contains("href=\"#description_en\""));
-    assert!(summary.contains("href=\"#limits-0-max_length\""));
+    let expected = [
+        ("description_en".to_owned(), "E-WEB-008".to_owned()),
+        ("limits-0-max_length".to_owned(), "E-WEB-008".to_owned()),
+    ];
+    assert_eq!(summary_items(summary), expected, "{summary}");
 }

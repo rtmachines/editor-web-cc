@@ -259,6 +259,17 @@ impl<'a> SentEcho<'a> {
         }
     }
 
+    /// Build the check only when `faults` has a line to match, so a clean parameter
+    /// allocates nothing.
+    pub(crate) fn for_faults(
+        faults: &[RuleFault],
+        stored: &'a StoredParts,
+        grid: &'a GridView,
+        address: &'a str,
+    ) -> Option<Self> {
+        (!faults.is_empty()).then(|| Self::new(stored, grid, address))
+    }
+
     /// Return false when the user changed the part of `field` in the input `input`.
     ///
     /// An unknown text on either side keeps the line, because the check has no proof of a change.
@@ -462,6 +473,8 @@ pub(crate) struct ParameterFormFragment<'a> {
     pub(crate) form: ParameterFormView,
 }
 
+#[cfg(test)]
+mod echo_tests;
 #[cfg(test)]
 mod fault_tests;
 #[cfg(test)]

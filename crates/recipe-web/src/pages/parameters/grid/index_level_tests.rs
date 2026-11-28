@@ -233,7 +233,8 @@ fn plane_tree() -> TypeTree {
     kit.tree(root)
 }
 
-/// Resolve `ARRAY[1..2] OF ST_P`. `ST_P` has the members `a` and `ab`. Both are `ARRAY[1..3] OF INT`.
+/// Resolve `ARRAY[1..2] OF ST_P`. `ST_P` has the members `a` and `ab`.
+/// Both are `ARRAY[1..3] OF INT`.
 fn members_tree() -> TypeTree {
     let mut kit = Kit::new();
     let int = kit.primitive(Primitive::Int);
@@ -253,9 +254,24 @@ fn lists_tree() -> TypeTree {
     kit.tree(root)
 }
 
+/// Build one blank limit row, which holds no bound.
+fn blank(path: &str) -> LimitTexts {
+    bounded(path, "", "")
+}
+
 /// Assert the mode of each level of `cases` for the limit rows `rows` of `tree`.
+///
+/// Each blank row of `rows` must survive in the set, so that no copy of a mixed level removes it.
 fn assert_tree_modes(tree: &TypeTree, rows: Vec<LimitTexts>, cases: &[(&str, bool)]) {
+    let blank_paths: Vec<String> = rows
+        .iter()
+        .filter(|row| row.min.is_empty() && row.max.is_empty())
+        .map(|row| row.path.clone())
+        .collect();
     let set = LimitSet::new(tree, rows, None);
+    for path in &blank_paths {
+        assert!(set.get(path).is_some(), "blank row lost: {path}");
+    }
     for (level, each) in cases {
         assert_eq!(set.is_each(level), *each, "level: {level}");
     }
@@ -263,32 +279,32 @@ fn assert_tree_modes(tree: &TypeTree, rows: Vec<LimitTexts>, cases: &[(&str, boo
 
 #[test]
 fn grid_index_levels_a_negative_index_next_to_a_blank_row_gives_a_limit_per_element() {
-    let rows = vec![limit("[*]"), limit("[-1]")];
+    let rows = vec![blank("[*]"), limit("[-1]")];
     assert_tree_modes(&negative_tree(), rows, &[("[*]", true)]);
 }
 
 #[test]
 fn grid_index_levels_a_blank_row_alone_gives_no_limit_per_element() {
-    let rows = vec![limit("[*]")];
+    let rows = vec![blank("[*]")];
     assert_tree_modes(&negative_tree(), rows, &[("[*]", false)]);
 }
 
 #[test]
 fn grid_index_levels_an_index_of_two_dimensions_next_to_a_blank_row_gives_a_limit_per_element() {
-    let rows = vec![limit("[*]"), limit("[1,2]")];
+    let rows = vec![blank("[*]"), limit("[1,2]")];
     assert_tree_modes(&plane_tree(), rows, &[("[*]", true)]);
 }
 
 #[test]
 fn grid_index_levels_the_member_ab_is_no_index_level_of_the_member_a() {
-    let rows = vec![limit("[*].a[*]"), limit("[*].ab[*]"), limit("[*].ab[2]")];
+    let rows = vec![blank("[*].a[*]"), blank("[*].ab[*]"), limit("[*].ab[2]")];
     let cases = [("[*].a[*]", false), ("[*].ab[*]", true)];
     assert_tree_modes(&members_tree(), rows, &cases);
 }
 
 #[test]
 fn grid_index_levels_the_member_a_is_no_index_level_of_the_member_ab() {
-    let rows = vec![limit("[*].a[*]"), limit("[*].a[2]"), limit("[*].ab[*]")];
+    let rows = vec![blank("[*].a[*]"), limit("[*].a[2]"), blank("[*].ab[*]")];
     let cases = [("[*].a[*]", true), ("[*].ab[*]", false)];
     assert_tree_modes(&members_tree(), rows, &cases);
 }

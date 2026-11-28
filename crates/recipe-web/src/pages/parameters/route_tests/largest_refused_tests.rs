@@ -121,7 +121,10 @@ async fn assert_refusal(world: &World, headers: &[(&str, &str)], body: &str, htm
 /// Solves the problem that the handler `save` has no sync step that a test can call alone. The
 /// function reads the body, checks the definition fields, and runs the form query outside the
 /// interval. Inside `peak_in` it repeats the sync tail of `ready` in `prepare.rs`: the leaf texts,
-/// and the refusal step `refuse_dropping`, which drops the texts and parses the limit rows as the handler does.
+/// and the refusal step `refuse_dropping`, which drops the texts and parses the limit rows
+/// as the handler does.
+/// The copy measures the branch with a field line, because `ready` calls `refuse_dropping`
+/// at once only then.
 /// It then calls `answer` of the layer `render_errors`. The caller compares
 /// the length and the hash with the answer of the router, so a drift fails the test.
 pub(super) async fn measure_render(
@@ -151,6 +154,10 @@ pub(super) async fn measure_render(
         let error = {
             let mut lines = checked.lines;
             lines.extend(view.line);
+            assert!(
+                !lines.is_empty(),
+                "the copy measures the branch with a field line"
+            );
             let tree = view.form.preview.as_ref().unwrap();
             let value = sent.leaf_texts(tree).unwrap();
             let parts = (&view.form, &sent, view.previewed.as_ref());

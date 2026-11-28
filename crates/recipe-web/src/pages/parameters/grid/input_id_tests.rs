@@ -1,4 +1,4 @@
-//! Tests of the `Display` text of each kind of input `id` (change `grid-build-memory`, D6).
+//! Tests of the `Display` text of each kind of input `id` (ADR-0226 (g)).
 
 use super::{InputId, LimitField};
 

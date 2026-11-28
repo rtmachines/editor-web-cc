@@ -1,4 +1,4 @@
-//! Size bounds of the grid row model (change `grid-build-memory`, D6).
+//! Size bounds of the grid row model (ADR-0226 (g)).
 
 use std::mem::size_of;
 
@@ -24,6 +24,8 @@ fn leaf_ids_stay_at_most_64_bytes() {
 
 #[test]
 fn leaf_row_stays_at_most_296_bytes() {
+    // The bound is the measured size. It misses the estimate of 288 B by 8 B, within the
+    // 32 B miss rule of task 3.3.
     assert!(
         size_of::<LeafRow>() <= 296,
         "LeafRow is {} B",

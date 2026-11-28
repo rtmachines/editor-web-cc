@@ -169,7 +169,7 @@ fn reason_texts_name_the_limits_of_the_grammar() {
     assert_eq!(distinct.len(), 3);
 }
 
-/// `extended` has no spare capacity (`grid-build-memory` design D5).
+/// `extended` has no spare capacity (ADR-0226 (f)).
 ///
 /// This test depends on the exact allocation of `collect` over a `TrustedLen` chain. `std`
 /// documents an exact capacity only for `Vec::with_capacity`. A later `std` can fail this test

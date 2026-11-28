@@ -99,7 +99,7 @@ impl std::fmt::Display for LimitField {
 }
 
 /// The `id` of one input, as numbers. It replaces a `String` for each input of the grid, so a row
-/// of the walk holds 16 B and not a heap text (change `grid-build-memory`, D6).
+/// of the walk holds 16 B and not a heap text (ADR-0226 (g)).
 ///
 /// `Display` writes the text of the HTML: `value-<n>` or `limits-<i>-<field>`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -159,7 +159,8 @@ pub(crate) struct GridBody {
     pub(crate) rows: Vec<GridRow>,
 }
 
-/// One row of the grid. Every variant is boxed, so each row stays at 16 B (`clippy::large_enum_variant`).
+/// One row of the grid. Every variant is boxed, so each row stays at 16 B
+/// (`clippy::large_enum_variant`).
 pub(crate) enum GridRow {
     /// The row of a leaf or a row `[*]` with the limit inputs of all elements.
     Leaf(Box<LeafRow>),
@@ -179,17 +180,17 @@ impl GridRow {
     }
 
     /// Return the mode row, or `None` for another kind.
-    pub(crate) fn mode(&self) -> Option<&ModeRow> {
+    pub(crate) const fn mode(&self) -> Option<&ModeRow> {
         match self {
-            Self::Mode(row) => Some(row.as_ref()),
+            Self::Mode(row) => Some(&**row),
             Self::Leaf(_) | Self::Toggle(_) => None,
         }
     }
 
     /// Return the toggle row, or `None` for another kind.
-    pub(crate) fn toggle(&self) -> Option<&ToggleRow> {
+    pub(crate) const fn toggle(&self) -> Option<&ToggleRow> {
         match self {
-            Self::Toggle(row) => Some(row.as_ref()),
+            Self::Toggle(row) => Some(&**row),
             Self::Leaf(_) | Self::Mode(_) => None,
         }
     }
@@ -204,7 +205,8 @@ pub(crate) struct LeafRow {
     pub(crate) path: String,
     /// The type of the leaf, for example `STRING(20)`.
     pub(crate) type_text: TypeText,
-    /// The cell "every element" of a row `[*]`. Its `id` is `grid-row-<number>-all`. Its inputs name it in `aria-labelledby`.
+    /// The cell "every element" of a row `[*]`. Its `id` is `grid-row-<number>-all`.
+    /// Its inputs name it in `aria-labelledby`.
     pub(crate) all: Option<AllCell>,
     /// The value input. A row `[*]` has none.
     pub(crate) value: Option<ValueCell>,

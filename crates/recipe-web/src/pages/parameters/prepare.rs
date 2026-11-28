@@ -113,9 +113,10 @@ fn leaf_texts(
 /// Build the error answer of a refused save after it drops the leaf texts of the save.
 ///
 /// Solves the problem that the refused form and the leaf texts would otherwise live at the same
-/// time (`design.md` D2, Decided Question 1). The step takes `value` by value and drops it first.
-/// Then it builds the grid of the sent texts and parses the limit rows again against that grid, so
-/// the line of each bad maximum length names its input.
+/// time (ADR-0226 (c) and (h)). The step takes `value` by value and drops it first.
+/// Then it builds the grid of the sent texts and parses the limit rows against that grid.
+/// The line of each bad maximum length names its input. `ready` calls this step at once when a
+/// field line exists, before the first parse of the limit rows.
 pub(super) fn refuse_dropping(
     ctx: Ctx<'_>,
     (form, sent, previewed): (&ParameterForm, &SentFields, Option<&TypeExpr>),

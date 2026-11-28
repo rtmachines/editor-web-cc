@@ -20,7 +20,8 @@ pub enum LeafSegment {
 /// Return `path` with one more segment, as a new vector.
 ///
 /// Every walk over a type tree or over a value builds the path of a child with this function.
-/// The vector has no spare capacity, because `collect` of this exact-size chain allocates its length.
+/// The vector has no spare capacity, because `collect` of this exact-size chain allocates
+/// its length.
 pub(crate) fn extended(path: &[LeafSegment], segment: LeafSegment) -> Vec<LeafSegment> {
     path.iter()
         .cloned()
