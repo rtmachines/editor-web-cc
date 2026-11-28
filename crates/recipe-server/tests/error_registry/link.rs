@@ -18,6 +18,13 @@ fn name_of(error: &LinkError) -> &'static str {
         LinkError::ResultWithoutClaim => "LinkError::ResultWithoutClaim",
         LinkError::BadBody { .. } => "LinkError::BadBody",
         LinkError::BadEntryList => "LinkError::BadEntryList",
+        LinkError::ReportNotNewer => "LinkError::ReportNotNewer",
+        LinkError::ResultFromOtherAccount => "LinkError::ResultFromOtherAccount",
+        LinkError::VersionNotApproved => "LinkError::VersionNotApproved",
+        LinkError::VersionNotLoadable => "LinkError::VersionNotLoadable",
+        LinkError::ReportedByOtherRun => "LinkError::ReportedByOtherRun",
+        LinkError::NoUnknownResult => "LinkError::NoUnknownResult",
+        LinkError::LoadRequestIdInUse => "LinkError::LoadRequestIdInUse",
     }
 }
 
@@ -40,6 +47,13 @@ pub fn samples() -> Vec<Sample> {
             path: String::from("$"),
         },
         LinkError::BadEntryList,
+        LinkError::ReportNotNewer,
+        LinkError::ResultFromOtherAccount,
+        LinkError::VersionNotApproved,
+        LinkError::VersionNotLoadable,
+        LinkError::ReportedByOtherRun,
+        LinkError::NoUnknownResult,
+        LinkError::LoadRequestIdInUse,
     ];
     errors
         .iter()

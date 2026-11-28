@@ -209,6 +209,20 @@ impl ErrorCode {
     pub const LNK_009: Self = Self::new("E-LNK-009");
     /// E-LNK-010, `LinkError::BadEntryList`.
     pub const LNK_010: Self = Self::new("E-LNK-010");
+    /// E-LNK-012, `LinkError::ReportNotNewer`.
+    pub const LNK_012: Self = Self::new("E-LNK-012");
+    /// E-LNK-013, `LinkError::ResultFromOtherAccount`.
+    pub const LNK_013: Self = Self::new("E-LNK-013");
+    /// E-LNK-014, `LinkError::VersionNotApproved`.
+    pub const LNK_014: Self = Self::new("E-LNK-014");
+    /// E-LNK-015, `LinkError::VersionNotLoadable`.
+    pub const LNK_015: Self = Self::new("E-LNK-015");
+    /// E-LNK-016, `LinkError::ReportedByOtherRun`.
+    pub const LNK_016: Self = Self::new("E-LNK-016");
+    /// E-LNK-017, `LinkError::NoUnknownResult`.
+    pub const LNK_017: Self = Self::new("E-LNK-017");
+    /// E-LNK-018, `LinkError::LoadRequestIdInUse`.
+    pub const LNK_018: Self = Self::new("E-LNK-018");
 
     /// E-DB-001, `StorageError::Deadlock`.
     pub const DB_001: Self = Self::new("E-DB-001");
@@ -372,6 +386,13 @@ pub const REGISTRY: &[ErrorCode] = &[
     ErrorCode::LNK_008,
     ErrorCode::LNK_009,
     ErrorCode::LNK_010,
+    ErrorCode::LNK_012,
+    ErrorCode::LNK_013,
+    ErrorCode::LNK_014,
+    ErrorCode::LNK_015,
+    ErrorCode::LNK_016,
+    ErrorCode::LNK_017,
+    ErrorCode::LNK_018,
     ErrorCode::PLT_001,
     ErrorCode::PLT_002,
     ErrorCode::PLT_003,

@@ -191,7 +191,7 @@ Marks: `[opus]` is new normative text (Opus). `[sonnet]` is a Sonnet task. `[mec
   - Red test: the registry test of `recipe-server` fails while `LinkError` is not in `SCOPE`. The error type test of `recipe-app` fails while `LinkError` is not in `ERROR_TYPES`.
   - Check: `cargo test -p recipe-domain --all-features --locked error_codes`, `cargo test -p recipe-server --all-features --locked error_registry`, and `cargo test -p recipe-app --all-features --locked error_types`.
   - Check: the `ste-lint.py` command of `CLAUDE.md` gives 0 hard violations.
-- [ ] 2.7 (recipe-domain, recipe-server, docs/architecture) [sonnet] Write the rows of `E-LNK-012` to `E-LNK-018` of D12 into `reliability.md` §1.2 first. Then add these variants to `LinkError` and the rows to `error_codes.rs`.
+- [x] 2.7 (recipe-domain, recipe-server, docs/architecture) [sonnet] Write the rows of `E-LNK-012` to `E-LNK-018` of D12 into `reliability.md` §1.2 first. Then add these variants to `LinkError` and the rows to `error_codes.rs`.
   - The rows `E-LNK-012` and `E-LNK-016` have the HTTP column `-`.
   - Red test: the error code table test requires each of the 17 codes once and no row for `E-LNK-011`. The registry test requires a sample of each new variant.
   - Red test: the rows `E-LNK-012` and `E-LNK-016` have the HTTP column `-`, and the tests that skip `-` pass with them.

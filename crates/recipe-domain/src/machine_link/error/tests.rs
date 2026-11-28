@@ -32,6 +32,13 @@ fn every_variant() -> Vec<(LinkError, ErrorCode)> {
             ErrorCode::LNK_009,
         ),
         (LinkError::BadEntryList, ErrorCode::LNK_010),
+        (LinkError::ReportNotNewer, ErrorCode::LNK_012),
+        (LinkError::ResultFromOtherAccount, ErrorCode::LNK_013),
+        (LinkError::VersionNotApproved, ErrorCode::LNK_014),
+        (LinkError::VersionNotLoadable, ErrorCode::LNK_015),
+        (LinkError::ReportedByOtherRun, ErrorCode::LNK_016),
+        (LinkError::NoUnknownResult, ErrorCode::LNK_017),
+        (LinkError::LoadRequestIdInUse, ErrorCode::LNK_018),
     ]
 }
 
@@ -51,7 +58,8 @@ fn the_variants_cover_each_code_once() {
         .collect();
     codes.sort_unstable();
     codes.dedup();
-    assert_eq!(codes.len(), 10);
+    assert_eq!(codes.len(), 17);
+    assert!(!codes.contains(&"E-LNK-011"));
 }
 
 #[test]

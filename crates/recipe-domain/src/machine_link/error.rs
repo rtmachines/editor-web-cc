@@ -5,7 +5,9 @@ use crate::plant::MachineCode;
 
 /// Error of the Machine Link context (`reliability.md` section 1.1, ADR-0227).
 ///
-/// The enum has one variant for each code in the range `E-LNK-001` to `E-LNK-010`.
+/// The enum has one variant for each code in the range `E-LNK-001` to `E-LNK-018`.
+/// `E-LNK-011` stays free. `ReportNotNewer` and `ReportedByOtherRun` are entry results of a
+/// status report (`api.md` section 10.4). No route returns them as an answer.
 /// A refused value of a request body maps to `BadBody` with the path of the field.
 /// `LinkParseReason` is the parse reason of a value object and owns no code.
 #[derive(Debug, thiserror::Error)]
@@ -57,6 +59,31 @@ pub enum LinkError {
     /// A report has no entry, too many entries, or a machine code twice (`E-LNK-010`).
     #[error("The report has no entry, too many entries, or a machine code twice.")]
     BadEntryList,
+    /// A status report is not newer than the stored report (`E-LNK-012`).
+    ///
+    /// It is the entry result of a status report and has no HTTP answer.
+    #[error("The status report is not newer than the stored report.")]
+    ReportNotNewer,
+    /// The account that sends the result is not the account that claimed the request (`E-LNK-013`).
+    #[error("Another account claimed the load request, so this account cannot send its result.")]
+    ResultFromOtherAccount,
+    /// The version of a load request is not `Approved` (`E-LNK-014`).
+    #[error("The version is not approved.")]
+    VersionNotApproved,
+    /// The version of a load request is not loadable (`E-LNK-015`).
+    #[error("The version is not loadable.")]
+    VersionNotLoadable,
+    /// Another run or account reported the machine while its stored report is fresh (`E-LNK-016`).
+    ///
+    /// It is the entry result of a status report and has no HTTP answer.
+    #[error("Another run or account reported the machine while its stored report is fresh.")]
+    ReportedByOtherRun,
+    /// The load request has no unknown result (`E-LNK-017`).
+    #[error("The load request has no unknown result.")]
+    NoUnknownResult,
+    /// A known load request id names another request (`E-LNK-018`).
+    #[error("The load request id names another request.")]
+    LoadRequestIdInUse,
 }
 
 impl LinkError {
@@ -74,6 +101,13 @@ impl LinkError {
             Self::ResultWithoutClaim => ErrorCode::LNK_008,
             Self::BadBody { .. } => ErrorCode::LNK_009,
             Self::BadEntryList => ErrorCode::LNK_010,
+            Self::ReportNotNewer => ErrorCode::LNK_012,
+            Self::ResultFromOtherAccount => ErrorCode::LNK_013,
+            Self::VersionNotApproved => ErrorCode::LNK_014,
+            Self::VersionNotLoadable => ErrorCode::LNK_015,
+            Self::ReportedByOtherRun => ErrorCode::LNK_016,
+            Self::NoUnknownResult => ErrorCode::LNK_017,
+            Self::LoadRequestIdInUse => ErrorCode::LNK_018,
         }
     }
 }

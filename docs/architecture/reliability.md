@@ -185,6 +185,13 @@ Message templates are English, ASD-STE100. `{…}` marks a value from the varian
 | `E-LNK-008` | `LinkError::ResultWithoutClaim` | 409 | The load request has no claim, so it cannot get a result. |
 | `E-LNK-009` | `LinkError::BadBody { path }` | 422 | The request body is not valid. |
 | `E-LNK-010` | `LinkError::BadEntryList` | 422 | The report has no entry, too many entries, or a machine code twice. |
+| `E-LNK-012` | `LinkError::ReportNotNewer` | - | The status report is not newer than the stored report. (No route returns this code. It is the entry result of a status report, `api.md` section 10.4.) |
+| `E-LNK-013` | `LinkError::ResultFromOtherAccount` | 409 | Another account claimed the load request, so this account cannot send its result. |
+| `E-LNK-014` | `LinkError::VersionNotApproved` | 409 | The version is not approved. |
+| `E-LNK-015` | `LinkError::VersionNotLoadable` | 409 | The version is not loadable. |
+| `E-LNK-016` | `LinkError::ReportedByOtherRun` | - | Another run or account reported the machine while its stored report is fresh. (No route returns this code. It is the entry result of a status report, `api.md` section 10.4.) |
+| `E-LNK-017` | `LinkError::NoUnknownResult` | 409 | The load request has no unknown result. |
+| `E-LNK-018` | `LinkError::LoadRequestIdInUse` | 409 | The load request id names another request. |
 | `E-DB-001` | `StorageError::Deadlock` | 503 | Another operation holds a lock on the same data. Try again. Reference: {request_id}. |
 | `E-DB-002` | `StorageError::StatementTimeout` | 503 | The operation took too long and was stopped. Try again. Reference: {request_id}. |
 | `E-DB-003` | `StorageError::Constraint { code: "E-DB-003", .. }` | 409 | The change violates a database rule. Reference: {request_id}. |

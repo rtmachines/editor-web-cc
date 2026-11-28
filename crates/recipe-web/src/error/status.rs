@@ -33,7 +33,8 @@ pub(crate) fn status_of(code: ErrorCode) -> StatusCode {
         | "E-RCP-034" | "E-RCP-037" | "E-IDN-001" | "E-IDN-002" | "E-IDN-009" | "E-IDN-010"
         | "E-IDN-011" | "E-EXP-003" | "E-DB-003" | "E-DB-006" | "E-DB-007" | "E-WEB-001"
         | "E-WEB-013" | "E-LNK-001" | "E-LNK-002" | "E-LNK-003" | "E-LNK-005" | "E-LNK-006"
-        | "E-LNK-007" | "E-LNK-008" => StatusCode::CONFLICT,
+        | "E-LNK-007" | "E-LNK-008" | "E-LNK-013" | "E-LNK-014" | "E-LNK-015" | "E-LNK-017"
+        | "E-LNK-018" => StatusCode::CONFLICT,
         "E-PLT-002" | "E-PLT-003" | "E-PLT-005" | "E-PLT-006" | "E-PLT-013" | "E-PLT-016"
         | "E-PLT-017" | "E-PLT-018" | "E-PLT-021" | "E-PLT-022" | "E-PLT-023" | "E-PLT-024"
         | "E-PLT-025" | "E-PLT-026" | "E-PLT-028" | "E-PLT-031" | "E-PLT-032" | "E-PLT-035"

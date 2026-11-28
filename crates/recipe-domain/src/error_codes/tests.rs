@@ -213,8 +213,9 @@ fn check_result_fault_codes_are_in_registry() {
 /// The registry text of `reliability.md` (`include_str!` reads the file at build time).
 const RELIABILITY: &str = include_str!("../../../../docs/architecture/reliability.md");
 
-/// The ten codes of `LinkError` below `E-LNK-011` with the HTTP column of their rows (ADR-0227).
-const LINK_REQUEST_CODES: [(ErrorCode, &str, &str); 10] = [
+/// The seventeen codes of `LinkError` with the HTTP column of their rows (ADR-0227).
+/// `E-LNK-011` stays free. `E-LNK-012` and `E-LNK-016` are entry results and have no HTTP answer.
+const LINK_REQUEST_CODES: [(ErrorCode, &str, &str); 17] = [
     (ErrorCode::LNK_001, "E-LNK-001", "409"),
     (ErrorCode::LNK_002, "E-LNK-002", "409"),
     (ErrorCode::LNK_003, "E-LNK-003", "409"),
@@ -225,6 +226,13 @@ const LINK_REQUEST_CODES: [(ErrorCode, &str, &str); 10] = [
     (ErrorCode::LNK_008, "E-LNK-008", "409"),
     (ErrorCode::LNK_009, "E-LNK-009", "422"),
     (ErrorCode::LNK_010, "E-LNK-010", "422"),
+    (ErrorCode::LNK_012, "E-LNK-012", "-"),
+    (ErrorCode::LNK_013, "E-LNK-013", "409"),
+    (ErrorCode::LNK_014, "E-LNK-014", "409"),
+    (ErrorCode::LNK_015, "E-LNK-015", "409"),
+    (ErrorCode::LNK_016, "E-LNK-016", "-"),
+    (ErrorCode::LNK_017, "E-LNK-017", "409"),
+    (ErrorCode::LNK_018, "E-LNK-018", "409"),
 ];
 
 /// Return the cells of the rows of section 1.2 that start with `code`.
@@ -260,4 +268,10 @@ fn link_range_check_accepts_the_request_and_trigger_ranges() {
         assert!(in_registry_range(code), "{code}");
     }
     assert!(!in_registry_range("E-LNK-050"));
+}
+
+#[test]
+fn link_code_e_lnk_011_has_no_row_and_no_registry_entry() {
+    assert!(rows_of_code("E-LNK-011").is_empty());
+    assert_eq!(ErrorCode::find("E-LNK-011"), None);
 }
