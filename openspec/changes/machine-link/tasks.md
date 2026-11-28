@@ -128,7 +128,7 @@ Marks: `[opus]` is new normative text (Opus). `[sonnet]` is a Sonnet task. `[mec
   - §10: the seven audit actions, `aggregate_type`, and the full row in `before_state` and `after_state` of D7.
   - Red test: none, because the task writes no code.
   - Check: the `ste-lint.py` command of `CLAUDE.md` gives 0 hard violations.
-- [ ] 1.16 (docs/architecture) [opus] Write the changes of `reliability.md` §1.1, §2.4, and §4.2.
+- [x] 1.16 (docs/architecture) [opus] Write the changes of `reliability.md` §1.1, §2.4, and §4.2.
   - §1.1: `LinkError` as the fifth enum of `recipe-domain`, and the block `E-LNK-030..049` in the trigger codes of the `StorageError` map.
   - §2.4 rule 3: a panic that the inner panic layer catches gives `204` to a passive request (D10). Tasks 2.6 to 2.8 write the rows of §1.2.
   - §4.2: the JSON body of an adapter route next to the form bodies.
