@@ -49,6 +49,16 @@ GRANT|machine.db_number|UPDATE
 GRANT|machine.name|UPDATE
 GRANT|machine.string_encoding|UPDATE
 GRANT|machine.updated_at|UPDATE
+GRANT|machine_link_state.loaded_reference|UPDATE
+GRANT|machine_link_state.loaded_sha256|UPDATE
+GRANT|machine_link_state.loaded_version|UPDATE
+GRANT|machine_link_state.received_at|UPDATE
+GRANT|machine_link_state.reported_by|UPDATE
+GRANT|machine_link_state.run_id|UPDATE
+GRANT|machine_link_state.seq|UPDATE
+GRANT|machine_link_state.state|UPDATE
+GRANT|machine_link_state|INSERT
+GRANT|machine_link_state|SELECT
 GRANT|machine|INSERT
 GRANT|machine|SELECT
 GRANT|parameter.description_en|UPDATE

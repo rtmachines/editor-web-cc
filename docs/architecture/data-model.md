@@ -1211,7 +1211,39 @@ CREATE TRIGGER plc_connection_a_bump
 
 ### 3.19 `machine_link_state`
 
-The link state of a machine (ADR-0227). The row holds the last applied status report of the adapter for that machine. The table keeps no history of the reported states.
+The link state of a machine (ADR-0227). The row holds the last applied status report of the adapter for that machine. The table keeps no history of the reported states. The block belongs to `0020_machine_link.sql`, not to `0001_schema.sql` (section 8).
+
+```sql
+CREATE TABLE machine_link_state (
+    -- One row per machine. The primary key also serves as the index of the foreign key.
+    machine_id       UUID PRIMARY KEY REFERENCES machine (id),
+    state            TEXT NOT NULL,
+    -- The run of the adapter and the number of the report in that run.
+    run_id           UUID NOT NULL,
+    seq              BIGINT NOT NULL,
+    -- The loaded recipe of the report. All three columns are NULL when the adapter does not know it.
+    loaded_reference TEXT,
+    loaded_version   INTEGER,
+    loaded_sha256    TEXT,
+    reported_by      UUID NOT NULL REFERENCES app_user (id),
+    -- Time of the last applied report. It also serves as updated_at (section 1.1).
+    received_at      TIMESTAMPTZ NOT NULL,
+    CONSTRAINT machine_link_state_state_value
+        CHECK (state IN ('ready_for_changeover', 'running', 'stopped', 'fault')),
+    CONSTRAINT machine_link_state_seq_nonnegative CHECK (seq >= 0),
+    CONSTRAINT machine_link_state_loaded_all_or_none CHECK (
+        (loaded_reference IS NULL AND loaded_version IS NULL AND loaded_sha256 IS NULL)
+        OR (loaded_reference IS NOT NULL AND loaded_version IS NOT NULL AND loaded_sha256 IS NOT NULL)
+    ),
+    -- Same pattern as recipe_reference_format (3.9).
+    CONSTRAINT machine_link_state_loaded_reference_format
+        CHECK (loaded_reference ~ '^[A-Z0-9][A-Z0-9_-]{0,49}$'),
+    CONSTRAINT machine_link_state_loaded_version_positive CHECK (loaded_version >= 1),
+    -- Same grammar as recipe_version_hash_format (3.10).
+    CONSTRAINT machine_link_state_loaded_sha256_format CHECK (loaded_sha256 ~ '^[0-9a-f]{64}$')
+);
+CREATE INDEX machine_link_state_reported_by_idx ON machine_link_state (reported_by);
+```
 
 Columns and checks:
 
@@ -2244,6 +2276,14 @@ The migration of ADR-0227 grants the rights of `recipe_app` on the two link tabl
 |---|---|---|---|
 | `machine_link_state` | the table | `state`, `run_id`, `seq`, `loaded_reference`, `loaded_version`, `loaded_sha256`, `reported_by`, `received_at` | `UPDATE` of `machine_id`. `DELETE`, `TRUNCATE` |
 | `load_request` | the table | `state`, `claimed_by`, `claimed_at`, `result_deadline`, `ended_at`, `released_by`, `released_at`, `reported_at`, `received_outcome`, `received_sha256`, `received_reason`, `received_written`, `vendor_code`, `reason`, `written` | `UPDATE` of the seven identity columns of 3.20, `created_at`, and `updated_at`. `DELETE`, `TRUNCATE` |
+
+The migration `0020_machine_link.sql` runs these grants for `machine_link_state` (ADR-0227).
+
+```sql
+GRANT SELECT, INSERT ON machine_link_state TO recipe_app;
+GRANT UPDATE (state, run_id, seq, loaded_reference, loaded_version, loaded_sha256, reported_by,
+              received_at) ON machine_link_state TO recipe_app;
+```
 
 - No identity column gets an `UPDATE` grant. The identity column of `machine_link_state` is `machine_id`. The identity columns of `load_request` are the seven columns of 3.20.
 - An update of an identity column by `recipe_app` therefore gives `42501`. The trigger of 4.16 covers a writer with the grant.

@@ -5,11 +5,12 @@ use crate::support::{
     migration_sql, missing_names,
 };
 
-const SECTIONS: [&str; 19] = [
+const SECTIONS: [&str; 20] = [
     "3.0", "3.1", "3.2", "3.3", "3.4", "3.5", "3.6", "3.7", "3.8", "3.9", "3.10", "3.11", "3.12",
-    "3.13", "3.14", "3.15", "3.16", "3.17", "3.18",
+    "3.13", "3.14", "3.15", "3.16", "3.17", "3.18", "3.19",
 ];
-/// The sections that migration 0001 creates. Section 3.18 belongs to migration 0012.
+/// The sections that migration 0001 creates. Section 3.18 belongs to migration 0012, and
+/// section 3.19 belongs to migration 0020.
 const SECTIONS_OF_0001: [&str; 18] = [
     "3.0", "3.1", "3.2", "3.3", "3.4", "3.5", "3.6", "3.7", "3.8", "3.9", "3.10", "3.11", "3.12",
     "3.13", "3.14", "3.15", "3.16", "3.17",
@@ -34,7 +35,7 @@ const PLC_CONNECTION_CHECKS: [&str; 13] = [
     "plc_connection_text_no_control",
     "plc_connection_ams_net_id",
 ];
-const TABLE_COUNT: usize = 18;
+const TABLE_COUNT: usize = 19;
 
 #[test]
 fn migration_0001_equals_the_sql_blocks_of_sections_3_0_to_3_17() {
@@ -114,7 +115,7 @@ fn table_columns_part(normalized: &str) -> &str {
 }
 
 #[test]
-fn the_document_names_the_eighteen_tables_of_section_3() {
+fn the_document_names_the_nineteen_tables_of_section_3() {
     let names = created_names(&document_sql(&SECTIONS, &[]));
 
     assert_eq!(names.tables.len(), TABLE_COUNT, "{:?}", names.tables);

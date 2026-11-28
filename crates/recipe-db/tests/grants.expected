@@ -53,6 +53,16 @@ machine.db_number|UPDATE
 machine.name|UPDATE
 machine.string_encoding|UPDATE
 machine.updated_at|UPDATE
+machine_link_state.loaded_reference|UPDATE
+machine_link_state.loaded_sha256|UPDATE
+machine_link_state.loaded_version|UPDATE
+machine_link_state.received_at|UPDATE
+machine_link_state.reported_by|UPDATE
+machine_link_state.run_id|UPDATE
+machine_link_state.seq|UPDATE
+machine_link_state.state|UPDATE
+machine_link_state|INSERT
+machine_link_state|SELECT
 machine|INSERT
 machine|SELECT
 parameter.description_en|UPDATE

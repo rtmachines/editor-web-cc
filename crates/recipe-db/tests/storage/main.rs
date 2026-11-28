@@ -13,6 +13,7 @@ mod errors;
 mod grants;
 mod hardening;
 mod identifier_rules;
+mod machine_link_state;
 mod maintenance;
 mod migrate;
 mod migration_0011;

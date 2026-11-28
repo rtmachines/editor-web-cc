@@ -227,7 +227,7 @@ Marks: `[opus]` is new normative text (Opus). `[sonnet]` is a Sonnet task. `[mec
 
 ## 4. Migration (recipe-db)
 
-- [ ] 4.1 (recipe-db, docs/architecture) [sonnet] Write the SQL block of `machine_link_state` into `data-model.md` §3 first. Then write the migration of the table with its checks and grants. Update `grants.expected`, `deploy/pgtools/restore-code.expected`, and `restore-roles.expected` (ADR-0103 (m)).
+- [x] 4.1 (recipe-db, docs/architecture) [sonnet] Write the SQL block of `machine_link_state` into `data-model.md` §3 first. Then write the migration of the table with its checks and grants. Update `grants.expected`, `deploy/pgtools/restore-code.expected`, and `restore-roles.expected` (ADR-0103 (m)).
   - Red test: one test per `CHECK`, the foreign key, and the grant test of ADR-0069 (q). They fail before the migration exists. `restore_code.rs` and `restore_roles.rs` pass.
   - Red test: a `loaded_reference` outside the pattern of `recipe_reference_format` and a `loaded_version` of 0 each violate their `CHECK`.
   - Check: `cargo test -p recipe-db --all-features --locked machine_link_state` and `cargo test -p recipe-db --all-features --locked restore_`.
