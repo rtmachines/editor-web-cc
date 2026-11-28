@@ -154,7 +154,7 @@ Marks: `[opus]` is new normative text (Opus). `[sonnet]` is a Sonnet task. `[mec
   - `CLAUDE.md` workspace map and `rust.md`: `LinkError` as the fifth error enum of `recipe-domain`.
   - Red test: none, because the task writes no code.
   - Check: `grep -c 'LinkError' CLAUDE.md .claude/rules/rust.md` gives at least 1 per file. The `ste-lint.py` command of `CLAUDE.md` gives 0 hard violations.
-- [ ] 1.21 (docs/ops) [sonnet] Write the how-to `docs/ops/adapter-account.md`.
+- [x] 1.21 (docs/ops) [sonnet] Write the how-to `docs/ops/adapter-account.md`.
   - Create an `ExportClient` account for an adapter. Give it the plant CA. Open TCP port 443 from the adapter host.
   - Before a reused machine code goes live, update the configuration of each adapter (decision 13).
   - Before a restore, stop the adapters. After it, compare the adapter, the machine, and the database before the first claim. Cover a restore point before a claim and before a request.
