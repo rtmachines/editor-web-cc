@@ -376,7 +376,7 @@ Result body of a failure: `{"outcome": "failed", "reason": "interlock_refused", 
 - The body holds no free text. The panel shows the word of the reason from the bundle and the vendor code as a number.
 - A `succeeded` result with another `content_sha256` than the request is stored as `failed` with the reason `hash_mismatch` and `written` `all`. Only the editor sets `hash_mismatch`. The request schema refuses it, and the column `CHECK` permits it.
 - The row keeps the parsed received body next to the stored outcome (D6). A repeated result compares its parsed body with the received body, not with the stored outcome.
-- `document_changed` with `written` `none` covers a change of the approved version after the claim, and a document with `loadable = false`.
+- `document_changed` with `written` `none` covers a change of the approved version after the claim, and a document with `loadable = false`. It also covers a rebuilt hash that does not match `content_sha256` of the claim (ADR-0227 (cj)).
 
 Duties of the adapter for a result (`api.md` §10):
 
