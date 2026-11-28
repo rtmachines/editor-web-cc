@@ -375,7 +375,7 @@ const NOTICE_PAGE_PL: Pin = Pin {
     name: "largest_again_notice_page_pl",
     len: 22_453_500,
     sha256: "229d28e748294ef94505dab2fa4fb01d17759db6a5406ae1116e0416c806b53f",
-    request_peak: 218_483_358,
+    request_peak: 187_025_150,
     render_peak: 53_968_106,
 };
 
@@ -384,7 +384,7 @@ const NOTICE_HTMX_PL: Pin = Pin {
     name: "largest_again_notice_htmx_pl",
     len: 22_451_039,
     sha256: "bd55cf17389113f1200fa507bc6cb67439fba38701b21f9a0dc67e45307f6a84",
-    request_peak: 218_483_358,
+    request_peak: 187_025_150,
     render_peak: 53_965_212,
 };
 

@@ -113,7 +113,7 @@ Terms of this file:
   - The case asserts that `get("[1]")` returns the row, with the path text `[1]`. It does not use `from_sent`.
   - Then run the heap suite and do the pin update.
   - Check: the heap check passes. `cargo test -p recipe-web --all-features --locked grid` passes. The code check passes.
-- [ ] 2.5 (recipe-domain) C2d: `extended` in `plant/leaf_path.rs:23` allocates the exact length (`design.md` D5).
+- [x] 2.5 (recipe-domain) C2d: `extended` in `plant/leaf_path.rs:23` allocates the exact length (`design.md` D5).
   - Red: add a unit test in `leaf_path.rs`. It extends a path of 31 segments and asserts `capacity() == len()`. Today the capacity is 62.
   - The comment of the test names its dependency on the exact allocation of `collect` (`design.md` D5).
   - Change `extended`. Then run the heap suite and do the pin update.

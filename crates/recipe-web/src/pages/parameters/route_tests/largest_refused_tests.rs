@@ -460,7 +460,7 @@ const LINES_PAGE_PL: Pin = Pin {
     name: "largest_refused_lines_page_pl",
     len: 33_318_063,
     sha256: "a77215b4e02596bc291c384607837cac0f0ae9a800f5874f48aa2a4b66e8c354",
-    request_peak: 239_892_126,
+    request_peak: 208_434_846,
     render_peak: 98_771_512,
 };
 
@@ -469,7 +469,7 @@ const LINES_HTMX_PL: Pin = Pin {
     name: "largest_refused_lines_htmx_pl",
     len: 33_315_879,
     sha256: "ede31c25af9f3d09ab33db2c8d3bc72566ba1d196d59495daf3890af275b19a4",
-    request_peak: 239_892_126,
+    request_peak: 208_434_846,
     render_peak: 98_771_217,
 };
 

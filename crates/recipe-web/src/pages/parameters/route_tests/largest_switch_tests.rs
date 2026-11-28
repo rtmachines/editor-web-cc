@@ -212,7 +212,7 @@ const JOIN_PAGE_PL: Pin = Pin {
     name: "largest_switch_join_page_pl",
     len: 31_841_238,
     sha256: "0856fba95c1a1bbb86607cba98a7819166bac1fca559954343b4eabb62fdb357",
-    request_peak: 218_480_985,
+    request_peak: 187_022_777,
     render_peak: 90_996_125,
 };
 
@@ -221,8 +221,8 @@ const JOIN_HTMX_PL: Pin = Pin {
     name: "largest_switch_join_htmx_pl",
     len: 31_838_777,
     sha256: "5fb71ebed8d3cb0282db5a036536b74288e8dc11b4097fd4764bcbfa27a4f748",
-    request_peak: 218_480_985,
-    render_peak: 106_861_532,
+    request_peak: 187_022_777,
+    render_peak: 91_132_892,
 };
 
 /// The switch of `fields=1`, page without `HX-Request`.
@@ -230,7 +230,7 @@ const FIELDS_PAGE_PL: Pin = Pin {
     name: "largest_switch_fields_page_pl",
     len: 22_518_742,
     sha256: "2493e8ea459f09e65560812efc3328bd28aa9f0b2b9801758315093d050de3b5",
-    request_peak: 218_481_018,
+    request_peak: 187_022_810,
     render_peak: 54_098_841,
 };
 
@@ -239,8 +239,8 @@ const FIELDS_HTMX_PL: Pin = Pin {
     name: "largest_switch_fields_htmx_pl",
     len: 22_516_281,
     sha256: "f35c9dd91f990988848b56b62640ed9e8a7a5668569d6d340800338a2f87ca1c",
-    request_peak: 218_481_018,
-    render_peak: 79_286_744,
+    request_peak: 187_022_810,
+    render_peak: 63_558_104,
 };
 
 #[tokio::test]

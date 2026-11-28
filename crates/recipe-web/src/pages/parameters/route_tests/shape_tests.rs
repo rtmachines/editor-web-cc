@@ -261,7 +261,7 @@ const DEEP_PAGE_PL: Pin = Pin {
     name: "deep_shape_page_pl",
     len: 29_362_342,
     sha256: "b05337f36e0f12b62cb88f0ecbc7117849f51aca1374aa2d7044ca6176c87d19",
-    request_peak: 214_406_323,
+    request_peak: 183_996_723,
     render_peak: 82_494_871,
 };
 

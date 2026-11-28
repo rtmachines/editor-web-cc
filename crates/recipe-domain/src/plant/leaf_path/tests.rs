@@ -168,3 +168,16 @@ fn reason_texts_name_the_limits_of_the_grammar() {
     let distinct: std::collections::BTreeSet<&String> = [&many, &range, &grammar].into();
     assert_eq!(distinct.len(), 3);
 }
+
+/// `extended` has no spare capacity (`grid-build-memory` design D5).
+///
+/// This test depends on the exact allocation of `collect` over a `TrustedLen` chain. `std`
+/// documents an exact capacity only for `Vec::with_capacity`. A later `std` can fail this test
+/// without a change of `extended`.
+#[test]
+fn extended_allocates_the_exact_length() {
+    let path: Vec<LeafSegment> = (0..31).map(|_| LeafSegment::All).collect();
+    let longer = extended(&path, LeafSegment::All);
+    assert_eq!(longer.len(), 32);
+    assert_eq!(longer.capacity(), longer.len());
+}

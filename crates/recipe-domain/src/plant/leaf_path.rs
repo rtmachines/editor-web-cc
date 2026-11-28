@@ -20,10 +20,12 @@ pub enum LeafSegment {
 /// Return `path` with one more segment, as a new vector.
 ///
 /// Every walk over a type tree or over a value builds the path of a child with this function.
+/// The vector has no spare capacity, because `collect` of this exact-size chain allocates its length.
 pub(crate) fn extended(path: &[LeafSegment], segment: LeafSegment) -> Vec<LeafSegment> {
-    let mut longer = path.to_vec();
-    longer.push(segment);
-    longer
+    path.iter()
+        .cloned()
+        .chain(std::iter::once(segment))
+        .collect()
 }
 
 /// A path to one scalar inside a type tree, such as `.zones[2].temp_max`.
