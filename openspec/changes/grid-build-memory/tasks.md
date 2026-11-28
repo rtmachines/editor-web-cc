@@ -146,7 +146,7 @@ Terms of this file:
   - Red: change the bound of task 3.3 to `size_of::<LeafRow>() <= 288`. The rule of task 3.3 for a miss of at most 32 B applies.
   - Change `grid/texts.rs:9-75`, `walk.rs:415-431`, the structs of `grid.rs`, and the templates. Then run the heap suite and do the pin update.
   - Check: the heap check passes. `cargo test -p recipe-web --all-features --locked grid` passes. The code check passes.
-- [ ] 3.5 (recipe-web) C2e: `ready` drops `value` before it calls `limit_list` when a line exists.
+- [x] 3.5 (recipe-web) C2e: `ready` drops `value` before it calls `limit_list` when a line exists.
   - Red: set the `render_peak` of the four round 1 pins of `largest_refused_tests.rs` to the target, 60 959 672.
   - Red run: `largest_refused_page_en`. It fails at 62 245 184 or more, by about 236 936 B (`design.md`, Decided Question 1).
   - A red run that passes shows that the target is met already. Then stop and report.

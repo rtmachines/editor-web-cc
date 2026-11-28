@@ -110,18 +110,21 @@ fn leaf_texts(
     }
 }
 
-/// Build the error answer of a save that a check refused, with the grid of the sent texts.
+/// Build the error answer of a refused save after it drops the leaf texts of the save.
 ///
-/// `limit_error` is true when the limit rows had a bad field. The grid then gives the input of the
-/// line of each bad maximum length.
-fn refuse_checked(
+/// Solves the problem that the refused form and the leaf texts would otherwise live at the same
+/// time (`design.md` D2, Decided Question 1). The step takes `value` by value and drops it first.
+/// Then it builds the grid of the sent texts and parses the limit rows again against that grid, so
+/// the line of each bad maximum length names its input.
+pub(super) fn refuse_dropping(
     ctx: Ctx<'_>,
     (form, sent, previewed): (&ParameterForm, &SentFields, Option<&TypeExpr>),
     mut lines: Vec<FieldError>,
-    limit_error: bool,
+    value: Option<LeafTexts>,
 ) -> WebError {
+    drop(value);
     let shown = sent_shown(ctx, form, sent, previewed);
-    if limit_error && let Err(bad) = sent.limit_list(shown.grid.as_ref()) {
+    if let Err(bad) = sent.limit_list(shown.grid.as_ref()) {
         lines.extend(bad);
     }
     match NonEmpty::try_from(lines) {
@@ -130,23 +133,6 @@ fn refuse_checked(
             request_id: ctx.request.request_id(),
         },
     }
-}
-
-/// Build the error answer of a refused save after it drops the texts of the save.
-///
-/// Solves the problem that the refused form and the texts of the value and the limit rows would
-/// otherwise live at the same time (`design.md` D2). The step keeps only the flag of the limit
-/// rows, because `refuse_checked` reads no text of them. It builds the lines of the bad limit rows
-/// again.
-pub(super) fn refuse_dropping(
-    ctx: Ctx<'_>,
-    parts: (&ParameterForm, &SentFields, Option<&TypeExpr>),
-    lines: Vec<FieldError>,
-    (value, limits): (Option<LeafTexts>, Result<LimitList, Vec<FieldError>>),
-) -> WebError {
-    let limit_error = limits.is_err();
-    drop((value, limits));
-    refuse_checked(ctx, parts, lines, limit_error)
 }
 
 /// Run the form query with the preview of `type_expr` and build the input of the command.
@@ -163,10 +149,14 @@ async fn ready(
     let mut lines = checked.lines;
     lines.extend(loaded.line);
     let value = leaf_texts(&loaded.form, sent, &mut lines)?;
+    let parts = (&loaded.form, sent, loaded.previewed.as_ref());
+    if !lines.is_empty() {
+        return Err(refuse_dropping(ctx, parts, lines, value));
+    }
     let limits = sent.limit_list(None);
-    if !lines.is_empty() || limits.is_err() {
-        let parts = (&loaded.form, sent, loaded.previewed.as_ref());
-        return Err(refuse_dropping(ctx, parts, lines, (value, limits)));
+    if limits.is_err() {
+        drop(limits);
+        return Err(refuse_dropping(ctx, parts, lines, value));
     }
     match (checked.definition, value, limits) {
         (Some(definition), Some(value), Ok(limits)) => Ok(Ready {

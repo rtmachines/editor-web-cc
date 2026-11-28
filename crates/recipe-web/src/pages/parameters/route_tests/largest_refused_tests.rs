@@ -121,7 +121,7 @@ async fn assert_refusal(world: &World, headers: &[(&str, &str)], body: &str, htm
 /// Solves the problem that the handler `save` has no sync step that a test can call alone. The
 /// function reads the body, checks the definition fields, and runs the form query outside the
 /// interval. Inside `peak_in` it repeats the sync tail of `ready` in `prepare.rs`: the leaf texts,
-/// the limit rows, and the refusal step `refuse_dropping`, which drops them as the handler does.
+/// and the refusal step `refuse_dropping`, which drops the texts and parses the limit rows as the handler does.
 /// It then calls `answer` of the layer `render_errors`. The caller compares
 /// the length and the hash with the answer of the router, so a drift fails the test.
 pub(super) async fn measure_render(
@@ -153,10 +153,8 @@ pub(super) async fn measure_render(
             lines.extend(view.line);
             let tree = view.form.preview.as_ref().unwrap();
             let value = sent.leaf_texts(tree).unwrap();
-            let limits = sent.limit_list(None);
-            assert!(limits.is_ok());
             let parts = (&view.form, &sent, view.previewed.as_ref());
-            refuse_dropping(ctx, parts, lines, (Some(value), limits))
+            refuse_dropping(ctx, parts, lines, Some(value))
         };
         answer(&error, &errors)
     });
@@ -214,8 +212,8 @@ const REFUSED_PAGE_EN: Pin = Pin {
     name: "largest_refused_page_en",
     len: 27_708_942,
     sha256: "a15ffd16259bcb32fd1c89f281ec361f71aee609c1b2e4086b77aa6bb9dc95c3",
-    request_peak: 121_924_215,
-    render_peak: 62_245_056,
+    request_peak: 106_455_127,
+    render_peak: 55_420_092,
 };
 
 /// The page without `HX-Request` in `pl`.
@@ -223,8 +221,8 @@ const REFUSED_PAGE_PL: Pin = Pin {
     name: "largest_refused_page_pl",
     len: 27_660_433,
     sha256: "5d7f0a6ef3b9806a14f04c08675b38a5123d236b76577a2e459c4496afa2b807",
-    request_peak: 121_924_215,
-    render_peak: 62_245_056,
+    request_peak: 106_407_072,
+    render_peak: 55_323_074,
 };
 
 /// The HTMX answer in `en`.
@@ -232,8 +230,8 @@ const REFUSED_HTMX_EN: Pin = Pin {
     name: "largest_refused_htmx_en",
     len: 27_706_793,
     sha256: "e8f36d7c1bf45593d972b7103ef9dfca8ab6a3fa063097bf2b2db29a99cf4258",
-    request_peak: 121_924_215,
-    render_peak: 62_245_056,
+    request_peak: 106_454_833,
+    render_peak: 55_414_475,
 };
 
 /// The HTMX answer in `pl`.
@@ -241,8 +239,8 @@ const REFUSED_HTMX_PL: Pin = Pin {
     name: "largest_refused_htmx_pl",
     len: 27_658_249,
     sha256: "b97f39be81de685502b9b33083dbd1926deb5b40beabdb496be1a4efdd3a8089",
-    request_peak: 121_924_215,
-    render_peak: 62_245_056,
+    request_peak: 106_406_777,
+    render_peak: 55_317_421,
 };
 
 #[tokio::test]
