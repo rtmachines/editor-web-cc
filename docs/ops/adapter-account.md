@@ -58,7 +58,7 @@ Caddy uses a certificate of the plant PKI. A public CA did not sign it.
 4. Enter an `https://` address with the default port 443 into the configuration.
 5. Do not disable the certificate check.
 
-The HTTP site of Caddy answers each path under `/adapter/v1/` with `403` and no redirect.
+The HTTP site of Caddy answers each path under `/adapter/` with `403` and no redirect.
 An adapter with an `http://` address therefore fails on its first request.
 
 ## Open TCP port 443
