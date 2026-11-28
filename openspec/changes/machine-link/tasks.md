@@ -110,7 +110,7 @@ Marks: `[opus]` is new normative text (Opus). `[sonnet]` is a Sonnet task. `[mec
   - Three conformance cases: a skipped leaf, a changed body with the old hash field, and a correct hash with `loadable = false`. Each case names the result of a conforming adapter.
   - Red test: none, because the task writes no code.
   - Check: the `ste-lint.py` command of `CLAUDE.md` gives 0 hard violations.
-- [ ] 1.13 (docs/architecture) [opus] Write `data-model.md` §1.1, §1.2, §2, and §3 for the two tables.
+- [x] 1.13 (docs/architecture) [opus] Write `data-model.md` §1.1, §1.2, §2, and §3 for the two tables.
   - §1.1: the exception rows of D5 and D6. `machine_link_state` has no `id`, and `received_at` serves as `updated_at`. `load_request.id` has no default.
   - §1.2: the names. §2: the two tables in the ERD.
   - §3: the text of the two tables. Tasks 4.1 and 4.2 write their SQL blocks, with every `CHECK` and index. This includes the `CHECK` of `received_outcome`, `vendor_code`, `loaded_reference`, and `loaded_version`.
