@@ -116,7 +116,7 @@ Marks: `[opus]` is new normative text (Opus). `[sonnet]` is a Sonnet task. `[mec
   - §3: the text of the two tables. Tasks 4.1 and 4.2 write their SQL blocks, with every `CHECK` and index. This includes the `CHECK` of `received_outcome`, `vendor_code`, `loaded_reference`, and `loaded_version`.
   - Red test: none, because the task writes no code.
   - Check: the `ste-lint.py` command of `CLAUDE.md` gives 0 hard violations.
-- [ ] 1.14 (docs/architecture) [opus] Write `data-model.md` §3.6, §4, §4.11, and §5.2.
+- [x] 1.14 (docs/architecture) [opus] Write `data-model.md` §3.6, §4, §4.11, and §5.2.
   - §3.6: the passive session statement of D10. It checks expiry, epoch, and account, and moves neither `last_seen_at` nor `expires_at`.
   - §4: the text of the triggers of D6. They check the state pairs, the columns, and the lease, but no deadline. Tasks 4.3 and 4.4 write their SQL blocks. §4.11: the codes `E-LNK-030` to `E-LNK-037` in their check order.
   - §5.2: the column grants. No identity column gets an `UPDATE` grant.

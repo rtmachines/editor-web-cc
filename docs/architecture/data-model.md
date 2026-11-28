@@ -681,6 +681,16 @@ On every request the application runs one statement: `UPDATE session s SET last_
 
 The request is unauthenticated when no row returns: the session is missing or expired, the user is inactive, or the epoch differs. A concurrent `DELETE` of the session therefore also gives no row (ADR-0035).
 
+A passive request of `api.md` 7.2 runs a second statement of the port `SessionStore` instead (ADR-0227). The statement writes no column, so it moves neither `last_seen_at` nor `expires_at`:
+
+`SELECT ... FROM session s JOIN app_user u ON u.id = s.user_id WHERE s.id = $1 AND s.expires_at > now() AND s.created_at > now() - $absolute_timeout AND u.is_active AND s.epoch = u.session_epoch FOR KEY SHARE OF s`
+
+- The statement checks the expiry, the epoch, and the account with the same conditions as the statement above. It returns the same columns.
+- A session that gets only passive requests therefore ends after `session.idle_timeout`, and the next request gets `E-WEB-004`.
+- `FOR KEY SHARE` waits for a concurrent `DELETE` of the session row. Such a `DELETE` therefore also gives no row, as in the statement above.
+- `FOR KEY SHARE` does not wait for the statement above, because that `UPDATE` changes no key column.
+- The `UPDATE` grant of `recipe_app` on `session` permits the row lock (5.2). The statement runs in its own short transaction, also in read-only mode (Assumption A24).
+
 The supervised job `cleanup` deletes rows with `expires_at < now()` or `created_at < now() - session.absolute_timeout` through the port `MaintenanceStore`. It runs every `session.cleanup_interval` (`reliability.md` 7.11).
 
 ### 3.7 `login_attempt`
@@ -1278,7 +1288,7 @@ Effective states and deadlines:
 
 Triggers and grants:
 
-- The insert trigger `load_request_insert` and the update trigger `load_request_transition` of section 4 check the transition table of ADR-0227 and the columns of each state.
+- The insert trigger `load_request_insert` and the update trigger `load_request_transition` of sections 4.15 and 4.16 check the transition table of ADR-0227 and the columns of each state.
 - `recipe_app` gets no `UPDATE` grant on an identity column, on `created_at`, or on `updated_at` (5.2). It gets no `DELETE`.
 - An update of an identity column by `recipe_app` therefore gives `42501`. The trigger code covers a writer with the grant.
 
@@ -1826,7 +1836,7 @@ CREATE TRIGGER parameter_limit_size_budget
 
 ### 4.11 Trigger error codes
 
-`reliability.md` section 1.2 is the registry of every error code. This table maps each trigger code to its function.
+`reliability.md` section 1.2 is the registry of every error code. This table maps each trigger code to its function. The `E-LNK` rows follow the check order of each function (4.15, 4.16). The first rule that fails gives the code.
 
 | Code | Function | Condition | HTTP |
 |---|---|---|---|
@@ -1847,6 +1857,14 @@ CREATE TRIGGER parameter_limit_size_budget
 | `E-RCP-035` | 4.10 | More than 4 000 parameters in a version | 422 |
 | `E-RCP-036` | 4.10 | More than 32 768 limit rows in a version | 422 |
 | `E-RCP-037` | 4.14 | Insert of a version that is not a live draft with `row_version` 1 | 409 |
+| `E-LNK-031` | 4.15 | A new row is not `pending`, or it has a column of a later state | 422 |
+| `E-LNK-032` | 4.15 | The version does not exist or belongs to a recipe of another machine | 422 |
+| `E-LNK-033` | 4.16 | A change of an identity column | 409 |
+| `E-LNK-030` | 4.16 | A pair of states outside the transition table | 409 |
+| `E-LNK-037` | 4.16 | A change of a set claimant column or of a set release column | 409 |
+| `E-LNK-034` | 4.16 | Claimant columns, `result_deadline`, or release columns that do not fit the state | 422 |
+| `E-LNK-035` | 4.16 | Result columns or `ended_at` that do not fit the state | 422 |
+| `E-LNK-036` | 4.16 | A change of `result_deadline` outside the claim and the lease, or an earlier `result_deadline` | 409 |
 | `E-AUD-002` | check of 4.9 | Hash chain break | 500. Raised by the nightly job `audit_chain_check`. Never returned to a user request |
 | `E-AUD-003` | `security_event_guard` of 5.4 | An update of `security_event` that changes another column than `count`, or changes `count` by another value than 1 | 500. No command of the application causes it |
 
@@ -1934,6 +1952,68 @@ CREATE TRIGGER recipe_version_insert_draft
 - The insert of `CreateVersion` (section 6) names none of the three columns. The column defaults of 3.10 therefore give a live draft with `row_version` 1.
 - The trigger fires before the `CHECK` constraints of 3.10. A new row that is not a live draft therefore gets `E-RCP-037` and not the name of a `CHECK`.
 - ADR-0169 (k) to (p) gives the `EXECUTE` grant of the function and its lines in the restore test.
+
+### 4.15 `load_request_insert` (ADR-0227)
+
+A new row of `load_request` (3.20) is a `pending` request for a version of a recipe of its own machine. The trigger fires `BEFORE INSERT ON load_request FOR EACH ROW` and refuses every other new row, for every role.
+
+The trigger checks two rules in this order:
+
+1. `E-LNK-031`: `state` is not `pending`, or a column outside the identity columns, `state`, `created_at`, and `updated_at` is not `NULL`.
+2. `E-LNK-032`: the recipe of `recipe_version_id` belongs to a machine other than `machine_id`.
+
+- Rule 1 covers the claimant columns, `result_deadline`, `ended_at`, the release columns, and the result columns. A `pending` row has none of them (4.16).
+- Rule 2 reads `recipe_version.recipe_id` and `recipe.machine_id`. `recipe_app` has no `UPDATE` grant on either column (5.2), so the trigger takes no row lock.
+- The trigger fires before the foreign key check. A `recipe_version_id` that does not exist therefore also gives `E-LNK-032`.
+- The trigger also fires for the insert `ON CONFLICT (id) DO NOTHING` of `RequestRecipeLoad` (section 6). A new row that breaks a rule thus gives its code, also when its `id` exists.
+- The trigger checks no deadline, no state of the version, and no state of the machine. The use case checks them first (ADR-0227).
+
+### 4.16 `load_request_transition` (ADR-0227)
+
+The trigger fires `BEFORE UPDATE ON load_request FOR EACH ROW`. It checks the pairs of stored states, the columns of each state, and the lease. It checks no deadline, because the deadlines are rules of the use cases (ADR-0227). A result after `result_deadline` therefore passes.
+
+The transition table of ADR-0227 permits these pairs of `OLD.state` and `NEW.state`:
+
+| `OLD.state` | `NEW.state` |
+|---|---|
+| `pending` | `claimed`, `cancelled`, `expired` |
+| `claimed` | `claimed` (the lease), `succeeded`, `failed`, `released` |
+| `released` | `succeeded`, `failed` |
+
+Each stored state permits these columns. "Set" means `NOT NULL`, and "empty" means `NULL`:
+
+| State | `claimed_by`, `claimed_at`, `result_deadline` | `released_by`, `released_at` | Result columns | `ended_at` |
+|---|---|---|---|---|
+| `pending` | empty | empty | empty | empty |
+| `claimed` | set | empty | empty | empty |
+| `released` | set | set | empty | empty |
+| `succeeded`, `failed` | set | set after a release, otherwise empty | set as below | empty |
+| `cancelled`, `expired` | empty | empty | empty | set |
+
+The result columns of a stored outcome:
+
+- `succeeded`: `reported_at` is set, `received_outcome` is `succeeded`, and `received_sha256` equals `content_sha256`. `received_reason`, `received_written`, `vendor_code`, `reason`, and `written` are empty.
+- `failed` after a received failure: `received_outcome` is `failed`. `reported_at`, `received_reason`, and `received_written` are set. `received_sha256` is empty, and `vendor_code` can be set or empty.
+- In that case `reason` equals `received_reason`, and `written` equals `received_written`.
+- `failed` after a received success with another hash: `received_outcome` is `succeeded`, and `received_sha256` differs from `content_sha256`. `reported_at` is set.
+- In that case `received_reason`, `received_written`, and `vendor_code` are empty, `reason` is `hash_mismatch`, and `written` is `all`.
+
+The trigger checks six rules in this order. The first rule that fails gives the code:
+
+1. `E-LNK-033`: `NEW` changes an identity column (3.20).
+2. `E-LNK-030`: the pair of `OLD.state` and `NEW.state` is not in the transition table.
+3. `E-LNK-037`: `OLD` holds a claimant column or a release column, and `NEW` changes that column.
+4. `E-LNK-034`: the claimant columns, `result_deadline`, or the release columns of `NEW` do not fit the table of `NEW.state`. The rule also fails when a pair other than `claimed` to `released` sets a release column.
+5. `E-LNK-035`: the result columns or `ended_at` of `NEW` do not fit the table of `NEW.state`, or the result columns do not fit the stored outcome.
+6. `E-LNK-036`: `NEW` changes `result_deadline` outside the pairs `pending` to `claimed` and `claimed` to `claimed`. The rule also fails when a lease makes `result_deadline` earlier.
+
+- Rule 1 covers a writer with an `UPDATE` grant on an identity column. `recipe_app` has no such grant (5.2), so its update of such a column gives `42501` before the trigger fires.
+- Rule 2 refuses every update of a row in `succeeded`, `failed`, `cancelled`, or `expired`. A final row therefore never changes.
+- Rule 3 keeps the claimant after the claim and the release columns after the release. A late result after a release keeps both release columns.
+- Rule 4 refuses a claim without `claimed_by`, and a release with only one release column. It also refuses an update that sets `released_at` and keeps the state `claimed`.
+- In rule 6, a lease is the pair `claimed` to `claimed`. Rule 6 permits a lease that keeps the old `result_deadline`. The rule of the lease in 3.20 uses `GREATEST`, so a report with a lock wait can write the same value.
+- The function compares with `IS DISTINCT FROM`, so a change to or from `NULL` counts as a change.
+- The function does not check `created_at` or `updated_at`. The trigger with the function `set_updated_at` of 3.0 sets `updated_at` (3.20).
 
 ## 5. Roles and grants
 
@@ -2157,6 +2237,21 @@ GRANT UPDATE (db_number) ON machine TO recipe_app;
 ```sql
 GRANT UPDATE (string_encoding) ON machine TO recipe_app;
 ```
+
+The migration of ADR-0227 grants the rights of `recipe_app` on the two link tables (sections 3.19 and 3.20). The default privilege of step 1 already gives `SELECT`.
+
+| Table | `INSERT` | `UPDATE` columns | No grant |
+|---|---|---|---|
+| `machine_link_state` | the table | `state`, `run_id`, `seq`, `loaded_reference`, `loaded_version`, `loaded_sha256`, `reported_by`, `received_at` | `UPDATE` of `machine_id`. `DELETE`, `TRUNCATE` |
+| `load_request` | the table | `state`, `claimed_by`, `claimed_at`, `result_deadline`, `ended_at`, `released_by`, `released_at`, `reported_at`, `received_outcome`, `received_sha256`, `received_reason`, `received_written`, `vendor_code`, `reason`, `written` | `UPDATE` of the seven identity columns of 3.20, `created_at`, and `updated_at`. `DELETE`, `TRUNCATE` |
+
+- No identity column gets an `UPDATE` grant. The identity column of `machine_link_state` is `machine_id`. The identity columns of `load_request` are the seven columns of 3.20.
+- An update of an identity column by `recipe_app` therefore gives `42501`. The trigger of 4.16 covers a writer with the grant.
+- The upsert of `ReportMachineState` sets every column of `machine_link_state` except `machine_id`. `ON CONFLICT DO UPDATE` needs the `UPDATE` grant on each column that it sets.
+- The trigger with the function `set_updated_at` writes `load_request.updated_at`. A change of `NEW` in a trigger needs no column grant, so `updated_at` gets none.
+- The `UPDATE` grant lets `recipe_app` lock a `load_request` row `FOR UPDATE` (section 6).
+- `load_request` is business history, so `recipe_app` gets no `DELETE` on it (ADR-0227). `recipe_app` gets no `DELETE` on `machine_link_state` either (3.19).
+- `crates/recipe-db/tests/grants.expected` gets one row for each grant of the table above (5.3).
 
 ### 5.3 Grant test
 
