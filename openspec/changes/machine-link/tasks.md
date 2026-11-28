@@ -101,7 +101,7 @@ Marks: `[opus]` is new normative text (Opus). `[sonnet]` is a Sonnet task. `[mec
   - The timing of D11. A restarted adapter sees its claim after up to `stale_after` plus one `report_interval`. Each sent report takes the next `seq`.
   - Red test: none, because the task writes no code.
   - Check: the `ste-lint.py` command of `CLAUDE.md` gives 0 hard violations.
-- [ ] 1.12 (docs/architecture) [opus] Write `api.md` §10, part 2: the duties of the adapter of D8 and D13.
+- [x] 1.12 (docs/architecture) [opus] Write `api.md` §10, part 2: the duties of the adapter of D8 and D13.
   - Before a write: §6.3 (check `loadable`, rebuild the hashed body, compare the SHA-256) and the compare of ADR-0109 (ah).
   - Before `succeeded`: the read-back of every leaf of the v1 document. On `claim_lost`: stop every write of that request.
   - After a restart: `failed`, `adapter_restarted`, and `unknown`, unless it read back the PLC. A claim answer that never came: `failed`, `machine_not_ready`, `none`, and no start.

@@ -1026,7 +1026,7 @@ Rules for templates:
 
 This section gives the contract of the three adapter routes of section 2.11 (A55, ADR-0227). An external adapter calls these routes over HTTPS. The editor never opens a connection to an adapter or to a PLC.
 
-Sections 10.1 to 10.8 give the contract: the layers, the error answer, the bodies, the answers, and the timing. `domain-model.md` 5 gives the rule order of each use case. `data-model.md` 6 gives the locks and the writes.
+Sections 10.1 to 10.8 give the contract: the layers, the error answer, the bodies, the answers, and the timing. Section 10.9 gives the duties of the adapter. `domain-model.md` 5 gives the rule order of each use case. `data-model.md` 6 gives the locks and the writes.
 
 ### 10.1 Layers of an adapter request
 
@@ -1227,3 +1227,52 @@ Deadlines of a load request (`data-model.md` 3.20):
 - After `result_deadline`, the effective state of the request is `unknown`. The request still blocks the machine until a result or a release.
 - A deadline has passed when `now()` of the transaction is equal to or later than the deadline.
 - `now()` is the start time of the transaction (`data-model.md` 1.1), so a decision can lag the wall clock by its lock waits. `db.lock_timeout` bounds each lock wait.
+
+### 10.9 Duties of the adapter
+
+This section gives the duties of a conforming adapter (ADR-0227). The editor never opens a connection to a PLC, so it cannot enforce these duties. The adapter and the PLC interlock make the final decision on each load.
+
+Configuration and connection:
+
+- The configuration of the adapter binds each machine code to one PLC. The adapter sends the state of a PLC only under its bound code (section 10.4).
+- `docs/ops/adapter-account.md` gives the steps for a reused machine code.
+- The adapter checks the HTTPS scheme and the certificate of the server before it sends the credentials.
+- The adapter reads the connection document of section 6.5 only before a load (ADR-0154 (jc)).
+
+Claim:
+
+- The adapter executes at most one load request per machine at a time.
+- While the adapter executes a claim, it names the claim in the field `claim` of each status report (sections 10.4 and 10.8).
+- The adapter loads the whole v1 document of section 10.5. It never writes a part of a version.
+
+Before a write, the adapter does these steps in this order:
+
+1. It applies the rules of section 6.3 to the v1 document. It checks `loadable`, builds the hashed body again, and compares the SHA-256.
+2. It compares `version.number` and `content_sha256` of the document with the load request (ADR-0109 (ah)).
+3. It starts the write only when the PLC interlock permits the load.
+
+Results of these steps:
+
+- A fault of step 1 or step 2 stops the load. The adapter sends `failed` with the reason `document_changed` and `written` `none` (section 10.7).
+- A refusal of the interlock before the write stops the load. The adapter sends `failed` with the reason `interlock_refused` and `written` `none`.
+
+During and after a write:
+
+- On `claim_lost` of section 10.4, the adapter stops every write of that request at once. It sends no `succeeded` for that request.
+- Before the adapter sends `succeeded`, it reads back every leaf of the v1 document from the PLC and compares each leaf with the document.
+- After a lost answer of the result route, the adapter never writes that request to the PLC again. It sends the same result body again (section 10.7).
+
+After a restart:
+
+- The restarted adapter finds its open claim in the field `claimed` after the wait of section 10.8.
+- For that claim, the adapter sends `failed` with the reason `adapter_restarted` and `written` `unknown`, unless it first read back the PLC.
+- The adapter can find a request in `claimed` whose claim answer it never got (section 10.6). It then sends `failed` with the reason `machine_not_ready` and `written` `none`.
+- The adapter does not start the load of such a request.
+
+Conformance cases. The golden tests of `recipe-web` pin each case as a fixture. A conforming adapter never sends `succeeded` in these cases:
+
+| Case | Input | Result of a conforming adapter |
+|---|---|---|
+| Skipped leaf | A v1 document with `loadable = true` and a `content_sha256` that equals the SHA-256 of its hashed body. The read-back finds one leaf that the adapter did not write | `{"outcome": "failed", "reason": "verify_failed", "written": "partial"}` |
+| Changed body | A v1 document with a changed hashed body and the old value of the field `content_sha256` | `{"outcome": "failed", "reason": "document_changed", "written": "none"}`, with no write |
+| Not loadable | A v1 document with `loadable = false` and a `content_sha256` that equals the SHA-256 of its hashed body | `{"outcome": "failed", "reason": "document_changed", "written": "none"}`, with no write |
