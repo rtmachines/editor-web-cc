@@ -19,12 +19,15 @@ C4Context
     Person(pe, "Process Engineer", "Defines parameters, limits, UDTs. Creates and approves versions")
     Person(op, "Operator", "Views recipes and versions. Exports approved versions")
     System(editor, "Recipe Editor", "Rust web application. Edits and versions recipe data")
-    System_Ext(transfer, "Recipe transfer system (out of scope)", "Reads the exported JSON file, checks the content hash, writes the values to the PLC")
+    System_Ext(adapter, "PLC adapter (external)", "Reads the exported JSON file, checks the content hash, writes the values to the PLC. Reports the state of each machine (ADR-0227)")
+    System_Ext(plc, "PLC", "Controls one machine. Its interlock decides each load")
     System_Ext(backup, "Backup storage", "Receives database dumps and the WAL archive")
     Rel(admin, editor, "Uses", "HTTPS")
     Rel(pe, editor, "Uses", "HTTPS")
     Rel(op, editor, "Uses", "HTTPS")
-    Rel(editor, transfer, "Provides export file", "JSON, downloaded by a user")
+    Rel(editor, adapter, "Provides export file", "JSON, downloaded by a user or with HTTP Basic")
+    Rel(adapter, editor, "Starts each connection. Sends status reports, claims load requests, sends load results", "HTTPS, JSON, /adapter/v1/")
+    Rel(adapter, plc, "Writes the recipe values", "PLC protocol, outside the editor")
     Rel(editor, backup, "Writes dumps and WAL", "pg_dump, pg_receivewal")
 ```
 
@@ -163,7 +166,7 @@ R32, R33, R41 to R45, and A37 have no requirement in `openspec/specs/`. Lints, C
 |---|---|---|---|
 | R01 | Web based application in Rust | axum server-side rendering with askama and HTMX. No JavaScript build chain | ADR-0001 |
 | R02 | Edits and manages recipes for a production line | Recipe Management context. `Recipe` root, `Draft` aggregate, read models for Approved and Retired. One installation is one line (A25) | domain-model.md 2.2, ADR-0016 |
-| R03 | Edits recipe data only. No machine communication | No PLC driver in any crate. Export is a JSON file. Transfer is out of scope | ADR-0019 |
+| R03 | Edits recipe data only. No machine communication | No PLC driver in any crate. Export is a JSON file. The transfer is a duty of an external adapter, not of the editor. The adapter starts every connection (A55) | ADR-0019, ADR-0227 |
 | R04 | PostgreSQL and backend service in Docker | Docker Compose with seven services: `proxy`, `backup-premigrate`, `migrate`, `app`, `db`, `backup`, `walarchive` (A1) | ADR-0020, reliability.md 7 |
 | R05 | Machines `M1` to `M9999999` | `MachineCode` value object. `CHECK (code ~ '^M[1-9][0-9]{0,6}$')`. Unique among live machines (A32) | domain-model.md 2.1, data-model.md 3.1 |
 | R06 | One or more units `U1` to `U64` per machine | `Unit` entity. `CHECK` on every segment. `CreateMachine` creates the first unit. `ArchiveUnit` cannot archive the last live main unit (`E-PLT-008 LastMainUnit`) | domain-model.md 2.1, E-PLT-008 |
@@ -184,7 +187,7 @@ R32, R33, R41 to R45, and A37 have no requirement in `openspec/specs/`. Lints, C
 | R21 | Logins and password hashes in the same database | `app_user` table with `login`, `password_hash` (Argon2id). Owned `session` table with `user_id` | ADR-0014, data-model.md 3.5 |
 | R22 | Three roles: administrator, process engineer, operator | `Role` enum. `CHECK (role IN (...))` | ADR-0013 |
 | R23 | Administrator or process engineer can create, edit, delete recipes when permissions allow | Permission matrix. `RecipeDelete`: ProcessEngineer only when no Approved and no Retired version exists. Administrator only when no Approved version exists | api.md 3, ADR-0021 |
-| R24 | Operator can view recipes and versions. Operator cannot change them | Operator has only `RecipeView`, `VersionExport` (Approved only). Every command and query use case checks the permission first | api.md 3, ADR-0013 |
+| R24 | Operator can view recipes and versions. Operator cannot change them | Operator has only `RecipeView`, `VersionExport` (Approved only), and `RecipeLoadRequest`. A load request changes no recipe data (A55). Every command and query use case checks the permission first | api.md 3, ADR-0013, ADR-0227 |
 | R25 | Process engineer can create and edit recipes and versions | Permissions `RecipeCreate`, `RecipeEdit`, `VersionCreate`, `ParameterEdit` for ProcessEngineer | api.md 3 |
 | R26 | Administrator has full recipe management rights | Administrator holds every permission in the matrix, including `RecipeRestore` and `VersionRetire`. Two state rules still apply. An Administrator cannot delete a recipe with an Approved version (`E-RCP-010`). An Administrator cannot approve a draft that the same user created or edited while separation of duties is on (`E-RCP-015`) | api.md 3, ADR-0021, ADR-0022 |
 | R27 | Authorized user approves. New `Approved` retires the previous one | Permission `VersionApprove` (Administrator, ProcessEngineer). Separation of duties: the approver did not edit the draft (A34). `ApproveVersion` does both status changes in one transaction | I1, I2, I16, ADR-0022 |
@@ -266,7 +269,7 @@ Requirements that are not in the draft. Each one is a decision from the analysis
 | A21 | Session timeouts are configuration values. Defaults: 30 minutes idle, 12 hours absolute | reliability.md 7.11 |
 | A22 | Login throttling is a progressive delay per (login, client IP) and a per-IP budget. There is no permanent lockout. An Administrator can unlock a login | ADR-0014 |
 | A23 | Password policy: minimum 12 and maximum 128 characters, checked against a breached-password list | ADR-0014 |
-| A24 | When free space on the data volume is below 5 %, the application enters read-only mode. A failed measurement of the free space also turns the mode on. `Login`, `Logout`, every query, and every export continue. Every other command returns 503 `E-WEB-006`. The only audit actions in read-only mode are `UserLoggedIn`, `UserLoggedOut`, `VersionExported`, `PlcConnectionExported`, and the `SettingChanged` entries of the startup settings comparison. `Login` keeps its `login_attempt` rows and the `security_event` rows of a failed or throttled login, so the login throttle still works. The mode ends above 10 %. Only a measurement that succeeds can end the mode | reliability.md 7.8, ADR-0020, ADR-0061, ADR-0073, ADR-0154 |
+| A24 | When free space on the data volume is below 5 %, the application enters read-only mode. A failed measurement of the free space also turns the mode on. `Login`, `Logout`, every query, every export, and the adapter commands `ReportMachineState` and `ReportLoadResult` continue (A55). Every other command returns 503 `E-WEB-006`. The only audit actions in read-only mode are `UserLoggedIn`, `UserLoggedOut`, `VersionExported`, `PlcConnectionExported`, `RecipeLoadSucceeded`, `RecipeLoadFailed`, and the `SettingChanged` entries of the startup settings comparison. `Login` keeps its `login_attempt` rows and the `security_event` rows of a failed or throttled login, so the login throttle still works. The mode ends above 10 %. Only a measurement that succeeds can end the mode | reliability.md 7.8, ADR-0020, ADR-0061, ADR-0073, ADR-0154, ADR-0227 |
 | A25 | One installation serves one production line. The draft's "production line" has no entity | domain-model.md 1 |
 | A26 | Size budgets: 16 384 leaves per parameter, 262 144 leaves and 32 768 limit rows per version, 4 000 parameters per version. A leaf path has at most 128 bytes (`budget.leaf_path_bytes`). | domain-model.md I18 |
 | A27 | A reference number matches `[A-Z0-9][A-Z0-9_-]{0,49}`. Input is folded to upper case | domain-model.md 2.2 |
@@ -287,7 +290,7 @@ Requirements that are not in the draft. Each one is a decision from the analysis
 | A42 | Authentication failures (unknown login, wrong password, inactive user) return one client message and code `E-IDN-003`. A Basic check of a person account also returns it. The event log and `security_event` carry the exact reason | api.md 7.4, ADR-0014 |
 | A43 | A time value is an integer count of a base unit. TIME, S5TIME and TIME_OF_DAY count milliseconds. LTIME, LDATE, LTOD, LDT and DTL count nanoseconds. DATE counts days, and DATE_AND_TIME counts whole seconds. DATE, LDATE, DATE_AND_TIME, LDT and DTL count from 1970-01-01. TIME_OF_DAY and LTOD count from midnight. The UI shows IEC literals | domain-model.md 2.1, ADR-0022, ADR-0115 |
 | A44 | The UI meets WCAG 2.2 level AA. Every interactive target outside a sentence of text is at least 44 by 44 CSS px, and one light theme supports forced colors. The users work at a machine with gloves and glare, often at a touch panel | ADR-0036, design-system.md |
-| A45 | A technical account with the role `ExportClient` exports `Approved` versions for a transfer client with HTTP Basic. It holds only `VersionExport`. It cannot log in to the UI, and no person uses it. The three roles of R22 stay the roles of persons | ADR-0109 |
+| A45 | A technical account with the role `ExportClient` exports `Approved` versions for a transfer client with HTTP Basic. The same account sends the status reports and the load results of an adapter and claims its load requests (A55). It holds only `VersionExport` and `MachineLinkReport`. It cannot log in to the UI, and no person uses it. The three roles of R22 stay the roles of persons | ADR-0109, ADR-0227 |
 | A46 | Every `TwinCat3` machine runs TwinCAT 3.1.4026.0 or later. `LDATE`, `LTOD`, and `LDT` need this version. The editor does not check the version. The runbook names the check before a plant adds a `TwinCat3` machine | ADR-0142, data-model.md 7 |
 | A47 | The editor stores the PLC connection settings of each machine for an external adapter. It never opens a connection to a PLC. No crate holds a PLC protocol client. AES-256-GCM encrypts the password at rest | ADR-0154, data-model.md 3 |
 | A48 | Each live machine on `S7_300`, `S7_1200`, or `S7_1500` has one data block number. A `CodesysIec` or `TwinCat3` machine has none. The number is the default data block for a parameter without `s7_address`. It never changes the address of a parameter | ADR-0156, data-model.md 3.1 |
@@ -296,3 +299,4 @@ Requirements that are not in the draft. Each one is a decision from the analysis
 | A51 | Every `CodesysIec` machine compiles `LREAL` as an eight-byte binary64 number. The 15 significant digits of `LREAL` need it. The editor does not check the compiler. The runbook names the check before a plant adds a `CodesysIec` machine | ADR-0199, data-model.md 7 |
 | A52 | Every `CodesysIec` machine runs CODESYS V3.5 SP16 or later. `LDATE`, `LTOD`, and `LDT` need this version. The editor does not check the version. The runbook names the check before a plant adds a `CodesysIec` machine | ADR-0200, data-model.md 7 |
 | A53 | On `CodesysIec` and `TwinCat3`, the transfer system writes each leaf through its symbol. The editor therefore models no layout, no `pack_mode`, and no `EXTENDS` on these platforms | ADR-0207, domain-model.md 2.1 |
+| A55 | An external adapter sends the state of each machine and claims the load requests of the editor over HTTPS. The adapter starts every connection. The PLC interlock decides each load | ADR-0227 |

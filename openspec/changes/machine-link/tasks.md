@@ -63,7 +63,7 @@ Marks: `[opus]` is new normative text (Opus). `[sonnet]` is a Sonnet task. `[mec
   - Red test: none, because the task writes no code.
   - Check: `grep -l 'Amended by ADR-0227' docs/adr/*.md | wc -l` gives 18. `sed -n '/^## Decision map/,$p' docs/adr/README.md | grep -c '0227'` gives at least 8.
   - Check: `grep -c 'VersionExport. only' docs/adr/README.md` gives 0.
-- [ ] 1.5 (docs/architecture) [opus] Write the changed rows of `overview.md` and their copies in `domain-model.md` §8.
+- [x] 1.5 (docs/architecture) [opus] Write the changed rows of `overview.md` and their copies in `domain-model.md` §8.
   - `overview.md` §7: the rows R03 and R24 cite the new A-number and the new ADR. §9: add the A-row of D1, and change A24 and A45 as D2 and D9 state.
   - `domain-model.md` §8: identical copies of the rows A24, A45, and the new A-row.
   - Red test: none, because the task writes no code.
