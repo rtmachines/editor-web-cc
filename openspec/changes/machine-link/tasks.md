@@ -134,7 +134,7 @@ Marks: `[opus]` is new normative text (Opus). `[sonnet]` is a Sonnet task. `[mec
   - §4.2: the JSON body of an adapter route next to the form bodies.
   - Red test: none, because the task writes no code.
   - Check: the `ste-lint.py` command of `CLAUDE.md` gives 0 hard violations.
-- [ ] 1.17 (docs/architecture) [opus] Write the changes of `reliability.md` §7.8 and §7.11.
+- [x] 1.17 (docs/architecture) [opus] Write the changes of `reliability.md` §7.8 and §7.11.
   - §7.8: the read-only list of D9. §7.11: the values of D11. Task 6.1 writes the new split of `argon2.permits`.
   - Red test: none, because the task writes no code.
   - Check: the `ste-lint.py` command of `CLAUDE.md` gives 0 hard violations.

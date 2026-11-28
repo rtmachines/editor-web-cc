@@ -978,9 +978,13 @@ Disk space policy (Assumption A24):
 
 - The job `disk_check` in `app` measures the free space of the `pgdata` volume with `statvfs` on its read-only mount every `health.disk_check_interval`. Its first run is in step 6 of the start, before the listeners open, so no command writes before the mode is set (ADR-0061).
 - Warning threshold: `disk.warn_percent` free. The application writes a `WARN` event every `disk.warn_log_interval`, and the job `alerts` raises the condition.
-- Hard threshold: `disk.readonly_percent` free. The application enters read-only mode. `Login`, `Logout`, every query, every export, and `ExportPlcConnection` continue. Every other command returns `503 E-WEB-006`. The only audit actions in read-only mode are `UserLoggedIn`, `UserLoggedOut`, `VersionExported`, `PlcConnectionExported`, and the `SettingChanged` entries of the startup comparison of 7.12 (ADR-0061 (e)).
+- Hard threshold: `disk.readonly_percent` free. The application enters read-only mode. `Login`, `Logout`, every query, every export, `ExportPlcConnection`, the status report `ReportMachineState`, and the command `ReportLoadResult` continue (ADR-0227). Every other command returns `503 E-WEB-006`. The only audit actions in read-only mode are `UserLoggedIn`, `UserLoggedOut`, `VersionExported`, `PlcConnectionExported`, `RecipeLoadSucceeded`, and `RecipeLoadFailed` (ADR-0227). The `SettingChanged` entries of the startup comparison of 7.12 also stay (ADR-0061 (e)).
+- In read-only mode `ReportMachineState` writes its link state and its lease with no audit entry. `ReportLoadResult` writes its `RecipeLoadSucceeded` or `RecipeLoadFailed` entry (ADR-0227).
+- The gate layer of `recipe-web` refuses `ClaimLoadRequest` with `503 E-WEB-006` before the Basic check. A load therefore does not start in read-only mode (ADR-0227).
+- The refused claim runs no hash, changes no `load_request` row, and writes no audit entry. Its answer is the JSON error body of `api.md` 10.
+- `RequestRecipeLoad`, `CancelRecipeLoad`, and `ReleaseRecipeLoad` return `503 E-WEB-006` and write nothing (ADR-0227).
 - In read-only mode `Login` keeps T1, which inserts the `login_attempt` row. A failed or throttled login also writes its `security_event` row, with the aggregation of `data-model.md` 3.8. The login throttle therefore works in read-only mode (`data-model.md` 6).
-- Other writes to `session` and `security_event` continue, and so do the supervised jobs. These writes and the `Login` writes are small, and the margin of `disk.readonly_percent` is reserved for them. The UI shows the read-only banner. `design-system.md` 10.1 gives its place and its pages (ADR-0071).
+- Other writes to `session` and `security_event` continue, and so do the supervised jobs. These writes, the `Login` writes, and the writes of the status reports and the load results are small (ADR-0227). The margin of `disk.readonly_percent` is reserved for them. The UI shows the read-only banner. `design-system.md` 10.1 gives its place and its pages (ADR-0071).
 - A failed measurement of `pgdata` (`DiskFault::Unreadable`) also turns the read-only mode on. This rule also holds for the first run in step 6 of the start, and the start continues (ADR-0073 (d)).
 - One measurement waits at most `health.disk_check_interval`. A measurement that reaches this limit gives `DiskFault::Unreadable` and turns the read-only mode on, like any failed measurement (ADR-0133 (a), (b)).
 - A call that reaches the limit marks its path as stalled. While that call still runs, a new measurement of the path gives `DiskFault::Unreadable` at once and starts no second blocking call (ADR-0133 (c)).
@@ -1130,6 +1134,7 @@ This table is the single source for every numeric setting. A key of the first co
 | `http.body_limit.form` | 256 KiB | api.md 7.6 |
 | `http.body_limit.value` | 16 MiB | api.md 7.6, ADR-0039 |
 | `http.body_limit.translation` | 64 KiB | api.md 7.6 |
+| `http.body_limit.adapter` | 64 KiB. The body limit of each route under `/adapter/v1/`. The form limit does not apply to these routes (ADR-0227 (l)) | 4.2, api.md 7.6, api.md 10 |
 | `http.value_body_permits` | 4 requests on the four value routes that wait for, read, or hold a body at the same time (ADR-0211) | 7.4, 7.8, api.md 7.6 |
 | `http.trusted_proxies` | CIDR list, default `172.28.0.2/32`, the address of `proxy` (ADR-0065 (j)) | 7.1, 7.12, api.md 7.1 |
 | `http.public_port` / `http.internal_port` | 8080 / 9000. Configuration keys, recorded in `app_setting` (ADR-0062 (e)) | 7.1, 7.2, 7.12 |
@@ -1183,6 +1188,13 @@ This table is the single source for every numeric setting. A key of the first co
 | `export.permits` | 2 exports that run the read, the rebuild, the hash compare, and the writer at the same time (ADR-0056). The check of the version page of an `Approved` version takes a permit of the same gate (ADR-0122) | 7.4 |
 | `export.basic_permits` | 1. The Basic checks that wait for or hold an Argon2 permit at the same time. The UI logins keep the other 3 of `argon2.permits` (ADR-0109 (n)) | 7.4, api.md 7.7 |
 | `export.basic_header_max` | 1 024 bytes. The longest `Authorization` header of a Basic route. The parser checks it before it decodes (ADR-0109 (ma)) | api.md 7.7 |
+| `adapter.basic_permits` | 1. The Basic checks of the routes under `/adapter/v1/` that wait for or hold an Argon2 permit at the same time (ADR-0227 (i)) | api.md 7.7, api.md 10 |
+| `machine_link.report_interval` | 10 s. The interval of the status reports that `api.md` 10 asks of the adapter. The editor does not enforce it (ADR-0227 (j)) | api.md 10 |
+| `machine_link.stale_after` | 30 s. This is three times `machine_link.report_interval`. A link state row of this age or older is stale (ADR-0227 (x)) | api.md 10, data-model.md 3.19 |
+| `machine_link.claim_timeout` | 60 s. The time from a load request to its `claim_deadline` (ADR-0227 (af)) | api.md 10, data-model.md 3.20 |
+| `machine_link.result_timeout` | 120 s. The time from a claim to its `result_deadline`, and the lease of each status report of the claimant (ADR-0227 (af), (ag)) | api.md 10, data-model.md 3.20 |
+| `machine_link.report_max_machines` | 32. The largest number of entries of one status report, each machine code once (ADR-0227 (r)) | api.md 10 |
+| `ui.link_poll_interval` | 5 s. The interval of the passive poll of the status part of the link panel. A template test compares it with the `hx-trigger` value (ADR-0227 (bf)) | api.md 7.2, api.md 9 |
 | `page.audit` | 100 rows of `ListAuditEntries` (ADR-0051) | api.md 2.9 |
 | `page.history` | 100 rows of `GetRecipeHistory` (ADR-0051) | api.md 2.9 |
 | `page.security_events` | 100 rows of `ListSecurityEvents` (ADR-0051) | api.md 2.9 |
