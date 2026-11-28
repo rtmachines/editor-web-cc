@@ -203,7 +203,7 @@ Marks: `[opus]` is new normative text (Opus). `[sonnet]` is a Sonnet task. `[mec
   - Red test: the trigger message test of `recipe-db` fails while `TRIGGER_CODES` lacks the eight codes.
   - Check: `cargo test -p recipe-domain --all-features --locked error_codes` and `cargo test -p recipe-db --all-features --locked trigger_codes`.
   - Check: the `ste-lint.py` command of `CLAUDE.md` gives 0 hard violations.
-- [ ] 2.9 (recipe-domain) [mechanical] Add the seven `AuditAction` variants of D7 to `AuditAction::ALL`, and the entity type `load_request` to `audit/target.rs`.
+- [x] 2.9 (recipe-domain) [mechanical] Add the seven `AuditAction` variants of D7 to `AuditAction::ALL`, and the entity type `load_request` to `audit/target.rs`.
   - Red test: the entity type test requires the text `load_request`.
   - Red test: a test requires exactly the names `RecipeLoadRequested`, `RecipeLoadExpired`, `RecipeLoadCancelled`, `RecipeLoadReleased`, `RecipeLoadClaimed`, `RecipeLoadSucceeded`, and `RecipeLoadFailed`. It also requires their text forms. It fails before the variants exist.
   - Check: `cargo test -p recipe-domain --all-features --locked audit`.

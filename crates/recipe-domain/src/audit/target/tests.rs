@@ -1,4 +1,5 @@
 use super::*;
+use crate::machine_link::LoadRequestId;
 use crate::setting::SettingId;
 
 const CONSTRAINT_VALUES: [&str; 5] = ["machine", "recipe", "app_user", "app_setting", "plc_type"];
@@ -109,6 +110,15 @@ fn a_setting_is_its_own_aggregate() {
 }
 
 #[test]
+fn a_load_request_belongs_to_the_machine_aggregate() {
+    let target = AuditTarget::load_request(MachineId::from(id(1)), LoadRequestId::from(id(10)));
+    assert_eq!(target.entity_type(), "load_request");
+    assert_eq!(target.aggregate_type(), AggregateType::Machine);
+    assert_eq!(target.entity_id(), &id(10));
+    assert_eq!(target.aggregate_id(), &id(1));
+}
+
+#[test]
 fn every_entity_type_text_matches_the_format_constraint() {
     let targets = [
         AuditTarget::app_setting(SettingId::from(id(8))),
@@ -120,6 +130,7 @@ fn every_entity_type_text_matches_the_format_constraint() {
         AuditTarget::recipe_version(RecipeId::from(id(4)), RecipeVersionId::from(id(5))),
         AuditTarget::parameter(RecipeId::from(id(4)), ParameterId::from(id(6))),
         AuditTarget::app_user(UserId::from(id(7))),
+        AuditTarget::load_request(MachineId::from(id(1)), LoadRequestId::from(id(10))),
     ];
     for target in targets {
         let text = target.entity_type();

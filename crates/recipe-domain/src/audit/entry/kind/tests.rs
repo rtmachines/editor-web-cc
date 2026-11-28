@@ -46,8 +46,8 @@ fn each_state_action_converts_to_its_audit_action() {
 }
 
 #[test]
-fn row_actions_are_the_thirty_remaining_actions() {
-    assert_eq!(RowAction::ALL.len(), 30);
+fn row_actions_are_the_thirty_seven_remaining_actions() {
+    assert_eq!(RowAction::ALL.len(), 37);
 }
 
 #[test]
