@@ -78,7 +78,7 @@ Marks: `[opus]` is new normative text (Opus). `[sonnet]` is a Sonnet task. `[mec
   - §5: the five commands of D7 with the rule order table, the change of `ArchiveMachine`, the query, and the port row `MachineLinkStore`.
   - Red test: none, because the task writes no code.
   - Check: the `ste-lint.py` command of `CLAUDE.md` gives 0 hard violations.
-- [ ] 1.8 (docs/architecture) [opus] Write the changes of `api.md` §1, §2, and §3.
+- [x] 1.8 (docs/architecture) [opus] Write the changes of `api.md` §1, §2, and §3.
   - §1: JSON also under `/adapter/v1/`. The path value `{request_id}` gives `404 E-LNK-004` on an adapter route and `404 E-WEB-005` on a UI route (decision 14).
   - §2: the routes of D4 and D10. §3: the two permissions and the role mapping of D2. Task 6.11 writes the matrix rows of §3.3.
   - Red test: none, because the task writes no code.
