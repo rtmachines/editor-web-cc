@@ -707,6 +707,7 @@ The values are in section 7.11. This table gives the key and the mechanism.
 | Diff of two versions | `timeout.validation` | Timeout around the wait for a `diff.permits` permit and the `spawn_blocking` call. Returns `503 E-WEB-009`. The query takes the permit before its `REPEATABLE READ` transaction and holds it to the end of the render (ADR-0050) |
 | Read check of the parameter table | `timeout.validation` | Timeout around the `spawn_blocking` call of `ListParameters` that builds the value texts and runs the read check. The call starts after the read transaction ends. No permit. Returns `503 E-WEB-009` (ADR-0121, ADR-0122) |
 | Check of the version page of an `Approved` version | `timeout.export` | Timeout around the wait for an `export.permits` permit, the second `REPEATABLE READ` read, and the check in `spawn_blocking`. Returns `503 E-WEB-009`. The query takes the permit outside any transaction. The blocking task holds the permit to its end (ADR-0119, ADR-0122) |
+| Pre-check of `RequestRecipeLoad` | `timeout.export` | Timeout around the wait for an `export.permits` permit and the `loadable` check in `spawn_blocking`. Returns `503 E-WEB-009`. The use case takes the permit before its transaction, only for a new `load_request_id`. The blocking task holds the permit to its end (ADR-0119, ADR-0122, ADR-0227 (cg)) |
 
 ### 7.5 Connection pool
 
@@ -1185,7 +1186,7 @@ This table is the single source for every numeric setting. A key of the first co
 | `page.diff` | 50 parameters of one page of `DiffVersions` and `GetApprovalPreview`, over all its sections (ADR-0050) | api.md 2.5 |
 | `diff.leaf_rows` | 1 000 rows of one parameter in one section of a diff (ADR-0050) | api.md 2.5 |
 | `diff.permits` | 2 diffs that run at the same time in `spawn_blocking` (ADR-0050) | 7.4 |
-| `export.permits` | 2 exports that run the read, the rebuild, the hash compare, and the writer at the same time (ADR-0056). The check of the version page of an `Approved` version takes a permit of the same gate (ADR-0122) | 7.4 |
+| `export.permits` | 2 exports that run the read, the rebuild, the hash compare, and the writer at the same time (ADR-0056). The check of the version page of an `Approved` version takes a permit of the same gate (ADR-0122). The pre-check of `RequestRecipeLoad` takes a permit of the same gate (ADR-0227 (cg)) | 7.4 |
 | `export.basic_permits` | 1. The Basic checks that wait for or hold an Argon2 permit at the same time. The UI logins keep the other 3 of `argon2.permits` (ADR-0109 (n)) | 7.4, api.md 7.7 |
 | `export.basic_header_max` | 1 024 bytes. The longest `Authorization` header of a Basic route. The parser checks it before it decodes (ADR-0109 (ma)) | api.md 7.7 |
 | `adapter.basic_permits` | 1. The Basic checks of the routes under `/adapter/v1/` that wait for or hold an Argon2 permit at the same time (ADR-0227 (i)) | api.md 7.7, api.md 10 |
