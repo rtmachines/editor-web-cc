@@ -581,6 +581,7 @@ Each item gives the new rule of one ADR that this ADR amends.
   - The method checks expiry, epoch, and account like the statement of a normal request. It moves neither `last_seen_at` nor `expires_at`.
   - A poll of the status part thus does not keep a session alive. A session with only an open machine page ends after the idle timeout.
   - This keeps the idle limit a security control, as the note in the Status line of ADR-0014 states. Every other request keeps the touch of ADR-0014 and ADR-0035 (k).
+  - The CSRF rule of ADR-0014 for every other `POST`, `PUT`, and `DELETE` gets one exception, the route class `Access::Adapter` of item (bw).
 - (bt) ADR-0015: the lock order gets two child rows of the machine, and `recipe-app` gets a fifth write port. Item (am) gives the locks of each use case.
   - `machine_link_state` and `load_request` are child rows of the machine. In the lock order, `machine_link_state` comes before `load_request`.
   - `RequestRecipeLoad` takes `recipe` `FOR KEY SHARE`, not `FOR UPDATE`, because it changes no recipe row. This is an exception to the recipe lock of ADR-0015.
@@ -629,6 +630,67 @@ Each item gives the new rule of one ADR that this ADR amends.
   - The page `/audit/{id}` of point (f) shows the full `load_request` row of item (at). The row holds no secret.
   - A role with only `AuditViewRecipes` keeps its predicate `aggregate_type = 'recipe'`. It thus does not see these entries.
   - For that role, the filter value `load_request` or a load action gives the empty list without a read, as point (c) states.
+- (bz) ADR-0053 (a) and (b): the error answers of the adapter routes use the JSON body of point (a), and `message` uses `pl`.
+  - Point (a): every answer of the error layer with an error code on a path under `/adapter/v1/` is a JSON object. Its fields are `code`, `message`, and `request_id` in this order.
+  - Only `E-LNK-009` adds the field `path` after `request_id`. Every other code has the three fields of point (a).
+  - The two examples of item (n) are `{ "code": "E-LNK-009", "message": "…", "request_id": "01J…", "path": "$" }` and `{ "code": "E-LNK-009", "message": "…", "request_id": "01J…", "path": "$.machines[0].state" }`.
+  - Every layer of item (l) answers this body, also the timeout and the A24 gate. Only the backstop panic layer keeps its `text/plain` answer (ADR-0057 (d), (e)).
+  - The answer has `Content-Type: application/json` and no `HX-*` header, as points (a) and (c) state for `/export/v1/`.
+  - The text `404` of point (g) for an unknown path stays outside this rule, as on every other path.
+  - Point (b): the adapter routes read no cookie. `message` therefore uses the default language `pl` (R10).
+  - This also amends `api.md` §8 and the web-ui requirement "Language cookie value".
+- (ca) ADR-0055 (a): the navigation guard also runs on every path under `/adapter/v1/`.
+  - The guard is step 5 of item (l). It runs after the read-only gate and before the Basic check, so a refused cross-site request runs no hash.
+  - It refuses a `Sec-Fetch-Site` other than `same-origin` or `none`, and `HX-Request: true`. It gives `403 E-WEB-007` and one `csrf_rejected` event.
+  - The answer of a refused request has the JSON body of item (bz).
+  - An adapter that sends no `Sec-Fetch-Site` header passes the guard, as point (b) states.
+  - The Basic check authenticates each adapter request, and the guard refuses a cross-site browser request (item (bw)).
+- (cb) ADR-0057 (b): `render_errors` writes the JSON body on `/adapter/v1/`, and it gives `204` to a passive request.
+  - On a path under `/adapter/v1/`, `render_errors` writes the JSON body of item (bz), as on `/export/v1/`.
+  - A passive request of item (bg) that fails in the error layer gets `204`. `E-WEB-004` keeps `HX-Redirect: /login` (item (bh)).
+  - A panic that the inner panic layer catches also gives `204` to a passive request. This also amends `reliability.md` §2.4 rule 3.
+  - The status part thus keeps its content and its render time.
+  - The backstop of points (c) and (d) keeps its plain `500`. `request-state.js` drops the swap of that answer for an element with `data-passive` (item (bi)).
+- (cc) ADR-0058 (g): the request timeout also applies to the adapter routes.
+  - The layer of point (g) wraps each route under `/adapter/v1/`.
+  - On the limit, the answer is `503 E-WEB-009` with the JSON body of item (bz) and `Retry-After` set to `http.retry_after` (item (o)).
+  - The repeated claim and the repeated result are idempotent, so a lost answer is safe (item (m)).
+- (cd) ADR-0061 (e): the audit actions of read-only mode also hold `RecipeLoadSucceeded` and `RecipeLoadFailed` (item (az)).
+  - `CompareSettings` still writes `SettingChanged` in read-only mode.
+  - `ReportLoadResult` continues in read-only mode and writes one of the two actions (item (ay)).
+  - `ReportMachineState` writes no audit entry, so it adds no action.
+  - A24 and `reliability.md` §7.8 give the full list of the audit actions of read-only mode.
+- (ce) ADR-0065 (d): the HTTP site of Caddy also answers each path under `/adapter/` with `403` and no redirect (item (c)).
+  - Every other path keeps the permanent redirect of point (d). The paths under `/export/` keep the `403` of ADR-0109 (ae).
+  - A client with an `http://` address thus fails on its first request. It then sends no password in clear text again.
+- (cf) ADR-0109 (b), (m), (n), (o), and (ae): the account, the Basic check, the permits, the challenge, and the HTTP site of Caddy.
+  - Point (b): `ExportClient` holds `VersionExport` and `MachineLinkReport` (item (e)). It holds no `RecipeView` and no `RecipeLoadRequest`.
+  - The other roles get `RecipeLoadRequest` of item (br). One account per adapter serves the transfer routes and the adapter routes.
+  - Point (m): the Basic check also runs on the three adapter routes of item (k). These routes accept only HTTP Basic and never read the session cookie.
+  - On an adapter route, the check takes the adapter Basic permit, then the Argon2 permit, then runs T1. Every other rule of point (m) stays.
+  - The check thus refuses a person account, so only an `ExportClient` account reaches the adapter routes (item (d)).
+  - In read-only mode, the gate layer refuses the claim before the check (item (ba)). The check of a status report and of a result still runs.
+  - Point (n): at most `adapter.basic_permits` checks of the adapter routes wait for or hold an Argon2 permit at the same time. The value is 1.
+  - The transfer routes keep `export.basic_permits` (1). `argon2.permits` stays 4, so the UI logins keep 2 of the 4 Argon2 permits (item (i)).
+  - Point (o): a `401` answer of an adapter route has the header `WWW-Authenticate: RecipeAdapter realm="adapter"`. The transfer routes keep `RecipeExport realm="export"`.
+  - Point (ae): the HTTP site of Caddy also answers each path under `/adapter/` with `403` and no redirect (items (c) and (ce)).
+- (cg) ADR-0122: the pre-check of `RequestRecipeLoad` takes a permit of the gate `export.permits` (item (ao)).
+  - For a new `load_request_id`, the use case runs the `loadable` check of ADR-0119 (j), (k) before its transaction.
+  - The check runs in `spawn_blocking` with a permit of `export.permits` and the bound `timeout.export`.
+  - A busy gate or the timeout gives `503 E-WEB-009` and writes nothing.
+  - A known `load_request_id` takes no permit and runs no check.
+  - Point (h): the pre-check also counts in the limit of `export.permits`. The value of `export.permits` does not change.
+- (ch) ADR-0154 (a): the reading of R03 gets A55 next to A47.
+  - The editor still opens no connection to a PLC and holds no PLC protocol client. A47 stays true.
+  - An external adapter starts every connection to the editor over HTTPS (item (a)). It sends the state of each machine and claims the load requests.
+  - The transfer to the PLC is a duty of the adapter (item (bu)). The PLC interlock decides each load.
+  - The adapter reads the connection record of point (j) only before a load, as point (jc) states. Its configuration binds each machine code to its PLC for the reports (decision 13).
+- (ci) ADR-0158: the cap of `request-state.js` and the passive element of item (bi).
+  - Point (a): `request-state.js` has at most 45 lines, not 40. This also amends `api.md` §9.
+  - In `htmx:beforeSwap`, the script drops the swap of an answer with a status of 400 or higher when `event.detail.elt` has `data-passive`.
+  - The script reads `event.detail.elt`, not `event.detail.target`, for the reason of item (bi).
+  - In `htmx:beforeRequest`, the script checks `data-passive` first. A poll therefore neither shows nor removes the message `E-WEB-015` of points (f) and (h).
+  - A `data-passive` request thus does not change that message (web-ui, "Message of a lost answer").
 
 ## Consequences
 

@@ -47,7 +47,7 @@ Marks: `[opus]` is new normative text (Opus). `[sonnet]` is a Sonnet task. `[mec
   - ADR-0051 (d), (e): `load_request`, the seven actions, the label of a load request, and the scope of `AuditViewRecipes` (D13).
   - Red test: none, because the task writes no code.
   - Check: `ste-lint.py` gives 0 hard violations on the file.
-- [ ] 1.3 (docs/adr) [opus] Write the other amendment items of the new ADR.
+- [x] 1.3 (docs/adr) [opus] Write the other amendment items of the new ADR.
   - The items are ADR-0053 (a), (b), ADR-0055 (a), ADR-0057 (b), ADR-0058 (g), ADR-0061 (e), and ADR-0065 (d).
   - The other items are ADR-0109 (b), (m), (n), (o), (ae), ADR-0122, ADR-0154 (a), and ADR-0158.
   - ADR-0053 (a): the field `path` of `E-LNK-009` and the two JSON examples of D4. ADR-0053 (b): an adapter route reads no cookie, so `message` is in `pl`.
