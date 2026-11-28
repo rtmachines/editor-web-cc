@@ -1282,8 +1282,8 @@ Indexes:
 
 Effective states and deadlines:
 
-- A stored `pending` request is `expired` from its `claim_deadline`. A stored `claimed` request is `unknown` from its `result_deadline`. Every other effective state equals the stored state.
-- An active request is a request in the effective state `pending`, `claimed`, or `unknown`. The partial unique index covers `unknown`, because `unknown` is a stored `claimed`.
+- `domain-model.md` section 2.5 defines the effective states and the active request. No write stores `unknown`.
+- The partial unique index covers an active request in the effective state `unknown`, because `unknown` is a stored `claimed`.
 - The use cases compare each deadline with `now()` of their transaction. The triggers check no deadline.
 
 Triggers and grants:
