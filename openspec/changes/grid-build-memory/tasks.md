@@ -93,7 +93,7 @@ Terms of this file:
   - A request pin that fails shows that `ready` keeps the texts. Stop and report it.
   - Check: the heap check passes. `cargo test -p recipe-web --all-features --locked value_leg_refusal_order` passes.
   - Check: `cargo test -p recipe-web --all-features --locked grid_builds_one_for_a_bad_maximum_length_in_the_summary` passes. The code check passes.
-- [ ] 2.3 (recipe-web) C2b: `GridTexts::stored` drops the `ParameterValue` after its leaf texts, and moves the leaf texts into `ValueTexts` (`design.md` D3).
+- [x] 2.3 (recipe-web) C2b: `GridTexts::stored` drops the `ParameterValue` after its leaf texts, and moves the leaf texts into `ValueTexts` (`design.md` D3).
   - Red: set the `render_peak` of `largest_page_en`, `largest_page_pl`, `largest_page_fragment_pl`, and `largest_read_page_pl` to 66 000 000.
   - Red run: `largest_page_en`. It fails at 72 040 843.
   - Red: add a unit test in `grid/limit_tests.rs`. For each nonempty text, it asserts that `get(path).as_ptr()` equals the pointer of the moved `LeafText.text`.

@@ -65,7 +65,7 @@ fn limit(path: &str, min: &str, max: &str) -> LimitTexts {
 /// Render the grid of a stored value with its limits.
 fn render(tree: &TypeTree, json: &str, limits: Vec<LimitTexts>) -> String {
     let bundles = Bundles::load().unwrap();
-    let values = ValueTexts::from_stored(&stored_texts(tree, json));
+    let values = ValueTexts::from_stored(stored_texts(tree, json));
     GridPage {
         t: Texts::new(&bundles, Lang::En),
         view: view(tree, values, limits, &bundles),
@@ -427,7 +427,7 @@ fn grid_component_the_values_fragment_shows_texts_and_no_input() {
     let tree = line_tree();
     let json =
         r#"{"name":"A <b>","speed":5,"zone":{"setpoint":1.5,"hold":"T#90s","enabled":true}}"#;
-    let values = ValueTexts::from_stored(&stored_texts(&tree, json));
+    let values = ValueTexts::from_stored(stored_texts(&tree, json));
     let grid = view(&tree, values, vec![limit(".speed", "0", "10")], &bundles);
     let html = GridValuesFragment {
         t: Texts::new(&bundles, Lang::En),

@@ -23,11 +23,13 @@ pub(crate) struct ValueTexts(BTreeMap<String, String>);
 
 impl ValueTexts {
     /// Take the texts of a stored value (`ParameterValue::texts`).
-    pub(crate) fn from_stored(texts: &[LeafText]) -> Self {
+    ///
+    /// The function moves each text and frees its leaf path, so no copy of the texts stays.
+    pub(crate) fn from_stored(texts: Vec<LeafText>) -> Self {
         Self(
             texts
-                .iter()
-                .map(|leaf| (leaf.path.to_string(), leaf.text.clone()))
+                .into_iter()
+                .map(|leaf| (leaf.path.to_string(), leaf.text))
                 .collect(),
         )
     }

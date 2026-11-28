@@ -116,9 +116,12 @@ impl<'a> GridTexts<'a> {
     pub(crate) fn stored(view: &'a ParameterView) -> Result<Self, ValueFault> {
         let tree = view.tree.as_ref().ok_or(ValueFault::WrongTree)?;
         let value = ParameterValue::try_from((&view.parameter.value, tree))?;
+        let texts = value.texts(tree)?;
+        // The value is not needed after its texts. The drop frees it before the limit texts.
+        drop(value);
         Ok(Self {
             tree,
-            values: ValueTexts::from_stored(&value.texts(tree)?),
+            values: ValueTexts::from_stored(texts),
             limits: LimitTexts::from_stored(tree, &view.parameter.limits),
             toggle: None,
         })

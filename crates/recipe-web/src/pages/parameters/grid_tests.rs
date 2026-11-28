@@ -40,7 +40,7 @@ fn grid(
 fn stored_grid(tree: &TypeTree, json: &str) -> GridView {
     grid(
         tree,
-        ValueTexts::from_stored(&stored_texts(tree, json)),
+        ValueTexts::from_stored(stored_texts(tree, json)),
         Vec::new(),
         None,
     )
@@ -248,7 +248,7 @@ fn grid_an_array_with_one_limit_for_all_has_a_row_all_before_its_eight_rows() {
     let json = "[100,200,300,400,500,600,700,800]";
     let view = grid(
         &tree,
-        ValueTexts::from_stored(&stored_texts(&tree, json)),
+        ValueTexts::from_stored(stored_texts(&tree, json)),
         vec![limit("[*]", "0", "3000")],
         None,
     );

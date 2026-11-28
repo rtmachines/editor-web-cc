@@ -17,7 +17,7 @@ use super::{GridRow, GridSource, GridView, ValueTexts};
 use crate::i18n::{Bundles, Lang};
 use crate::pages::Texts;
 use crate::pages::parameters::tree_kit::{
-    Kit, array_tree, primitive_tree, string_tree, zones_tree,
+    Kit, array_tree, primitive_tree, stored_texts, string_tree, zones_tree,
 };
 use crate::settings::LIMIT_TEXT_MAX;
 
@@ -368,4 +368,25 @@ fn stored_bound_text_fits_the_cap() {
         .unwrap();
     // The longest text is the canonical `LTIME` literal of 35 bytes (`design.md`, C1).
     assert_eq!(longest.len(), 35, "{longest}");
+}
+
+#[test]
+fn value_texts_from_stored_moves_each_nonempty_text() {
+    // Arrange
+    let tree = array_tree(Primitive::Int, &[(1, 3)]);
+    let texts = stored_texts(&tree, "[100,200,300]");
+    let before: Vec<(String, *const u8, usize)> = texts
+        .iter()
+        .map(|leaf| (leaf.path.to_string(), leaf.text.as_ptr(), leaf.text.len()))
+        .collect();
+
+    // Act
+    let values = ValueTexts::from_stored(texts);
+
+    // Assert
+    assert_eq!(before.len(), 3);
+    for (path, pointer, length) in before {
+        assert_ne!(length, 0, "{path}");
+        assert_eq!(values.get(&path).as_ptr(), pointer, "{path}");
+    }
 }
