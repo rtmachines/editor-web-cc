@@ -466,7 +466,7 @@ Marks: `[opus]` is new normative text (Opus). `[sonnet]` is a Sonnet task. `[mec
 
 ## 8. Proxy (deploy)
 
-- [ ] 8.1 (deploy) [deploy] Extend the plain HTTP matcher of both Caddyfiles to `/export/*` and `/adapter/*` with `respond 403`. Add the Compose CI check.
+- [x] 8.1 (deploy) [deploy] Extend the plain HTTP matcher of both Caddyfiles to `/export/*` and `/adapter/*` with `respond 403`. Add the Compose CI check.
   - Red test: the Compose CI check sends `POST http://…/adapter/v1/reports` and requires `403` without `Location`. It fails before the matcher changes.
   - Check: the Compose CI job of `deploy/` passes.
 
