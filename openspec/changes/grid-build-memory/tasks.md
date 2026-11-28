@@ -40,7 +40,7 @@ Terms of this file:
 
 ## 1. ADR and baseline
 
-- [ ] 1.1 (docs/adr) Write `docs/adr/0226-memory-of-the-grid-build.md` in the shape of ADR-0223. It holds the decisions D1 to D9 of `design.md`.
+- [x] 1.1 (docs/adr) Write `docs/adr/0226-memory-of-the-grid-build.md` in the shape of ADR-0223. It holds the decisions D1 to D9 of `design.md`.
   - No red test: the task changes no code. The `Check:` commands below check it.
   - First check that 0226 is still the next free number of `docs/adr/README.md`. If it is not free, stop and tell the owner.
   - Set the status to "Proposed". Give each gain as in `design.md`, measured or marked as an estimate.
@@ -58,7 +58,7 @@ Terms of this file:
   - Add 0226 to the decision map rows "Frontend", "Pages of recipes, versions, and parameters", and "Test gates".
   - Check: `python -I tools/ste-lint/ste-lint.py docs/adr/0226-memory-of-the-grid-build.md docs/adr/README.md docs/adr/0222-memory-of-the-value-bodies-under-load.md docs/adr/0223-memory-of-the-grid-answers.md docs/adr/0225-limit-text-cap.md` reports 0 hard violations.
   - Check: `grep -c 'ADR-0226' docs/adr/0222-memory-of-the-value-bodies-under-load.md docs/adr/0223-memory-of-the-grid-answers.md docs/adr/0225-limit-text-cap.md` gives 1 for each file. The code check passes.
-- [ ] 1.2 (recipe-web) [mechanical] Measure the baseline and the time of each step on the branch of task 1.1.
+- [x] 1.2 (recipe-web) [mechanical] Measure the baseline and the time of each step on the branch of task 1.1.
   - No red test: the task changes no code. The heap suite is its check.
   - Run the heap build. Then run the heap suite, and record the time of each shard.
   - Record one line for each of the 26 answers in `target/heap/baseline.txt`. The line holds the two pin constants and the two measured peaks.
@@ -70,7 +70,7 @@ Terms of this file:
 
 ## 2. One copy of each input
 
-- [ ] 2.1 (recipe-web) C1: `LimitSet::new` keeps no `index_levels` set and buffers no type levels (`design.md` D1).
+- [x] 2.1 (recipe-web) C1: `LimitSet::new` keeps no `index_levels` set and buffers no type levels (`design.md` D1).
   - Red: set the `render_peak` of `largest_page_en`, `largest_page_pl`, `largest_page_fragment_pl`, and `largest_read_page_pl` to 72 040 843.
   - Red: set the `render_peak` of `largest_refused_page_en`, `largest_refused_page_pl`, `largest_refused_htmx_en`, and `largest_refused_htmx_pl` to 126 708 733.
   - Red run: `largest_page_en` and `largest_refused_page_en`. Both fail.

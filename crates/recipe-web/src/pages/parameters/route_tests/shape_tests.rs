@@ -262,7 +262,7 @@ const DEEP_PAGE_PL: Pin = Pin {
     len: 29_362_342,
     sha256: "b05337f36e0f12b62cb88f0ecbc7117849f51aca1374aa2d7044ca6176c87d19",
     request_peak: 214_406_323,
-    render_peak: 116_729_361,
+    render_peak: 82_494_871,
 };
 
 /// Measure the `GET` of the edit page of the deep shape in `pl` as the ProcessEngineer.

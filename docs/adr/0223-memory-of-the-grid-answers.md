@@ -1,6 +1,6 @@
 # ADR-0223: Memory of the grid answers
 
-Status: Accepted. Amends ADR-0039 (k), ADR-0045 (b) and ADR-0138 (c). Amended by ADR-0222 (items (v) and (w): round 1 uses the 4 096-leaf body of `value-body-memory-load` D9). Amended by ADR-0225 (items (w) and (x): D1 decides the memory frame and the other decisions move to a later change. Options E and F and the items of lines 161, 272, 281, 295, 297, and 299 move or close)
+Status: Accepted. Amends ADR-0039 (k), ADR-0045 (b) and ADR-0138 (c). Amended by ADR-0222 (items (v) and (w): round 1 uses the 4 096-leaf body of `value-body-memory-load` D9). Amended by ADR-0225 (items (w) and (x): D1 decides the memory frame and the other decisions move to a later change. Options E and F and the items of lines 161, 272, 281, 295, 297, and 299 move or close). Amended by ADR-0226 (Context line 43: the size of the row model. The section "Measured numbers": its table and lines 266 to 271)
 Date: 2026-11-22
 Deciders: project owner
 

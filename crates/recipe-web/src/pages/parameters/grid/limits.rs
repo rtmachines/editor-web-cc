@@ -3,6 +3,7 @@
 
 use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet};
+use std::ops::Bound;
 
 use recipe_domain::plant::{ArrayDimensions, LeafPath, LeafSegment, TypeNode, TypeTree};
 use recipe_domain::recipe::{LeafText, StoredLimit};
@@ -150,12 +151,11 @@ fn blank_row_at(tree: &TypeTree, path: &str) -> Option<LimitTexts> {
 /// forged form can send any path, so the set keeps only the rows that the type tree holds. A
 /// switch stops at one row per leaf of the tree.
 ///
-/// A forged form can send more rows than the tree has leaves. The set therefore keeps the levels
-/// that hold an index row, so the mode check of each array node is one lookup and no scan.
+/// A forged form can send more rows than the tree has leaves. The set therefore asks the sorted
+/// rows for an index segment at a level with one range lookup, so the mode check of each array
+/// node is no scan.
 pub(super) struct LimitSet {
     rows: BTreeMap<String, LimitTexts>,
-    /// The text before each index segment of a row path, such as `[*].x` of `[*].x[2].v`.
-    index_levels: BTreeSet<String>,
     /// The type levels that hold an index row at one of their array levels (ADR-0223 (c)).
     each_levels: BTreeSet<String>,
     /// The pressed type level and the mode of all its array levels after the switch.
@@ -181,10 +181,8 @@ impl LimitSet {
             .filter(|row| row.path.resolve(tree).is_some())
             .map(|row| (row.path.to_string(), row))
             .collect();
-        let index_levels = index_levels(rows.keys());
         let mut set = Self {
-            each_levels: each_type_levels(&index_levels),
-            index_levels,
+            each_levels: each_type_levels(rows.keys()),
             rows,
             pressed: None,
             unequal: 0,
@@ -241,12 +239,13 @@ impl LimitSet {
                 .flat_map(|(path, _row)| index_prefixes(path))
                 .map(each_type_level),
         );
-        let all: BTreeSet<String> = self
-            .rows
-            .iter()
-            .filter(|(_path, row)| row.has_bound())
-            .flat_map(|(path, _row)| all_type_levels(path))
-            .collect();
+        let mut all = BTreeSet::new();
+        all.extend(
+            self.rows
+                .iter()
+                .filter(|(_path, row)| row.has_bound())
+                .flat_map(|(path, _row)| all_type_levels(path)),
+        );
         all.intersection(&each).cloned().collect()
     }
 
@@ -298,10 +297,9 @@ impl LimitSet {
         }
     }
 
-    /// Recompute the index levels and the per-element type levels after the rows changed.
+    /// Recompute the per-element type levels after the rows changed.
     fn refresh_levels(&mut self) {
-        self.index_levels = index_levels(self.rows.keys());
-        self.each_levels = each_type_levels(&self.index_levels);
+        self.each_levels = each_type_levels(self.rows.keys());
     }
 
     /// Return the count of the array levels of the type level `level` with unequal limits.
@@ -315,12 +313,23 @@ impl LimitSet {
     }
 
     /// Return true when a row holds an index segment right after the prefix of `level`.
+    ///
+    /// An index segment starts with `-` or a digit. Both sort after `*` and `+`, so one range
+    /// lookup finds the first key at or after `<prefix>[+` and skips the keys of `[*]`. The keys
+    /// are canonical (`LimitSet::new`), so this key decides the answer.
     fn has_index_at(&self, level: &str) -> bool {
         let prefix = level.strip_suffix(ALL).unwrap_or(level);
         #[cfg(test)]
         self.checks
             .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        self.index_levels.contains(prefix)
+        let start = format!("{prefix}[+");
+        self.rows
+            .range::<str, _>((Bound::Included(start.as_str()), Bound::Unbounded))
+            .next()
+            .is_some_and(|(key, _row)| {
+                key.strip_prefix(prefix)
+                    .is_some_and(|rest| element_tail(rest).is_some())
+            })
     }
 
     /// Return the count of the prefix checks so far.
@@ -612,14 +621,15 @@ fn split_at_level<'p>(path: &'p str, shape: &[&str]) -> Option<LevelCut<'p>> {
     })
 }
 
-/// Return the text before each index segment of each path, such as `[*].x` of `[*].x[2].v`.
+/// Return the type level of each array level that follows an index segment of one of the paths.
 ///
-/// A level `<prefix>[*]` has a limit per element when the set holds its `<prefix>`.
-fn index_levels<'p>(paths: impl Iterator<Item = &'p String>) -> BTreeSet<String> {
-    paths
-        .flat_map(|path| index_prefixes(path))
-        .map(str::to_owned)
-        .collect()
+/// The function inserts each type level at once. It buffers no string for each prefix.
+fn each_type_levels<'p>(paths: impl Iterator<Item = &'p String>) -> BTreeSet<String> {
+    let mut levels = BTreeSet::new();
+    for path in paths {
+        levels.extend(index_prefixes(path).map(each_type_level));
+    }
+    levels
 }
 
 /// Return the borrowed text before each index segment of one path.
@@ -636,14 +646,6 @@ fn index_prefixes(path: &str) -> impl Iterator<Item = &str> {
 /// Return the type level of the array level `<prefix>[*]`.
 fn each_type_level(prefix: &str) -> String {
     type_level(&format!("{prefix}{ALL}"))
-}
-
-/// Return the type level of each array level that follows one of the index level prefixes.
-fn each_type_levels(index_levels: &BTreeSet<String>) -> BTreeSet<String> {
-    index_levels
-        .iter()
-        .map(|prefix| each_type_level(prefix))
-        .collect()
 }
 
 /// Return the type level of each `[*]` segment of a path, such as `[*].a[*]` of `[1].a[*]`.

@@ -1,6 +1,6 @@
 # ADR-0225: A cap on the bound texts of a limit row, and the memory frame of the value routes
 
-Status: Accepted. Amends ADR-0138 (a), (b), (c), its Context, and its decision driver. Amends ADR-0211 (f). Amends ADR-0222 (a), (c), (f), and its Consequences line. Amends ADR-0223 (w), (x), and its moved lines (Options E and F, and lines 161, 272, 281, 295, 297, and 299)
+Status: Accepted. Amends ADR-0138 (a), (b), (c), its Context, and its decision driver. Amends ADR-0211 (f). Amends ADR-0222 (a), (c), (f), and its Consequences line. Amends ADR-0223 (w), (x), and its moved lines (Options E and F, and lines 161, 272, 281, 295, 297, and 299). Amended by ADR-0226 (Context line 16 and item (r): the later change is the change after `grid-build-memory`. Item (t): new measured values of the two pins at the cap)
 Date: 2026-11-27
 Deciders: project owner
 
