@@ -3057,7 +3057,7 @@ Each request of a round SHALL go to its own draft, and both rounds SHALL use the
 - **THEN** the job fails and names the `Location` of that request
 
 ### Requirement: Peak memory of a grid answer
-A grid answer SHALL hold at most two of its parts at the same time. The parts are the row model, the HTML of the form, and the HTML of the page. A valid save SHALL build no sent grid. Route tests SHALL pin the length and the peak heap of each grid answer of the largest valid parameter of A26 (R30, R31, A26).
+A grid answer SHALL hold at most two of its parts at the same time. The parts are the row model, the HTML of the form, and the HTML of the page. A valid save SHALL build no sent grid. For each grid answer of the largest valid parameter of A26, route tests SHALL pin the length and the peak heap. They SHALL also pin the SHA-256 (R30, R31, A26).
 
 #### Scenario: Edit page of the largest valid parameter
 - **GIVEN** the parameter with 32 type levels, 16 384 `LDT` leaves, leaf paths of 128 bytes, and a limit per element at each array level
@@ -3072,6 +3072,7 @@ A grid answer SHALL hold at most two of its parts at the same time. The parts ar
 - **AND** the form goes without `HX-Request` in the language `pl`
 - **WHEN** the server refuses the form
 - **THEN** the server returns `422` with a line for `description_en`
+- **AND** the page length and its SHA-256 equal the pins of the route test
 - **AND** the peak heap of the request is at most the pin of the route test
 
 #### Scenario: Save that answers 303
