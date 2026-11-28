@@ -232,7 +232,7 @@ Marks: `[opus]` is new normative text (Opus). `[sonnet]` is a Sonnet task. `[mec
   - Red test: a `loaded_reference` outside the pattern of `recipe_reference_format` and a `loaded_version` of 0 each violate their `CHECK`.
   - Check: `cargo test -p recipe-db --all-features --locked machine_link_state` and `cargo test -p recipe-db --all-features --locked restore_`.
   - Check: the `ste-lint.py` command of `CLAUDE.md` gives 0 hard violations.
-- [ ] 4.2 (recipe-db, docs/architecture) [sonnet] Write the SQL block of `load_request` into `data-model.md` §3 first. Then add the table of D6 to the same migration file. Add its indexes, the partial unique index, the column grants, and the `CHECK` constraints. Update the three expected files.
+- [x] 4.2 (recipe-db, docs/architecture) [sonnet] Write the SQL block of `load_request` into `data-model.md` §3 first. Then add the table of D6 to the same migration file. Add its indexes, the partial unique index, the column grants, and the `CHECK` constraints. Update the three expected files.
   - Red test: a second active row gives `23505`. Each `CHECK` and each foreign key has a test that violates it. `recipe_app` has no `DELETE`.
   - Red test: an update of `recipe_version_id` by `recipe_app` gives `42501`. The `CHECK` permits `hash_mismatch` in `reason` and `unknown` in `written`. A hash of 63 digits fails.
   - Red test: a `received_outcome` other than `succeeded` or `failed`, and a `vendor_code` of -1 or 4294967296, each violate their `CHECK`.

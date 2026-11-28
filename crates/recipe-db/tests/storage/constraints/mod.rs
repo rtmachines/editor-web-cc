@@ -1,4 +1,4 @@
-//! Tests of the constraints and unique indexes of `data-model.md` sections 3.1 to 3.19.
+//! Tests of the constraints and unique indexes of `data-model.md` sections 3.1 to 3.20.
 //!
 //! Each module exports `COVERED`, the names of the constraints and indexes that its tests violate.
 //! The meta-test of this module compares all lists with the named constraints and the unique
@@ -27,7 +27,7 @@ use crate::support::{
 /// The sections of `data-model.md` that define tables, constraints, and indexes.
 const SECTION_3: &[&str] = &[
     "3.0", "3.1", "3.2", "3.3", "3.4", "3.5", "3.6", "3.7", "3.8", "3.9", "3.10", "3.11", "3.12",
-    "3.13", "3.14", "3.15", "3.16", "3.17", "3.18", "3.19",
+    "3.13", "3.14", "3.15", "3.16", "3.17", "3.18", "3.19", "3.20",
 ];
 
 /// Composite unique constraints that no test violates on their own.
@@ -98,6 +98,7 @@ async fn covered_names_exist_in_the_catalog() {
         audit::COVERED,
         plc_connection::COVERED,
         crate::machine_link_state::COVERED,
+        crate::load_request::COVERED,
     ]
     .concat();
 
@@ -134,6 +135,7 @@ fn every_named_constraint_and_unique_index_of_section_3_is_covered_or_exempt() {
         audit::COVERED,
         plc_connection::COVERED,
         crate::machine_link_state::COVERED,
+        crate::load_request::COVERED,
     ]
     .concat();
     let missing: Vec<&str> = named

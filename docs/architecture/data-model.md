@@ -1272,7 +1272,74 @@ Rules of the writes:
 
 ### 3.20 `load_request`
 
-A load request asks the adapter to load one approved version into the PLC of one machine (ADR-0227). A person makes the request with `RequestRecipeLoad`. The adapter claims the request and reports its result. A request is business history.
+A load request asks the adapter to load one approved version into the PLC of one machine (ADR-0227). A person makes the request with `RequestRecipeLoad`. The adapter claims the request and reports its result. A request is business history. The block belongs to `0020_machine_link.sql`, not to `0001_schema.sql` (section 8).
+
+```sql
+CREATE TABLE load_request (
+    -- The load form gives the id, so the table has no default (section 1.1).
+    id                UUID PRIMARY KEY,
+    machine_id        UUID NOT NULL REFERENCES machine (id),
+    recipe_version_id UUID NOT NULL REFERENCES recipe_version (id),
+    -- The content_sha256 of the approved version at the time of the request.
+    content_sha256    TEXT NOT NULL,
+    requested_by      UUID NOT NULL REFERENCES app_user (id),
+    requested_at      TIMESTAMPTZ NOT NULL,
+    -- requested_at + machine_link.claim_timeout (reliability.md 7.11).
+    claim_deadline    TIMESTAMPTZ NOT NULL,
+    -- The seven stored states. The triggers 4.15 and 4.16 check the pairs and the columns of each state.
+    state             TEXT NOT NULL,
+    claimed_by        UUID REFERENCES app_user (id),
+    claimed_at        TIMESTAMPTZ,
+    result_deadline   TIMESTAMPTZ,
+    ended_at          TIMESTAMPTZ,
+    released_by       UUID REFERENCES app_user (id),
+    released_at       TIMESTAMPTZ,
+    reported_at       TIMESTAMPTZ,
+    -- The received body: the parsed body of the first result, never the raw text.
+    received_outcome  TEXT,
+    received_sha256   TEXT,
+    received_reason   TEXT,
+    received_written  TEXT,
+    vendor_code       BIGINT,
+    -- The stored outcome of failed.
+    reason            TEXT,
+    written           TEXT,
+    created_at        TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at        TIMESTAMPTZ NOT NULL DEFAULT now(),
+    CONSTRAINT load_request_state_value CHECK (
+        state IN ('pending', 'claimed', 'succeeded', 'failed', 'cancelled', 'expired', 'released')
+    ),
+    -- Same grammar as recipe_version_hash_format (3.10).
+    CONSTRAINT load_request_content_sha256_format CHECK (content_sha256 ~ '^[0-9a-f]{64}$'),
+    CONSTRAINT load_request_received_sha256_format CHECK (received_sha256 ~ '^[0-9a-f]{64}$'),
+    CONSTRAINT load_request_received_outcome_value CHECK (received_outcome IN ('succeeded', 'failed')),
+    -- The eight reasons of the adapter (ADR-0227).
+    CONSTRAINT load_request_received_reason_value CHECK (
+        received_reason IN ('machine_not_ready', 'interlock_refused', 'plc_unreachable', 'write_failed',
+                            'verify_failed', 'document_changed', 'adapter_restarted', 'other')
+    ),
+    -- The same reasons and hash_mismatch. Only the editor sets hash_mismatch.
+    CONSTRAINT load_request_reason_value CHECK (
+        reason IN ('machine_not_ready', 'interlock_refused', 'plc_unreachable', 'write_failed',
+                   'verify_failed', 'document_changed', 'adapter_restarted', 'other', 'hash_mismatch')
+    ),
+    CONSTRAINT load_request_written_value CHECK (written IN ('none', 'partial', 'all', 'unknown')),
+    CONSTRAINT load_request_received_written_value
+        CHECK (received_written IN ('none', 'partial', 'all', 'unknown')),
+    -- The range of u32.
+    CONSTRAINT load_request_vendor_code_range CHECK (vendor_code BETWEEN 0 AND 4294967295)
+);
+CREATE INDEX load_request_machine_id_requested_at_idx ON load_request (machine_id, requested_at);
+CREATE INDEX load_request_recipe_version_id_idx ON load_request (recipe_version_id);
+CREATE INDEX load_request_requested_by_idx ON load_request (requested_by);
+CREATE INDEX load_request_claimed_by_idx ON load_request (claimed_by);
+CREATE INDEX load_request_released_by_idx ON load_request (released_by);
+-- One active request per machine. A claimed request that the adapter lost is still active.
+CREATE UNIQUE INDEX load_request_machine_id_active_unique ON load_request (machine_id)
+    WHERE state IN ('pending', 'claimed');
+CREATE TRIGGER load_request_set_updated_at
+    BEFORE UPDATE ON load_request FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+```
 
 Identity columns:
 
@@ -2285,6 +2352,15 @@ GRANT UPDATE (state, run_id, seq, loaded_reference, loaded_version, loaded_sha25
               received_at) ON machine_link_state TO recipe_app;
 ```
 
+The migration `0020_machine_link.sql` runs these grants for `load_request` (ADR-0227).
+
+```sql
+GRANT SELECT, INSERT ON load_request TO recipe_app;
+GRANT UPDATE (state, claimed_by, claimed_at, result_deadline, ended_at, released_by, released_at,
+              reported_at, received_outcome, received_sha256, received_reason, received_written,
+              vendor_code, reason, written) ON load_request TO recipe_app;
+```
+
 - No identity column gets an `UPDATE` grant. The identity column of `machine_link_state` is `machine_id`. The identity columns of `load_request` are the seven columns of 3.20.
 - An update of an identity column by `recipe_app` therefore gives `42501`. The trigger of 4.16 covers a writer with the grant.
 - The upsert of `ReportMachineState` sets every column of `machine_link_state` except `machine_id`. `ON CONFLICT DO UPDATE` needs the `UPDATE` grant on each column that it sets.
@@ -2716,6 +2792,7 @@ Notes:
   - `0017_machine_string_encoding.sql`: one transaction. It adds the column `machine.string_encoding` of section 3.1 with the constant default `'Latin1'`, so it rewrites no table. It adds both checks as `NOT VALID` and the grant of section 5.2 (ADR-0202 (n), (o)).
   - `0018_machine_string_encoding_validate.sql`: `VALIDATE CONSTRAINT` on the two checks of `0017` (ADR-0202 (o)).
   - `0019_struct_member_transaction.sql`: one transaction. It runs `CREATE OR REPLACE FUNCTION plc_type_immutable` of section 4.6. The file scans and rewrites no table (ADR-0212).
+  - `0020_machine_link.sql`: the tables `machine_link_state` of section 3.19 and `load_request` of section 3.20, their indexes, the trigger `load_request_set_updated_at`, and their grants of section 5.2 (ADR-0227). The tables are new, so the file rewrites and locks no table that exists.
 - Migrations never create roles (section 5.1) and never seed a user. The first administrator is created by `recipe-server create-admin` (ADR-0020). It reads the password from stdin or from a secret file and hashes it with Argon2id. It inserts the row with `must_change_password = true`. It does nothing when an active administrator exists.
 - Runner: the one-shot Compose service `migrate` runs `recipe-server migrate` as `recipe_migrator` after `db` is healthy and before `app` starts. The `app` container never holds the migrator credential. Every migration runs in one transaction. `sqlx::migrate!` gives no hook inside that transaction, so a `SET LOCAL` is not possible. The runner therefore sets `lock_timeout` to `migrate.lock_timeout` at session level on its connection, before the first migration. On `55P03` (lock not available) the runner retries up to `migrate.retries` times with a pause of `migrate.retry_pause`, then exits non-zero (`reliability.md` 7.11). The upgrade stops and `app` keeps the old image.
 - A migration that needs `CREATE INDEX CONCURRENTLY` starts with the line `-- no-transaction` and contains only that statement. A concurrent index on an audit object is not a migration. Section 5.1 gives the runbook procedure and the migration that records the index.
