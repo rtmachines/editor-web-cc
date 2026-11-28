@@ -11,6 +11,7 @@ use uuid::Uuid;
 
 use crate::error::{corrupt, map_error};
 use crate::interval::micros;
+use crate::transaction::machine_link::not_written;
 
 /// The table name of the defects.
 const TABLE: &str = "session";
@@ -94,5 +95,14 @@ impl SessionStore for PgSessionStore {
             .await
             .map_err(map_error)?;
         record.map(SessionRow::try_from).transpose()
+    }
+
+    /// Placeholder until task 5.10.
+    async fn authenticate_passive(
+        &self,
+        _id: &SessionId,
+        _limits: &SessionLimits,
+    ) -> Result<Option<SessionRow>, StorageError> {
+        Err(not_written("5.10"))
     }
 }

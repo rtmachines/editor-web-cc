@@ -17,9 +17,10 @@ use crate::error::StorageError;
 use crate::memory::sink::RecordedEvent;
 use crate::memory::{Fault, FaultPoint};
 use crate::ports::{
-    AttemptRepository, AuditReads, AuditWritten, DiffReads, DraftRepository, Isolation, NonEmpty,
-    PlantRepository, PlcConnections, RecipeReads, RecipeRepository, SessionRepository,
-    SettingRepository, Transaction, TypeCatalog, UnitLookup, UserRepository,
+    AttemptRepository, AuditReads, AuditWritten, DiffReads, DraftRepository, Isolation,
+    LoadRequestRepository, MachineLinkReads, NonEmpty, PlantRepository, PlcConnections,
+    RecipeReads, RecipeRepository, SessionRepository, SettingRepository, Transaction, TypeCatalog,
+    UnitLookup, UserRepository,
 };
 
 /// The length of the audit log and of the event list of the sink at the `begin` of a transaction.
@@ -314,6 +315,14 @@ impl Transaction for MemoryTransaction {
     }
 
     fn settings(&mut self) -> &mut dyn SettingRepository {
+        self
+    }
+
+    fn load_requests(&mut self) -> &mut dyn LoadRequestRepository {
+        self
+    }
+
+    fn machine_link_reads(&mut self) -> &mut dyn MachineLinkReads {
         self
     }
 

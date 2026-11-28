@@ -210,7 +210,7 @@ Marks: `[opus]` is new normative text (Opus). `[sonnet]` is a Sonnet task. `[mec
 
 ## 3. Ports and in-memory adapters (recipe-app)
 
-- [ ] 3.1 (recipe-app) [sonnet] Define the port traits of D5 to D7 and D10.
+- [x] 3.1 (recipe-app) [sonnet] Define the port traits of D5 to D7 and D10.
   - The ports are `MachineLinkStore`, the load request methods of the `UnitOfWork`, and the passive method of the session port.
   - The read port of `GetMachineLink` also reads a load request by its id.
   - Red test: a test of `recipe-app` calls each port method through a stub and fails to compile before the traits exist.

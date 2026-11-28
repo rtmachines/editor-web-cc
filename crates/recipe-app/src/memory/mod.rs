@@ -21,6 +21,7 @@ mod images;
 mod instants;
 #[cfg(test)]
 mod job_adapters_tests;
+mod machine_link;
 mod maintenance;
 mod operations;
 mod plant;

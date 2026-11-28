@@ -207,4 +207,15 @@ impl SessionStore for MemoryStore {
             touch(state, now, id, limits)
         })
     }
+
+    /// Placeholder until task 3.4.
+    async fn authenticate_passive(
+        &self,
+        _id: &SessionId,
+        _limits: &SessionLimits,
+    ) -> Result<Option<SessionRow>, StorageError> {
+        Err(StorageError::invariant(
+            "the in-memory passive session check is not written yet",
+        ))
+    }
 }
