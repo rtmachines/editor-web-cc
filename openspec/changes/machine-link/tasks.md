@@ -179,7 +179,7 @@ Marks: `[opus]` is new normative text (Opus). `[sonnet]` is a Sonnet task. `[mec
   - Red test: `VendorCode::parse` refuses 4294967296 and -1. The parse of a reason from the adapter refuses `hash_mismatch`.
   - Red test: the result `content_sha256` uses `export::Sha256`. A text of 63 digits or with `G` fails.
   - Check: `cargo test -p recipe-domain --all-features --locked machine_link`.
-- [ ] 2.5 (recipe-domain) [sonnet] Add the effective state functions of D5 and D6 and the order of the last finished request.
+- [x] 2.5 (recipe-domain) [sonnet] Add the effective state functions of D5 and D6 and the order of the last finished request.
   - Red test: a row exactly `stale_after` old is stale and gives `no_link`. A row 1 second younger is fresh.
   - Red test: `expired` and `unknown` start at their deadline and not 1 second before it.
   - Red test: two finished requests and one lazy expiry give the expiry as the last one. A tie takes the later `requested_at`, then the higher id.
