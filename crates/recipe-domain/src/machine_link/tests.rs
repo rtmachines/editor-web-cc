@@ -122,3 +122,170 @@ fn each_parse_reason_names_its_own_value() {
     );
     assert!(!request.contains("ready_for_changeover"), "{request}");
 }
+
+/// The eight reasons that the adapter can send (`api.md` section 10.7).
+const ADAPTER_REASONS: [(&str, LoadFailureReason); 8] = [
+    ("machine_not_ready", LoadFailureReason::MachineNotReady),
+    ("interlock_refused", LoadFailureReason::InterlockRefused),
+    ("plc_unreachable", LoadFailureReason::PlcUnreachable),
+    ("write_failed", LoadFailureReason::WriteFailed),
+    ("verify_failed", LoadFailureReason::VerifyFailed),
+    ("document_changed", LoadFailureReason::DocumentChanged),
+    ("adapter_restarted", LoadFailureReason::AdapterRestarted),
+    ("other", LoadFailureReason::Other),
+];
+
+const EXTENTS: [(&str, WrittenExtent); 4] = [
+    ("none", WrittenExtent::None),
+    ("partial", WrittenExtent::Partial),
+    ("all", WrittenExtent::All),
+    ("unknown", WrittenExtent::Unknown),
+];
+
+#[test]
+fn written_extent_accepts_its_four_texts() {
+    for (text, extent) in EXTENTS {
+        assert_eq!(WrittenExtent::parse(text), Ok(extent));
+        assert_eq!(extent.as_str(), text);
+        assert_eq!(extent.to_string(), text);
+    }
+}
+
+#[test]
+fn written_extent_refuses_every_other_text() {
+    for text in ["", "None", "ALL", " all", "all ", "some", "partially"] {
+        assert_eq!(
+            WrittenExtent::parse(text),
+            Err(LinkParseReason::UnknownWrittenExtent),
+            "{text:?}"
+        );
+    }
+}
+
+#[test]
+fn vendor_code_accepts_the_full_u32_range() {
+    assert_eq!(VendorCode::parse(0).map(VendorCode::as_u32), Ok(0));
+    assert_eq!(
+        VendorCode::parse(4_294_967_295).map(VendorCode::as_u32),
+        Ok(u32::MAX)
+    );
+}
+
+#[test]
+fn vendor_code_refuses_4294967296_and_minus_one() {
+    assert_eq!(
+        VendorCode::parse(4_294_967_296),
+        Err(LinkParseReason::VendorCodeTooLarge)
+    );
+    assert_eq!(
+        VendorCode::parse(-1),
+        Err(LinkParseReason::VendorCodeNegative)
+    );
+}
+
+#[test]
+fn vendor_code_fits_the_bigint_column() {
+    let code = VendorCode::parse(4_294_967_295);
+    assert_eq!(code.map(VendorCode::as_i64), Ok(4_294_967_295_i64));
+}
+
+#[test]
+fn adapter_reason_accepts_the_eight_texts() {
+    for (text, reason) in ADAPTER_REASONS {
+        assert_eq!(LoadFailureReason::parse(text), Ok(reason));
+        assert_eq!(reason.as_str(), text);
+        assert_eq!(reason.to_string(), text);
+    }
+}
+
+#[test]
+fn adapter_reason_refuses_hash_mismatch() {
+    assert_eq!(
+        LoadFailureReason::parse("hash_mismatch"),
+        Err(LinkParseReason::UnknownFailureReason)
+    );
+}
+
+#[test]
+fn stored_reason_accepts_the_nine_texts() {
+    for (text, reason) in ADAPTER_REASONS {
+        assert_eq!(LoadFailureReason::from_stored(text), Ok(reason));
+    }
+    let stored = LoadFailureReason::from_stored("hash_mismatch");
+    assert_eq!(stored, Ok(LoadFailureReason::HashMismatch));
+    assert_eq!(LoadFailureReason::HashMismatch.as_str(), "hash_mismatch");
+    assert_eq!(
+        LoadFailureReason::from_stored("Other"),
+        Err(LinkParseReason::UnknownFailureReason)
+    );
+}
+
+#[test]
+fn only_the_editor_reason_is_not_from_the_adapter() {
+    assert!(!LoadFailureReason::HashMismatch.is_from_adapter());
+    for (_, reason) in ADAPTER_REASONS {
+        assert!(reason.is_from_adapter());
+    }
+}
+
+#[test]
+fn result_sha256_uses_the_export_hash_grammar() {
+    use crate::export::Sha256;
+    let valid = "a".repeat(64);
+    assert!(Sha256::parse(&valid).is_ok());
+    assert!(Sha256::parse(&"a".repeat(63)).is_err());
+    assert!(Sha256::parse(&format!("{}G", "a".repeat(63))).is_err());
+}
+
+proptest! {
+    #[test]
+    fn reason_outside_the_eight_fails_for_the_adapter(text in ".*") {
+        prop_assume!(ADAPTER_REASONS.iter().all(|(known, _)| *known != text));
+        prop_assert_eq!(
+            LoadFailureReason::parse(&text),
+            Err(LinkParseReason::UnknownFailureReason)
+        );
+    }
+
+    #[test]
+    fn extent_outside_the_four_fails(text in ".*") {
+        prop_assume!(EXTENTS.iter().all(|(known, _)| *known != text));
+        prop_assert_eq!(
+            WrittenExtent::parse(&text),
+            Err(LinkParseReason::UnknownWrittenExtent)
+        );
+    }
+
+    #[test]
+    fn vendor_code_in_range_round_trips(value in 0_u32..=u32::MAX) {
+        let parsed = VendorCode::parse(i128::from(value));
+        prop_assert_eq!(parsed.map(VendorCode::as_u32), Ok(value));
+    }
+
+    #[test]
+    fn vendor_code_above_u32_fails(value in 4_294_967_296_i128..=i128::from(i64::MAX)) {
+        prop_assert_eq!(VendorCode::parse(value), Err(LinkParseReason::VendorCodeTooLarge));
+    }
+}
+
+#[test]
+fn new_parse_reasons_name_their_own_value() {
+    let reason = LinkParseReason::UnknownFailureReason.to_string();
+    let extent = LinkParseReason::UnknownWrittenExtent.to_string();
+    let too_large = LinkParseReason::VendorCodeTooLarge.to_string();
+    assert!(
+        reason.contains("machine_not_ready") && reason.contains("other"),
+        "{reason}"
+    );
+    assert!(!reason.contains("hash_mismatch"), "{reason}");
+    assert!(
+        extent.contains("partial") && extent.contains("unknown"),
+        "{extent}"
+    );
+    assert!(too_large.contains("4294967295"), "{too_large}");
+    assert!(
+        LinkParseReason::VendorCodeNegative
+            .to_string()
+            .contains("not negative")
+    );
+}

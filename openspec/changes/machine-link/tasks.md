@@ -174,7 +174,7 @@ Marks: `[opus]` is new normative text (Opus). `[sonnet]` is a Sonnet task. `[mec
 - [x] 2.3 (recipe-domain) [sonnet] Add `LoadRequestId`, `LoadRequestState` with the seven stored states, and the transition function of D6.
   - Red test: a table test checks each of the 49 pairs of stored states against the table of D6. The lease is the pair `claimed` to `claimed`.
   - Check: `cargo test -p recipe-domain --all-features --locked load_request`.
-- [ ] 2.4 (recipe-domain) [sonnet] Add `LoadFailureReason`, `WrittenExtent`, and `VendorCode`, each with one `parse`.
+- [x] 2.4 (recipe-domain) [sonnet] Add `LoadFailureReason`, `WrittenExtent`, and `VendorCode`, each with one `parse`.
   - Red test: `WrittenExtent::parse` accepts `none`, `partial`, `all`, and `unknown` and refuses every other text.
   - Red test: `VendorCode::parse` refuses 4294967296 and -1. The parse of a reason from the adapter refuses `hash_mismatch`.
   - Red test: the result `content_sha256` uses `export::Sha256`. A text of 63 digits or with `G` fails.
