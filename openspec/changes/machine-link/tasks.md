@@ -83,7 +83,7 @@ Marks: `[opus]` is new normative text (Opus). `[sonnet]` is a Sonnet task. `[mec
   - §2: the routes of D4 and D10. §3: the two permissions and the role mapping of D2. Task 6.11 writes the matrix rows of §3.3.
   - Red test: none, because the task writes no code.
   - Check: the `ste-lint.py` command of `CLAUDE.md` gives 0 hard violations.
-- [ ] 1.9 (docs/architecture) [opus] Write the changes of `api.md` §5.1, §5.3, and §9.
+- [x] 1.9 (docs/architecture) [opus] Write the changes of `api.md` §5.1, §5.3, and §9.
   - §5.1: the row `E-WEB-006` with the read-only list of D9. §5.3: no `HX-*` header under `/adapter/v1/`.
   - §9: the cap of 45 lines of `request-state.js` and the passive element of D10.
   - Red test: none, because the task writes no code.

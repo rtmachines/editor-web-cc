@@ -486,24 +486,26 @@ Read requests do not use `row_version`. An `Approved` version is immutable, but 
 | No permission (`E-WEB-002`) | `403` | `error.html` with the operation name |
 | CSRF token missing or wrong (`E-WEB-007`) | `403` | `error.html` |
 | No session, expired session (`E-WEB-004`) | `401` | `HX-Redirect: /login` for HTMX, `303` to `/login` otherwise. `E-WEB-004` is the only code with `HX-Redirect` |
-| Basic credentials missing or malformed (`E-WEB-012`) | `401` | JSON body of section 5.3 with the header `WWW-Authenticate` (section 7.7). Only the four transfer routes return it |
-| Wrong credentials (`E-IDN-003`) | `401` | `field-errors.html` on the login form. No redirect. On a transfer route: the JSON body of section 5.3 with the header `WWW-Authenticate` |
+| Basic credentials missing or malformed (`E-WEB-012`) | `401` | JSON body of section 5.3 with the header `WWW-Authenticate` (section 7.7). Only the four transfer routes and the three adapter routes return it. An adapter route sends the JSON error body of section 10 |
+| Wrong credentials (`E-IDN-003`) | `401` | `field-errors.html` on the login form. No redirect. On a transfer route: the JSON body of section 5.3 with the header `WWW-Authenticate`. On an adapter route: the JSON error body of section 10 with that header |
 | Wrong current password (`E-IDN-008`) | `422` | `field-errors.html` on the password form |
 | Missing resource in the URL (`E-WEB-005`, `E-EXP-001`, `E-EXP-005`, `E-RCP-050`, `E-RCP-051`, `E-PLT-027`, `E-PLT-029`) or in a request field (`E-PLT-019`, `E-PLT-020`) | `404` | `error.html` |
 | Request too large (`E-WEB-003`) | `413` | `error.html` |
 | Login throttled (`E-IDN-005`) | `429` | `error.html` with `Retry-After` |
-| Read-only mode (`E-WEB-006`). Every command except `Login`, `Logout`, `ExportVersion`, and `ExportPlcConnection` gets it. Queries, the six export routes, `POST /login`, `POST /logout`, and `POST /lang` stay available (`reliability.md` 7.8) | `503` | `error.html` with the banner text |
+| Read-only mode (`E-WEB-006`). Every command except `Login`, `Logout`, `ExportVersion`, `ExportPlcConnection`, and `ReportLoadResult` gets it. Queries, the six export routes, `POST /login`, `POST /logout`, and `POST /lang` stay available (`reliability.md` 7.8). The adapter routes `POST /adapter/v1/reports` and `POST /adapter/v1/load-requests/{request_id}/result` also stay available (ADR-0227). The adapter report `ReportMachineState` applies with its lease and writes no audit entry. `ReportLoadResult` applies and writes its audit entry. The query `GetMachineLink` applies. `RequestRecipeLoad`, `CancelRecipeLoad`, `ReleaseRecipeLoad`, and `ArchiveMachine` get the code and write nothing. The gate layer refuses `ClaimLoadRequest` before the Basic check. The claim thus runs no hash and writes nothing, so a load does not start | `503` | `error.html` with the banner text. Under `/adapter/v1/`: the JSON error body of section 10 |
 | Timeout, deadlock, pool exhausted, database unavailable (`E-WEB-009`, and the `StorageError` codes `E-DB-001`, `E-DB-002`, `E-DB-004`, `E-DB-005`) | `503` | `error.html` with `Retry-After` set to `http.retry_after` (`reliability.md` 7.11) |
 | Export failure: content hash mismatch or serializer error (`E-EXP-002`, `E-EXP-004`) | `500` | JSON error body on the export routes. `ApproveVersion` returns `E-EXP-004` with `error.html` |
 | Unexpected, caught panic, failed task or failed read of random bytes (`reliability.md` 1.1), unexpected database error, unreadable stored PLC password (`E-WEB-010`, `E-WEB-011`, `E-WEB-014`, `E-AUD-001`, `E-DB-008`) | `500` | `error.html` with `request_id` and code only. Never the error chain, never SQL, never a path |
 
 On a path under `/export/`, every family with a status of 400 or more gets the JSON body of section 5.3. That body replaces the fragment. On the two session routes, `E-WEB-004` and `E-IDN-007` keep their redirects (ADR-0053). A transfer route never answers `303` (ADR-0109 (r)).
 
-A caught panic gives `500 E-WEB-010` with the answer of sections 5.2 and 5.3 (ADR-0057 (a), (b)). That answer is the page, the HTMX fragment, or the JSON body on `/export/`. The answer of the backstop is the one exception to sections 5.1 to 5.3 (ADR-0057 (c) to (e)):
+On a path under `/adapter/v1/`, every family with a status of 400 or more gets the JSON error body of section 10. That body replaces the fragment (ADR-0227).
+
+A caught panic gives `500 E-WEB-010` with the answer of sections 5.2 and 5.3 (ADR-0057 (a), (b)). That answer is the page, the HTMX fragment, or the JSON body on `/export/` and `/adapter/v1/`. A passive request of section 7.2 gets `204` instead (section 5.3, `reliability.md` 2.4 rule 3). The answer of the backstop is the one exception to sections 5.1 to 5.3 (ADR-0057 (c) to (e)):
 
 - The backstop is the second `CatchPanicLayer` directly inside the layer `request_id`. It catches a panic of `TraceLayer`, the header layers, and `render_errors`.
 - Its answer is a plain `500` with `Content-Type: text/plain`. The body holds the code `E-WEB-010` and the English text of its row in `reliability.md` section 1.2 without the reference.
-- The layer `request_id` adds `X-Request-Id`. The answer has no `HX-*` header and no JSON body, also on `/export/`.
+- The layer `request_id` adds `X-Request-Id`. The answer has no `HX-*` header and no JSON body, also on `/export/` and `/adapter/v1/`. A passive request also gets this plain `500` from the backstop (ADR-0227).
 
 ### 5.2 Error fragment content
 
@@ -521,6 +523,9 @@ The same code appears in the structured log of the request. A user can report th
 - The same HTMX error response also sets `HX-Push-Url: false`. A refused form with `hx-push-url="true"` then keeps the URL of its page (ADR-0037 (z)).
 - A request without `HX-Request` gets a full error page with the same content and the page layout.
 - The export endpoints return `application/json` errors: `{"code": "E-EXP-001", "message": "...", "request_id": "..."}`. `message` is the sentence of the code in the UI language, without the reference. The answer has no `HX-*` header, also for an HTMX request. On the two session routes, a request without a valid session gets `303` to `/login`, and a session with `must_change_password` gets `303` to `/me/password` (ADR-0053). On a transfer route, `message` uses the UI language of the request, and the default is `pl` (ADR-0109 (r)).
+- The adapter routes under `/adapter/v1/` return the JSON error body of section 10. The answer has no `HX-*` header, also for a request with `HX-Request: true` (ADR-0227). These routes read no cookie, so `message` uses `pl` (section 8).
+- A passive request of section 7.2 is an exception to the first rule. When it fails in the error layer, it gets `204`, so the status part keeps its content and its render time (ADR-0227).
+- A panic that the inner panic layer catches also gives `204` to a passive request (`reliability.md` 2.4 rule 3). `E-WEB-004` keeps `HX-Redirect: /login` for a passive request.
 - The answer of the backstop of section 5.1 is the one exception to these rules (ADR-0057 (e)).
 
 ### 5.4 Success answer after a failed read
@@ -954,16 +959,35 @@ Permitted client-side scripts. No other script exists in the application:
 | `static/htmx.min.js` | HTMX 2, vendored and pinned (ADR-0001) | unchanged upstream file |
 | `static/row-version.js` | Updates hidden `row_version` fields from `HX-Trigger` (section 4) | 20 lines |
 | `static/tree.js` | Expand and collapse of the unit tree, the type tree, and the groups of the leaf grid (ADR-0039), keyboard focus | 50 lines |
-| `static/request-state.js` | Locks a form while its request runs, and shows the message of a lost answer (ADR-0158) | 40 lines |
+| `static/request-state.js` | Locks a form while its request runs, and shows the message of a lost answer (ADR-0158). Keeps the status part of the link panel through a failed poll (ADR-0227) | 45 lines |
 
 Rules for `static/request-state.js` (ADR-0158):
 
 - On `htmx:beforeRequest`, the script locks the form that holds the requesting element (`elt.closest("form")`). It sets `aria-busy="true"` on that form. It sets `readonly` on the text inputs and the `textarea` elements of that form (ADR-0158 (b)).
 - The script counts the open requests of a form. It unlocks the form on `htmx:afterRequest` and on `htmx:onLoadError` of the last open request only (ADR-0158 (d)).
 - While a form is busy, the script refuses a change of a `select`, a check box, and a radio button of that form. It lets through Tab, each key with Ctrl, Alt, or Meta, and the keys F1 to F12. So the shortcuts of the browser work (ADR-0158 (c)).
-- On the next `htmx:beforeRequest`, the script deletes the message of a lost answer from `#error-panel` (ADR-0158 (h)).
+- On the next `htmx:beforeRequest` of an element without `data-passive`, the script deletes the message of a lost answer from `#error-panel` (ADR-0158 (h), ADR-0227).
 - On `htmx:sendError` or `htmx:timeout`, the script copies `#transport-error` into `#error-panel` and empties `#toast`. This message uses the fragment of `design-system.md` section 10.6 (ADR-0158 (e), (f)).
 - Section 10.7 of `design-system.md` gives the rule of the toast.
+- In `htmx:beforeRequest`, the script checks `data-passive` first. A poll therefore neither shows nor deletes the message `E-WEB-015` (ADR-0227).
+- The script reads `event.detail.elt`, not `event.detail.target`. HTMX applies `HX-Retarget` to the target before `htmx:beforeSwap`, so a check of the target would fail.
+- `event.detail.elt` is the target as HTMX found it before `HX-Retarget`. It equals the requesting element only because the status part has `hx-target="this"`.
+- A change of that `hx-target` attribute needs `event.detail.requestConfig.elt` (ADR-0227).
+- In `htmx:beforeSwap`, the script drops the swap of an answer with a status of 400 or higher when `event.detail.elt` has `data-passive`.
+- This rule covers the `502` of the proxy and the answer of the backstop of section 5.1 (ADR-0227).
+
+Passive element of the link panel (ADR-0227):
+
+- The status part `#machine-link-panel` of the machine page polls the server. Section 7.2 defines the passive request of the poll.
+- The status part has the literal attributes `hx-get=""`, `hx-trigger="every 5s"`, `hx-target="this"`, `hx-swap="outerHTML"`, `hx-include="find input"`, and `data-passive`.
+- The vendored HTMX 2 sends an empty `hx-get` to `location.href`.
+- The status part holds the hidden input `machine_id` with the id of the machine. The poll thus sends `machine_id` as a query key.
+- No `hx-*` attribute of the status part holds user data. The poll comes from no form and no link, so it is the one exception to ADR-0037 (f).
+- A template test requires that `every 5s` equals `ui.link_poll_interval` (`reliability.md` 7.11).
+- The action part `#machine-link-actions` holds the cancel form and the release form. It is outside the polled element, so each form and its focus stay after a poll.
+- A passive request for an archived or missing machine gets `200` with a terminal status part. A missing, malformed, or other `machine_id` gets the same answer.
+- The terminal status part says "The machine changed. Reload the page". It has no `hx-get` and no `hx-trigger`, so its swap ends the poll.
+- Section 5.3 gives the answer `204` of a failed passive request. The value `{"code":"204","swap":false}` of `responseHandling` keeps the content of the status part.
 
 Rules for templates:
 
