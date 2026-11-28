@@ -601,6 +601,56 @@ Events of the kinds `LoginFailed`, `LoginThrottled`, and `CsrfRejected` aggregat
 
 A change of a configuration value, for example `approval.separation_of_duties`, is not a security event. The startup settings comparison writes it as the audit action `SettingChanged` (`reliability.md` 7.12).
 
+### 2.5 Machine Link
+
+The module `machine_link` of `recipe-domain` holds the types of the adapter link (Assumption A55, ADR-0227). An external adapter sends status reports and claims load requests over HTTPS. The editor opens no connection to an adapter or to a PLC (Assumptions A47, A55). The PLC interlock decides each load.
+
+The link state and the load request are child rows of the machine. `data-model.md` 3.19 and 3.20 give their columns and the rules of their writes. The errors of this module are variants of `LinkError` with the prefix `E-LNK` (`reliability.md` 1.2).
+
+**Link state** (record, one per machine)
+
+The link state holds the last applied status report for one machine. It is operational state, not plant or recipe data, so a status report writes no audit entry (ADR-0227). The effective link state is `no_link` when the machine has no row or a stale row. Otherwise it is the stored `MachineState`. Only queries compute the effective link state.
+
+`MachineState` (value object, enum): `ReadyForChangeover`, `Running`, `Stopped`, `Fault`. The text forms are `ready_for_changeover`, `running`, `stopped`, and `fault`. `MachineState::parse` accepts only these four texts. `no_link` is an effective link state, not a variant, and no write stores it.
+
+`AdapterRunId` (value object): the UUID of one run of the adapter. The adapter makes a new value at each start. `AdapterRunId::parse` accepts only a UUID.
+
+`ReportSeq` (value object): the number of a status report in one run of the adapter. The range is 0 to `i64::MAX`. The adapter adds one for each sent report, also for a resent report. `ReportSeq::parse` refuses a negative value and a value above `i64::MAX`.
+
+**LoadRequest** (entity, child of `Machine`)
+
+A `LoadRequest` asks the adapter to load one whole approved version into the PLC of one machine. A person makes it with `RequestRecipeLoad`. The adapter claims it and reports its result. A request is business history, and no command deletes it (ADR-0227).
+
+`LoadRequestId` (value object): the UUID of one load request. The server makes a new value at each render of the load form. `RequestRecipeLoad` stores it as the primary key, so a retry of a lost answer finds the stored request. `LoadRequestId::parse` accepts only a UUID. A malformed or unknown path value `{request_id}` gives `404 E-LNK-004` on an adapter route and `404 E-WEB-005` on a UI route (`api.md` section 1).
+
+`LoadRequestState` (value object, enum): the seven stored states `Pending`, `Claimed`, `Succeeded`, `Failed`, `Cancelled`, `Expired`, `Released`. The text forms are the names in snake_case. Section 3 holds the transition table.
+
+Effective states of a load request:
+
+- A stored `Pending` request is in the effective state `expired` from its `claim_deadline`. `expired` means that the load did not start.
+- A stored `Claimed` request is in the effective state `unknown` from its `result_deadline`. This `unknown` means that the result did not come. No write stores it.
+- Every other effective state equals the stored state.
+- A deadline is in the past when `now()` of the transaction is equal to or later than the deadline (`data-model.md` 1.1).
+- An active request is a request in the effective state `pending`, `claimed`, or `unknown`. A request with an unknown result therefore blocks the machine.
+- A finished request is a request in the stored state `Succeeded`, `Failed`, `Cancelled`, `Expired`, or `Released`, or in the effective state `expired`.
+- The finish time is `reported_at` for `Succeeded` and `Failed`, `ended_at` for `Cancelled` and a stored `Expired`, and `released_at` for `Released`.
+- The finish time of a request in the effective state `expired` is its `claim_deadline`.
+- The last finished request of a machine has the latest finish time. A tie takes the later `requested_at`, then the higher `LoadRequestId`.
+
+Result of a load:
+
+- A success carries the outcome `succeeded` and a `content_sha256`. The hash is a `Sha256` of the module `export`.
+- A failure carries a `LoadFailureReason`, a `WrittenExtent`, and an optional `VendorCode`. The result holds no free text.
+- A success with a `content_sha256` other than the hash of the request becomes a failure with `HashMismatch` and `WrittenExtent::All`.
+
+`LoadFailureReason` (value object, enum): `MachineNotReady`, `InterlockRefused`, `PlcUnreachable`, `WriteFailed`, `VerifyFailed`, `DocumentChanged`, `AdapterRestarted`, `Other`, `HashMismatch`. The text forms are the names in snake_case. `LoadFailureReason::parse` accepts the eight reasons of the adapter and refuses `hash_mismatch`. Only the editor sets `HashMismatch`.
+
+`WrittenExtent` (value object, enum): `None`, `Partial`, `All`, `Unknown`. The text forms are `none`, `partial`, `all`, and `unknown`. It states how much of the version the adapter wrote before the failure.
+
+`WrittenExtent::Unknown` states that the adapter does not know how much it wrote, for example after a crash during a write. It is not the effective state `unknown` of a load request.
+
+`VendorCode` (value object): the error code of the PLC or of its protocol library, a `u32` from 0 to 4294967295. `VendorCode::parse` refuses a negative value and a value above 4294967295. The panel shows it as a number.
+
 ## 3. Invariants and their mechanism
 
 | # | Invariant | Mechanism in domain | Mechanism in database |
@@ -919,6 +969,14 @@ pub fn diff_pairs(pairs: &[DiffPair], trees: &TypeTrees, leaf_rows: u32) -> Diff
 | Recipe history | The audit entries of one recipe without their states, newest first (ADR-0051) |
 | Guard lock of the last Administrator | The advisory lock of class 4 and key 0. `SetUserRole` and `DeactivateUser` take it first, so two such commands run one after the other (ADR-0096). |
 | Role grammar | The five statement forms that the restore test accepts in the globals file (ADR-0095). |
+| Adapter | The external program that sends the status reports of the machines and loads approved versions into their PLCs. It uses an `ExportClient` account and starts every connection (A45, A55) |
+| Status report | The message of the adapter with the state and the loaded recipe of one or more machines (`ReportMachineState`). It is not the supervised job `heartbeat` (ADR-0227) |
+| Link state | The last applied status report of one machine (section 2.5). The effective link state is `no_link` when the machine has no row or a stale row |
+| Stale | A link state row is stale when `now()` is equal to or later than `received_at + machine_link.stale_after`. Otherwise the row is fresh (`data-model.md` 3.19) |
+| Load request | A request of a person to load one whole approved version into the PLC of one machine (`LoadRequest`). The adapter claims it and reports its result (ADR-0227) |
+| Lease | A status report of the claimant that names its claim. It sets the `result_deadline` of the request to at least `now()` plus `machine_link.result_timeout` (`data-model.md` 3.20) |
+| Lost claim | A claim in a status report whose id names no request of this machine in the stored state `Claimed` by this account. The answer names it in `claim_lost`, and the adapter stops every write of that request |
+| Release | A person ends a load request in the effective state `unknown` after a check of the machine (`ReleaseRecipeLoad`). A late result still applies to a released request |
 
 ## 8. Assumptions used here
 

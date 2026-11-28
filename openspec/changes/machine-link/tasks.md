@@ -68,7 +68,7 @@ Marks: `[opus]` is new normative text (Opus). `[sonnet]` is a Sonnet task. `[mec
   - `domain-model.md` §8: identical copies of the rows A24, A45, and the new A-row.
   - Red test: none, because the task writes no code.
   - Check: `diff <(grep '^| A24 ' docs/architecture/overview.md) <(grep '^| A24 ' docs/architecture/domain-model.md)` gives no output. Run it for A45 and the new row too.
-- [ ] 1.6 (docs/architecture) [opus] Write the new text of `domain-model.md` §2 and §7.
+- [x] 1.6 (docs/architecture) [opus] Write the new text of `domain-model.md` §2 and §7.
   - §2: `MachineState`, `AdapterRunId`, `ReportSeq`, `LoadRequestId`, `LoadRequestState`, `LoadFailureReason`, `WrittenExtent` with `unknown`, and `VendorCode`.
   - §7: the terms "status report", "link state", "stale", "load request", "lease", "lost claim", "release", and "adapter".
   - Red test: none, because the task writes no code.
