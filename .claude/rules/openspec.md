@@ -4,7 +4,7 @@ Source: `docs/plan/implementation-prompts.md` (P0.1, P0.3, P1.1) and `openspec/c
 
 ## Capabilities
 
-The project uses seven capabilities. Each one is a directory in `openspec/specs/`.
+The project uses eight capabilities. Each one is a directory in `openspec/specs/`.
 
 | Capability | Scope |
 |---|---|
@@ -15,8 +15,9 @@ The project uses seven capabilities. Each one is a directory in `openspec/specs/
 | `export` | Export document v1, content hash, export routes |
 | `web-ui` | Pages, fragments, HTMX behavior, i18n, error display |
 | `operations` | Compose, migrations, backup, health, settings, supervised jobs |
+| `machine-link` | Status reports of the adapter, link state, load requests, adapter routes under `/adapter/v1/` (ADR-0227) |
 
-Do not add an eighth capability without the approval of the user.
+The owner approved `machine-link` as the eighth capability on 2026-11-25. Do not add a ninth capability without the approval of the user.
 
 ## Requirements
 

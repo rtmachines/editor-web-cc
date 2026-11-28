@@ -143,7 +143,7 @@ Marks: `[opus]` is new normative text (Opus). `[sonnet]` is a Sonnet task. `[mec
   - The load form with the notice of a `Utf8` machine, the cancel form, and the release form.
   - Red test: none, because the task writes no code.
   - Check: the `ste-lint.py` command of `CLAUDE.md` gives 0 hard violations.
-- [ ] 1.19 (.claude, openspec) [opus] Write the new rules into `.claude/rules/openspec.md`, `openspec/config.yaml`, and `.claude/rules/web.md`.
+- [x] 1.19 (.claude, openspec) [opus] Write the new rules into `.claude/rules/openspec.md`, `openspec/config.yaml`, and `.claude/rules/web.md`.
   - `openspec.md` and `config.yaml`: eight capabilities, with `machine-link` and its scope.
   - `web.md`: the JSON routes under `/adapter/v1/`, the exemption of `Access::Adapter`, the guard of ADR-0055, and the read-only exceptions of D9.
   - `web.md`: the passive poll, the cap of `request-state.js`, and the load, cancel, and release forms in the `hx-sync` form list.
