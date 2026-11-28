@@ -37,7 +37,7 @@ Six crates in `crates/` (`overview.md` §5). Every crate has `#![forbid(unsafe_c
 
 | Crate | Kind | Role | Error type |
 |---|---|---|---|
-| `recipe-domain` | lib | Entities, value objects, invariants, `Permission`, error codes, module `export` (hashed body, content hash). No I/O, no port trait | `PlantError`, `RecipeError`, `IdentityError`, `ExportError` |
+| `recipe-domain` | lib | Entities, value objects, invariants, `Permission`, error codes, module `export` (hashed body, content hash). No I/O, no port trait | `PlantError`, `RecipeError`, `IdentityError`, `ExportError`, `LinkError` (the fifth enum, prefix `E-LNK`, ADR-0227) |
 | `recipe-app` | lib | Use cases, ports (traits), permission checks, audit entries | `AppError`, `AuditError`, `StorageError` |
 | `recipe-db` | lib | PostgreSQL adapters (`sqlx`), session store, unit of work | None public |
 | `recipe-export` | lib | Export JSON Schema, JSON writer of the HTTP response, golden tests | None. It returns `ExportError` |
@@ -56,12 +56,18 @@ Dependency rule:
 
 - No panic paths. Outside tests the lints deny `unwrap`, `expect`, `panic!`, indexing, lossy casts, and unchecked arithmetic (`reliability.md` §2).
 - Library crates use `thiserror`. Only `recipe-server` uses `anyhow`, and `main` returns `anyhow::Result<std::process::ExitCode>` (`reliability.md` §1.1, §2.3, A37, ADR-0125 (d)).
-- A command runs in one transaction, after `READ ONLY` pre-reads that take no lock (ADR-0168, ADR-0213 (a)). `Login` and `ChangeOwnPassword` use the two transactions T1 and T2 (ADR-0035 (b)). The Basic check of the export routes also uses T1 and T2 (ADR-0109 (m)). A command locks rows in the order `machine` → `recipe` → `recipe_version` → `unit` → children (ADR-0015).
+- A command runs in one transaction, after `READ ONLY` pre-reads that take no lock (ADR-0168, ADR-0213 (a)). `Login` and `ChangeOwnPassword` use the two transactions T1 and T2 (ADR-0035 (b)). The Basic check of the export routes and of the adapter routes also uses T1 and T2 (ADR-0109 (m), ADR-0227). A command locks rows in the order `machine` → `recipe` → `recipe_version` → `unit` → children (ADR-0015).
 - Inside a transaction, no use case waits for I/O or for a lock that it does not hold. The parsing of the request and of its value objects runs before the transaction. The conversion of a value against the locked type tree and each other check of the locked state run under the lock. They use the CPU only and wait for no I/O (`reliability.md` §7.4).
 - A command writes its audit entries through `UnitOfWork::commit(NonEmpty<AuditEntry>)`. `domain-model.md` §5 gives each commit path and the two cases without an entry.
 - Security events go through `SecurityEventSink` in their own short transaction (ADR-0015, ADR-0022).
 - The permission check is the first statement of every command use case and every query use case. HTTP only authenticates (ADR-0013).
-- In read-only mode, every command except `Login`, `Logout`, `ExportVersion`, and `ExportPlcConnection` returns `503 E-WEB-006` and writes nothing (A24, ADR-0154).
+- In read-only mode, every command except `Login`, `Logout`, `ExportVersion`, `ExportPlcConnection`, and `ReportLoadResult` returns `503 E-WEB-006` and writes nothing (A24, ADR-0154, ADR-0227).
+- In read-only mode, the adapter report `ReportMachineState` also continues. It writes its link state and its lease with no audit entry. `ReportLoadResult` writes its audit entry (ADR-0227).
+- In read-only mode, the gate layer refuses `ClaimLoadRequest` with `503 E-WEB-006` before the Basic check. The claim thus runs no hash and writes nothing (ADR-0227).
+- The adapter routes under `/adapter/v1/` read no cookie and need no CSRF token and no `Origin` header. The CSRF layer and the `Origin` check skip each route of the class `Access::Adapter`. They never compare the path text (ADR-0227).
+- Every answer of an adapter route is JSON and sets no `HX-*` header. Only the backstop panic layer keeps its plain `text/plain` `500` (ADR-0057, ADR-0227). `.claude/rules/web.md` gives the other rules of these routes.
+- A passive request of the machine page checks the session and moves neither `last_seen_at` nor `expires_at` (ADR-0227).
+- A passive request that fails in the error layer or in the inner panic layer gets `204`. `E-WEB-004` keeps `HX-Redirect: /login`, and the backstop panic layer keeps its plain `500` (ADR-0227).
 - Every error code has exactly one row in `reliability.md` §1.2. Add the row before the variant that returns the code. Never reuse a code.
 - Every error type has `code()`, except the marker `AcceptLoopEnded` of `recipe-server` (`reliability.md` §1.1, ADR-0125 (c)). An error variant never carries a password, a hash, a session token, or a cookie value (`reliability.md` §1.1).
 - Log each error once: in the `WebError` to HTTP mapping, in the backstop panic layer, or in the supervisor of a background job. A job logs a handled fault once at `WARN` (`reliability.md` §1.1). The detached task of `Login`, `ChangeOwnPassword`, `UnlockLogin`, and the Basic check logs a lost security event once at `WARN`. The handler never logs it (ADR-0172). The drop of a detached result logs an error that no request received once at `WARN` (ADR-0173 (m)). A handler logs a failed read after a committed command once at `WARN` and gives a success answer (ADR-0163).

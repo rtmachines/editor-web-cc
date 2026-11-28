@@ -149,7 +149,7 @@ Marks: `[opus]` is new normative text (Opus). `[sonnet]` is a Sonnet task. `[mec
   - `web.md`: the passive poll, the cap of `request-state.js`, and the load, cancel, and release forms in the `hx-sync` form list.
   - Red test: none, because the task writes no code.
   - Check: `openspec validate --all --strict` passes. `grep -c 'adapter/v1' .claude/rules/web.md` gives at least 1.
-- [ ] 1.20 (CLAUDE.md, .claude) [opus] Write the new rules into `CLAUDE.md` and `.claude/rules/rust.md`.
+- [x] 1.20 (CLAUDE.md, .claude) [opus] Write the new rules into `CLAUDE.md` and `.claude/rules/rust.md`.
   - `CLAUDE.md` hard rules: the read-only list of D9 and the exceptions of D4 and D10.
   - `CLAUDE.md` workspace map and `rust.md`: `LinkError` as the fifth error enum of `recipe-domain`.
   - Red test: none, because the task writes no code.

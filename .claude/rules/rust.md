@@ -33,7 +33,8 @@ Permitted exceptions (reliability §2.3):
 
 ## Errors (reliability §1)
 
-- `recipe-domain` has one `thiserror` enum per bounded context: `PlantError`, `RecipeError`, `IdentityError`, `ExportError`.
+- `recipe-domain` has one `thiserror` enum per bounded context: `PlantError`, `RecipeError`, `IdentityError`, `ExportError`, `LinkError`.
+- `LinkError` is the fifth enum. It owns every `E-LNK` row with a number below 030 (`reliability.md` §1.1, ADR-0227).
 - Every error type has `fn code(&self) -> ErrorCode`. The code is stable. The message template can change. One exception: the marker `AcceptLoopEnded` of `recipe-server` owns no code (`reliability.md` §1.1, ADR-0125 (c)).
 - Add the row to `reliability.md` §1.2 first. Then add the variant and its row in `crates/recipe-domain/src/error_codes.rs`.
 - A variant carries the values that identify the failure, such as `reference`, `number`, `tag`, and `leaf`. It never carries a secret.
