@@ -73,7 +73,7 @@ Marks: `[opus]` is new normative text (Opus). `[sonnet]` is a Sonnet task. `[mec
   - §7: the terms "status report", "link state", "stale", "load request", "lease", "lost claim", "release", and "adapter".
   - Red test: none, because the task writes no code.
   - Check: the `ste-lint.py` command of `CLAUDE.md` gives 0 hard violations.
-- [ ] 1.7 (docs/architecture) [opus] Write the new text of `domain-model.md` §3 and §5.
+- [x] 1.7 (docs/architecture) [opus] Write the new text of `domain-model.md` §3 and §5.
   - §3: the invariants of D6. The row I13 names the cases without an entry of D7.
   - §5: the five commands of D7 with the rule order table, the change of `ArchiveMachine`, the query, and the port row `MachineLinkStore`.
   - Red test: none, because the task writes no code.
