@@ -35,11 +35,11 @@ Marks: `[opus]` is new normative text (Opus). `[sonnet]` is a Sonnet task. `[mec
 
 ## 1. ADR and documents
 
-- [ ] 1.1 (docs/adr) [opus] Write the body of `docs/adr/NNNN-adapter-link.md` in the shape of ADR-0154, with the next free number (D14). Its status is "Proposed" until task 10.2.
+- [x] 1.1 (docs/adr) [opus] Write the body of `docs/adr/0227-adapter-link.md` in the shape of ADR-0154, with the next free number (D14). Its status is "Proposed" until task 10.2.
   - Write the Context, the owner decisions 1 to 16, and D1 to D12 of `design.md`. Name each rejected option with its reason.
-  - Take the next free A-number of `overview.md` §9 for A55. Replace ADR-0224 and A55 in this change with the final numbers.
+  - The final numbers are ADR-0227 and A55 (D14). Replace the provisional numbers in this change with them.
   - Red test: none, because the task writes no code.
-  - Check: `python -I tools/ste-lint/ste-lint.py docs/adr/NNNN-adapter-link.md` gives 0 hard violations.
+  - Check: `python -I tools/ste-lint/ste-lint.py docs/adr/0227-adapter-link.md` gives 0 hard violations.
 - [ ] 1.2 (docs/adr) [opus] Write the first amendment items of the new ADR. Give each item of D13 its new rule.
   - The items are ADR-0013, ADR-0014, ADR-0015, ADR-0019, ADR-0020, ADR-0035, ADR-0037, and ADR-0051 (d), (e).
   - ADR-0015: both tables are child rows of the machine, and `machine_link_state` comes before `load_request`. A load command takes `recipe` `FOR KEY SHARE`.
@@ -54,14 +54,14 @@ Marks: `[opus]` is new normative text (Opus). `[sonnet]` is a Sonnet task. `[mec
   - ADR-0057 (b): a panic that the inner panic layer catches gives `204` to a passive request (D10).
   - ADR-0109 (o): the realm `RecipeAdapter realm="adapter"` of the adapter routes. ADR-0122: the permit and the bound of the pre-check of D7.
   - Red test: none, because the task writes no code.
-  - Check: `grep -o 'ADR-0[0-9]*' docs/adr/NNNN-adapter-link.md | sort -u` holds each of the 18 ADRs of D13. `ste-lint.py` gives 0 hard violations on the file.
-- [ ] 1.4 (docs/adr) [sonnet] Copy "Amended by ADR-NNNN" into the Status line of each ADR of tasks 1.2 and 1.3. Add the index row to `docs/adr/README.md`.
-  - Add an entry "Also NNNN" with the amended rule to each topic of the decision map whose rule an amendment item of ADR-NNNN changes.
+  - Check: `grep -o 'ADR-0[0-9]*' docs/adr/0227-adapter-link.md | sort -u` holds each of the 18 ADRs of D13. `ste-lint.py` gives 0 hard violations on the file.
+- [ ] 1.4 (docs/adr) [sonnet] Copy "Amended by ADR-0227" into the Status line of each ADR of tasks 1.2 and 1.3. Add the index row to `docs/adr/README.md`.
+  - Add an entry "Also 0227" with the amended rule to each topic of the decision map whose rule an amendment item of ADR-0227 changes.
   - These topics are at least "Export", "Pages of machines, units, and UDT types", "Permissions and approval", "Sessions, login, passwords, bootstrap", and "Concurrency".
   - The other topics are "Audit, history, and security event pages", "Deployment, migrations, backup, panic policy, health", and "Frontend".
   - In "Permissions and approval", replace "`ExportClient` with `VersionExport` only" with a text that also names `MachineLinkReport`.
   - Red test: none, because the task writes no code.
-  - Check: `grep -l 'Amended by ADR-NNNN' docs/adr/*.md | wc -l` gives 18. `sed -n '/^## Decision map/,$p' docs/adr/README.md | grep -c 'NNNN'` gives at least 8.
+  - Check: `grep -l 'Amended by ADR-0227' docs/adr/*.md | wc -l` gives 18. `sed -n '/^## Decision map/,$p' docs/adr/README.md | grep -c '0227'` gives at least 8.
   - Check: `grep -c 'VersionExport. only' docs/adr/README.md` gives 0.
 - [ ] 1.5 (docs/architecture) [opus] Write the changed rows of `overview.md` and their copies in `domain-model.md` §8.
   - `overview.md` §7: the rows R03 and R24 cite the new A-number and the new ADR. §9: add the A-row of D1, and change A24 and A45 as D2 and D9 state.
@@ -499,7 +499,7 @@ Marks: `[opus]` is new normative text (Opus). `[sonnet]` is a Sonnet task. `[mec
   - Check: `cd e2e && npm ci && npm test`, with `E2E_PASSWORD` exported.
 - [ ] 10.2 (docs/adr) [mechanical] Set the status of the new ADR to "Accepted" after the code review.
   - Red test: none, because the task writes no code.
-  - Check: `grep -c '^Status: Accepted' docs/adr/NNNN-adapter-link.md` gives 1.
+  - Check: `grep -c '^Status: Accepted' docs/adr/0227-adapter-link.md` gives 1.
 
 ## Workflow follow-up
 

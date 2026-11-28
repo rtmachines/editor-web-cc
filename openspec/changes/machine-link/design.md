@@ -23,7 +23,7 @@ The owner decided these points on 2026-11-25, after the first plan review:
 
 7. A load request covers the whole version only (Q1).
 8. A request with an unknown result blocks the machine. A status report renews the claim, and a person releases the request after a check of the machine (Q2).
-9. Every person role holds `RecipeLoadRequest`. ADR-0224 amends ADR-0013 (Q3).
+9. Every person role holds `RecipeLoadRequest`. ADR-0227 amends ADR-0013 (Q3).
 10. The values of D11 are accepted (Q4).
 
 The owner decided these points on 2026-11-25, after the second plan review:
@@ -59,7 +59,7 @@ The owner decided these points on 2026-11-25, after the second plan review:
 
 The adapter starts every connection over HTTPS through Caddy (A18, ADR-0109 (ad) to (af)). The editor never opens a connection to an adapter or to a PLC. No crate holds a PLC protocol client.
 
-Assumption A55 records this reading: "An external adapter sends the state of each machine and claims the load requests of the editor over HTTPS. The adapter starts every connection. The PLC interlock decides each load." The row of R03 in `overview.md` §7 cites A55. ADR-0224 amends ADR-0019 (the transfer is a duty of the adapter, not of the editor). A2 stays true.
+Assumption A55 records this reading: "An external adapter sends the state of each machine and claims the load requests of the editor over HTTPS. The adapter starts every connection. The PLC interlock decides each load." The row of R03 in `overview.md` §7 cites A55. ADR-0227 amends ADR-0019 (the transfer is a duty of the adapter, not of the editor). A2 stays true.
 
 The HTTP site of Caddy answers each path under `/adapter/` with `403` and no redirect, as for `/export/`. A client with an `http://` address thus fails on its first request and sends no password in clear text again. This amends ADR-0065 (d) and ADR-0109 (ae).
 
@@ -74,7 +74,7 @@ Rejected:
 - `Permission::MachineLinkReport` is new. `ExportClient` holds it. Administrator holds it too, because Administrator holds every permission (R26). Over HTTP, only an `ExportClient` account reaches the adapter routes, because the Basic check refuses a person account. `ReportMachineState`, `ClaimLoadRequest`, and `ReportLoadResult` check it first.
 - `ExportClient` holds `VersionExport` and `MachineLinkReport`. This amends ADR-0109 (b). One account per adapter serves both the transfer routes and the adapter routes.
 - `Permission::RecipeLoadRequest` is new. Administrator, ProcessEngineer, and Operator hold it (decision 9). `ExportClient` does not hold it. `RequestRecipeLoad`, `CancelRecipeLoad`, and `ReleaseRecipeLoad` check it first.
-- A load changes no recipe data, so R24 stays true for the Operator. ADR-0224 amends the fixed permission list of the Operator in ADR-0013.
+- A load changes no recipe data, so R24 stays true for the Operator. ADR-0227 amends the fixed permission list of the Operator in ADR-0013.
 - `GetMachineLink` is a query with `RecipeView`.
 
 Rejected: a new role `AdapterClient`. It changes about fifteen requirements of the role rules, the login, the password reset, the role change, and the user forms. The risk that it removes is small, because an `ExportClient` account already reads the PLC passwords.
@@ -178,7 +178,7 @@ The fields `pending` and `claimed`, and the answer of the claim route, hold `req
 ### D5. Link state and freshness (decided)
 
 - Table `machine_link_state`, one row per machine. `ReportMachineState` is an adapter report, not a command. It writes through the new port `MachineLinkStore::record` in its own short transaction, with no audit entry.
-- `MachineLinkStore` is a fifth write port next to the four write ports of ADR-0015. It is a store write like `LoginAttemptStore`, not a `UnitOfWork` commit. ADR-0224 amends ADR-0015.
+- `MachineLinkStore` is a fifth write port next to the four write ports of ADR-0015. It is a store write like `LoginAttemptStore`, not a `UnitOfWork` commit. ADR-0227 amends ADR-0015.
 - The link state is operational state, not a change of plant or recipe data. R20 therefore needs no audit entry for it. I13 names the report as a case without an entry (D7). `domain-model.md` §5 gets the port row.
 
 | Column | Type | Null | Rule |
@@ -415,7 +415,7 @@ Polling:
 
 - The status part has the literal attributes `hx-get=""`, `hx-trigger="every 5s"`, `hx-target="this"`, `hx-swap="outerHTML"`, `hx-include="find input"`, and `data-passive`. The vendored HTMX 2 sends an empty `hx-get` to `location.href`.
 - The status part holds the hidden input `machine_id` with the id of the machine. The poll thus sends `machine_id` as a query key.
-- No `hx-*` attribute holds user data. ADR-0224 amends ADR-0037, because this request does not come from a form or a link. A template test requires that `every 5s` equals `ui.link_poll_interval`.
+- No `hx-*` attribute holds user data. ADR-0227 amends ADR-0037, because this request does not come from a form or a link. A template test requires that `every 5s` equals `ui.link_poll_interval`.
 - A passive request is a `GET` of `/machines/{code}` or `/machines/by-id/{uuid}` with `HX-Request: true` and `HX-Target: machine-link-panel`. Any other method or route with these headers is a normal request.
 - A passive request runs `GetMachineLink` for a live machine whose id equals `machine_id`. It gives only the status part.
 - The session layer checks a passive request with the new session port method of `data-model.md` §3.6. It checks expiry, epoch, and account like the normal statement, but it moves neither `last_seen_at` nor `expires_at`. This amends ADR-0014 and `api.md` §7.2.
@@ -502,15 +502,15 @@ These are constants in `reliability.md` §7.11, not configuration keys. A later 
 
 ### D13. Documents (decided)
 
-- ADR-0224 records D1 to D12 and the decisions 1 to 16. The Status lines of the amended ADRs get "Amended by ADR-0224".
-- ADR-0224 amends ADR-0013 (Operator permission), ADR-0014 (passive request), ADR-0015 (child rows, lock rules, fifth write port), and ADR-0019 (transfer scope).
+- ADR-0227 records D1 to D12 and the decisions 1 to 16. The Status lines of the amended ADRs get "Amended by ADR-0227".
+- ADR-0227 amends ADR-0013 (Operator permission), ADR-0014 (passive request), ADR-0015 (child rows, lock rules, fifth write port), and ADR-0019 (transfer scope).
 - It amends ADR-0020 (read-only actions), ADR-0035 (CSRF and `Origin` exemption), ADR-0037 (passive poll element), and ADR-0051 (d), (e).
 - It amends ADR-0053 (a) (JSON body with `path`), ADR-0053 (b) (no cookie on an adapter route), and ADR-0055 (a).
 - It amends ADR-0057 (b) (`204` for a passive request), ADR-0058 (g), ADR-0061 (e), and ADR-0065 (d).
 - It amends ADR-0109 (b), (m), (n), (o), (ae), ADR-0122 (the pre-check permit), ADR-0154 (a), and ADR-0158 (line cap and passive element).
 - These are 18 ADRs.
 - ADR-0051 (d), (e): the audit filters, the select, the entry page, and the labels get `load_request` and the seven actions. The label of a load request is the machine code, the reference, and the version. A role with only `AuditViewRecipes` keeps its predicate `aggregate_type = 'recipe'`, so it does not see these entries.
-- `overview.md`: the rows R03, R24, A24, and A45 cite A55 and ADR-0224. `domain-model.md` §8 holds identical copies of A24, A45, and A55.
+- `overview.md`: the rows R03, R24, A24, and A45 cite A55 and ADR-0227. `domain-model.md` §8 holds identical copies of A24, A45, and A55.
 - `api.md` gets §10 "Adapter link": the routes, the JSON contract, and the timing. It also changes §1 (both 404 codes of `{request_id}`), §2, §3, §5.1 (`E-WEB-006`), and §8 (no cookie on an adapter route).
 - It also changes §5.3 (no `HX-*` header under `/adapter/v1/`), §7.2 (passive request), §7.3 (CSRF exemption), §7.6 (body limit), §7.7, and §9 (45 lines).
 - `data-model.md` changes §1.1 (exception rows), §1.2, §2 (the ERD), §3 (the DDL), §3.6 (the passive session statement), §4, §4.11, §5.2, §6, and §10.
@@ -526,7 +526,7 @@ These are constants in `reliability.md` §7.11, not configuration keys. A later 
 
 ### D14. Numbers (decided)
 
-ADR-0224 and A55 are provisional. ADR-0222 is held by `value-body-memory-load`, and A54 by change B. The apply step takes the next free numbers of `docs/adr/README.md` and `overview.md` §9 and updates this change.
+The new ADR is ADR-0227, the next free number on `main`. The Assumption stays A55, because ADR-0223, ADR-0225, and ADR-0226 keep A54 for the later change of the grid write check.
 
 ## Risks / Trade-offs
 

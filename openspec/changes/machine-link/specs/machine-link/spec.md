@@ -498,7 +498,7 @@ The trigger `load_request_insert` SHALL refuse a new row that is not `pending` o
 
 ### Requirement: Transitions of a load request
 
-The stored state of a `LoadRequest` SHALL change only by the transition table of ADR-0224. The table allows `pending` to `claimed`, `cancelled`, or `expired`, and `claimed` to `succeeded`, `failed`, or `released`. It allows `released` to `succeeded` or `failed`, and a new result deadline on a `claimed` row. Only `CancelRecipeLoad` and `ArchiveMachine` SHALL store `cancelled`. The trigger `load_request_transition` SHALL refuse every other transition with `E-LNK-030` (R29, R31, A55).
+The stored state of a `LoadRequest` SHALL change only by the transition table of ADR-0227. The table allows `pending` to `claimed`, `cancelled`, or `expired`, and `claimed` to `succeeded`, `failed`, or `released`. It allows `released` to `succeeded` or `failed`, and a new result deadline on a `claimed` row. Only `CancelRecipeLoad` and `ArchiveMachine` SHALL store `cancelled`. The trigger `load_request_transition` SHALL refuse every other transition with `E-LNK-030` (R29, R31, A55).
 
 #### Scenario: Illegal transition
 

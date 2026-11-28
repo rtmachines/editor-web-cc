@@ -10,7 +10,7 @@ The change satisfies R03 in the reading of A55, and R18, R20, R28, R29, R31, R38
 
 ## What Changes
 
-- ADR-0224 records the adapter link and amends 18 ADRs. A55 is the new reading of R03.
+- ADR-0227 records the adapter link and amends 18 ADRs. A55 is the new reading of R03.
 - `ExportClient` also gets `MachineLinkReport`. Every person role gets `RecipeLoadRequest`.
 - Routes under `/adapter/v1/` accept JSON and HTTP Basic, with their own permit and no CSRF token. Caddy refuses them over plain HTTP.
 - A status report gives the state and loaded recipe of each machine and returns its requests.
@@ -32,7 +32,7 @@ The change satisfies R03 in the reading of A55, and R18, R20, R28, R29, R31, R38
 ## Impact
 
 - Five crates (all except `recipe-export`), one migration, `deploy/`, and `e2e/`.
-- ADR-0224, A55, six documents of `docs/architecture/`, a how-to in `docs/ops/`, the rules files, and `CLAUDE.md`.
+- ADR-0227, A55, six documents of `docs/architecture/`, a how-to in `docs/ops/`, the rules files, and `CLAUDE.md`.
 - A rollback of the image only needs 0 audit entries of the new actions.
 
 ## Out of scope
