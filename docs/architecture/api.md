@@ -825,12 +825,22 @@ The default of the trusted-proxy list `http.trusted_proxies` is `172.28.0.2/32`,
 
 | Setting | Default | Rule |
 |---|---|---|
-| Idle timeout | 30 min | The session ends when there is no request for this time |
+| Idle timeout | 30 min | The session ends when there is no request for this time. A passive request does not count (below) |
 | Absolute timeout | 12 h | The session ends this long after login, with or without activity |
 
 The values are in `reliability.md` section 7.11 (A21). The idle and absolute limits are a security control (essential exception of WCAG 2.2.1 Timing Adjustable), so the UI shows no expiry warning or extension. A session that ends returns `401 E-WEB-004`. The supervised job `cleanup` deletes expired session rows every `session.cleanup_interval`.
 
 A session row holds `user_id` and the `session_epoch` of the user at login. On every request the server reads `role`, `is_active`, `must_change_password`, and `session_epoch` from `app_user`. The session is invalid when the user is inactive or when the epoch differs. `SetUserRole`, `DeactivateUser`, `ResetPassword` delete the sessions of the user. `ChangeOwnPassword` deletes every session of the user and creates a new session for the current request. All deletions run in the transaction of the command.
+
+Passive request (ADR-0227). The status part `#machine-link-panel` of the machine page sends it as a poll (section 9).
+
+- A passive request is a `GET` of `/machines/{code}` or `/machines/by-id/{uuid}` with both headers `HX-Request: true` and `HX-Target: machine-link-panel`.
+- Any other method or route with these headers is a normal request.
+- The session layer checks a passive request with the passive statement of the port `SessionStore` (`data-model.md` 3.6).
+- That statement checks the expiry, the epoch, and the account like the statement of a normal request. It moves neither `last_seen_at` nor `expires_at`.
+- A poll therefore does not keep a session alive. A session that gets only passive requests ends after the idle timeout, and its next request gets `401 E-WEB-004`.
+- A passive request runs `GetMachineLink` for the live machine whose id equals the query key `machine_id`. The answer holds only the status part.
+- Section 9 gives the terminal status part. Section 5.3 gives the answer of a failed passive request.
 
 ### 7.3 CSRF
 
@@ -841,8 +851,12 @@ A session row holds `user_id` and the `session_epoch` of the user at login. On e
 - A mutating request is a request with any method except `GET`, `HEAD`, and `OPTIONS` (ADR-0035).
 - Every mutating request must carry an `Origin` header that matches the site, or `Sec-Fetch-Site: same-origin`. An `Origin` matches the site when it equals `https://` followed by the `Host` header (ADR-0035). With `session.secure=false` in a `dev` build, an `Origin` also matches when it equals `http://` followed by the `Host` header (ADR-0220). A request without either is rejected.
 - A mutating request without a valid token or without a valid origin gets `403 E-WEB-007` and writes a `security_event` of kind `csrf_rejected` through the port `SecurityEventSink`. These events aggregate per client address and minute (`data-model.md` 3.8). When the event cannot be written, the request gets the storage error (ADR-0035).
+- The routes of the class `Access::Adapter` are the one exception to the token rule and the `Origin` rule above (ADR-0227). The class holds the three adapter routes of section 2.11.
+- The CSRF layer and the `Origin` check read the route class, not the path text. The adapter routes read no cookie and need no CSRF token and no `Origin` header.
+- The Basic check of section 7.7 authenticates each adapter request. The navigation guard below also runs on each adapter route, before the Basic check (section 10).
+- A test lists every route and proves that each person route still needs the token. It also sends `POST /adapter/v1/../users/mhoffman/deactivate` and its encoded forms. None of them reaches a handler without the token.
 - The export endpoints are `GET` and need no token.
-- A guard runs before the use case on every export route. On the two session routes, it runs after the session layer and the gates. On the four transfer routes, it runs before the Basic check, so a rejected cross-site request runs no hash (ADR-0109 (p)). A request with a `Sec-Fetch-Site` header other than `same-origin` or `none` gets `403 E-WEB-007`. A request with `HX-Request: true` gets the same answer. The answer is the JSON body of section 5.3, and the guard writes one `csrf_rejected` event. The event kind aggregates per client address and minute. A request without `Sec-Fetch-Site` passes (ADR-0055).
+- A guard runs before the use case on every export route. On the two session routes, it runs after the session layer and the gates. On the four transfer routes, it runs before the Basic check, so a rejected cross-site request runs no hash (ADR-0109 (p)). A request with a `Sec-Fetch-Site` header other than `same-origin` or `none` gets `403 E-WEB-007`. A request with `HX-Request: true` gets the same answer. The answer is the JSON body of section 5.3, and the guard writes one `csrf_rejected` event. On an adapter route, the answer is the JSON error body of section 10 (ADR-0227). The event kind aggregates per client address and minute. A request without `Sec-Fetch-Site` passes (ADR-0055).
 - Session fixation: `Login` always creates a new session row and a new token. When the login request carries a session cookie, `Login` deletes that session row.
 
 ### 7.4 Login protection
@@ -875,14 +889,17 @@ A deactivated user gets the same `401 E-IDN-003` response as a wrong password (A
 | HTML forms | 256 KiB |
 | The four routes that carry a parameter value: `POST .../parameters` (`AddParameter`, the value fields), `POST .../parameters/{key}/definition` (`UpdateParameterDefinition`, the value fields), `POST .../parameters/{key}/value` (`SetParameterValue`), and `POST .../rebind` (`RebindTypeRevision`, the fields `new_member_values`) | 16 MiB |
 | `POST .../translations/{lang}` | 64 KiB |
+| The three adapter routes under `/adapter/v1/` (section 2.11) | 64 KiB, the setting `http.body_limit.adapter` |
 
 The values are in `reliability.md` section 7.11. A request above the limit gets `413 E-WEB-003`. Each route has its own limit, also the buffer of the CSRF check (ADR-0039).
+
+The form limit does not apply to an adapter route (ADR-0227). The body limit layer refuses an announced body above `http.body_limit.adapter`. The JSON extractor of the handler refuses a chunked body above that limit. Both give `413 E-WEB-003` with the JSON error body of section 10.
 
 A `POST` on the four value routes first takes one of `http.value_body_permits` permits. A request that waits longer than `http.body_read_timeout` gets `503 E-WEB-009` and writes nothing (ADR-0211).
 
 ### 7.7 HTTP Basic of a technical account
 
-The four transfer routes of section 2.7 use HTTP Basic (ADR-0109, ADR-0154 (j)). The session cookie, the CSRF token, and the session store play no part. A `GET` request needs no token.
+The four transfer routes of section 2.7 use HTTP Basic (ADR-0109, ADR-0154 (j)). The three adapter routes of section 2.11 use the same Basic check (ADR-0227). The session cookie, the CSRF token, and the session store play no part. A `GET` request needs no token. An adapter route is a `POST` route and needs no token either (section 7.3).
 
 Parser of the header. The parser runs before any hash. It never logs the header. It gives `401 E-WEB-012` for each of these cases:
 
@@ -894,28 +911,38 @@ Parser of the header. The parser runs before any hash. It never logs the header.
 
 The Basic check is a use case of the identity module, not a command. It runs these steps:
 
-1. It takes the Basic permit (`export.basic_permits`), then the Argon2 permit. Both use the acquire timeout of section 7.4.
+1. It takes the Basic permit of its route, then the Argon2 permit. Both use the acquire timeout of section 7.4. The list after these steps gives the Basic permits.
 2. It runs T1 of `Login` (section 7.4). A throttled check gives `429 E-IDN-005` with `Retry-After`. A permit timeout gives `503 E-WEB-009` with `Retry-After`.
 3. It hashes the password in `spawn_blocking`. An unknown login, an inactive account, or a login outside `Login` gets the dummy hash (A42).
 4. It refuses an account of a person after the hash check.
 5. T2 locks the `app_user` row `FOR NO KEY UPDATE`. It checks again that the account is active, has the role `ExportClient`, and has the same password hash.
 6. When T2 finds no change, it sets `succeeded = true`. T2 writes no audit entry and creates no session.
 
+Basic permits (ADR-0109 (n), ADR-0227):
+
+- A Basic check of a transfer route takes one of `export.basic_permits` permits (1).
+- A Basic check of an adapter route takes one of `adapter.basic_permits` permits (1).
+- `argon2.permits` stays 4, so the UI logins keep 2 of the 4 Argon2 permits.
+- One status report holds the entries of many machines (section 10). One adapter thus runs one hash per `machine_link.report_interval`, not one hash per machine.
+
 An unknown login, an inactive account, an account of a person, a changed state, and a wrong password give the same answer: `401 E-IDN-003`. The status, the body, and the hash work are the same (A42, ADR-0109 (m)). Each failure writes a `security_event` through `SecurityEventSink`. Its `detail` holds the reason and the scheme `basic`. T1 and T2 are an exception to the rule of one transaction per command, as T1 and T2 of `Login` are (ADR-0035 (b)).
 
-The result is a `BasicPrincipal` with the `CurrentUser` of the account. It holds no session id, no session reference, no epoch, and no CSRF token (ADR-0109 (mb)). The audit entry of the export therefore has no session reference.
+The result is a `BasicPrincipal` with the `CurrentUser` of the account. It holds no session id, no session reference, no epoch, and no CSRF token (ADR-0109 (mb)). The audit entry of the export therefore has no session reference. The audit entries of a claim and of a result also have none.
 
 Answers:
 
 - Every `401` of a transfer route has the header `WWW-Authenticate: RecipeExport realm="export"`. A browser does not know the scheme, so it shows no password dialog and keeps no credentials. The client sends `Authorization: Basic` on its first request (ADR-0109 (o)).
+- Every `401` of an adapter route has the header `WWW-Authenticate: RecipeAdapter realm="adapter"`. The reasons of the scheme `RecipeExport` apply to the scheme `RecipeAdapter` too (ADR-0227).
 - `Login` refuses an `ExportClient` account after the password check with `401 E-IDN-003`. The `security_event` row has the reason `technical_account` (ADR-0109 (c)).
 - In read-only mode, the four routes stay available. The Basic check keeps its `login_attempt` rows (ADR-0109 (ac)).
-- Caddy handles TLS. The HTTP site of Caddy answers each path under `/export/` with `403` and no redirect (ADR-0109 (ad), (ae)).
+- In read-only mode, the Basic check of a status report and of a result still runs. The gate layer refuses the claim before the Basic check (section 5.1, ADR-0227).
+- Caddy handles TLS. The HTTP site of Caddy answers each path under `/export/` and under `/adapter/` with `403` and no redirect (ADR-0109 (ad), (ae), ADR-0227).
 
 ## 8. Internationalization
 
 - The plain cookie `recipe_lang` stores the UI language. The session does not store it. The default is `pl` (R10). `en` is the second supported language (A17).
 - Cookie `recipe_lang`: value `pl` or `en`, `Max-Age` from `i18n.lang_cookie_max_age` (`reliability.md` 7.11), `Secure`, `SameSite=Strict`, `Path=/`. With `session.secure=false`, the cookie keeps its name and has no `Secure` (section 7.1, ADR-0171). It holds no secret, so it needs no `HttpOnly`. The server checks the value on every request. Any other value counts as missing, and the UI uses `pl`.
+- A route under `/adapter/v1/` reads no cookie, also not `recipe_lang` (ADR-0227). The `message` of its JSON error body therefore always uses the default language `pl` (R10, section 10).
 - The server ignores `Accept-Language`. A plant workstation often has an English operating system and a Polish operator.
 - `POST /lang` sets the cookie and returns `303` to the `next` field when it is a same-origin relative path. The path starts with `/`, and its second character is neither `/` nor `\`. The path holds no `\` and no control or white-space character (ADR-0035). Otherwise it returns `303` to `/recipes`. The server never redirects to the `Referer` header. `POST /lang` works before login and in read-only mode, because it writes no database row. The language change is not audited.
 - Parameter names and descriptions show the translation for the UI language when one exists. Otherwise the English base text appears with a marker `(en)`. The rule applies to a parameter name or description without a label. The rule also covers the added and the old-only parameters of the diff and the preview (ADR-0152). A labeled field of the English base text shows the English base text in each UI language (ADR-0126 (f)). With the UI language `en`, the English base text appears without the marker (ADR-0126). In a page of another language, the English base text has `lang="en"`, and the marker stands outside it.

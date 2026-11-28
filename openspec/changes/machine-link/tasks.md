@@ -88,7 +88,7 @@ Marks: `[opus]` is new normative text (Opus). `[sonnet]` is a Sonnet task. `[mec
   - §9: the cap of 45 lines of `request-state.js` and the passive element of D10.
   - Red test: none, because the task writes no code.
   - Check: the `ste-lint.py` command of `CLAUDE.md` gives 0 hard violations.
-- [ ] 1.10 (docs/architecture) [opus] Write the changes of `api.md` §7.2, §7.3, §7.6, §7.7, and §8.
+- [x] 1.10 (docs/architecture) [opus] Write the changes of `api.md` §7.2, §7.3, §7.6, §7.7, and §8.
   - §7.2: the passive request of D10, a `GET` of the two machine routes with both headers. §7.3: the CSRF and `Origin` exemption of the route class `Access::Adapter`.
   - §7.6: the body limit `http.body_limit.adapter`. §7.7: the permit of D3 and the realm `RecipeAdapter`.
   - §8: an adapter route reads no cookie, and `message` is in `pl` (D4).
