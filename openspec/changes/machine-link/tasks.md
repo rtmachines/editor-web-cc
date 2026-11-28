@@ -215,7 +215,7 @@ Marks: `[opus]` is new normative text (Opus). `[sonnet]` is a Sonnet task. `[mec
   - The read port of `GetMachineLink` also reads a load request by its id.
   - Red test: a test of `recipe-app` calls each port method through a stub and fails to compile before the traits exist.
   - Check: `cargo test -p recipe-app --all-features --locked machine_link_ports`.
-- [ ] 3.2 (recipe-app) [sonnet] Add the in-memory adapter of `MachineLinkStore` for the tests of `recipe-app` and of `recipe-web`.
+- [x] 3.2 (recipe-app) [sonnet] Add the in-memory adapter of `MachineLinkStore` for the tests of `recipe-app` and of `recipe-web`.
   - Red test: contract tests run against the in-memory adapter. They cover the `seq` rule, the run rule at the stale limit, the `GREATEST` lease, and `claim_lost`.
   - Check: `cargo test -p recipe-app --all-features --locked machine_link_memory_store`.
 - [ ] 3.3 (recipe-app) [sonnet] Add the in-memory load request methods of the `UnitOfWork` and the in-memory read port, with the read by id.

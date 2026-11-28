@@ -3,6 +3,11 @@
 //! Every method returns a storage error until the task that the doc line names writes the real
 //! adapter. No test uses these methods yet.
 
+mod seed;
+mod store;
+#[cfg(test)]
+mod tests;
+
 use std::time::Duration;
 
 use async_trait::async_trait;
