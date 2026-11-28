@@ -33,7 +33,7 @@ fn every_role_lists_each_variant_once_in_order() {
 
 #[test]
 fn administrator_holds_every_permission() {
-    assert_eq!(Role::Administrator.permissions().len(), 19);
+    assert_eq!(Role::Administrator.permissions().len(), 21);
     assert_eq!(
         set(Role::Administrator.permissions()),
         set(&Permission::ALL)
@@ -41,7 +41,7 @@ fn administrator_holds_every_permission() {
 }
 
 #[test]
-fn process_engineer_holds_the_fourteen_permissions_of_the_matrix() {
+fn process_engineer_holds_the_fifteen_permissions_of_the_matrix() {
     use Permission::*;
     let expected = set(&[
         RecipeView,
@@ -58,19 +58,40 @@ fn process_engineer_holds_the_fourteen_permissions_of_the_matrix() {
         UnitManage,
         UdtManage,
         AuditViewRecipes,
+        RecipeLoadRequest,
     ]);
-    assert_eq!(expected.len(), 14);
-    assert_eq!(Role::ProcessEngineer.permissions().len(), 14);
+    assert_eq!(expected.len(), 15);
+    assert_eq!(Role::ProcessEngineer.permissions().len(), 15);
     assert_eq!(set(Role::ProcessEngineer.permissions()), expected);
 }
 
 #[test]
-fn operator_holds_view_and_export_only() {
+fn operator_holds_view_export_and_load_request_only() {
     assert_eq!(
         set(Role::Operator.permissions()),
-        set(&[Permission::RecipeView, Permission::VersionExport])
+        set(&[
+            Permission::RecipeView,
+            Permission::VersionExport,
+            Permission::RecipeLoadRequest,
+        ])
     );
-    assert_eq!(Role::Operator.permissions().len(), 2);
+    assert_eq!(Role::Operator.permissions().len(), 3);
+}
+
+#[test]
+fn every_person_role_holds_recipe_load_request() {
+    for role in Role::ALL {
+        assert!(role.has(Permission::RecipeLoadRequest), "{role}");
+    }
+    assert!(!Role::ExportClient.has(Permission::RecipeLoadRequest));
+}
+
+#[test]
+fn only_administrator_and_export_client_hold_machine_link_report() {
+    assert!(Role::Administrator.has(Permission::MachineLinkReport));
+    assert!(Role::ExportClient.has(Permission::MachineLinkReport));
+    assert!(!Role::ProcessEngineer.has(Permission::MachineLinkReport));
+    assert!(!Role::Operator.has(Permission::MachineLinkReport));
 }
 
 #[test]
@@ -87,9 +108,9 @@ fn has_agrees_with_permissions_for_every_pair() {
 }
 
 #[test]
-fn permission_all_lists_nineteen_distinct_variants() {
-    assert_eq!(Permission::ALL.len(), 19);
-    assert_eq!(set(&Permission::ALL).len(), 19);
+fn permission_all_lists_twenty_one_distinct_variants() {
+    assert_eq!(Permission::ALL.len(), 21);
+    assert_eq!(set(&Permission::ALL).len(), 21);
 }
 
 #[test]
@@ -129,12 +150,12 @@ fn as_sql_and_parse_round_trip() {
 }
 
 #[test]
-fn export_client_holds_version_export_only() {
+fn export_client_holds_version_export_and_machine_link_report_only() {
     assert_eq!(
         set(Role::ExportClient.permissions()),
-        set(&[Permission::VersionExport])
+        set(&[Permission::VersionExport, Permission::MachineLinkReport])
     );
-    assert_eq!(Role::ExportClient.permissions().len(), 1);
+    assert_eq!(Role::ExportClient.permissions().len(), 2);
 }
 
 #[test]
@@ -172,6 +193,8 @@ fn api_3_1_permission_names_equal_the_enum_of_the_document_in_order() {
         "VersionDiscard",
         "VersionExport",
         "VersionExportHistory",
+        "RecipeLoadRequest",
+        "MachineLinkReport",
         "ParameterEdit",
         "MachineManage",
         "UnitManage",

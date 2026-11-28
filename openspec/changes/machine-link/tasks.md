@@ -165,7 +165,7 @@ Marks: `[opus]` is new normative text (Opus). `[sonnet]` is a Sonnet task. `[mec
 
 ## 2. Domain types (recipe-domain)
 
-- [ ] 2.1 (recipe-domain) [sonnet] Add `Permission::MachineLinkReport` and `Permission::RecipeLoadRequest`, and the role mapping of D2 in `identity/role.rs`.
+- [x] 2.1 (recipe-domain) [sonnet] Add `Permission::MachineLinkReport` and `Permission::RecipeLoadRequest`, and the role mapping of D2 in `identity/role.rs`.
   - Red test: a test requires `Role::ExportClient.permissions()` to hold exactly `VersionExport` and `MachineLinkReport`. It requires Administrator, ProcessEngineer, and Operator to hold `RecipeLoadRequest`, and the Operator to hold exactly three permissions.
   - Check: `cargo test -p recipe-domain --all-features --locked role`.
 - [x] 2.2 (recipe-domain) [sonnet] Add the module `machine_link` with `MachineState`, `AdapterRunId`, and `ReportSeq`, each with one `parse`.
