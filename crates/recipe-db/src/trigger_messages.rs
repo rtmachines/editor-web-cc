@@ -38,6 +38,26 @@ pub(crate) fn user_message(code: ErrorCode) -> Option<&'static str> {
         ErrorCode::RCP_035 => Some("The version has more than 4 000 parameters."),
         ErrorCode::RCP_036 => Some("The version has more than 32 768 limit rows."),
         ErrorCode::RCP_037 => Some("A new version must be a live draft."),
+        ErrorCode::LNK_030 => Some("A load request cannot change to this state."),
+        ErrorCode::LNK_031 => {
+            Some("A new load request must be pending and must have no claim, result, or release.")
+        }
+        ErrorCode::LNK_032 => {
+            Some("The version does not exist or belongs to a recipe of another machine.")
+        }
+        ErrorCode::LNK_033 => Some("The identity of a load request cannot change."),
+        ErrorCode::LNK_034 => Some(
+            "The claim, the result deadline, or the release of the load request does not fit its state.",
+        ),
+        ErrorCode::LNK_035 => {
+            Some("The result or the end time of the load request does not fit its state.")
+        }
+        ErrorCode::LNK_036 => {
+            Some("The result deadline of a load request cannot change in this way.")
+        }
+        ErrorCode::LNK_037 => {
+            Some("The claim or the release of a load request cannot change after it is set.")
+        }
         ErrorCode::AUD_003 => Some("A security event cannot change. Contact the administrator."),
         ErrorCode::DB_003 => Some("The change violates a database rule."),
         _ => None,

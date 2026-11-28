@@ -275,3 +275,57 @@ fn link_code_e_lnk_011_has_no_row_and_no_registry_entry() {
     assert!(rows_of_code("E-LNK-011").is_empty());
     assert_eq!(ErrorCode::find("E-LNK-011"), None);
 }
+
+/// The eight trigger codes of the load request with the HTTP column of their rows (ADR-0227).
+/// A trigger code owns no `LinkError` variant. A shape rule gives `422` and a state rule gives `409`.
+const LINK_TRIGGER_CODES: [(ErrorCode, &str, &str); 8] = [
+    (ErrorCode::LNK_030, "E-LNK-030", "409"),
+    (ErrorCode::LNK_031, "E-LNK-031", "422"),
+    (ErrorCode::LNK_032, "E-LNK-032", "422"),
+    (ErrorCode::LNK_033, "E-LNK-033", "409"),
+    (ErrorCode::LNK_034, "E-LNK-034", "422"),
+    (ErrorCode::LNK_035, "E-LNK-035", "422"),
+    (ErrorCode::LNK_036, "E-LNK-036", "409"),
+    (ErrorCode::LNK_037, "E-LNK-037", "409"),
+];
+
+#[test]
+fn link_trigger_codes_have_the_text_form_and_are_in_registry() {
+    for (code, text, _http) in LINK_TRIGGER_CODES {
+        assert_eq!(code.as_str(), text);
+        assert_eq!(ErrorCode::find(text), Some(code), "{text}");
+    }
+}
+
+#[test]
+fn link_trigger_codes_have_exactly_one_row_with_their_status() {
+    for (_code, text, http) in LINK_TRIGGER_CODES {
+        let rows = rows_of_code(text);
+        assert_eq!(rows.len(), 1, "{text}");
+        assert_eq!(rows.first().and_then(|cells| cells.get(3)), Some(&http));
+    }
+}
+
+#[test]
+fn link_trigger_codes_name_a_storage_constraint_and_a_trigger_function() {
+    for (_code, text, _http) in LINK_TRIGGER_CODES {
+        let rows = rows_of_code(text);
+        let source = rows.first().and_then(|cells| cells.get(2)).copied();
+        let source = source.unwrap_or_default();
+        assert!(source.starts_with("`StorageError::Constraint`"), "{text}");
+        assert!(source.contains("trigger function `load_request_"), "{text}");
+    }
+}
+
+#[test]
+fn link_codes_have_no_registry_entry_between_the_request_and_trigger_codes() {
+    let link_entries = REGISTRY
+        .iter()
+        .filter(|code| code.as_str().starts_with("E-LNK-"))
+        .count();
+    assert_eq!(
+        link_entries,
+        LINK_REQUEST_CODES.len() + LINK_TRIGGER_CODES.len()
+    );
+    assert_eq!(ErrorCode::find("E-LNK-038"), None);
+}

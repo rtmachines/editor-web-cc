@@ -5,9 +5,9 @@ use recipe_domain::error_codes::{ErrorCode, REGISTRY};
 
 use super::user_message;
 
-/// The 17 trigger codes of the plant and recipe ranges, the trigger code `E-AUD-003`, and the code
-/// of the check constraint without a trigger code.
-const TRIGGER_CODES: [&str; 19] = [
+/// The 17 trigger codes of the plant and recipe ranges, the eight trigger codes of the load request,
+/// the trigger code `E-AUD-003`, and the code of the check constraint without a trigger code.
+const TRIGGER_CODES: [&str; 27] = [
     "E-PLT-030",
     "E-PLT-031",
     "E-PLT-032",
@@ -25,6 +25,14 @@ const TRIGGER_CODES: [&str; 19] = [
     "E-RCP-035",
     "E-RCP-036",
     "E-RCP-037",
+    "E-LNK-030",
+    "E-LNK-031",
+    "E-LNK-032",
+    "E-LNK-033",
+    "E-LNK-034",
+    "E-LNK-035",
+    "E-LNK-036",
+    "E-LNK-037",
     "E-AUD-003",
     "E-DB-003",
 ];

@@ -223,6 +223,22 @@ impl ErrorCode {
     pub const LNK_017: Self = Self::new("E-LNK-017");
     /// E-LNK-018, `LinkError::LoadRequestIdInUse`.
     pub const LNK_018: Self = Self::new("E-LNK-018");
+    /// E-LNK-030, `StorageError::Constraint`, trigger `load_request_transition`.
+    pub const LNK_030: Self = Self::new("E-LNK-030");
+    /// E-LNK-031, `StorageError::Constraint`, trigger `load_request_insert`.
+    pub const LNK_031: Self = Self::new("E-LNK-031");
+    /// E-LNK-032, `StorageError::Constraint`, trigger `load_request_insert`.
+    pub const LNK_032: Self = Self::new("E-LNK-032");
+    /// E-LNK-033, `StorageError::Constraint`, trigger `load_request_transition`.
+    pub const LNK_033: Self = Self::new("E-LNK-033");
+    /// E-LNK-034, `StorageError::Constraint`, trigger `load_request_transition`.
+    pub const LNK_034: Self = Self::new("E-LNK-034");
+    /// E-LNK-035, `StorageError::Constraint`, trigger `load_request_transition`.
+    pub const LNK_035: Self = Self::new("E-LNK-035");
+    /// E-LNK-036, `StorageError::Constraint`, trigger `load_request_transition`.
+    pub const LNK_036: Self = Self::new("E-LNK-036");
+    /// E-LNK-037, `StorageError::Constraint`, trigger `load_request_transition`.
+    pub const LNK_037: Self = Self::new("E-LNK-037");
 
     /// E-DB-001, `StorageError::Deadlock`.
     pub const DB_001: Self = Self::new("E-DB-001");
@@ -393,6 +409,14 @@ pub const REGISTRY: &[ErrorCode] = &[
     ErrorCode::LNK_016,
     ErrorCode::LNK_017,
     ErrorCode::LNK_018,
+    ErrorCode::LNK_030,
+    ErrorCode::LNK_031,
+    ErrorCode::LNK_032,
+    ErrorCode::LNK_033,
+    ErrorCode::LNK_034,
+    ErrorCode::LNK_035,
+    ErrorCode::LNK_036,
+    ErrorCode::LNK_037,
     ErrorCode::PLT_001,
     ErrorCode::PLT_002,
     ErrorCode::PLT_003,

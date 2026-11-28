@@ -148,6 +148,8 @@ fn error_mapping_database_rule_codes_are_defects() {
         "E-PLT-038",
         "E-RCP-030",
         "E-RCP-036",
+        "E-LNK-030",
+        "E-LNK-037",
         "E-AUD-003",
     ] {
         assert!(is_database_rule(ErrorCode::find(text).unwrap()), "{text}");
@@ -156,6 +158,8 @@ fn error_mapping_database_rule_codes_are_defects() {
         "E-DB-001",
         "E-PLT-001",
         "E-RCP-050",
+        "E-LNK-001",
+        "E-LNK-018",
         "E-IDN-003",
         "E-WEB-010",
     ] {
@@ -171,4 +175,18 @@ fn adr_0202_string_encoding_codes_give_status_422_and_409() {
     let frozen = ErrorCode::find("E-PLT-054").unwrap();
     assert_eq!(status_of(frozen), StatusCode::CONFLICT);
     assert!(!is_database_rule(frozen));
+}
+
+#[test]
+fn error_mapping_link_trigger_codes_give_status_409_or_422() {
+    for text in ["E-LNK-030", "E-LNK-033", "E-LNK-036", "E-LNK-037"] {
+        let code = ErrorCode::find(text).unwrap();
+        assert_eq!(status_of(code), StatusCode::CONFLICT, "{text}");
+        assert!(is_database_rule(code), "{text}");
+    }
+    for text in ["E-LNK-031", "E-LNK-032", "E-LNK-034", "E-LNK-035"] {
+        let code = ErrorCode::find(text).unwrap();
+        assert_eq!(status_of(code), StatusCode::UNPROCESSABLE_ENTITY, "{text}");
+        assert!(is_database_rule(code), "{text}");
+    }
 }

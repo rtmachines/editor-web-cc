@@ -192,6 +192,14 @@ Message templates are English, ASD-STE100. `{…}` marks a value from the varian
 | `E-LNK-016` | `LinkError::ReportedByOtherRun` | - | Another run or account reported the machine while its stored report is fresh. (No route returns this code. It is the entry result of a status report, `api.md` section 10.4.) |
 | `E-LNK-017` | `LinkError::NoUnknownResult` | 409 | The load request has no unknown result. |
 | `E-LNK-018` | `LinkError::LoadRequestIdInUse` | 409 | The load request id names another request. |
+| `E-LNK-030` | `StorageError::Constraint`, trigger function `load_request_transition` (data-model.md 4.16) | 409 | A load request cannot change to this state. Reference: {request_id}. |
+| `E-LNK-031` | `StorageError::Constraint`, trigger function `load_request_insert` (data-model.md 4.15) | 422 | A new load request must be pending and must have no claim, result, or release. Reference: {request_id}. |
+| `E-LNK-032` | `StorageError::Constraint`, trigger function `load_request_insert` (data-model.md 4.15) | 422 | The version does not exist or belongs to a recipe of another machine. Reference: {request_id}. |
+| `E-LNK-033` | `StorageError::Constraint`, trigger function `load_request_transition` (data-model.md 4.16) | 409 | The identity of a load request cannot change. Reference: {request_id}. |
+| `E-LNK-034` | `StorageError::Constraint`, trigger function `load_request_transition` (data-model.md 4.16) | 422 | The claim, the result deadline, or the release of the load request does not fit its state. Reference: {request_id}. |
+| `E-LNK-035` | `StorageError::Constraint`, trigger function `load_request_transition` (data-model.md 4.16) | 422 | The result or the end time of the load request does not fit its state. Reference: {request_id}. |
+| `E-LNK-036` | `StorageError::Constraint`, trigger function `load_request_transition` (data-model.md 4.16) | 409 | The result deadline of a load request cannot change in this way. Reference: {request_id}. |
+| `E-LNK-037` | `StorageError::Constraint`, trigger function `load_request_transition` (data-model.md 4.16) | 409 | The claim or the release of a load request cannot change after it is set. Reference: {request_id}. |
 | `E-DB-001` | `StorageError::Deadlock` | 503 | Another operation holds a lock on the same data. Try again. Reference: {request_id}. |
 | `E-DB-002` | `StorageError::StatementTimeout` | 503 | The operation took too long and was stopped. Try again. Reference: {request_id}. |
 | `E-DB-003` | `StorageError::Constraint { code: "E-DB-003", .. }` | 409 | The change violates a database rule. Reference: {request_id}. |
@@ -218,7 +226,7 @@ Message templates are English, ASD-STE100. `{…}` marks a value from the varian
 | `E-WEB-016` | `CheckResultFault::Unreadable { check, source }` | - | The result file of the {check} cannot be read. |
 | `E-WEB-017` | `CheckResultFault::Malformed { check }` | - | The result file of the {check} is malformed. |
 
-A trigger code (`E-PLT-030..038`, `E-RCP-030..037`, `E-AUD-003`) reaches the user only when a domain check did not fire first. No command of the application changes a security event, so `E-AUD-003` always marks a defect. The HTTP layer returns the status of the row: 409 for a state rule, 422 for a shape rule. The event log gets an `ERROR` line, because the domain check should have caught the condition. This registry is the authority for every code. `data-model.md` section 4.11 maps each trigger code to its function.
+A trigger code (`E-PLT-030..038`, `E-RCP-030..037`, `E-LNK-030..037`, `E-AUD-003`) reaches the user only when a domain check did not fire first. No command of the application changes a security event, so `E-AUD-003` always marks a defect. The HTTP layer returns the status of the row: 409 for a state rule, 422 for a shape rule. The event log gets an `ERROR` line, because the domain check should have caught the condition. This registry is the authority for every code. `data-model.md` section 4.11 maps each trigger code to its function.
 
 Codes after `E-RCP-029`: `E-RCP-050 TranslationNotFound` (`RemoveTranslation`), `E-RCP-051 ParameterNotFound` (every draft command with `{key}` in the URL), `E-RCP-052 RebindTargetInvalid` (`RebindTypeRevision`), `E-RCP-053 S7AddressNotAllowed` (`AddParameter`, `UpdateParameterDefinition`), and `E-RCP-054 S7AddressWidthMismatch` (`AddParameter`, `UpdateParameterDefinition`, ADR-0024). `E-RCP-001..029` has no free number, so the block `E-RCP-050..069` holds them. The `{lang}` and `{key}` values of `E-RCP-050` and `E-RCP-051` come from the URL, so their status is 404. `api.md` 1 gives the rule. `E-RCP-051` and `E-RCP-050` are for a well-formed `{key}` or `{lang}` that the existing draft does not hold. `E-WEB-005` is for every other missing resource in the URL.
 

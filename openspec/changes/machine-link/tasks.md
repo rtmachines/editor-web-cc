@@ -197,7 +197,7 @@ Marks: `[opus]` is new normative text (Opus). `[sonnet]` is a Sonnet task. `[mec
   - Red test: the rows `E-LNK-012` and `E-LNK-016` have the HTTP column `-`, and the tests that skip `-` pass with them.
   - Check: `cargo test -p recipe-domain --all-features --locked error_codes` and `cargo test -p recipe-server --all-features --locked error_registry`.
   - Check: the `ste-lint.py` command of `CLAUDE.md` gives 0 hard violations.
-- [ ] 2.8 (recipe-domain, recipe-db, docs/architecture) [sonnet] Write the rows of the trigger codes `E-LNK-030` to `E-LNK-037` of D12 into `reliability.md` §1.2 first. Then add them to `error_codes.rs`.
+- [x] 2.8 (recipe-domain, recipe-db, docs/architecture) [sonnet] Write the rows of the trigger codes `E-LNK-030` to `E-LNK-037` of D12 into `reliability.md` §1.2 first. Then add them to `error_codes.rs`.
   - Add the eight codes to `TRIGGER_CODES` of `crates/recipe-db/src/trigger_messages/tests.rs` and to `user_message` when it needs them.
   - Red test: the error code table test requires each of the eight trigger codes once, with its own row and the status of D12.
   - Red test: the trigger message test of `recipe-db` fails while `TRIGGER_CODES` lacks the eight codes.

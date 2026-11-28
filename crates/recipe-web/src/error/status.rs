@@ -34,7 +34,9 @@ pub(crate) fn status_of(code: ErrorCode) -> StatusCode {
         | "E-IDN-011" | "E-EXP-003" | "E-DB-003" | "E-DB-006" | "E-DB-007" | "E-WEB-001"
         | "E-WEB-013" | "E-LNK-001" | "E-LNK-002" | "E-LNK-003" | "E-LNK-005" | "E-LNK-006"
         | "E-LNK-007" | "E-LNK-008" | "E-LNK-013" | "E-LNK-014" | "E-LNK-015" | "E-LNK-017"
-        | "E-LNK-018" => StatusCode::CONFLICT,
+        | "E-LNK-018" | "E-LNK-030" | "E-LNK-033" | "E-LNK-036" | "E-LNK-037" => {
+            StatusCode::CONFLICT
+        }
         "E-PLT-002" | "E-PLT-003" | "E-PLT-005" | "E-PLT-006" | "E-PLT-013" | "E-PLT-016"
         | "E-PLT-017" | "E-PLT-018" | "E-PLT-021" | "E-PLT-022" | "E-PLT-023" | "E-PLT-024"
         | "E-PLT-025" | "E-PLT-026" | "E-PLT-028" | "E-PLT-031" | "E-PLT-032" | "E-PLT-035"
@@ -44,7 +46,9 @@ pub(crate) fn status_of(code: ErrorCode) -> StatusCode {
         | "E-RCP-024" | "E-RCP-027" | "E-RCP-028" | "E-RCP-029" | "E-RCP-032" | "E-RCP-035"
         | "E-RCP-036" | "E-RCP-052" | "E-RCP-053" | "E-RCP-054" | "E-RCP-055" | "E-RCP-056"
         | "E-RCP-057" | "E-RCP-058" | "E-IDN-006" | "E-IDN-008" | "E-LNK-009" | "E-LNK-010"
-        | "E-WEB-008" => StatusCode::UNPROCESSABLE_ENTITY,
+        | "E-LNK-031" | "E-LNK-032" | "E-LNK-034" | "E-LNK-035" | "E-WEB-008" => {
+            StatusCode::UNPROCESSABLE_ENTITY
+        }
         _unlisted => StatusCode::INTERNAL_SERVER_ERROR,
     }
 }
@@ -52,8 +56,8 @@ pub(crate) fn status_of(code: ErrorCode) -> StatusCode {
 /// Return true when the code is a rule of the database that the domain check should have caught.
 ///
 /// The codes are `E-DB-003`, `E-DB-006`, `E-DB-007`, `E-AUD-003`, and the trigger codes
-/// `E-PLT-030..049` and `E-RCP-030..049`. The event log gets an `ERROR` line for each of them
-/// (`api.md` section 5.1).
+/// `E-PLT-030..049`, `E-RCP-030..049`, and `E-LNK-030..049`. The event log gets an `ERROR` line
+/// for each of them (`api.md` section 5.1).
 pub(crate) fn is_database_rule(code: ErrorCode) -> bool {
     let mut parts = code.as_str().split('-');
     let (Some(_prefix), Some(context), Some(number)) = (parts.next(), parts.next(), parts.next())
@@ -63,7 +67,7 @@ pub(crate) fn is_database_rule(code: ErrorCode) -> bool {
     match context {
         "DB" => matches!(number, "003" | "006" | "007"),
         "AUD" => number == "003",
-        "PLT" | "RCP" => number
+        "PLT" | "RCP" | "LNK" => number
             .parse::<u32>()
             .is_ok_and(|n| (TRIGGER_FIRST..=TRIGGER_LAST).contains(&n)),
         _other => false,
