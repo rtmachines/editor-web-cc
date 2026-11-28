@@ -1054,11 +1054,11 @@ Rules of the route class:
 Each answer with a status of 400 or more has the JSON error body of this section (ADR-0227). The answer of the backstop panic layer is the one exception. The body has the three fields `code`, `message`, and `request_id` of section 5.3. Only `E-LNK-009` adds the field `path`:
 
 ```json
-{ "code": "E-LNK-009", "message": "…", "request_id": "01J…", "path": "$" }
+{ "code": "E-LNK-009", "message": "Treść żądania jest nieprawidłowa.", "request_id": "0193a4c2-9a10-7e5d-b142-6e7f8a9b0c1d", "path": "$" }
 ```
 
 ```json
-{ "code": "E-LNK-009", "message": "…", "request_id": "01J…", "path": "$.machines[0].state" }
+{ "code": "E-LNK-009", "message": "Treść żądania jest nieprawidłowa.", "request_id": "0193a4c2-9a11-7f6e-8253-7f8a9b0c1d2e", "path": "$.machines[0].state" }
 ```
 
 Rules of `path`:
@@ -1095,13 +1095,13 @@ Path value. `{request_id}` is a `LoadRequestId`. A malformed value gives `404 E-
 
 ```json
 {
-  "run_id": "6f1c…",
+  "run_id": "0193a1f0-5b2c-7d4e-8a61-3c9d2e1f4b70",
   "seq": 1042,
   "machines": [
     {
       "code": "M12",
       "state": "ready_for_changeover",
-      "loaded": { "reference_number": "R-100", "version": 3, "content_sha256": "ab12…" },
+      "loaded": { "reference_number": "R-100", "version": 3, "content_sha256": "939969279fd9262291a98b40883264b6c96f541f95a281d4c1e0b6b16613d3cf" },
       "claim": null
     }
   ]
@@ -1227,7 +1227,7 @@ The answer of a claim has this shape:
 `POST /adapter/v1/load-requests/{request_id}/result` runs `ReportLoadResult`. The body of a success has this shape:
 
 ```json
-{ "outcome": "succeeded", "content_sha256": "…" }
+{ "outcome": "succeeded", "content_sha256": "939969279fd9262291a98b40883264b6c96f541f95a281d4c1e0b6b16613d3cf" }
 ```
 
 The body of a failure has this shape:
