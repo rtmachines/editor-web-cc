@@ -562,6 +562,30 @@ The project uses **Option A**. It rejects Option B to Option G for the reasons o
   - A rollback of the image only is therefore permitted only while `audit_log` holds 0 entries of the seven new actions (decision 16, as ADR-0202 (q)).
   - With a count above 0, the operator rolls forward and does not roll back. The how-to in `docs/ops/` gives the count query.
 
+### Answers, reads, and results of a conforming adapter
+
+- (cj) This item gives the JSON of the adapter answers and the rules that items (k) to (ax) do not state. `api.md` §10.4, §10.6, and §10.7 give one example of each answer.
+  - Answer of a status report: the list `machines` holds one result per entry, in the order of the entries of the report.
+  - Each result holds `machine_code` and `entry_result`. `entry_result` is `null` for an applied entry. Otherwise it is `E-PLT-019`, `E-PLT-010`, `E-LNK-012`, or `E-LNK-016` (item (s)).
+  - An applied entry also holds `pending`, `claimed`, and `claim_lost` (item (t)). An entry with `E-LNK-012` or `E-LNK-016` also holds `claim_lost` (item (u)).
+  - An entry with `E-PLT-019` or `E-PLT-010` holds no other field. A field that an entry does not hold is absent, not `null`.
+  - Answer of a claim: one object with the fields of item (v) and `result_deadline`.
+  - `result_deadline` and every other instant of an adapter answer are RFC 3339 UTC text with whole seconds and the suffix `Z`, for example `2026-11-28T10:15:00Z`.
+  - This is the form of `exported_at` of the export document (`api.md` §6.1). The text drops the fraction of a second.
+  - Answer of a result: the stored outcome holds `outcome`. With `failed`, it also holds `reason` and `written`. It holds no `content_sha256` and no `vendor_code`.
+  - The `reason` of the stored outcome can be `hash_mismatch` (item (aw)).
+  - Reads of a status report: one statement resolves the machine codes with `FOR SHARE` on the live machines, in the order of the machine id.
+  - A code without a live machine gives `E-PLT-010` when an archived machine has the code. Otherwise it gives `E-PLT-019`.
+  - Rule 5 of `RequestRecipeLoad` reads the `machine_link_state` row of the machine without a lock. A status report takes `machine` `FOR SHARE`, so it waits for the machine lock of the command.
+  - The claim reads `machine_id` and `recipe_version_id` of its `load_request` row without a lock before the machine lock, because the identity columns never change (item (ae)).
+  - The `ExportClient` account of the adapter is the actor of the audit entries `RecipeLoadClaimed`, `RecipeLoadSucceeded`, and `RecipeLoadFailed`.
+  - `ArchiveMachine` checks `E-PLT-011` (a live draft) before `E-LNK-003` (an active load request).
+  - The pre-check of `RequestRecipeLoad` (item (ao)) can also give `E-WEB-011` (`TaskFailed`) when its blocking task fails.
+  - Results of a conforming adapter: a skipped leaf that the read-back finds gives `failed`, `verify_failed`, and `written` `partial`.
+  - A changed hashed body with the old value of the field `content_sha256` gives `failed`, `document_changed`, and `written` `none`.
+  - A refusal of the interlock before the write gives `failed`, `interlock_refused`, and `written` `none`.
+  - Item (aw) names two causes of `document_changed`. A third cause is a rebuilt hash of the hashed body that does not match `content_sha256` of the claim.
+
 Assumption A55 (text of the row in `overview.md` §9):
 
 > An external adapter sends the state of each machine and claims the load requests of the editor over HTTPS. The adapter starts every connection. The PLC interlock decides each load.

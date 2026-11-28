@@ -1125,7 +1125,7 @@ The answer is `200` with one result per entry. An entry can get one of these ent
 | Entry result | Cause |
 |---|---|
 | `E-PLT-019` | No machine has the code |
-| `E-PLT-010` | The machine is archived |
+| `E-PLT-010` | No live machine has the code, and an archived machine has it (ADR-0227 (cj)) |
 | `E-LNK-012` | The report has the stored `run_id` and the stored account, and its `seq` is not higher than the stored `seq` |
 | `E-LNK-016` | Another `run_id` or another account sent the entry while the stored row is fresh (`data-model.md` 3.19) |
 
@@ -1140,6 +1140,47 @@ The result of an applied entry holds the three fields `pending`, `claimed`, and 
 - `claim_lost` thus covers a released request, a request that no longer exists after a restore, and a request of another account. The lease does not change.
 
 An entry of a known live machine also holds `claim_lost` when its entry result is `E-LNK-012` or `E-LNK-016`. The server reads it and writes nothing. An old run thus learns that it lost its claim while the row of a new run is fresh. An entry with `E-PLT-019` or `E-PLT-010` holds no `claim_lost`, because the machine is unknown or archived.
+
+The answer of a status report has this shape (ADR-0227 (cj)):
+
+```json
+{
+  "machines": [
+    {
+      "machine_code": "M12",
+      "entry_result": null,
+      "pending": null,
+      "claimed": {
+        "request_id": "0193a4c2-7d1e-7b3a-9f20-4c5d6e7f8a9b",
+        "machine_code": "M12",
+        "reference_number": "R-100",
+        "version": 3,
+        "content_sha256": "939969279fd9262291a98b40883264b6c96f541f95a281d4c1e0b6b16613d3cf",
+        "document": "/export/v1/machines/M12/recipes/R-100/approved"
+      },
+      "claim_lost": null
+    },
+    {
+      "machine_code": "M13",
+      "entry_result": "E-LNK-016",
+      "claim_lost": "0193a4c2-7d1e-7b3a-9f20-4c5d6e7f8a9c"
+    },
+    {
+      "machine_code": "M99",
+      "entry_result": "E-PLT-019"
+    }
+  ]
+}
+```
+
+Fields of the answer:
+
+- `machines` holds one result per entry of the report, in the order of the entries of the report.
+- `machine_code` is the `code` of the entry.
+- `entry_result` is `null` for an applied entry. Otherwise it is the code of the entry result.
+- An applied entry also holds `pending`, `claimed`, and `claim_lost`. Section 10.5 gives the fields of `pending` and `claimed`.
+- An entry with `E-LNK-012` or `E-LNK-016` also holds `claim_lost`. An entry with `E-PLT-019` or `E-PLT-010` holds no other field.
+- A field that an entry does not hold is absent, not `null`.
 
 ### 10.5 Load request in an answer
 
@@ -1161,9 +1202,25 @@ The route of `document` accepts HTTP Basic, so one `ExportClient` account serves
 `POST /adapter/v1/load-requests/{request_id}/claim` runs `ClaimLoadRequest`. The body is the empty object `{}`.
 
 - The answer is `200` with the load request of section 10.5 and its `result_deadline`.
+- `result_deadline` is RFC 3339 UTC text with whole seconds and the suffix `Z`, the form of `exported_at` of section 6.1 (ADR-0227 (cj)).
+- The text drops the fraction of a second. Every other instant of an adapter answer uses the same form.
 - The claim does not run the `loadable` check of the version (ADR-0227).
 - A repeated claim of the same account gives `200` with the stored claim and writes nothing (section 2.11).
 - In read-only mode, the gate layer refuses the claim before the Basic check (section 10.1). A load therefore does not start in read-only mode.
+
+The answer of a claim has this shape:
+
+```json
+{
+  "request_id": "0193a4c2-7d1e-7b3a-9f20-4c5d6e7f8a9b",
+  "machine_code": "M12",
+  "reference_number": "R-100",
+  "version": 3,
+  "content_sha256": "939969279fd9262291a98b40883264b6c96f541f95a281d4c1e0b6b16613d3cf",
+  "document": "/export/v1/machines/M12/recipes/R-100/approved",
+  "result_deadline": "2026-11-28T10:15:00Z"
+}
+```
 
 ### 10.7 Result
 
@@ -1193,13 +1250,29 @@ Fields of a result:
 Stored outcome:
 
 - The answer is `200` with the stored outcome: `succeeded`, or `failed` with its `reason` and `written`.
+- The stored outcome holds `outcome`. With `failed`, it also holds `reason` and `written`. It holds no `content_sha256` and no `vendor_code` (ADR-0227 (cj)).
 - A `succeeded` result with another `content_sha256` than the request gets the stored outcome `failed`, with the reason `hash_mismatch` and `written` `all`.
 - Only the editor sets `hash_mismatch`. The request schema refuses it as a `reason`.
 - The request keeps the parsed received body next to the stored outcome (`data-model.md` 3.20).
 - A repeated result compares its parsed body with the received body, not with the stored outcome.
 - An equal body gives `200` with the stored outcome and writes nothing. Another body gives `409 E-LNK-007`.
 - A result also applies after `result_deadline` and after a release (`domain-model.md` 5).
-- `document_changed` with `written` `none` covers a change of the approved version after the claim, and a document with `loadable = false`.
+- `document_changed` with `written` `none` covers three causes (ADR-0227 (aw), (cj)):
+  - a change of the approved version after the claim
+  - a document with `loadable = false`
+  - a hashed body whose rebuilt SHA-256 does not match `content_sha256` of the claim
+
+The answer of a success has this shape:
+
+```json
+{ "outcome": "succeeded" }
+```
+
+The answer of a failure has this shape. Its `reason` can also be `hash_mismatch`:
+
+```json
+{ "outcome": "failed", "reason": "hash_mismatch", "written": "all" }
+```
 
 ### 10.8 Timing
 
