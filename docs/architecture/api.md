@@ -1021,3 +1021,209 @@ Rules for templates:
 - User data never appears inside an `hx-*` attribute, a `<script>` tag, or an inline event handler.
 - The askama `|safe` filter is not used on user data. A review rejects any `|safe` on a value that is not a literal.
 - The HTTP test suite runs an XSS payload corpus through every text field and checks the rendered pages.
+
+## 10. Adapter link
+
+This section gives the contract of the three adapter routes of section 2.11 (A55, ADR-0227). An external adapter calls these routes over HTTPS. The editor never opens a connection to an adapter or to a PLC.
+
+Sections 10.1 to 10.8 give the contract: the layers, the error answer, the bodies, the answers, and the timing. `domain-model.md` 5 gives the rule order of each use case. `data-model.md` 6 gives the locks and the writes.
+
+### 10.1 Layers of an adapter request
+
+The adapter routes use the layer stack of `routes.rs` with no new order (ADR-0227). A request under `/adapter/v1/` passes these layers in this order:
+
+1. The body limit layer gives `413 E-WEB-003` to an announced body above `http.body_limit.adapter` (section 7.6).
+2. The access layer reads the route class `Access::Adapter(Operation)`. The session layer reads no cookie on a route of this class.
+3. The CSRF layer and the `Origin` check skip each route of the class `Access::Adapter` (section 7.3). They do not compare the path text.
+4. The gate layer applies the read-only gate of A24. In read-only mode, it refuses the claim with `503 E-WEB-006` before any hash (section 5.1).
+5. The navigation guard of ADR-0055 refuses a `Sec-Fetch-Site` other than `same-origin` or `none`, and `HX-Request: true`. It gives `403 E-WEB-007` and writes a `csrf_rejected` event (section 7.3).
+6. The Basic check of section 7.7 takes one of `adapter.basic_permits` permits, then the Argon2 permit. It gives `401`, `429 E-IDN-005`, or `503 E-WEB-009` when it gets no permit.
+7. The handler reads the body with the JSON extractor. A chunked body above `http.body_limit.adapter` gives `413 E-WEB-003` here. The use case checks the permission `MachineLinkReport` first (section 3.2).
+
+Rules of the route class:
+
+- Every layer above gives the JSON error body of section 10.2, also the request timeout and the read-only gate.
+- Only the backstop panic layer keeps its plain `500` with `text/plain` (section 5.1, ADR-0057).
+- The request timeout of ADR-0058 applies. Its answer is `503 E-WEB-009` with the JSON error body.
+- A repeated claim and a repeated result are idempotent, so a lost answer is safe (section 2.11).
+- An answer sets no `HX-*` header (section 5.3).
+- Section 7.3 gives the test that keeps the CSRF token on each person route.
+
+### 10.2 Error answer
+
+Each answer with a status of 400 or more has the JSON error body of this section (ADR-0227). The answer of the backstop panic layer is the one exception. The body has the three fields `code`, `message`, and `request_id` of section 5.3. Only `E-LNK-009` adds the field `path`:
+
+```json
+{ "code": "E-LNK-009", "message": "…", "request_id": "01J…", "path": "$" }
+```
+
+```json
+{ "code": "E-LNK-009", "message": "…", "request_id": "01J…", "path": "$.machines[0].state" }
+```
+
+Rules of `path`:
+
+- `path` names the place of the fault in the request body. `$` names the whole body.
+- A media type that section 10.3 does not permit, or a JSON syntax error, gives the path `$`.
+- A missing field or a value outside its grammar gives the path of that field, for example `$.machines[0].state`.
+- An unknown field gives the path of its parent object.
+- An error path names only paths of the schema, never a name that the client sent.
+
+Language. An adapter route reads no cookie, so `message` always uses the default language `pl` (section 8).
+
+Headers of an error answer:
+
+| Status | Header |
+|---|---|
+| `401` (`E-WEB-012`, `E-IDN-003`) | `WWW-Authenticate: RecipeAdapter realm="adapter"` (section 7.7) |
+| `429 E-IDN-005` | `Retry-After` with the delay of the login throttle (section 7.4) |
+| `503` | `Retry-After` with `http.retry_after` (`reliability.md` 7.11) |
+
+Path value. `{request_id}` is a `LoadRequestId`. A malformed value gives `404 E-LNK-004`. A well-formed value that names no load request gives the same answer (section 1).
+
+### 10.3 Request bodies
+
+- The media type is `application/json`, with no parameter or with `charset=utf-8`. Another media type gives `422 E-LNK-009`.
+- The request structs use `deny_unknown_fields` (`reliability.md` 4.2). Section 10.2 gives the path of each fault.
+- Each `content_sha256` of a request body is 64 lower-case hexadecimal digits, the text form of the hash of section 6.1.
+- A `content_sha256` with another length or another character gives `422 E-LNK-009`.
+- The JSON Schema files are `crates/recipe-web/schema/adapter-v1-*.schema.json`. Golden tests pin each request body and each answer.
+
+### 10.4 Status report
+
+`POST /adapter/v1/reports` runs `ReportMachineState`. One status report holds the entries of many machines, so one adapter runs one hash per report (section 7.7). The body has this shape:
+
+```json
+{
+  "run_id": "6f1c…",
+  "seq": 1042,
+  "machines": [
+    {
+      "code": "M12",
+      "state": "ready_for_changeover",
+      "loaded": { "reference_number": "R-100", "version": 3, "content_sha256": "ab12…" },
+      "claim": null
+    }
+  ]
+}
+```
+
+Fields of a status report:
+
+- `run_id` is a UUID. The adapter makes a new one at each start.
+- `seq` is an integer from 0 to `i64::MAX`. It rises by one per sent report (section 10.8).
+- `machines` is the entry list. It holds 1 to `machine_link.report_max_machines` entries, each machine code once.
+- An empty list, a longer list, or a repeated code gives `422 E-LNK-010`.
+- `code` names the machine of the entry.
+- `state` is one of `ready_for_changeover`, `running`, `stopped`, and `fault`.
+- `loaded` names the recipe in the PLC with `reference_number`, `version`, and `content_sha256`. It is `null` when the adapter does not know the loaded recipe.
+- `reference_number` parses into `ReferenceNumber`. `version` is an integer from 1 to `i32::MAX`. A bad value gives `422 E-LNK-009`.
+- `claim` is the `LoadRequestId` that the adapter executes on this machine, or `null`. It renews the lease of the claim (section 10.8).
+
+The answer is `200` with one result per entry. An entry can get one of these entry results:
+
+| Entry result | Cause |
+|---|---|
+| `E-PLT-019` | No machine has the code |
+| `E-PLT-010` | The machine is archived |
+| `E-LNK-012` | The report has the stored `run_id` and the stored account, and its `seq` is not higher than the stored `seq` |
+| `E-LNK-016` | Another `run_id` or another account sent the entry while the stored row is fresh (`data-model.md` 3.19) |
+
+An entry with an entry result changes nothing. The other entries of the report apply.
+
+The result of an applied entry holds the three fields `pending`, `claimed`, and `claim_lost`:
+
+- `pending` is the load request of the machine in the effective state `pending`, or `null`.
+- `claimed` is the load request of the machine in the stored state `claimed` by this account, or `null`. This includes the effective state `unknown`.
+- A restarted adapter thus finds its open claim with its first applied report.
+- `claim_lost` holds the id of `claim` when that id names no request of this machine in the stored state `claimed` by this account. Otherwise it is `null`.
+- `claim_lost` thus covers a released request, a request that no longer exists after a restore, and a request of another account. The lease does not change.
+
+An entry of a known live machine also holds `claim_lost` when its entry result is `E-LNK-012` or `E-LNK-016`. The server reads it and writes nothing. An old run thus learns that it lost its claim while the row of a new run is fresh. An entry with `E-PLT-019` or `E-PLT-010` holds no `claim_lost`, because the machine is unknown or archived.
+
+### 10.5 Load request in an answer
+
+The fields `pending` and `claimed` of section 10.4 and the answer of the claim route hold the same load request fields:
+
+| Field | Value |
+|---|---|
+| `request_id` | The `LoadRequestId` of the request |
+| `machine_code` | The code of the machine of the request |
+| `reference_number` | The reference of the recipe |
+| `version` | The number of the requested version |
+| `content_sha256` | The content hash of the requested version (section 6.1) |
+| `document` | The path of the v1 document, `/export/v1/machines/{code}/recipes/{ref}/approved` (section 2.7, ADR-0109 (h)) |
+
+The route of `document` accepts HTTP Basic, so one `ExportClient` account serves both routes (section 3.2). A load request covers the whole approved version, so `document` always names the v1 document, never a v2 unit document (ADR-0227). No answer holds a parameter value or a secret.
+
+### 10.6 Claim
+
+`POST /adapter/v1/load-requests/{request_id}/claim` runs `ClaimLoadRequest`. The body is the empty object `{}`.
+
+- The answer is `200` with the load request of section 10.5 and its `result_deadline`.
+- The claim does not run the `loadable` check of the version (ADR-0227).
+- A repeated claim of the same account gives `200` with the stored claim and writes nothing (section 2.11).
+- In read-only mode, the gate layer refuses the claim before the Basic check (section 10.1). A load therefore does not start in read-only mode.
+
+### 10.7 Result
+
+`POST /adapter/v1/load-requests/{request_id}/result` runs `ReportLoadResult`. The body of a success has this shape:
+
+```json
+{ "outcome": "succeeded", "content_sha256": "…" }
+```
+
+The body of a failure has this shape:
+
+```json
+{ "outcome": "failed", "reason": "interlock_refused", "written": "none", "vendor_code": 1793 }
+```
+
+Fields of a result:
+
+- `outcome` is `succeeded` or `failed`.
+- `content_sha256` is required with `succeeded` and refused with `failed`. Section 10.3 gives its grammar.
+- `reason` and `written` are required with `failed` and refused with `succeeded`.
+- `reason` is one of `machine_not_ready`, `interlock_refused`, `plc_unreachable`, `write_failed`, `verify_failed`, `document_changed`, `adapter_restarted`, and `other`.
+- `written` is `none`, `partial`, `all`, or `unknown`. It states how much of the version the adapter wrote before the failure.
+- `unknown` states that the adapter does not know that extent, for example after a crash during a write.
+- `vendor_code` is optional. It is an integer from 0 to 4294967295, the error code of the PLC or of its protocol library.
+- The body holds no free text. The panel shows the word of the reason from the bundle and the vendor code as a number.
+
+Stored outcome:
+
+- The answer is `200` with the stored outcome: `succeeded`, or `failed` with its `reason` and `written`.
+- A `succeeded` result with another `content_sha256` than the request gets the stored outcome `failed`, with the reason `hash_mismatch` and `written` `all`.
+- Only the editor sets `hash_mismatch`. The request schema refuses it as a `reason`.
+- The request keeps the parsed received body next to the stored outcome (`data-model.md` 3.20).
+- A repeated result compares its parsed body with the received body, not with the stored outcome.
+- An equal body gives `200` with the stored outcome and writes nothing. Another body gives `409 E-LNK-007`.
+- A result also applies after `result_deadline` and after a release (`domain-model.md` 5).
+- `document_changed` with `written` `none` covers a change of the approved version after the claim, and a document with `loadable = false`.
+
+### 10.8 Timing
+
+The values of the keys of this section are in `reliability.md` 7.11.
+
+Status reports:
+
+- The adapter sends a status report every `machine_link.report_interval`. The editor does not enforce this interval.
+- Each sent report takes the next `seq`. A report that the adapter sends again after a lost answer also takes the next `seq`.
+- A stored link state is stale at the age `machine_link.stale_after`. The effective link state of a stale row is `no_link` (`data-model.md` 3.19).
+- A report of another `run_id` or another account replaces only a stale row. While the row is fresh, its entry gets `E-LNK-016`.
+
+Restart of the adapter:
+
+- A restarted adapter has a new `run_id`. Its entries get `E-LNK-016` until the row of its old run is stale.
+- The adapter therefore waits up to `machine_link.stale_after` plus one `machine_link.report_interval` until its first report applies.
+- Only an applied entry holds `claimed`. The restarted adapter thus sees its open claim only after this wait.
+
+Deadlines of a load request (`data-model.md` 3.20):
+
+- `claim_deadline` is `machine_link.claim_timeout` after the request. A claim of a `pending` request at or after `claim_deadline` gives `409 E-LNK-005`.
+- A claim sets `result_deadline` to `machine_link.result_timeout` after the claim.
+- Each status report of the claimant that names the claim in `claim` moves `result_deadline` to at least `machine_link.result_timeout` after the report.
+- This lease never moves `result_deadline` back. It also applies after the old `result_deadline`.
+- After `result_deadline`, the effective state of the request is `unknown`. The request still blocks the machine until a result or a release.
+- A deadline has passed when `now()` of the transaction is equal to or later than the deadline.
+- `now()` is the start time of the transaction (`data-model.md` 1.1), so a decision can lag the wall clock by its lock waits. `db.lock_timeout` bounds each lock wait.

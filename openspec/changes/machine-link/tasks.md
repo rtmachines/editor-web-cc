@@ -94,7 +94,7 @@ Marks: `[opus]` is new normative text (Opus). `[sonnet]` is a Sonnet task. `[mec
   - §8: an adapter route reads no cookie, and `message` is in `pl` (D4).
   - Red test: none, because the task writes no code.
   - Check: the `ste-lint.py` command of `CLAUDE.md` gives 0 hard violations.
-- [ ] 1.11 (docs/architecture) [opus] Write `api.md` §10 "Adapter link", part 1: the contract.
+- [x] 1.11 (docs/architecture) [opus] Write `api.md` §10 "Adapter link", part 1: the contract.
   - The routes, the layer order, and the JSON of D4 and D8, with `claim_lost`, `written` `unknown`, and the hash grammar.
   - The JSON error body with `path`, the language of `message`, and the headers of `401`, `429`, and `503` (D4).
   - The answer `404 E-LNK-004` of a malformed or unknown `{request_id}` (decision 14).
