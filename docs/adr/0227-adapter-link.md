@@ -568,7 +568,67 @@ Assumption A55 (text of the row in `overview.md` §9):
 
 ### Amended items
 
-Tasks 1.2 and 1.3 of the change `machine-link` write the items of this section. Each item gives the new rule of one ADR of D13 of `design.md`.
+Each item gives the new rule of one ADR that this ADR amends.
+
+- (br) ADR-0013: the permission lists of the roles get the two new permissions of items (d) and (f).
+  - `Operator` holds `RecipeView`, `VersionExport`, and `RecipeLoadRequest` (decision 9). This replaces the list "`RecipeView` and `VersionExport` only" of ADR-0013.
+  - `ProcessEngineer` also holds `RecipeLoadRequest`. `Administrator` holds both new permissions, because it holds every permission (R26).
+  - `ExportClient` holds `MachineLinkReport` and not `RecipeLoadRequest`. Item (e) gives its full list.
+  - A load request changes no recipe data. R24 thus stays true for the Operator (item (g)).
+  - The permission check stays the first statement of each new use case (R28). The integration test of ADR-0013 gets a row for each new use case and each role.
+- (bs) ADR-0014: a passive request of item (bg) checks the session and does not touch it.
+  - The session layer checks a passive request with a new method of the session port (`data-model.md` §3.6).
+  - The method checks expiry, epoch, and account like the statement of a normal request. It moves neither `last_seen_at` nor `expires_at`.
+  - A poll of the status part thus does not keep a session alive. A session with only an open machine page ends after the idle timeout.
+  - This keeps the idle limit a security control, as the note in the Status line of ADR-0014 states. Every other request keeps the touch of ADR-0014 and ADR-0035 (k).
+- (bt) ADR-0015: the lock order gets two child rows of the machine, and `recipe-app` gets a fifth write port. Item (am) gives the locks of each use case.
+  - `machine_link_state` and `load_request` are child rows of the machine. In the lock order, `machine_link_state` comes before `load_request`.
+  - `RequestRecipeLoad` takes `recipe` `FOR KEY SHARE`, not `FOR UPDATE`, because it changes no recipe row. This is an exception to the recipe lock of ADR-0015.
+  - `ReportLoadResult` takes no machine lock. It reads and writes only its `load_request` row, and no rule of the result reads a machine column.
+  - This is an exception to the rule of ADR-0015 that each command on the rows of one machine locks the machine row first.
+  - A late result after `ArchiveMachine` therefore applies (item (as)).
+  - `ReportMachineState` sorts its entries once by machine id. It takes each `machine` `FOR SHARE`, then runs each `machine_link_state` upsert, then each lease update, in that order.
+  - It runs every upsert, also a first insert, in the sorted order. A second report thus waits on the first row and cannot deadlock.
+  - Every write reads its rows under the lock and computes the effective state first, with `now()` of its transaction. It then applies the first rule that matches.
+  - The pre-check of item (ao) runs before the transaction, as the validation rule of ADR-0015 requires.
+  - Commit paths: `recipe-app` has five write ports. `MachineLinkStore::record` is the fifth write port (item (w)).
+  - It writes the link state rows and the lease updates of one status report in its own short transaction, with no audit entry.
+  - It is a store write like `LoginAttemptStore`, not a `UnitOfWork` commit. `domain-model.md` §5 gets its port row.
+  - `RequestRecipeLoad`, `CancelRecipeLoad`, `ReleaseRecipeLoad`, `ClaimLoadRequest`, `ReportLoadResult`, and `ArchiveMachine` commit through `UnitOfWork::commit` with the audit entries of item (am).
+- (bu) ADR-0019: the transfer to the PLC stays outside the editor. It is a duty of the adapter (items (a) and (b)).
+  - The editor records a load request, its claim, and its result. It writes no value to a PLC and opens no connection (A55).
+  - The adapter loads the v1 document of ADR-0109 (h). It applies `api.md` §6.3 to the document before each write (item (ax)).
+  - A load request stores the `content_sha256` of the approved version. A `succeeded` result with another hash becomes `failed` with the reason `hash_mismatch` (item (aw)).
+  - The export documents, their fields, `content_sha256`, and the export routes do not change. A2 stays true.
+- (bv) ADR-0020: the rule of read-only mode gets the rows of item (ay).
+  - `ReportMachineState` and `ReportLoadResult` continue in read-only mode, together with `Login`, `Logout`, every query, and every export.
+  - `ReportMachineState` is not a command (item (w)). It writes its link state and its lease with no audit entry. `ReportLoadResult` writes its audit entry.
+  - `ClaimLoadRequest`, `RequestRecipeLoad`, `CancelRecipeLoad`, and `ReleaseRecipeLoad` return `503 E-WEB-006` and write nothing.
+  - The gate layer refuses the claim before the Basic check (item (ba)). A load thus does not start in read-only mode.
+  - `RecipeLoadSucceeded` and `RecipeLoadFailed` join the audit actions of read-only mode. A24 gives the full list, also the actions of ADR-0061 (e) and ADR-0154.
+  - The writes of the reports and the results are small. The owner accepted them (decision 4).
+- (bw) ADR-0035: the CSRF check and the `Origin` check skip the adapter routes.
+  - ADR-0035 says that every method except `GET`, `HEAD`, and `OPTIONS` passes the CSRF and `Origin` checks. The routes of the class `Access::Adapter` are the one exception.
+  - The CSRF layer and the `Origin` check read the route class, not the path text (item (l) step 3).
+  - The routes read no cookie and need no CSRF token and no `Origin` header (item (m)).
+  - The Basic check authenticates each adapter request. The navigation guard of item (l) step 5 refuses a cross-site browser request.
+  - A test lists every route and proves that each person route still needs the CSRF token (item (m)).
+  - The test also sends `POST /adapter/v1/../users/mhoffman/deactivate` and its encoded forms. None of them reaches a handler without the CSRF token.
+  - `api.md` §7.3 gets the exception.
+- (bx) ADR-0037 (f): the poll of the status part `#machine-link-panel` comes from no form and no link. It is the one exception on these pages.
+  - The status part polls with the literal attributes of item (bf). The empty `hx-get=""` makes the vendored HTMX 2 send the poll to `location.href`.
+  - The machine id travels in the hidden input `machine_id`, not in an `hx-*` attribute. Each `hx-*` attribute of these templates still holds a literal.
+  - `api.md` §9 gets the cap of 45 lines for `request-state.js` (item (bi)).
+  - The cancel form and the release form keep the rule of ADR-0037 (f), because they are forms with an `action` (item (bl)).
+- (by) ADR-0051 (d) and (e): the audit views get the entity type `load_request` and the seven actions of item (am).
+  - The seven actions are `RecipeLoadRequested`, `RecipeLoadClaimed`, `RecipeLoadSucceeded`, `RecipeLoadFailed`, `RecipeLoadCancelled`, `RecipeLoadExpired`, and `RecipeLoadReleased`.
+  - The filters `entity_type` and `action` of point (d) accept every value of the lists of `data-model.md` §10. The new values are in these lists.
+  - The select shows the seven actions in the group of their context in `data-model.md` §10.
+  - An entry of a load request has the `aggregate_type` `machine` (item (at)). The filter `aggregate` of a machine thus also lists the entries of its load requests.
+  - Point (e): the label of a load request is the machine code, the reference number, and the version number. It comes from the current rows, as every other label.
+  - The page `/audit/{id}` of point (f) shows the full `load_request` row of item (at). The row holds no secret.
+  - A role with only `AuditViewRecipes` keeps its predicate `aggregate_type = 'recipe'`. It thus does not see these entries.
+  - For that role, the filter value `load_request` or a load action gives the empty list without a read, as point (c) states.
 
 ## Consequences
 

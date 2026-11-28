@@ -40,7 +40,7 @@ Marks: `[opus]` is new normative text (Opus). `[sonnet]` is a Sonnet task. `[mec
   - The final numbers are ADR-0227 and A55 (D14). Replace the provisional numbers in this change with them.
   - Red test: none, because the task writes no code.
   - Check: `python -I tools/ste-lint/ste-lint.py docs/adr/0227-adapter-link.md` gives 0 hard violations.
-- [ ] 1.2 (docs/adr) [opus] Write the first amendment items of the new ADR. Give each item of D13 its new rule.
+- [x] 1.2 (docs/adr) [opus] Write the first amendment items of the new ADR. Give each item of D13 its new rule.
   - The items are ADR-0013, ADR-0014, ADR-0015, ADR-0019, ADR-0020, ADR-0035, ADR-0037, and ADR-0051 (d), (e).
   - ADR-0015: both tables are child rows of the machine, and `machine_link_state` comes before `load_request`. A load command takes `recipe` `FOR KEY SHARE`.
   - ADR-0015 also states that `ReportLoadResult` takes no machine lock, with its reason, and names `MachineLinkStore` as the fifth write port.
