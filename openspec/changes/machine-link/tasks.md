@@ -122,7 +122,7 @@ Marks: `[opus]` is new normative text (Opus). `[sonnet]` is a Sonnet task. `[mec
   - §5.2: the column grants. No identity column gets an `UPDATE` grant.
   - Red test: none, because the task writes no code.
   - Check: the `ste-lint.py` command of `CLAUDE.md` gives 0 hard violations.
-- [ ] 1.15 (docs/architecture) [opus] Write `data-model.md` §6 and §10.
+- [x] 1.15 (docs/architecture) [opus] Write `data-model.md` §6 and §10.
   - §6: the operations of D7 with their locks and the rule order table. The report sorts its entries by machine id once and runs each step in that order.
   - §6 also: the insert with `ON CONFLICT (id) DO NOTHING`, the `GREATEST` rule of the lease and of `received_at`, and the lag of `now()`.
   - §10: the seven audit actions, `aggregate_type`, and the full row in `before_state` and `after_state` of D7.
