@@ -606,6 +606,18 @@ async fn adapter_result_a_bad_body_gives_422_with_the_path_and_stores_nothing() 
             "$.vendor_code",
         ),
         (
+            "vendor code with a zero fraction",
+            r#"{"outcome":"failed","reason":"other","written":"none","vendor_code":1793.0}"#
+                .to_owned(),
+            "$.vendor_code",
+        ),
+        (
+            "vendor code with an exponent",
+            r#"{"outcome":"failed","reason":"other","written":"none","vendor_code":1.793e3}"#
+                .to_owned(),
+            "$.vendor_code",
+        ),
+        (
             "vendor code as text",
             json!({ "outcome": "failed", "reason": "other", "written": "none", "vendor_code": "1" })
                 .to_string(),

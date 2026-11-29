@@ -1093,6 +1093,7 @@ Path value. `{request_id}` is a `LoadRequestId`. A malformed value gives `404 E-
 - The request structs use `deny_unknown_fields` (`reliability.md` 4.2). Section 10.2 gives the path of each fault.
 - Each `content_sha256` of a request body is 64 lower-case hexadecimal digits, the text form of the hash of section 6.1.
 - A `content_sha256` with another length or another character gives `422 E-LNK-009`.
+- An integer field has no fraction and no exponent. The server refuses `1042.0` and `1.042e3` with `422 E-LNK-009` and the path of the field, although JSON Schema counts both as integers.
 - The JSON Schema files are `crates/recipe-web/schema/adapter-v1-*.schema.json`. Golden tests pin each request body and each answer.
 
 ### 10.4 Status report

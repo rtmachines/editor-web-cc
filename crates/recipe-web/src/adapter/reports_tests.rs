@@ -481,6 +481,31 @@ async fn adapter_reports_bad_bodies_give_422_e_lnk_009_with_the_path_of_the_faul
 }
 
 #[tokio::test]
+async fn adapter_reports_an_integer_with_a_zero_fraction_or_an_exponent_gives_422_with_its_path() {
+    let fixture = fixture();
+    let router = router_of(&fixture);
+    let header = authorization("plc-m12");
+    let loaded = |version: &str| {
+        format!(
+            r#"{{"run_id":"{RUN_ID}","seq":1,"machines":[{{"code":"M7","state":"running","loaded":{{"reference_number":"R-100","version":{version},"content_sha256":"{ZERO_HASH}"}},"claim":null}}]}}"#
+        )
+    };
+    let seq = |seq: &str| format!(r#"{{"run_id":"{RUN_ID}","seq":{seq},"machines":[]}}"#);
+    // The schema counts these numbers as integers. The server refuses them (`api.md` section 10.3).
+    let cases = [
+        (seq("1042.0"), "$.seq"),
+        (seq("1.042e3"), "$.seq"),
+        (loaded("3.0"), "$.machines[0].loaded.version"),
+        (loaded("3e0"), "$.machines[0].loaded.version"),
+    ];
+    for (body, path) in cases {
+        let reply = send_text(&router, &[("authorization", &header)], body.clone()).await;
+        assert_json_error(&reply, StatusCode::UNPROCESSABLE_ENTITY, ErrorCode::LNK_009);
+        assert_eq!(parsed(&reply)["path"], path, "{body}");
+    }
+}
+
+#[tokio::test]
 async fn adapter_reports_entry_or_loaded_sent_as_an_array_gives_422_with_the_path_of_the_array() {
     let fixture = fixture();
     let router = router_of(&fixture);

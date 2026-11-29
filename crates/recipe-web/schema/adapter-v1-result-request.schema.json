@@ -35,7 +35,7 @@
         },
         "written": { "enum": ["none", "partial", "all", "unknown"] },
         "vendor_code": {
-          "description": "Error code of the PLC or of its protocol library.",
+          "description": "Error code of the PLC or of its protocol library. An integer has no fraction and no exponent.",
           "type": "integer",
           "minimum": 0,
           "maximum": 4294967295
