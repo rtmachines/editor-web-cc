@@ -15,8 +15,9 @@ ADR-0228 and the changes of `api.md` §5.1, §5.3, and §7.4 are part of the pla
 - [ ] 1.1 (recipe-web) Give `E-IDN-007` of a passive request the answer of ADR-0228 (a) to (c), as `design.md` D1 and D2 state.
   - Red test: add `passive_error_password_change_gives_the_password_redirect` to `src/error/layer/passive_error_tests.rs`.
   - The test seeds the session 4 of `world()` with `Role::Operator` and `must_change_password` set to true. It sends the poll of `M7` with that session.
-  - It asserts `204`, `hx-redirect` equal to `/me/password`, an empty body, no `location` header, no `set-cookie` header, and no other `hx-*` header.
-  - It also asserts one log line with `error_code=E-IDN-007`. The test fails before the change, because the answer has no `hx-redirect`.
+  - A second case sends the poll of `/machines/by-id/{uuid}` of the same machine (`api.md` §7.2) with that session. It asserts the same answer.
+  - Each case asserts `204`, `hx-redirect` equal to `/me/password`, an empty body, no `location` header, no `set-cookie` header, and no other `hx-*` header.
+  - Each case also asserts one log line with `error_code=E-IDN-007`. The test fails before the change, because the answer has no `hx-redirect`.
   - Guard test: add a test that a normal HTMX `GET /machines/M7` of that session keeps `303` with `location` equal to `/me/password`.
   - The log capture of `capture_logs` holds `INFO` lines. `E-IDN-007` logs its line `request failed` at `INFO`, so `failure_lines` finds it.
   - No current test pins the old `204` with no header for `E-IDN-007`. `error/tests.rs` asserts no `hx-redirect` on other codes and keeps passing.
@@ -33,14 +34,17 @@ ADR-0228 and the changes of `api.md` §5.1, §5.3, and §7.4 are part of the pla
   - Then it calls `page.clock.runFor(ONE_POLL_MS)` and `page.waitForURL` for the path `/me/password`. It does not use `firePollAndSettle`, because the new page can end its `page.evaluate`.
   - It asserts that the page URL has the path `/me/password` and that the page sent one poll.
   - Check: `cd e2e && E2E_PASSWORD=<12 to 128 characters> npx playwright test tests/request-state-passive.spec.ts` passes.
+  - Mutation proof: run the same test once with the stub answer `204` and no `HX-Redirect`. The test must fail, for example with a timeout of `waitForURL`. Restore the header, and record both runs in the pull request.
 
 ## 3. Rules and changelog
 
-- [ ] 3.1 (.claude/rules) [mechanical] Add the exception of ADR-0228 to the rule line of `must_change_password` in `.claude/rules/web.md`.
-  - Put this sentence after the first sentence of the line: "A passive request gets `204` with `HX-Redirect: /me/password` instead (ADR-0228)."
-  - Keep the rest of the line. The line still names ADR-0134.
+- [ ] 3.1 (.claude/rules) [mechanical] Add the exception of ADR-0228 to two lines of `.claude/rules/web.md`.
+  - Condition: the owner approves the edit of `.claude/rules/web.md`. The approval of `tasks.md` counts as this approval (`proposal.md`).
+  - Line 64, the rule line of `must_change_password`: put this sentence after the first sentence: "A passive request gets `204` with `HX-Redirect: /me/password` instead (ADR-0228)."
+  - Keep the rest of line 64. The line still names ADR-0134.
+  - Line 99, the rule line of the passive request: replace "`E-WEB-004` keeps `HX-Redirect: /login`." with "`E-WEB-004` keeps `HX-Redirect: /login`. `E-IDN-007` gets `HX-Redirect: /me/password` (ADR-0228)."
   - Red test: none, because the task writes no code.
-  - Check: `grep -c 'ADR-0228' .claude/rules/web.md` gives 1.
+  - Check: `grep -c 'ADR-0228' .claude/rules/web.md` gives 2.
 - [ ] 3.2 (CHANGELOG.md) [mechanical] Add one line under "Fixed" in the section `[Unreleased]` of `CHANGELOG.md`.
   - The line: "A poll of the link panel from a session with `must_change_password` gets `HX-Redirect: /me/password`. Before, the panel stopped its updates and showed no reason (ADR-0228)."
   - Red test: none, because the task writes no code.
@@ -49,9 +53,9 @@ ADR-0228 and the changes of `api.md` §5.1, §5.3, and §7.4 are part of the pla
 ## 4. Acceptance and local checks
 
 - [ ] 4.1 (docs/adr) [mechanical] After the code review, set the status of ADR-0228 to "Accepted".
-  - Change the Status line of `docs/adr/0228-password-redirect-of-a-passive-request.md` and the word "Proposed" in its index row of `docs/adr/README.md`.
+  - Change the word "Proposed" in the Status line of `docs/adr/0228-password-redirect-of-a-passive-request.md` and in its index row of `docs/adr/README.md`.
   - Red test: none, because the task writes no code.
-  - Check: `grep -c '^Status: Accepted' docs/adr/0228-password-redirect-of-a-passive-request.md` gives 1. `grep -c '| Accepted. Amends ADR-0227 (bh) and (cb)' docs/adr/README.md` gives 1.
+  - Check: `grep -c '^Status: Accepted. Amends ADR-0227 (bh) and (cb).' docs/adr/0228-password-redirect-of-a-passive-request.md` gives 1. `grep -c '| Accepted. Amends ADR-0227 (bh) and (cb)' docs/adr/README.md` gives 1.
 - [ ] 4.2 (workspace) Run the local checks of CI and record their last lines in the pull request.
   - Red test: none, because the task writes no code.
   - Check: `cargo clippy --all-targets --all-features -- -D warnings`, `cargo test --workspace --all-features --locked`, and `cargo fmt --check` pass.

@@ -1,6 +1,6 @@
 # ADR-0228: Password redirect of a passive request
 
-Status: Proposed
+Status: Proposed. Amends ADR-0227 (bh) and (cb).
 Date: 2026-11-29
 Deciders: project owner
 

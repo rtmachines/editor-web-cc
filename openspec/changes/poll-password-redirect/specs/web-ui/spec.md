@@ -1,7 +1,7 @@
 ## MODIFIED Requirements
 
 ### Requirement: Session end response
-The server SHALL return `401 E-WEB-004` when a session expires or does not exist. For an HTMX request, the response SHALL set `HX-Redirect` to `/login`. For another request, the server SHALL return `303` to `/login`. Only `E-WEB-004` and the answer of `E-IDN-007` to a passive request SHALL use `HX-Redirect` (R21, R39, A55).
+The server SHALL return `401 E-WEB-004` when a session expires or does not exist. For an HTMX request, the response SHALL set `HX-Redirect` to `/login`. For another request, the server SHALL return `303` to `/login`. Only `E-WEB-004` and the answer of `E-IDN-007` to a passive request SHALL use `HX-Redirect` (R21, R39).
 
 #### Scenario: Ended session in an HTMX request
 - **GIVEN** a session that expires
@@ -10,7 +10,7 @@ The server SHALL return `401 E-WEB-004` when a session expires or does not exist
 - **AND** the response sets `HX-Redirect` to `/login`
 
 ### Requirement: Failed poll of the link panel
-A passive request that fails SHALL get `204`, except for `E-WEB-004` and `E-IDN-007`. A passive request that fails with `E-IDN-007` SHALL get `204` with `HX-Redirect: /me/password` and no `Set-Cookie` header. The page SHALL drop the swap of an error answer to a passive request. The status part SHALL then keep its content (R21, R31, R39, A55).
+A passive request that fails SHALL get `204`, except for `E-WEB-004` and `E-IDN-007`. A passive request that fails with `E-IDN-007` SHALL get `204` with `HX-Redirect: /me/password` and no `Set-Cookie` header. The page SHALL drop the swap of an error answer to a passive request. The status part SHALL then keep its content (R21, R31, R39).
 
 #### Scenario: Failed poll
 - **GIVEN** the machine page of `M12` with a status part rendered at 10:00:05

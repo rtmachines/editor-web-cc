@@ -4,14 +4,16 @@
 
 The status part of the link panel polls the machine page with a passive request. Task 7.14 of `machine-link` gave `204` with no `HX-*` header to every failed poll, except `E-WEB-004`. A poll of a session with `must_change_password` thus gets `204`. The status part stops its updates, and the user sees no reason (F59).
 
-The change satisfies R21 and R39 and uses A55.
+The change satisfies R21 and R39.
 
 ## What Changes
 
 - ADR-0228 records the decision of the owner of 2026-11-29. It amends ADR-0227 (bh) and (cb).
 - A passive request that fails with `E-IDN-007` gets `204` with `HX-Redirect: /me/password`. The answer has no body, no `Location` header, and no `Set-Cookie` header.
 - Every other failure of a passive request keeps `204` with no `HX-*` header. `E-WEB-004` keeps `HX-Redirect: /login`.
-- `api.md` §5.1, §5.3, and §7.4 state the new answer. `.claude/rules/web.md` gets the same exception after the approval of the owner.
+- `api.md` §5.1, §5.3, and §7.4 state the new answer. `.claude/rules/web.md` gets the same exception in two lines after the approval of the owner.
+- The plan and the code merge in one pull request on this branch. The edits of `api.md` and the note "Amended by ADR-0228" on ADR-0227 therefore stay in the plan commit.
+- When the owner does not merge the code, ADR-0228 stays "Proposed". Then the note "Amended by ADR-0228" on ADR-0227, the index row, the decision map, and the edits of `api.md` go out of the branch.
 
 ## Capabilities
 
