@@ -175,7 +175,8 @@ const D8_KEYS: &[&str] = &[
     "audit-entity-plc-connection",
     "audit-action-plc-connection-set",
     "audit-action-plc-connection-exported",
-    // ADR-0227 adds the seven action words of a load request.
+    // ADR-0227 adds the entity word and the seven action words of a load request.
+    "audit-entity-load-request",
     "audit-action-recipe-load-requested",
     "audit-action-recipe-load-claimed",
     "audit-action-recipe-load-succeeded",
