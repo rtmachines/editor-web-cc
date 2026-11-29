@@ -60,11 +60,12 @@ ADR-0228 and the changes of `api.md` §5.1, §5.3, and §7.4 are part of the pla
   - Red test: none, because the task writes no code.
   - Done: both checks give 1.
   - Check: `grep -c '^Status: Accepted. Amends ADR-0227 (bh) and (cb).' docs/adr/0228-password-redirect-of-a-passive-request.md` gives 1. `grep -c '| Accepted. Amends ADR-0227 (bh) and (cb)' docs/adr/README.md` gives 1.
-- [ ] 4.2 (workspace) Run the local checks of CI and record their last lines in the pull request.
+- [x] 4.2 (workspace) Run the local checks of CI and record their last lines in the pull request.
   - Red test: none, because the task writes no code.
   - Check: `cargo clippy --all-targets --all-features -- -D warnings`, `cargo test --workspace --all-features --locked`, and `cargo fmt --check` pass.
   - Check: `openspec validate poll-password-redirect --strict` passes.
   - Check: the `ste-lint.py` command of `CLAUDE.md` gives 0 hard violations on the scope of ADR-0023 and ADR-0135.
+  - Done: fmt, clippy, and `cargo test --workspace` pass (39 suites). `openspec validate --strict` passes. ste-lint gives 0 hard.
 
 ## Workflow follow-up
 
