@@ -10,6 +10,7 @@ use std::time::Duration;
 
 use axum::http::StatusCode;
 use recipe_app::blocking::{AppSettings, Blocking, ExportSettings};
+use recipe_app::memory::{Fault, FaultPoint};
 use recipe_app::ports::{
     LinkPolicy, LoadRequestRow, MachineLinkStore as _, StatusEntry, StatusReport,
 };
@@ -178,6 +179,59 @@ async fn load_route_success_answers_the_fragment_with_pending_and_a_fresh_form()
     assert_ne!(fresh, Uuid::from_u128(FIRST_ID).to_string());
     assert_eq!(audit_actions(&world), [AuditAction::RecipeLoadRequested]);
     assert_clean_html(&reply.body);
+}
+
+/// ADR-0163: the read of the machine code failed before the command, and the command then
+/// committed. The answer is the saved notice, and the load request is stored.
+#[tokio::test]
+async fn load_route_with_a_failed_code_read_shows_saved_notice_and_stores_the_request() {
+    let world = ready_world().await;
+    world
+        .fixture
+        .store
+        .fail_next(FaultPoint::Begin, Fault::Unavailable, 1);
+
+    let reply = send(&world, &world.operator, FIRST_ID, true).await;
+
+    assert_eq!(reply.status, StatusCode::OK, "{}", reply.body);
+    assert_eq!(reply.header("hx-retarget"), "#toast", "{:?}", reply.headers);
+    assert_eq!(reply.header("hx-reswap"), "innerHTML");
+    assert_eq!(reply.header("hx-push-url"), "false");
+    assert!(
+        reply.body.contains("The change is saved. Reload the page."),
+        "{}",
+        reply.body
+    );
+    assert!(!reply.body.contains(WRAPPER), "{}", reply.body);
+    assert_eq!(audit_actions(&world), [AuditAction::RecipeLoadRequested]);
+    let after_notice = world.fixture.snapshot();
+    let retry = send(&world, &world.operator, FIRST_ID, true).await;
+    assert_eq!(retry.status, StatusCode::OK, "{}", retry.body);
+    assert!(
+        retry.body.contains("<span>Pending</span>"),
+        "{}",
+        retry.body
+    );
+    assert_eq!(world.fixture.snapshot(), after_notice);
+}
+
+/// ADR-0163: a request without HTMX gets `303` to the page of the machine by its id.
+#[tokio::test]
+async fn load_route_with_a_failed_code_read_without_htmx_redirects_to_the_machine_by_id() {
+    let world = ready_world().await;
+    world
+        .fixture
+        .store
+        .fail_next(FaultPoint::Begin, Fault::Unavailable, 1);
+
+    let reply = send(&world, &world.operator, FIRST_ID, false).await;
+
+    assert_eq!(reply.status, StatusCode::SEE_OTHER, "{}", reply.body);
+    assert_eq!(
+        reply.header("location"),
+        format!("/machines/by-id/{MACHINE_ID}")
+    );
+    assert_eq!(audit_actions(&world), [AuditAction::RecipeLoadRequested]);
 }
 
 #[tokio::test]
