@@ -485,10 +485,11 @@ Marks: `[opus]` is new normative text (Opus). `[sonnet]` is a Sonnet task. `[mec
   - The focus of the cancel button during two polls.
   - Red test: the first run fails at the missing action part, before task 7.18. Record the failed run in the task. Tasks 7.18 and 7.19 make it pass.
   - Check: `cd e2e && npm ci && npm test -- machine-link`, with `E2E_PASSWORD` exported, fails at the missing action part. Task 7.19 has the green run.
-- [ ] 9.4 (e2e) [sonnet] Write the poll fault cases in `e2e/tests/machine-link.spec.ts`.
+- [x] 9.4 (e2e) [sonnet] Write the poll fault cases in `e2e/tests/machine-link.spec.ts`.
   - An archive by another person ends the polling with the terminal status part. After a reuse of the code, the old page shows no state of the new machine.
   - Red test: the first run fails at the missing terminal status part, before task 7.13. Record the failed run in the task. Task 7.13 makes it pass.
   - Check: `cd e2e && npm ci && npm test -- machine-link`, with `E2E_PASSWORD` exported, fails at the missing terminal status part. Task 7.13 has the green run.
+  - Red run (2026-11-29, before task 7.13): `npx playwright test tests/machine-link.spec.ts --project=chromium` gives 2 failed. Both cases fail at step 3 with `Error: the poll gives the terminal status part, which says the machine changed`. The panel still holds `hx-trigger="every 5s"`.
 
 ## 10. Checks of the whole change
 
