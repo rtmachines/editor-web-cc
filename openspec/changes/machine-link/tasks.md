@@ -251,7 +251,7 @@ Marks: `[opus]` is new normative text (Opus). `[sonnet]` is a Sonnet task. `[mec
   - Red test: a result after `result_deadline` passes, because the trigger checks no deadline (D6).
   - Check: `cargo test -p recipe-db --all-features --locked load_request_transition`.
   - Check: the `ste-lint.py` command of `CLAUDE.md` gives 0 hard violations.
-- [ ] 4.5 (recipe-db) [sonnet] Add the prefix `E-LNK-` to the trigger code map of `crates/recipe-db/src/error.rs`.
+- [x] 4.5 (recipe-db) [sonnet] Add the prefix `E-LNK-` to the trigger code map of `crates/recipe-db/src/error.rs`.
   - Red test: a `succeeded` row without its hash gives SQLSTATE `23514`, the code `E-LNK-035` in the database, and `StorageError` with `E-LNK-035`. It fails while the map gives `E-DB-003`.
   - Check: `cargo test -p recipe-db --all-features --locked trigger_code`.
 
