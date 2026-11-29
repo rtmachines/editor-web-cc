@@ -221,7 +221,7 @@ Marks: `[opus]` is new normative text (Opus). `[sonnet]` is a Sonnet task. `[mec
 - [x] 3.3 (recipe-app) [sonnet] Add the in-memory load request methods of the `UnitOfWork` and the in-memory read port, with the read by id.
   - Red test: contract tests cover the partial unique rule, the insert with a known id, and the journal of the transaction. They also cover the last finished request of D6.
   - Check: `cargo test -p recipe-app --all-features --locked machine_link_memory_requests`.
-- [ ] 3.4 (recipe-app) [sonnet] Add the passive method to the in-memory session adapter.
+- [x] 3.4 (recipe-app) [sonnet] Add the passive method to the in-memory session adapter.
   - Red test: the passive method refuses an expired session, an old epoch, and an inactive account, and moves no time.
   - Check: `cargo test -p recipe-app --all-features --locked machine_link_memory_session`.
 

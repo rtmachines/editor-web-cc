@@ -9,7 +9,7 @@ use recipe_domain::identity::{
 use recipe_domain::timestamp::Timestamp;
 
 use super::users::USER_TABLE;
-use super::{LOGIN_LOCK_TABLE, StoredSession, after, before};
+use super::{LOGIN_LOCK_TABLE, after, before};
 use crate::error::StorageError;
 use crate::memory::{JournalEntry, Lock, LockMode, MemoryState, MemoryStore};
 use crate::ports::{
@@ -129,9 +129,11 @@ fn confirm(
     BasicConfirmation::Confirmed
 }
 
-/// Run the statement of `SessionStore::authenticate` on the committed state (design D10).
-fn touch(
-    state: &mut MemoryState,
+/// Check a session with the conditions that both session statements share (design D10).
+///
+/// The function reads the committed state only. It returns the session with its stored times.
+fn valid_session(
+    state: &MemoryState,
     now: Timestamp,
     id: &SessionId,
     limits: &SessionLimits,
@@ -146,30 +148,34 @@ fn touch(
     if !is_valid {
         return None;
     }
-    let (login, role, must_change_password) =
-        (user.login.clone(), user.role, user.must_change_password);
-    let StoredSession {
-        user_id,
-        epoch,
-        csrf_token,
-        created_at,
-        ..
-    } = session.clone();
+    Some(SessionRow {
+        id: id.clone(),
+        user_id: session.user_id,
+        login: user.login.clone(),
+        role: user.role,
+        must_change_password: user.must_change_password,
+        epoch: session.epoch,
+        csrf_token: session.csrf_token.clone(),
+        created_at: session.created_at,
+        last_seen_at: session.last_seen_at,
+        expires_at: session.expires_at,
+    })
+}
+
+/// Run the statement of `SessionStore::authenticate` on the committed state (design D10).
+fn touch(
+    state: &mut MemoryState,
+    now: Timestamp,
+    id: &SessionId,
+    limits: &SessionLimits,
+) -> Option<SessionRow> {
+    let mut row = valid_session(state, now, id, limits)?;
     let touched = state.sessions.get_mut(id)?;
     touched.last_seen_at = now;
     touched.expires_at = after(now, limits.idle_timeout);
-    Some(SessionRow {
-        id: id.clone(),
-        user_id,
-        login,
-        role,
-        must_change_password,
-        epoch,
-        csrf_token,
-        created_at,
-        last_seen_at: touched.last_seen_at,
-        expires_at: touched.expires_at,
-    })
+    row.last_seen_at = touched.last_seen_at;
+    row.expires_at = touched.expires_at;
+    Some(row)
 }
 
 #[async_trait]
@@ -208,14 +214,13 @@ impl SessionStore for MemoryStore {
         })
     }
 
-    /// Placeholder until task 3.4.
     async fn authenticate_passive(
         &self,
-        _id: &SessionId,
-        _limits: &SessionLimits,
+        id: &SessionId,
+        limits: &SessionLimits,
     ) -> Result<Option<SessionRow>, StorageError> {
-        Err(StorageError::invariant(
-            "the in-memory passive session check is not written yet",
-        ))
+        self.pool_transaction(Isolation::ReadCommitted, |state, now, _journal| {
+            valid_session(state, now, id, limits)
+        })
     }
 }
