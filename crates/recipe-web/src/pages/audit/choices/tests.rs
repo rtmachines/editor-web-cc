@@ -51,7 +51,7 @@ fn choices_the_entity_select_starts_with_every_type_and_the_scope_cuts_it() {
     for lang in [Lang::En, Lang::Pl] {
         let t = Texts::new(&bundles, lang);
         let all = entity_choices(t, true);
-        assert_eq!(all.len(), 10);
+        assert_eq!(all.len(), 11);
         assert_eq!(all.first().map(|choice| choice.value.as_str()), Some(""));
         let recipes: Vec<String> = entity_choices(t, false)
             .into_iter()

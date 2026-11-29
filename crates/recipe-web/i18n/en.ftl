@@ -280,6 +280,7 @@ operation-set-plc-connection = Save PLC connection
 operation-set-machine-data-block = Set data block number
 operation-set-machine-string-encoding = Set STRING encoding
 operation-get-plc-connection-form = Open PLC connection form
+operation-get-machine-link = Show machine link
 operation-export-plc-connection = Read PLC connection
 
 # Plant model pages (design D13 of web-plant-model)

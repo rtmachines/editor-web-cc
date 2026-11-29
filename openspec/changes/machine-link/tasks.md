@@ -363,7 +363,7 @@ Marks: `[opus]` is new normative text (Opus). `[sonnet]` is a Sonnet task. `[mec
   - Check: `cargo test -p recipe-app --all-features --locked matrix`.
   - Check: the `ste-lint.py` command of `CLAUDE.md` gives 0 hard violations.
 
-- [ ] 6.12 (recipe-app) [sonnet] Add `AuditEntityType::LoadRequest` to the filter of `ListAuditEntries` (ADR-0051 (d)).
+- [x] 6.12 (recipe-app) [sonnet] Add `AuditEntityType::LoadRequest` to the filter of `ListAuditEntries` (ADR-0051 (d)).
   - Red test: an Administrator with the filter `load_request` gets the entries of a load request. A role with only `AuditViewRecipes` gets an empty list.
   - Check: `cargo test -p recipe-app --all-features --locked audit_entity_type`.
 

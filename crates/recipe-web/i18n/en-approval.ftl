@@ -169,6 +169,7 @@ audit-entity-recipe-version = Version
 audit-entity-parameter = Parameter
 audit-entity-app-user = User
 audit-entity-app-setting = Setting
+audit-entity-load-request = Load request
 audit-action-machine-created = Machine created
 audit-action-machine-renamed = Machine renamed
 audit-action-machine-data-block-set = Data block number set

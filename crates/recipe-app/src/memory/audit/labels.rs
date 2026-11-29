@@ -11,6 +11,8 @@ use crate::ports::{AggregateId, AuditEntityType, EntityId, EntityLabel};
 ///
 /// `aggregate` is the root of the aggregate of the entry. The connection record has no label of its
 /// own, so its label is the code of its machine, which is the aggregate (ADR-0154).
+/// A load request has no label yet: the label with the machine code, the reference, and the version
+/// needs its own `EntityLabel` variant (ADR-0227).
 /// A row that no longer exists gives `EntityLabel::Missing`. No label comes from a stored state.
 pub(super) fn label(
     state: &MemoryState,
@@ -49,7 +51,7 @@ pub(super) fn label(
             .users
             .get(&UserId::from(uuid))
             .map(|row| EntityLabel::User(row.login.clone())),
-        AuditEntityType::AppSetting => None,
+        AuditEntityType::AppSetting | AuditEntityType::LoadRequest => None,
     };
     found.unwrap_or(EntityLabel::Missing)
 }

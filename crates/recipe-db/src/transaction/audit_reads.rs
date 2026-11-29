@@ -206,6 +206,8 @@ fn label(kind: AuditEntityType, columns: LabelRecord) -> Result<EntityLabel, Sto
             parsed("app_setting", columns.setting_key.as_deref(), Text::parse)?
                 .map(EntityLabel::Setting)
         }
+        // The label of a load request needs its own `EntityLabel` variant (ADR-0227).
+        AuditEntityType::LoadRequest => None,
     };
     Ok(found.unwrap_or(EntityLabel::Missing))
 }

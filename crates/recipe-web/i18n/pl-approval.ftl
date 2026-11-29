@@ -169,6 +169,7 @@ audit-entity-recipe-version = Wersja
 audit-entity-parameter = Parametr
 audit-entity-app-user = Użytkownik
 audit-entity-app-setting = Ustawienie
+audit-entity-load-request = Zlecenie załadowania
 audit-action-machine-created = Utworzono maszynę
 audit-action-machine-renamed = Zmieniono nazwę maszyny
 audit-action-machine-data-block-set = Ustawiono numer bloku DB

@@ -279,6 +279,7 @@ operation-set-plc-connection = Zapis połączenia ze sterownikiem
 operation-set-machine-data-block = Zmiana numeru bloku danych
 operation-set-machine-string-encoding = Zmiana kodowania STRING
 operation-get-plc-connection-form = Otwarcie formularza połączenia ze sterownikiem
+operation-get-machine-link = Podgląd łącza maszyny
 operation-export-plc-connection = Odczyt połączenia ze sterownikiem
 operation-get-own-password-form = Formularz zmiany hasła
 
