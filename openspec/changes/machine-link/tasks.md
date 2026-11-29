@@ -271,7 +271,7 @@ Marks: `[opus]` is new normative text (Opus). `[sonnet]` is a Sonnet task. `[mec
   - Red test: an entry that gets `E-LNK-012` or `E-LNK-016` still gives `claim_lost` and writes no row.
   - Red test: a failed write leaves no entry applied. The audit log gets no row.
   - Check: `cargo test -p recipe-db --all-features --locked machine_link_store_lease`.
-- [ ] 5.4 (recipe-db) [sonnet] Implement the store of `RequestRecipeLoad`, with the locks of D7 and the insert with `ON CONFLICT (id) DO NOTHING`.
+- [x] 5.4 (recipe-db) [sonnet] Implement the store of `RequestRecipeLoad`, with the locks of D7 and the insert with `ON CONFLICT (id) DO NOTHING`.
   - Add the read of a load request by id in `READ COMMITTED READ ONLY` for the step before the pre-check (D7).
   - Red test: the read by id gives the stored row and `None` for an unknown id, and it takes no row lock.
   - Red test: the operation fails at its audit insert and leaves no partial write (`reliability.md` §6).

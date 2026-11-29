@@ -1,6 +1,10 @@
-//! Placeholder adapters of the load request ports (task 3.1 of `machine-link`).
+//! Adapters of the load request ports (tasks 3.1 and 5.4 to 5.9 of `machine-link`).
 //!
-//! Every method returns a storage error until the task that its doc line names writes the SQL.
+//! The methods of task 5.4 live in `requests`. The other methods return a storage error until the
+//! task that its doc line names writes the SQL.
+
+mod requests;
+mod rows;
 
 use std::time::Duration;
 
@@ -38,30 +42,26 @@ pub(crate) fn not_written(task: &'static str) -> StorageError {
 
 #[async_trait]
 impl LoadRequestRepository for PgTransaction {
-    /// Placeholder until task 5.4.
     async fn transaction_time(&mut self) -> Result<Timestamp, StorageError> {
-        Err(not_written("5.4"))
+        requests::transaction_time(&mut self.tx).await
     }
 
-    /// Placeholder until task 5.4.
     async fn link_state(
         &mut self,
-        _machine: MachineId,
+        machine: MachineId,
     ) -> Result<Option<LinkStateRow>, StorageError> {
-        Err(not_written("5.4"))
+        requests::link_state(&mut self.tx, machine).await
     }
 
-    /// Placeholder until task 5.4.
-    async fn lock_recipe_key_share(&mut self, _recipe: RecipeId) -> Result<bool, StorageError> {
-        Err(not_written("5.4"))
+    async fn lock_recipe_key_share(&mut self, recipe: RecipeId) -> Result<bool, StorageError> {
+        requests::lock_recipe_key_share(&mut self.tx, recipe).await
     }
 
-    /// Placeholder until task 5.4.
     async fn lock_active_request(
         &mut self,
-        _machine: MachineId,
+        machine: MachineId,
     ) -> Result<Option<Locked<LoadRequestRow>>, StorageError> {
-        Err(not_written("5.4"))
+        requests::lock_active(&mut self.tx, machine).await
     }
 
     /// Placeholder until task 5.5.
@@ -88,17 +88,12 @@ impl LoadRequestRepository for PgTransaction {
         Err(not_written("5.5"))
     }
 
-    /// Placeholder until task 5.4.
-    async fn insert_request(
-        &mut self,
-        _new: &NewLoadRequest,
-    ) -> Result<InsertedLoad, StorageError> {
-        Err(not_written("5.4"))
+    async fn insert_request(&mut self, new: &NewLoadRequest) -> Result<InsertedLoad, StorageError> {
+        requests::insert(&mut self.tx, new).await
     }
 
-    /// Placeholder until task 5.4.
-    async fn expire_request(&mut self, _id: LoadRequestId) -> Result<RowImage, StorageError> {
-        Err(not_written("5.4"))
+    async fn expire_request(&mut self, id: LoadRequestId) -> Result<RowImage, StorageError> {
+        requests::expire(&mut self.tx, id).await
     }
 
     /// Placeholder until task 5.5.
@@ -143,11 +138,10 @@ impl MachineLinkReads for PgTransaction {
         Err(not_written("5.9"))
     }
 
-    /// Placeholder until task 5.4.
     async fn load_request(
         &mut self,
-        _id: LoadRequestId,
+        id: LoadRequestId,
     ) -> Result<Option<LoadRequestRow>, StorageError> {
-        Err(not_written("5.4"))
+        requests::by_id(&mut self.tx, id).await
     }
 }
