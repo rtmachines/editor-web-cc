@@ -26,6 +26,8 @@ cookie = { workspace = true }
 thiserror = { workspace = true }
 # The writer of the connection document of `api.md` section 6.5 (ADR-0154 (j)).
 serde_json = { workspace = true }
+# The path of a fault in the JSON body of an adapter route (ADR-0227 (p)).
+serde_path_to_error = { workspace = true }
 # Clears the password text of the connection form on drop (ADR-0154 (g), design D12).
 zeroize = { workspace = true }
 

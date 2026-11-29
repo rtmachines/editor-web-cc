@@ -378,7 +378,7 @@ Marks: `[opus]` is new normative text (Opus). `[sonnet]` is a Sonnet task. `[mec
   - Red test: `path` is present only with `E-LNK-009`. `message` is in `pl`, also with the cookie `recipe_lang=en`. A `401` has the realm `RecipeAdapter`. A `429` and a `503` have `Retry-After`.
   - Red test: pool exhaustion gives `503 E-DB-004`, and an unexpected SQLSTATE gives `500 E-DB-008`.
   - Check: `cargo test -p recipe-web --all-features --locked adapter_errors`.
-- [ ] 7.3 (recipe-web) [sonnet] Add the rows of the adapter routes to `route_limit` in `limits.rs` and the JSON extractor with `http.body_limit.adapter` and `E-LNK-009`.
+- [x] 7.3 (recipe-web) [sonnet] Add the rows of the adapter routes to `route_limit` in `limits.rs` and the JSON extractor with `http.body_limit.adapter` and `E-LNK-009`.
   - Red test: an announced body above 64 KiB gives `413` before any hash. A chunked body above 64 KiB gives `413` in the handler.
   - Red test: a report of 100 KiB gives `413 E-WEB-003`, so the adapter limit applies and not the form limit. A valid report of 32 entries below 64 KiB applies.
   - Red test: a form body, `charset=utf-8`, a syntax error, an unknown field with its parent path, and a claim body other than `{}`.
