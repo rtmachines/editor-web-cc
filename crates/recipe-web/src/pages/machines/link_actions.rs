@@ -134,6 +134,19 @@ impl LinkActions {
         }
     }
 
+    /// Build the action part that holds no form, for the answer of a cancel or a release.
+    ///
+    /// The command result names no reference number and no version number, and no read follows
+    /// the commit. So the answer shows no form, also when a newer request is active. The poll of
+    /// the status part asks for a reload when that request is `unknown`.
+    pub(crate) const fn without_forms(csrf_token: String) -> Self {
+        Self {
+            csrf_token,
+            cancel: None,
+            release: None,
+        }
+    }
+
     /// Tell whether the part holds the release form.
     pub(crate) const fn has_release_form(&self) -> bool {
         self.release.is_some()

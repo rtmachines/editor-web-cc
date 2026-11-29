@@ -15,7 +15,7 @@ use crate::pages::{machines, types, units};
 use crate::test_support::{Fixture, get_with, post_fields};
 
 /// The number of the routes of the machine, unit, and type pages (`api.md` sections 2.2 and 2.3).
-const PLANT_ROUTES: usize = 23;
+const PLANT_ROUTES: usize = 25;
 
 /// Return the matrix rows of the three areas, each with the answer of the six principals.
 fn area_rows() -> Vec<(Endpoint, [Want; 6])> {

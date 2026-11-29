@@ -32,6 +32,8 @@ const NAME_VALUE: &str = "ST_Zone";
 const REF_VALUE: &str = "R-100";
 /// The audit entry that the placeholder `{id}` names. It is the first entry of the store.
 const ID_VALUE: &str = "1";
+/// The value of `{request_id}`: a well-formed id that names no load request.
+const REQUEST_ID_VALUE: &str = "7357fa11-0000-0000-0000-000000000001";
 /// The version number that the placeholder `{n}` names. It is the live draft of `R-100`.
 const N_VALUE: &str = "3";
 /// The version number that the placeholder `{m}` names. It is the old side of a diff of `R-100`.
@@ -115,6 +117,7 @@ pub(crate) fn endpoint(method: Method, path: &'static str, body: &'static str) -
 /// - `{uuid}` is the fixed identifier of the archived machine `M12`.
 /// - `{ref}` is `R-100`.
 /// - `{id}` is `1`, the first audit entry.
+/// - `{request_id}` is a well-formed id that no load request has.
 /// - `{n}` is `3`, the live draft of `R-100`.
 /// - `{m}` is `2`, the old side of a diff of `R-100`.
 /// - `{key}` is the key of the parameter `LINE`.
@@ -128,6 +131,7 @@ pub(crate) fn fill(template: &str) -> String {
         .replace("{uuid}", &M12_ID.to_string())
         .replace("{ref}", REF_VALUE)
         .replace("{id}", ID_VALUE)
+        .replace("{request_id}", REQUEST_ID_VALUE)
         .replace("{n}", N_VALUE)
         .replace("{m}", M_VALUE)
         .replace("{key}", &LINE_KEY.to_string())

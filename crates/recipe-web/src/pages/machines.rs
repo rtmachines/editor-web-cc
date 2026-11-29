@@ -21,6 +21,7 @@ mod data_block_commands;
 mod data_block_form;
 mod form;
 mod link_actions;
+mod link_commands;
 pub(crate) mod link_panel;
 mod link_poll;
 mod list;
@@ -34,7 +35,7 @@ mod tree_page;
 ///
 /// The rows are `/machines`, `/machines/new`, `/machines/{code}`, `/machines/by-id/{uuid}`,
 /// `/machines/{code}/units`, `/machines/{code}/connection/edit`, and the commands to create,
-/// rename, and archive a machine and to save its connection, its data block number, or its `STRING` encoding.
+/// rename, and archive a machine, to save its connection, its data block number, or its `STRING` encoding, and to cancel or release a load request.
 pub(crate) fn rows() -> Vec<RouteEntry> {
     let mut rows = page_rows();
     rows.extend(command_rows());
@@ -122,6 +123,18 @@ fn command_rows() -> Vec<RouteEntry> {
             Operation::SetPlcConnection,
             post(connection_save::save),
         ),
+        operation_row(
+            Method::POST,
+            "/machines/{code}/load-requests/{request_id}/cancel",
+            Operation::CancelRecipeLoad,
+            post(link_commands::cancel),
+        ),
+        operation_row(
+            Method::POST,
+            "/machines/{code}/load-requests/{request_id}/release",
+            Operation::ReleaseRecipeLoad,
+            post(link_commands::release),
+        ),
     ]
 }
 
@@ -165,6 +178,8 @@ mod form_encoding_tests;
 mod form_tests;
 #[cfg(test)]
 mod link_actions_part_tests;
+#[cfg(test)]
+mod link_actions_routes_tests;
 #[cfg(test)]
 mod list_tests;
 #[cfg(test)]
