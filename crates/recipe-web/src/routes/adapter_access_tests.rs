@@ -303,3 +303,45 @@ async fn adapter_access_climbing_paths_that_name_a_person_route_keep_the_token_r
         assert!(!reached(&reply), "{path}: {}", reply.body);
     }
 }
+
+/// The three adapter paths of the real table. `{request_id}` holds a well-formed value.
+fn adapter_paths() -> [String; 3] {
+    [
+        REPORTS.to_owned(),
+        CLAIM.replace("{request_id}", REQUEST_ID),
+        format!("/adapter/v1/load-requests/{REQUEST_ID}/result"),
+    ]
+}
+
+/// `GET` is no listed method of an adapter route. The answer is the plain `404` of every other
+/// route and not the JSON error body (`api.md` section 10.2, ADR-0227 (bz)).
+#[tokio::test]
+async fn adapter_access_unlisted_method_gets_the_plain_404_and_no_json_body() {
+    let (fixture, _session) = fixture();
+    let router = router_of(&fixture, table());
+    let header = authorization("plc-m10");
+
+    for path in adapter_paths() {
+        let reply = call(
+            &router,
+            request(Method::GET, &path)
+                .header("authorization", &header)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await;
+
+        assert_eq!(reply.status, StatusCode::NOT_FOUND, "{path}");
+        assert_eq!(reply.body, "Not found", "{path}");
+        assert!(
+            reply.header("content-type").starts_with("text/plain"),
+            "{path}: {}",
+            reply.header("content-type")
+        );
+        assert!(
+            serde_json::from_str::<serde_json::Value>(&reply.body).is_err(),
+            "{path}: {}",
+            reply.body
+        );
+    }
+}

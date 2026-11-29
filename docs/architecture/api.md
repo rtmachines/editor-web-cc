@@ -1057,7 +1057,7 @@ Rules of the route class:
 
 ### 10.2 Error answer
 
-Each answer with a status of 400 or more has the JSON error body of this section (ADR-0227). The answer of the backstop panic layer is the one exception. The body has the three fields `code`, `message`, and `request_id` of section 5.3. Only `E-LNK-009` adds the field `path`:
+Each answer with a status of 400 or more has the JSON error body of this section (ADR-0227). Two answers are exceptions. The answer of the backstop panic layer keeps its `text/plain` body. The plain `404` of an unknown path or of an unlisted method keeps its `text/plain` body too (ADR-0227 (bz)). The body has the three fields `code`, `message`, and `request_id` of section 5.3. Only `E-LNK-009` adds the field `path`:
 
 ```json
 { "code": "E-LNK-009", "message": "Treść żądania jest nieprawidłowa.", "request_id": "0193a4c2-9a10-7e5d-b142-6e7f8a9b0c1d", "path": "$" }
