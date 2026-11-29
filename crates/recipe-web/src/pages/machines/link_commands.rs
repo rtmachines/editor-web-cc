@@ -17,7 +17,6 @@ use recipe_app::machine_link::{
 };
 use recipe_domain::machine_link::LoadRequestId;
 use recipe_domain::plant::MachineCode;
-use uuid::Uuid;
 
 use super::link_actions::{ActionRights, LinkActions};
 use crate::error::WebError;
@@ -41,8 +40,9 @@ struct ActionsAnswer<'a> {
 
 /// Read the path values `{code}` and `{request_id}`.
 ///
-/// A malformed request id names no request, so it gives the same answer as an unknown request.
-/// The error holds no text, so the typed value never reaches a message or a log line.
+/// A malformed request id names no request, so it gives the code of an unknown request. The text
+/// names a load request without an id. The error holds no text, so the typed value never reaches
+/// a message or a log line.
 ///
 /// # Errors
 ///
@@ -52,8 +52,8 @@ fn path_request(
 ) -> Result<(MachineCode, LoadRequestId), WebError> {
     let missing = |entity| WebError::App(AppError::NotFound { entity });
     let Path((code, id)) = path.map_err(|_rejection| missing(Missing::MalformedMachine))?;
-    let request_id = LoadRequestId::parse(&id)
-        .map_err(|_reason| missing(Missing::LoadRequest(LoadRequestId::from(Uuid::nil()))))?;
+    let request_id =
+        LoadRequestId::parse(&id).map_err(|_reason| missing(Missing::MalformedLoadRequest))?;
     Ok((machine_code(&code)?, request_id))
 }
 

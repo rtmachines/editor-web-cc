@@ -14,7 +14,7 @@ use crate::ports::AuditEntryId;
 /// The type solves one problem: `E-WEB-005` must name the missing entity in one fixed form.
 /// `Display` gives the text of `{entity}` in the message of `E-WEB-005`.
 /// `E-WEB-005` has this one owner. A path value that does not parse uses `MalformedLogin`,
-/// `MalformedMachine`, or `MalformedType`.
+/// `MalformedMachine`, `MalformedType`, or `MalformedLoadRequest`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Missing {
     /// A machine, found by its code.
@@ -103,6 +103,12 @@ pub enum Missing {
     /// No use case runs for it. The variant holds no text, so the typed value never reaches a
     /// message or a log line.
     MalformedAuditEntry,
+    /// A load request that a `{request_id}` path value of a UI route names, when the value does not
+    /// parse.
+    ///
+    /// No use case runs for it. The variant holds no id and no text, so the typed value never
+    /// reaches a message or a log line, and the answer names no invented id.
+    MalformedLoadRequest,
     /// A load request that does not exist, or a request of another machine than the URL names.
     ///
     /// Both cases give the same value, so the answer does not show that the request exists.
@@ -160,6 +166,7 @@ impl fmt::Display for Missing {
             Self::AuditEntry(id) => write!(f, "Audit entry {id}"),
             Self::MalformedAuditEntry => f.write_str("Audit entry"),
             Self::LoadRequest(id) => write!(f, "Load request {id}"),
+            Self::MalformedLoadRequest => f.write_str("Load request"),
         }
     }
 }

@@ -196,6 +196,7 @@ missing-recipe = Receptura { $reference }
 missing-version = Wersja { $number } receptury { $reference }
 missing-user = Użytkownik { $login }
 missing-load-request = Żądanie wgrania { $id }
+missing-malformed-load-request = Żądanie wgrania
 missing-malformed-login = Użytkownik
 
 # Password reasons and task stages

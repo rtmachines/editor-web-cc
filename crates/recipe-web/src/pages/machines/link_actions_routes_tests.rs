@@ -24,6 +24,8 @@ const PENDING_ID: u128 = 8;
 const UNKNOWN_ID: u128 = 5;
 /// The id of a request that no machine holds.
 const MISSING_ID: u128 = 99;
+/// The text of the nil UUID. No answer to a malformed `{request_id}` shows an invented id.
+const NIL_ID: &str = "00000000-0000-0000-0000-000000000000";
 /// The start of the answer: the action part.
 const PART_START: &str = "<div id=\"machine-link-actions\">";
 /// The address of the machine page of `M7`.
@@ -383,6 +385,7 @@ async fn link_actions_routes_malformed_request_id_gives_404_e_web_005() {
         for id in ["abc", "0", "not-a-uuid-at-all"] {
             let reply = send(&world, &world.operator, &route(id, verb), true).await;
             assert_htmx_error(&reply, StatusCode::NOT_FOUND, "E-WEB-005");
+            assert!(!reply.body.contains(NIL_ID), "{id}: {}", reply.body);
         }
     }
 }

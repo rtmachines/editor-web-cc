@@ -196,6 +196,7 @@ missing-recipe = Recipe { $reference }
 missing-version = Version { $number } of recipe { $reference }
 missing-user = User { $login }
 missing-load-request = Load request { $id }
+missing-malformed-load-request = Load request
 missing-malformed-login = User
 
 # Password reasons and task stages
