@@ -341,6 +341,7 @@ The project uses **Option A**. It rejects Option B to Option G for the reasons o
   - For a new id, the use case runs the `loadable` check of ADR-0119 (j), (k) before its transaction, as the version page does (ADR-0119 (l)).
   - The check runs in `spawn_blocking` with a permit of `export.permits` and the bound `timeout.export`. This amends ADR-0122.
   - A busy gate or the timeout gives `503 E-WEB-009` and writes nothing. The transaction then uses the result in rule 4.
+  - The code comes from the state that the pre-check sees. A version that is not `Approved` at the pre-check gives `E-LNK-014`, also when the version becomes `Approved` before the lock. The use case writes nothing, and a new attempt can succeed.
 - (ap) Rule order. Each row is one rule. The first rule that matches gives the answer:
 
 | Use case | # | Rule | Answer and write |
