@@ -261,7 +261,7 @@ Marks: `[opus]` is new normative text (Opus). `[sonnet]` is a Sonnet task. `[mec
   - The report sorts its entries by machine id once. It locks each `machine` `FOR SHARE`, runs each upsert, then each lease update, each step in that order.
   - Red test: two reports in reverse order run on two connections. A barrier holds the first report between its two upserts. Both reports end without a deadlock.
   - Check: `cargo test -p recipe-db --all-features --locked machine_link_store_locks`.
-- [ ] 5.2 (recipe-db) [sonnet] Add the `seq` rule, the run rule, and `received_at = GREATEST(received_at, now())` of D5 to `MachineLinkStore::record`.
+- [x] 5.2 (recipe-db) [sonnet] Add the `seq` rule, the run rule, and `received_at = GREATEST(received_at, now())` of D5 to `MachineLinkStore::record`.
   - Red test: the runs `A/50`, then `B/0` within `stale_after`, give `E-LNK-016`. `A/50`, then `B/0` on a row 30 seconds old, then `A/51` keep the row of `B`.
   - Red test: a report that waits on the lock of a later report does not move `received_at` back.
   - Check: `cargo test -p recipe-db --all-features --locked machine_link_store_rules`.

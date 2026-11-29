@@ -1,11 +1,11 @@
-//! `MachineLinkStore` on PostgreSQL: the status report of the adapter (task 5.1 of
+//! `MachineLinkStore` on PostgreSQL: the status report of the adapter (tasks 5.1 and 5.2 of
 //! `machine-link`, ADR-0227, design D5 and D7, `data-model.md` sections 3.19 and 6).
 //!
 //! The report runs in its own short transaction, like `LoginAttemptStore`. It writes no audit
 //! entry. The steps run in this order, each in the order of the machine ids:
 //!
 //! 1. Resolve the codes and lock each live `machine` `FOR SHARE`.
-//! 2. Upsert each row of `machine_link_state`.
+//! 2. Upsert each row of `machine_link_state`. The run rule can refuse the write.
 //! 3. Update each lease (task 5.3 adds the step).
 
 use std::collections::HashMap;
@@ -35,12 +35,16 @@ SELECT id, code FROM machine WHERE code = ANY($1) AND archived_at IS NULL ORDER 
 const ARCHIVED_CODES: &str =
     "SELECT DISTINCT code FROM machine WHERE code = ANY($1) AND archived_at IS NOT NULL";
 
-/// Statement 3: the upsert of one link state row.
+/// Statement 3: the upsert of one link state row, with the run rule of design D5.
 ///
-/// Task 5.2 adds the run rule (`WHERE`) and `received_at = GREATEST(received_at, now())`. Task 5.1
-/// replaces the row and sets `received_at` to the transaction time.
+/// `$9` is `stale_after` in seconds. The `WHERE` of `DO UPDATE` lets the write through in two
+/// cases. The same run and account send a higher `seq`. Another run or account finds a stale
+/// row, which means that `now()` is equal to or later than `received_at + stale_after`. A refused
+/// write returns no row. The row of a refused write stays locked, so statement 4 reads it
+/// unchanged. `received_at` never moves back, because a report that waited for a lock holds the
+/// older `now()` of its transaction.
 const UPSERT_LINK_STATE: &str = "\
-INSERT INTO machine_link_state \
+INSERT INTO machine_link_state AS stored \
     (machine_id, state, run_id, seq, loaded_reference, loaded_version, loaded_sha256, \
      reported_by, received_at) \
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, now()) \
@@ -48,7 +52,18 @@ ON CONFLICT (machine_id) DO UPDATE SET \
     state = EXCLUDED.state, run_id = EXCLUDED.run_id, seq = EXCLUDED.seq, \
     loaded_reference = EXCLUDED.loaded_reference, loaded_version = EXCLUDED.loaded_version, \
     loaded_sha256 = EXCLUDED.loaded_sha256, reported_by = EXCLUDED.reported_by, \
-    received_at = EXCLUDED.received_at";
+    received_at = GREATEST(stored.received_at, EXCLUDED.received_at) \
+WHERE CASE WHEN stored.run_id = EXCLUDED.run_id AND stored.reported_by = EXCLUDED.reported_by \
+        THEN EXCLUDED.seq > stored.seq \
+        ELSE EXCLUDED.received_at - stored.received_at >= make_interval(secs => $9) END \
+RETURNING stored.machine_id";
+
+/// Statement 4: tell whether the stored row belongs to the run and the account of the report.
+///
+/// The step runs only after a refused upsert. The refused upsert holds the row lock, so no other
+/// report changes the row between the two statements.
+const SAME_RUN: &str = "\
+SELECT run_id = $2 AND reported_by = $3 FROM machine_link_state WHERE machine_id = $1";
 
 /// The columns of statement 1.
 #[derive(sqlx::FromRow)]
@@ -118,16 +133,18 @@ async fn archived_codes(
         .map_err(map_error)
 }
 
-/// Step 2: run the upsert of one entry.
+/// Step 2: run the upsert of one entry. A refused write returns the reason.
+///
+/// The reason is `StaleSeq` for the stored run and account, otherwise `OtherRun` (ADR-0227 (cj)).
 async fn upsert(
     conn: &mut PgConnection,
     machine: Uuid,
     report: &StatusReport,
-    values: &LinkValues<'_>,
-) -> Result<(), StorageError> {
+    (values, policy): (&LinkValues<'_>, &LinkPolicy),
+) -> Result<Option<EntryRefusal>, StorageError> {
     let entry = values.entry;
     let loaded = entry.loaded.as_ref();
-    sqlx::query(UPSERT_LINK_STATE)
+    let written = sqlx::query(UPSERT_LINK_STATE)
         .bind(machine)
         .bind(entry.state.as_str())
         .bind(*report.run_id.as_uuid())
@@ -136,10 +153,25 @@ async fn upsert(
         .bind(values.version)
         .bind(loaded.map(|recipe| recipe.content_sha256.to_string()))
         .bind(*report.account.as_uuid())
-        .execute(conn)
+        .bind(policy.stale_after.as_secs_f64())
+        .fetch_optional(&mut *conn)
         .await
         .map_err(map_error)?;
-    Ok(())
+    if written.is_some() {
+        return Ok(None);
+    }
+    let same: bool = sqlx::query_scalar(SAME_RUN)
+        .bind(machine)
+        .bind(*report.run_id.as_uuid())
+        .bind(*report.account.as_uuid())
+        .fetch_one(conn)
+        .await
+        .map_err(map_error)?;
+    Ok(Some(if same {
+        EntryRefusal::StaleSeq
+    } else {
+        EntryRefusal::OtherRun
+    }))
 }
 
 /// Build the outcome of an applied entry.
@@ -153,13 +185,17 @@ const fn applied() -> EntryResult {
     }
 }
 
-/// Build the outcome of an entry without a live machine.
-fn refused(code: &str, archived: &[String]) -> EntryResult {
-    let reason = if archived.iter().any(|stored| stored == code) {
+/// Build the refusal of an entry without a live machine.
+fn missing_machine(code: &str, archived: &[String]) -> EntryRefusal {
+    if archived.iter().any(|stored| stored == code) {
         EntryRefusal::ArchivedMachine
     } else {
         EntryRefusal::UnknownMachine
-    };
+    }
+}
+
+/// Build the outcome of a refused entry. Task 5.3 sets `claim_lost` for the run rule.
+const fn refused(reason: EntryRefusal) -> EntryResult {
     EntryResult::Refused {
         reason,
         claim_lost: None,
@@ -171,7 +207,7 @@ impl MachineLinkStore for PgMachineLinkStore {
     async fn record(
         &self,
         report: &StatusReport,
-        _policy: &LinkPolicy,
+        policy: &LinkPolicy,
     ) -> Result<Vec<EntryOutcome>, StorageError> {
         let values = report
             .entries
@@ -190,21 +226,24 @@ impl MachineLinkStore for PgMachineLinkStore {
             .map_err(map_error)?;
         let live = lock_machines(&mut tx, &codes).await?;
         let archived = archived_codes(&mut tx, &codes).await?;
+        let mut refusals: HashMap<&str, EntryRefusal> = HashMap::new();
         for machine in &live {
-            if let Some(entry) = by_code.get(machine.code.as_str()) {
-                upsert(&mut tx, machine.id, report, entry).await?;
+            if let Some(entry) = by_code.get(machine.code.as_str())
+                && let Some(reason) = upsert(&mut tx, machine.id, report, (entry, policy)).await?
+            {
+                refusals.insert(entry.code.as_str(), reason);
             }
         }
         tx.commit().await.map_err(map_error)?;
-        let applied_codes: Vec<&str> = live.iter().map(|machine| machine.code.as_str()).collect();
+        let live_codes: Vec<&str> = live.iter().map(|machine| machine.code.as_str()).collect();
         Ok(values
             .iter()
             .map(|value| EntryOutcome {
                 machine: value.entry.machine,
-                result: if applied_codes.contains(&value.code.as_str()) {
-                    applied()
-                } else {
-                    refused(&value.code, &archived)
+                result: match refusals.get(value.code.as_str()) {
+                    Some(reason) => refused(*reason),
+                    None if live_codes.contains(&value.code.as_str()) => applied(),
+                    None => refused(missing_machine(&value.code, &archived)),
                 },
             })
             .collect())

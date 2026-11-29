@@ -16,6 +16,7 @@ mod identifier_rules;
 mod load_request;
 mod machine_link_state;
 mod machine_link_store_locks;
+mod machine_link_store_rules;
 mod maintenance;
 mod migrate;
 mod migration_0011;
