@@ -243,7 +243,7 @@ Marks: `[opus]` is new normative text (Opus). `[sonnet]` is a Sonnet task. `[mec
   - Red test: an insert that breaks both rules gives `E-LNK-031`.
   - Check: `cargo test -p recipe-db --all-features --locked load_request_insert`.
   - Check: the `ste-lint.py` command of `CLAUDE.md` gives 0 hard violations.
-- [ ] 4.4 (recipe-db, docs/architecture) [sonnet] Write the SQL block of `load_request_transition` into `data-model.md` §4 first. Then add the trigger and its codes `E-LNK-030` and `E-LNK-033` to `E-LNK-037`. Update `restore-code.expected`.
+- [x] 4.4 (recipe-db, docs/architecture) [sonnet] Write the SQL block of `load_request_transition` into `data-model.md` §4 first. Then add the trigger and its codes `E-LNK-030` and `E-LNK-033` to `E-LNK-037`. Update `restore-code.expected`.
   - Red test: a positive test per legal transition and for the lease. A negative test per illegal transition and per rule asserts the SQLSTATE and the trigger code.
   - Red test: a change of an identity column by the table owner gives `E-LNK-033`. A change of `claimed_by` gives `E-LNK-037`. An update that breaks two rules gives the first code of the D12 order.
   - Red test: a release with `released_at` and without `released_by` gives `E-LNK-034`. A late result that changes `released_at` gives `E-LNK-037`.

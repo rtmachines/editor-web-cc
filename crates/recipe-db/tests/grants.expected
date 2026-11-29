@@ -6,6 +6,7 @@ PUBLIC:enforce_unit_machine()|EXECUTE
 PUBLIC:enforce_version_mutable()|EXECUTE
 PUBLIC:freeze_identifiers()|EXECUTE
 PUBLIC:load_request_insert()|EXECUTE
+PUBLIC:load_request_transition()|EXECUTE
 PUBLIC:machine_platform_frozen()|EXECUTE
 PUBLIC:plc_connection_sync_db_number()|EXECUTE
 PUBLIC:plc_type_immutable()|EXECUTE

@@ -2149,6 +2149,125 @@ The trigger checks six rules in this order. The first rule that fails gives the 
 5. `E-LNK-035`: the result columns or `ended_at` of `NEW` do not fit the table of `NEW.state`, or the result columns do not fit the stored outcome.
 6. `E-LNK-036`: `NEW` changes `result_deadline` outside the pairs `pending` to `claimed` and `claimed` to `claimed`. The rule also fails when a lease makes `result_deadline` earlier.
 
+```sql
+CREATE FUNCTION load_request_transition() RETURNS trigger
+LANGUAGE plpgsql SET search_path = pg_catalog, public, pg_temp AS $$
+DECLARE
+    v_claimant_set   BOOLEAN;
+    v_claimant_empty BOOLEAN;
+    v_release_set    BOOLEAN;
+    v_release_empty  BOOLEAN;
+    v_result_empty   BOOLEAN;
+BEGIN
+    IF NEW.id IS DISTINCT FROM OLD.id
+       OR NEW.machine_id IS DISTINCT FROM OLD.machine_id
+       OR NEW.recipe_version_id IS DISTINCT FROM OLD.recipe_version_id
+       OR NEW.content_sha256 IS DISTINCT FROM OLD.content_sha256
+       OR NEW.requested_by IS DISTINCT FROM OLD.requested_by
+       OR NEW.requested_at IS DISTINCT FROM OLD.requested_at
+       OR NEW.claim_deadline IS DISTINCT FROM OLD.claim_deadline
+    THEN
+        RAISE EXCEPTION 'E-LNK-033 identity of load request % cannot change', OLD.id
+            USING ERRCODE = 'check_violation';
+    END IF;
+
+    IF (   (OLD.state = 'pending'  AND NEW.state IN ('claimed', 'cancelled', 'expired'))
+        OR (OLD.state = 'claimed'  AND NEW.state IN ('claimed', 'succeeded', 'failed', 'released'))
+        OR (OLD.state = 'released' AND NEW.state IN ('succeeded', 'failed'))) IS NOT TRUE
+    THEN
+        RAISE EXCEPTION 'E-LNK-030 load request % cannot change from % to %', OLD.id, OLD.state, NEW.state
+            USING ERRCODE = 'check_violation';
+    END IF;
+
+    IF (OLD.claimed_by IS NOT NULL AND NEW.claimed_by IS DISTINCT FROM OLD.claimed_by)
+       OR (OLD.claimed_at IS NOT NULL AND NEW.claimed_at IS DISTINCT FROM OLD.claimed_at)
+       OR (OLD.released_by IS NOT NULL AND NEW.released_by IS DISTINCT FROM OLD.released_by)
+       OR (OLD.released_at IS NOT NULL AND NEW.released_at IS DISTINCT FROM OLD.released_at)
+    THEN
+        RAISE EXCEPTION 'E-LNK-037 claim or release of load request % cannot change after it is set', OLD.id
+            USING ERRCODE = 'check_violation';
+    END IF;
+
+    v_claimant_set := NEW.claimed_by IS NOT NULL AND NEW.claimed_at IS NOT NULL
+                      AND NEW.result_deadline IS NOT NULL;
+    v_claimant_empty := NEW.claimed_by IS NULL AND NEW.claimed_at IS NULL AND NEW.result_deadline IS NULL;
+    v_release_set := NEW.released_by IS NOT NULL AND NEW.released_at IS NOT NULL;
+    v_release_empty := NEW.released_by IS NULL AND NEW.released_at IS NULL;
+
+    IF (CASE NEW.state
+            WHEN 'claimed' THEN v_claimant_set AND v_release_empty
+            WHEN 'released' THEN v_claimant_set AND v_release_set
+            WHEN 'succeeded' THEN v_claimant_set AND (v_release_set OR v_release_empty)
+            WHEN 'failed' THEN v_claimant_set AND (v_release_set OR v_release_empty)
+            ELSE v_claimant_empty AND v_release_empty
+        END
+        AND (OLD.state = 'claimed' AND NEW.state = 'released'
+             OR (NEW.released_by IS NOT DISTINCT FROM OLD.released_by
+                 AND NEW.released_at IS NOT DISTINCT FROM OLD.released_at))) IS NOT TRUE
+    THEN
+        RAISE EXCEPTION 'E-LNK-034 claim, result deadline, or release of load request % does not fit state %',
+            OLD.id, NEW.state
+            USING ERRCODE = 'check_violation';
+    END IF;
+
+    v_result_empty := NEW.reported_at IS NULL AND NEW.received_outcome IS NULL
+                      AND NEW.received_sha256 IS NULL AND NEW.received_reason IS NULL
+                      AND NEW.received_written IS NULL AND NEW.vendor_code IS NULL
+                      AND NEW.reason IS NULL AND NEW.written IS NULL;
+
+    IF (CASE NEW.state
+            WHEN 'pending' THEN v_result_empty AND NEW.ended_at IS NULL
+            WHEN 'claimed' THEN v_result_empty AND NEW.ended_at IS NULL
+            WHEN 'released' THEN v_result_empty AND NEW.ended_at IS NULL
+            WHEN 'cancelled' THEN v_result_empty AND NEW.ended_at IS NOT NULL
+            WHEN 'expired' THEN v_result_empty AND NEW.ended_at IS NOT NULL
+            WHEN 'succeeded' THEN
+                NEW.ended_at IS NULL
+                AND NEW.reported_at IS NOT NULL
+                AND NEW.received_outcome = 'succeeded'
+                AND NEW.received_sha256 = NEW.content_sha256
+                AND NEW.received_reason IS NULL AND NEW.received_written IS NULL
+                AND NEW.vendor_code IS NULL AND NEW.reason IS NULL AND NEW.written IS NULL
+            WHEN 'failed' THEN
+                NEW.ended_at IS NULL
+                AND NEW.reported_at IS NOT NULL
+                AND ((NEW.received_outcome = 'failed'
+                      AND NEW.received_sha256 IS NULL
+                      AND NEW.received_reason IS NOT NULL
+                      AND NEW.received_written IS NOT NULL
+                      AND NEW.reason = NEW.received_reason
+                      AND NEW.written = NEW.received_written)
+                     OR (NEW.received_outcome = 'succeeded'
+                         AND NEW.received_sha256 IS NOT NULL
+                         AND NEW.received_sha256 <> NEW.content_sha256
+                         AND NEW.received_reason IS NULL AND NEW.received_written IS NULL
+                         AND NEW.vendor_code IS NULL
+                         AND NEW.reason = 'hash_mismatch' AND NEW.written = 'all'))
+            ELSE FALSE
+        END) IS NOT TRUE
+    THEN
+        RAISE EXCEPTION 'E-LNK-035 result or end time of load request % does not fit state %',
+            OLD.id, NEW.state
+            USING ERRCODE = 'check_violation';
+    END IF;
+
+    IF (NEW.result_deadline IS DISTINCT FROM OLD.result_deadline
+        AND NOT (OLD.state IN ('pending', 'claimed') AND NEW.state = 'claimed'))
+       OR (OLD.state = 'claimed' AND NEW.state = 'claimed'
+           AND NEW.result_deadline < OLD.result_deadline)
+    THEN
+        RAISE EXCEPTION 'E-LNK-036 result deadline of load request % cannot change in this way', OLD.id
+            USING ERRCODE = 'check_violation';
+    END IF;
+    RETURN NEW;
+END;
+$$;
+
+CREATE TRIGGER load_request_transition
+    BEFORE UPDATE ON load_request
+    FOR EACH ROW EXECUTE FUNCTION load_request_transition();
+```
+
 - Rule 1 covers a writer with an `UPDATE` grant on an identity column. `recipe_app` has no such grant (5.2), so its update of such a column gives `42501` before the trigger fires.
 - Rule 2 refuses every update of a row in `succeeded`, `failed`, `cancelled`, or `expired`. A final row therefore never changes.
 - Rule 3 keeps the claimant after the claim and the release columns after the release. A late result after a release keeps both release columns.
@@ -2835,7 +2954,7 @@ Notes:
   - `0017_machine_string_encoding.sql`: one transaction. It adds the column `machine.string_encoding` of section 3.1 with the constant default `'Latin1'`, so it rewrites no table. It adds both checks as `NOT VALID` and the grant of section 5.2 (ADR-0202 (n), (o)).
   - `0018_machine_string_encoding_validate.sql`: `VALIDATE CONSTRAINT` on the two checks of `0017` (ADR-0202 (o)).
   - `0019_struct_member_transaction.sql`: one transaction. It runs `CREATE OR REPLACE FUNCTION plc_type_immutable` of section 4.6. The file scans and rewrites no table (ADR-0212).
-  - `0020_machine_link.sql`: the tables `machine_link_state` of section 3.19 and `load_request` of section 3.20, their indexes, the trigger `load_request_set_updated_at`, and their grants of section 5.2 (ADR-0227). The file also holds the function and the trigger of 4.15. The tables are new, so the file rewrites and locks no table that exists.
+  - `0020_machine_link.sql`: the tables `machine_link_state` of section 3.19 and `load_request` of section 3.20, their indexes, the trigger `load_request_set_updated_at`, and their grants of section 5.2 (ADR-0227). The file also holds the functions and the triggers of 4.15 and 4.16. The tables are new, so the file rewrites and locks no table that exists.
 - Migrations never create roles (section 5.1) and never seed a user. The first administrator is created by `recipe-server create-admin` (ADR-0020). It reads the password from stdin or from a secret file and hashes it with Argon2id. It inserts the row with `must_change_password = true`. It does nothing when an active administrator exists.
 - Runner: the one-shot Compose service `migrate` runs `recipe-server migrate` as `recipe_migrator` after `db` is healthy and before `app` starts. The `app` container never holds the migrator credential. Every migration runs in one transaction. `sqlx::migrate!` gives no hook inside that transaction, so a `SET LOCAL` is not possible. The runner therefore sets `lock_timeout` to `migrate.lock_timeout` at session level on its connection, before the first migration. On `55P03` (lock not available) the runner retries up to `migrate.retries` times with a pause of `migrate.retry_pause`, then exits non-zero (`reliability.md` 7.11). The upgrade stops and `app` keeps the old image.
 - A migration that needs `CREATE INDEX CONCURRENTLY` starts with the line `-- no-transaction` and contains only that statement. A concurrent index on an audit object is not a migration. Section 5.1 gives the runbook procedure and the migration that records the index.
