@@ -323,7 +323,7 @@ Marks: `[opus]` is new normative text (Opus). `[sonnet]` is a Sonnet task. `[mec
   - Red test: an old process names a `released` request after a new claim. Its entry gets `claim_lost`, and the new claim keeps its deadline.
   - Red test: an old run names a `released` request while the row of the new run is fresh. Its entry gets `E-LNK-016` and `claim_lost`, and the stored row does not change. An entry with `E-LNK-012` also holds `claim_lost`. An entry with `E-PLT-010` holds none.
   - Check: `cargo test -p recipe-app --all-features --locked report_machine_state`.
-- [ ] 6.4 (recipe-app) [sonnet] Implement the pre-check of `RequestRecipeLoad` (decision 11).
+- [x] 6.4 (recipe-app) [sonnet] Implement the pre-check of `RequestRecipeLoad` (decision 11).
   - Red test: the journal of the in-memory `UnitOfWork` shows the `loadable` check before the start of the transaction.
   - Red test: a busy `export.permits` gate gives the error of `503 E-WEB-009` and an empty journal. A version of a `Utf8` machine gives `E-LNK-015` and no request.
   - Red test: a known id while every export permit is held gives the stored request and takes no permit. A known id with another version gives `E-LNK-018`.

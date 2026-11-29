@@ -419,6 +419,7 @@ Legend: ✓ allowed, ✗ denied, (c) allowed with the condition in the last colu
 | List the recipes of a machine with an `Approved` version (`ListExportableRecipes`) | `VersionExport` | ✓ | ✓ | ✓ | ✓ | R18, A4. ADR-0109 (g) |
 | Read the PLC connection record with the password for a recipe of the machine (`ExportPlcConnection`) | `VersionExport` | ✓ | ✓ | ✓ | ✓ | A45, A47. ADR-0154 (j). Over HTTP, only an `ExportClient` account reaches the route (section 7.7) |
 | Send the status report of an adapter (`ReportMachineState`) | `MachineLinkReport` | ✓ | ✗ | ✗ | ✓ | A55. ADR-0227. Over HTTP, only an `ExportClient` account reaches the route (section 7.7) |
+| Request the load of an `Approved` version into the PLC of its machine (`RequestRecipeLoad`) | `RecipeLoadRequest` | ✓ | ✓ | ✓ | ✗ | A55. ADR-0227 |
 | Export a `Retired` version by number (`ExportVersion`) | `VersionExportHistory` | ✓ | ✓ | ✗ | ✗ | ADR-0019 |
 | Create recipe (`CreateRecipe`). Form query `GetRecipeForm` with the purpose `CreateRecipe` | `RecipeCreate` | ✓ | ✓ | ✗ | ✗ | R25 |
 | Rename recipe (`RenameRecipe`). Form query `GetRecipeForm` with the purpose `RenameRecipe` | `RecipeEdit` | ✓ | ✓ | ✗ | ✗ | R25, ADR-0046 |

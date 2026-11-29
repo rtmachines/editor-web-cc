@@ -15,6 +15,7 @@ use std::sync::Arc;
 use recipe_domain::plant::MachineCode;
 use recipe_domain::recipe::ReferenceNumber;
 
+pub(crate) use self::document::{BodyRows, read_rows};
 use self::flow::{Target, export_version};
 pub use self::list_exportable_recipes::{ExportableRecipesInput, ListExportableRecipes};
 pub use self::output::ExportedVersion;
