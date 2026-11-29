@@ -13,7 +13,7 @@ use recipe_app::ports::{
 use recipe_domain::identity::UserId;
 use recipe_domain::machine_link::{AdapterRunId, LoadRequestId, MachineState, ReportSeq};
 use recipe_domain::plant::MachineId;
-use recipe_domain::recipe::{RecipeId, ReferenceNumber};
+use recipe_domain::recipe::ReferenceNumber;
 use recipe_domain::timestamp::Timestamp;
 use serde_json::Value;
 use sqlx::PgConnection;
@@ -35,9 +35,6 @@ const LINK_STATE: &str = "\
 SELECT machine_id, state, run_id, seq, loaded_reference, loaded_version, loaded_sha256, \
        reported_by, received_at \
 FROM machine_link_state WHERE machine_id = $1";
-
-/// `recipe FOR KEY SHARE`. The command changes no recipe row (ADR-0227).
-const RECIPE_KEY_SHARE: &str = "SELECT machine_id FROM recipe WHERE id = $1 FOR KEY SHARE";
 
 /// The request of a machine in the stored state `pending` or `claimed`, locked `FOR UPDATE`.
 const LOCK_ACTIVE: &str = concat!(
@@ -172,19 +169,6 @@ pub(super) async fn link_state(
         .map_err(map_error)?
         .map(link_row)
         .transpose()
-}
-
-/// Take `recipe FOR KEY SHARE` and tell whether the recipe exists.
-pub(super) async fn lock_recipe_key_share(
-    connection: &mut PgConnection,
-    recipe: RecipeId,
-) -> Result<bool, StorageError> {
-    let found: Option<Uuid> = sqlx::query_scalar(RECIPE_KEY_SHARE)
-        .bind(*recipe.as_uuid())
-        .fetch_optional(connection)
-        .await
-        .map_err(map_error)?;
-    Ok(found.is_some())
 }
 
 /// Build the locked request of a statement that returns the row and its image.

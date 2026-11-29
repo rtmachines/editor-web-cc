@@ -11,7 +11,6 @@ use recipe_domain::error_codes::ErrorCode;
 use recipe_domain::identity::UserId;
 use recipe_domain::machine_link::{LoadRequestId, LoadRequestState};
 use recipe_domain::plant::MachineId;
-use recipe_domain::recipe::RecipeId;
 use recipe_domain::timestamp::Timestamp;
 
 use super::image::request_image;
@@ -27,8 +26,6 @@ use crate::ports::{
 
 /// The table name that the journal records for a request lock.
 const REQUEST_TABLE: &str = "load_request";
-/// The table name that the journal records for a recipe lock.
-const RECIPE_TABLE: &str = "recipe";
 /// The partial unique index of `data-model.md` section 3.20: one active request per machine.
 const ACTIVE_UNIQUE: &str = "load_request_machine_id_active_unique";
 
@@ -141,16 +138,6 @@ impl LoadRequestRepository for MemoryTransaction {
         machine: MachineId,
     ) -> Result<Option<LinkStateRow>, StorageError> {
         Ok(self.state().link_states.get(&machine).cloned())
-    }
-
-    async fn lock_recipe_key_share(&mut self, recipe: RecipeId) -> Result<bool, StorageError> {
-        self.refuse_row_lock_for_update()?;
-        self.refresh_after_lock()?;
-        let exists = self.state().recipes.contains_key(&recipe);
-        if exists {
-            self.lock(RECIPE_TABLE, LockMode::ForKeyShare, &recipe.to_string());
-        }
-        Ok(exists)
     }
 
     async fn lock_active_request(

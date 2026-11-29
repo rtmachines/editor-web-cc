@@ -14,7 +14,7 @@ use recipe_domain::machine_link::{
     MachineState, ReportSeq, VendorCode, WrittenExtent,
 };
 use recipe_domain::plant::{MachineCode, MachineId};
-use recipe_domain::recipe::{RecipeId, RecipeVersionId, ReferenceNumber};
+use recipe_domain::recipe::{RecipeVersionId, ReferenceNumber};
 use recipe_domain::timestamp::Timestamp;
 use serde_json::json;
 use time::OffsetDateTime;
@@ -183,10 +183,6 @@ impl LoadRequestRepository for RequestsStub {
         Ok(Some(link_row()))
     }
 
-    async fn lock_recipe_key_share(&mut self, _recipe: RecipeId) -> Result<bool, StorageError> {
-        Ok(true)
-    }
-
     async fn lock_active_request(
         &mut self,
         _machine: MachineId,
@@ -289,12 +285,6 @@ async fn machine_link_ports_the_request_repository_covers_every_step_of_d7() {
 
     assert_eq!(repository.transaction_time().await.unwrap(), instant(120));
     assert!(repository.link_state(machine).await.unwrap().is_some());
-    assert!(
-        repository
-            .lock_recipe_key_share(RecipeId::from(uuid(8)))
-            .await
-            .unwrap()
-    );
     assert!(
         repository
             .lock_active_request(machine)

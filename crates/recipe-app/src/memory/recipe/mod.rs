@@ -262,6 +262,16 @@ impl RecipeRepository for MemoryTransaction {
         Ok(Some(Locked { state, before }))
     }
 
+    async fn lock_recipe_key_share(&mut self, recipe: RecipeId) -> Result<bool, StorageError> {
+        self.refuse_row_lock_for_update()?;
+        self.refresh_after_lock()?;
+        let exists = self.state().recipes.contains_key(&recipe);
+        if exists {
+            self.lock(RECIPE_TABLE, LockMode::ForKeyShare, &recipe.to_string());
+        }
+        Ok(exists)
+    }
+
     async fn lock_recipes_of_machine(
         &mut self,
         machine: MachineId,

@@ -40,6 +40,9 @@ const LOCK_RECIPES_OF_MACHINE: &str = "\
 SELECT id, machine_id, reference_number, name, deleted_at \
 FROM recipe WHERE machine_id = $1 ORDER BY id FOR UPDATE";
 
+/// `recipe FOR KEY SHARE`. The command changes no recipe row (ADR-0227).
+const RECIPE_KEY_SHARE: &str = "SELECT machine_id FROM recipe WHERE id = $1 FOR KEY SHARE";
+
 const SELECT_HEADERS: &str = "\
 SELECT id, recipe_id, number, status, deleted_at, row_version \
 FROM recipe_version WHERE recipe_id = $1";
@@ -175,6 +178,19 @@ pub(super) async fn lock(
         state,
         before: RowImage::new(record.image),
     }))
+}
+
+/// Take `recipe FOR KEY SHARE` and tell whether the recipe exists.
+pub(super) async fn lock_key_share(
+    connection: &mut PgConnection,
+    recipe: RecipeId,
+) -> Result<bool, StorageError> {
+    let found: Option<Uuid> = sqlx::query_scalar(RECIPE_KEY_SHARE)
+        .bind(*recipe.as_uuid())
+        .fetch_optional(connection)
+        .await
+        .map_err(map_error)?;
+    Ok(found.is_some())
 }
 
 /// Take `FOR UPDATE` on every recipe of a machine, ordered by `id`.

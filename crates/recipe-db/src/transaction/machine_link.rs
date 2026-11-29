@@ -20,7 +20,6 @@ use recipe_app::ports::{
 use recipe_domain::identity::UserId;
 use recipe_domain::machine_link::LoadRequestId;
 use recipe_domain::plant::MachineId;
-use recipe_domain::recipe::RecipeId;
 use recipe_domain::timestamp::Timestamp;
 
 use super::PgTransaction;
@@ -36,10 +35,6 @@ impl LoadRequestRepository for PgTransaction {
         machine: MachineId,
     ) -> Result<Option<LinkStateRow>, StorageError> {
         requests::link_state(&mut self.tx, machine).await
-    }
-
-    async fn lock_recipe_key_share(&mut self, recipe: RecipeId) -> Result<bool, StorageError> {
-        requests::lock_recipe_key_share(&mut self.tx, recipe).await
     }
 
     async fn lock_active_request(

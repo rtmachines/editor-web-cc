@@ -98,6 +98,11 @@ pub trait RecipeRepository: Send {
     /// A missing recipe gives `None` and takes no lock.
     async fn lock_recipe(&mut self, id: RecipeId) -> Result<Option<Locked<Recipe>>, StorageError>;
 
+    /// Take `recipe FOR KEY SHARE` and tell whether the recipe exists (`RequestRecipeLoad`).
+    ///
+    /// The command changes no recipe row, so it takes no stronger lock (ADR-0227 (bt)).
+    async fn lock_recipe_key_share(&mut self, recipe: RecipeId) -> Result<bool, StorageError>;
+
     /// Take `recipe FOR UPDATE` on every recipe of `machine`, ordered by `id` (`ArchiveMachine`).
     ///
     /// The use case finds a live draft from the headers of the result.

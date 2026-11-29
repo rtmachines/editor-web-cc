@@ -1,9 +1,10 @@
 //! Contract cases of the load request store, task 5.4 of `machine-link` (ADR-0227, design D6 and D7).
 //!
-//! The methods are `transaction_time`, `link_state`, `lock_recipe_key_share`, `lock_active_request`,
-//! `insert_request`, `expire_request`, and the read `load_request`. Each case runs on `MemoryStore`
-//! and on `Database` with the same assertions. The cases in `postgres_only` check the row locks,
-//! the audit rollback, and the races, and run on `Database` only.
+//! The methods are `transaction_time`, `link_state`, `lock_active_request`, `insert_request`,
+//! `expire_request`, and the read `load_request`. The method `lock_recipe_key_share` belongs to
+//! `RecipeRepository`. Each case runs on `MemoryStore` and on `Database` with the same assertions.
+//! The cases in `postgres_only` check the row locks, the audit rollback, and the races, and run on
+//! `Database` only.
 
 pub(super) mod fixtures;
 mod postgres_only;
@@ -233,9 +234,9 @@ async fn lock_recipe_key_share_tells_whether_the_recipe_exists(h: &dyn Harness) 
     let world = world(h, 1).await;
     let mut tx = begin(h).await;
 
-    let found = tx.load_requests().lock_recipe_key_share(world.recipe).await;
+    let found = tx.recipes().lock_recipe_key_share(world.recipe).await;
     let missing = tx
-        .load_requests()
+        .recipes()
         .lock_recipe_key_share(RecipeId::from(Uuid::from_u128(0xdead)))
         .await;
 

@@ -9,7 +9,7 @@ use recipe_domain::machine_link::{
     LoadFailureReason, LoadRequestId, LoadRequestState, LoadRequestTimes, VendorCode, WrittenExtent,
 };
 use recipe_domain::plant::MachineId;
-use recipe_domain::recipe::{RecipeId, RecipeVersionId};
+use recipe_domain::recipe::RecipeVersionId;
 use recipe_domain::timestamp::Timestamp;
 
 use super::{LinkStateRow, LinkedRequest, Locked, RowImage};
@@ -182,11 +182,6 @@ pub trait LoadRequestRepository: Send {
         &mut self,
         machine: MachineId,
     ) -> Result<Option<LinkStateRow>, StorageError>;
-
-    /// Take `recipe FOR KEY SHARE` and tell whether the recipe exists (`RequestRecipeLoad`).
-    ///
-    /// The command changes no recipe row, so it takes no stronger lock (ADR-0227 (bt)).
-    async fn lock_recipe_key_share(&mut self, recipe: RecipeId) -> Result<bool, StorageError>;
 
     /// Take `load_request FOR UPDATE` for the request of `machine` in the stored state `pending` or
     /// `claimed` (`RequestRecipeLoad`, `ArchiveMachine`). No such request gives `None`.

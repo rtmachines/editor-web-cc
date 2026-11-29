@@ -227,11 +227,7 @@ impl RequestRecipeLoad {
             }
             .into());
         }
-        if !tx
-            .load_requests()
-            .lock_recipe_key_share(version.recipe)
-            .await?
-        {
+        if !tx.recipes().lock_recipe_key_share(version.recipe).await? {
             return Err(AppError::NotFound {
                 entity: Missing::Recipe(input.reference.clone()),
             });

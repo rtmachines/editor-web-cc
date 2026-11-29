@@ -15,7 +15,8 @@ use crate::error::StorageError;
 use crate::memory::fixtures::{Fixture, lock_line, locks, rid};
 use crate::memory::{LockMode, MemoryTransaction};
 use crate::ports::{
-    InsertedLoad, Isolation, LoadRequestRepository as _, NewLoadRequest, NonEmpty, UnitOfWork,
+    InsertedLoad, Isolation, LoadRequestRepository as _, NewLoadRequest, NonEmpty,
+    RecipeRepository as _, UnitOfWork,
 };
 
 /// The constraint name of the partial unique index (`data-model.md` section 3.20).
