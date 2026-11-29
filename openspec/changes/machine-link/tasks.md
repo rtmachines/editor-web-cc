@@ -431,7 +431,7 @@ Marks: `[opus]` is new normative text (Opus). `[sonnet]` is a Sonnet task. `[mec
 - [x] 7.14 (recipe-web) [sonnet] Give a failed passive request the answer `204`.
   - Red test: a poll during a database outage and a poll with a handler panic each give `204`. `E-WEB-004` keeps `HX-Redirect: /login`.
   - Check: `cargo test -p recipe-web --all-features --locked passive_error`.
-- [ ] 7.15 (recipe-web, e2e) [sonnet] Change `static/request-state.js` as D10 states, within 45 lines.
+- [x] 7.15 (recipe-web, e2e) [sonnet] Change `static/request-state.js` as D10 states, within 45 lines.
   - The script reads `event.detail.elt`. This is the requesting element only because the status part has `hx-target="this"`. It checks `data-passive` first in `htmx:beforeRequest`. In `htmx:beforeSwap`, it drops an answer of 400 or higher to a passive element.
   - Red test: a template test requires `hx-target="this"` on the status part.
   - Red test: a browser case sends a poll answer `502` with `HX-Retarget: #error-panel`, as the proxy does. The status part, `#error-panel`, and `#toast` do not change.
