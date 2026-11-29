@@ -28,7 +28,7 @@ ADR-0228 and the changes of `api.md` §5.1, §5.3, and §7.4 are part of the pla
 
 ## 2. Browser test
 
-- [ ] 2.1 (e2e) Add the test "a poll answer 204 with HX-Redirect loads the password form" to `tests/request-state-passive.spec.ts` (`design.md` D3).
+- [x] 2.1 (e2e) Add the test "a poll answer 204 with HX-Redirect loads the password form" to `tests/request-state-passive.spec.ts` (`design.md` D3).
   - Red test: none, because the task changes no product code. The test guards ADR-0228 (d) for the vendored HTMX 2.
   - The test signs in as `engineer`, makes a machine, and opens its page with the stopped clock of that file.
   - It answers one poll with `204` and the header `HX-Redirect: /me/password` through `answerPolls`.
@@ -36,6 +36,7 @@ ADR-0228 and the changes of `api.md` §5.1, §5.3, and §7.4 are part of the pla
   - It asserts that the page URL has the path `/me/password` and that the page sent one poll.
   - Check: `cd e2e && E2E_PASSWORD=<12 to 128 characters> npx playwright test tests/request-state-passive.spec.ts` passes.
   - Mutation proof: run the same test once with the stub answer `204` and no `HX-Redirect`. The test must fail, for example with a timeout of `waitForURL`. Restore the header, and record both runs in the pull request.
+  - Run note: the test passed with the header (3 passed). With the stub `204` and no `HX-Redirect`, it failed at `waitForURL` after the 10 s timeout (1 failed, 2 passed). After the restore of the header it passed again (3 passed).
 
 ## 3. Rules and changelog
 

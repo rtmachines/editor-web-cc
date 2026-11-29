@@ -12,6 +12,7 @@ import {
 // link panel. The status part has `data-passive`, so a failed poll changes nothing on the page.
 // - "A poll answer 502 with HX-Retarget": the proxy answer does not reach `#error-panel`.
 // - "A poll with a network error": the page shows no message of a lost answer (E-WEB-015).
+// - "A poll answer 204 with HX-Redirect": the page loads the password form (ADR-0228 (d)).
 // The fake clock of the page fires the poll, and a page event marks the end of the request, so the
 // test needs no fixed sleep.
 
@@ -32,6 +33,10 @@ const POLL_INTERVAL_MS = 5_000;
 const ONE_POLL_MS = POLL_INTERVAL_MS + 500;
 /** The fake time that the pause of the clock adds to the time of the page load. */
 const PAUSE_MARGIN_MS = 500;
+/** The path of the password form. A poll of a session with `must_change_password` gets this redirect. */
+const PASSWORD_PATH = '/me/password';
+/** The wait for the redirect. A page that ignores `HX-Redirect` then fails fast. */
+const REDIRECT_TIMEOUT_MS = 10_000;
 /** The status that the proxy gives when the server is down (api.md 5.1). */
 const BAD_GATEWAY = 502;
 
@@ -209,5 +214,23 @@ test.describe('passive element of the link panel', () => {
     expect(after.panel, 'the status part keeps its content').toBe(before.panel);
     expect(after.errorPanel, '#error-panel does not change').toBe(before.errorPanel);
     expect(after.toast, '#toast does not change').toBe(before.toast);
+  });
+
+  test('a poll answer 204 with HX-Redirect loads the password form', async ({ page, context }) => {
+    await signIn(context, page, WATCHER);
+    const code = await createMachine(context);
+    await openWithStoppedClock(page, code);
+    const server = await answerPolls(page, code, (route) =>
+      route.fulfill({ status: 204, headers: { 'HX-Redirect': PASSWORD_PATH } }),
+    );
+
+    // The new page can end a `page.evaluate`, so the test does not use `firePollAndSettle`.
+    await page.clock.runFor(ONE_POLL_MS);
+    await page.waitForURL((url) => url.pathname === PASSWORD_PATH, {
+      timeout: REDIRECT_TIMEOUT_MS,
+    });
+
+    expect(new URL(page.url()).pathname, 'the page loads the password form').toBe(PASSWORD_PATH);
+    expect(server.polls(), 'the page sent one poll').toBe(1);
   });
 });
