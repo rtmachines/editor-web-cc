@@ -9,9 +9,10 @@ use axum::http::StatusCode;
 use uuid::Uuid;
 
 use crate::i18n::Lang;
-use crate::pages::test_helpers::assert_clean_html;
+use crate::pages::test_helpers::{askama_escape, assert_clean_html, encode, payloads};
+use crate::pages::xss_kit::assert_safe;
 use crate::test_support::plant::{HTMX, M7_ID, M12_ID, World, cookie_of, main_of, world};
-use crate::test_support::{Reply, text};
+use crate::test_support::{Reply, capture_logs, text};
 
 /// The two headers of a poll of the status part.
 const POLL: [(&str, &str); 2] = [HTMX, ("hx-target", "machine-link-panel")];
@@ -242,5 +243,36 @@ async fn machine_link_poll_key_is_an_unknown_key_for_a_request_without_both_head
         assert_eq!(by_id_reply.status, StatusCode::OK, "{headers:?}");
         assert!(!by_id_reply.body.contains(&terminal), "{headers:?}");
         assert!(by_id_reply.body.contains(&heading), "{headers:?}");
+    }
+}
+
+// --- The XSS corpus through the key machine_id ---------------------------------------------------
+
+/// The key `machine_id` is read from a raw list of pairs, so `CodeQuery` has no field for it and
+/// the registry of `xss_coverage_tests` has no row for it. This test is its corpus test
+/// (`web.md`: the HTTP test suite sends the XSS corpus through every text field).
+#[tokio::test]
+async fn machine_link_poll_xss_corpus_in_machine_id_gives_the_terminal_part_without_echo() {
+    let (logs, _guard) = capture_logs();
+    let world = world();
+    for payload in payloads() {
+        for path in [M7_BY_CODE.to_owned(), by_id(M7_ID)] {
+            let what = format!("{path} machine_id={payload:?}");
+            let reply = poll(
+                &world,
+                Lang::En,
+                &format!("{path}?machine_id={}", encode(&payload)),
+            )
+            .await;
+            assert_terminal(&reply, Lang::En, &what);
+            assert_safe(&reply, &payload, &what);
+            for shown in [payload.clone(), askama_escape(&payload)] {
+                assert!(!reply.body.contains(&shown), "{what}: echo: {}", reply.body);
+            }
+        }
+    }
+    let log = logs.text();
+    for payload in payloads() {
+        assert!(!log.contains(&payload), "the log echoes {payload:?}: {log}");
     }
 }
