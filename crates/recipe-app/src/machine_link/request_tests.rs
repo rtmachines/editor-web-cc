@@ -1,4 +1,4 @@
-//! Tests of the pre-check of `RequestRecipeLoad` (task 6.4 of `machine-link`).
+//! Tests of `RequestRecipeLoad`: the pre-check (task 6.4) and the rule order (task 6.5).
 
 use std::time::Duration;
 
@@ -10,7 +10,10 @@ use recipe_domain::plant::PlcPlatform;
 use recipe_domain::recipe::VersionState;
 use time::Duration as TimeDuration;
 
-use super::{Loadability, RequestCheck, RequestRecipeLoad, RequestRecipeLoadInput, VersionCheck};
+use super::{
+    Loadability, RequestCheck, RequestPolicy, RequestRecipeLoad, RequestRecipeLoadInput,
+    VersionCheck,
+};
 use crate::auth::Operation;
 use crate::blocking::{AppSettings, Blocking, ExportSettings};
 use crate::context::{AppContext, UseCase};
@@ -19,14 +22,14 @@ use crate::memory::JournalEntry;
 use crate::memory::fixtures::{
     Fixture, actor, instant, meta, mid, recipe_with, reference, user, utf8_machine, uuid, vid,
 };
-use crate::ports::{Isolation, LoadRequestRow};
+use crate::ports::{Isolation, LinkPolicy, LoadRequestRow};
 use recipe_domain::timestamp::Timestamp;
 
 /// Bound of a wait for an export permit. The clock is paused, so the bound is virtual time.
 const PERMIT_WAIT_BOUND: Duration = Duration::from_secs(10);
 
 /// A fixture with the live machine M1 and its recipe R1: version 1 approved, version 2 a draft.
-fn world() -> Fixture {
+pub(super) fn world() -> Fixture {
     let fixture = Fixture::new();
     let machine = fixture.seed_machine_on(PlcPlatform::TwinCat3, 1, "M1");
     fixture.seed_approved_and_draft(&machine, 1, "R1");
@@ -42,7 +45,7 @@ fn one_permit(fixture: &Fixture, export: Duration) -> AppContext {
     })
 }
 
-fn input(number: u32, id: u128) -> RequestRecipeLoadInput {
+pub(super) fn input(number: u32, id: u128) -> RequestRecipeLoadInput {
     RequestRecipeLoadInput {
         reference: reference("R1"),
         number,
@@ -51,7 +54,7 @@ fn input(number: u32, id: u128) -> RequestRecipeLoadInput {
 }
 
 /// A `pending` request of M1 for the version `version`, made now.
-fn pending(id: u128, version: u128) -> LoadRequestRow {
+pub(super) fn pending(id: u128, version: u128) -> LoadRequestRow {
     let now = Timestamp::from(instant());
     LoadRequestRow {
         id: LoadRequestId::from(uuid(id)),
@@ -79,9 +82,11 @@ async fn check(
     role: Role,
     input: RequestRecipeLoadInput,
 ) -> Result<RequestCheck, AppError> {
-    RequestRecipeLoad::new(context)
-        .check(&actor(role), &meta(), input)
-        .await
+    use_case(context).check(&actor(role), &meta(), input).await
+}
+
+pub(super) fn use_case(context: AppContext) -> RequestRecipeLoad {
+    RequestRecipeLoad::new(context, LinkPolicy::default(), RequestPolicy::default())
 }
 
 fn journal_since(fixture: &Fixture, own_lines: usize) -> Vec<JournalEntry> {
@@ -283,4 +288,30 @@ async fn request_recipe_load_check_takes_no_lock() {
             .iter()
             .any(|line| matches!(line, JournalEntry::Lock(_)))
     );
+}
+
+#[tokio::test]
+async fn request_recipe_load_check_gives_lnk_018_for_a_known_id_with_an_unknown_version_number() {
+    let fixture = world();
+    fixture.store.seed_load_request(&pending(9, 101));
+
+    let error = check(fixture.context(), Role::Operator, input(7, 9))
+        .await
+        .unwrap_err();
+
+    assert_eq!(error.code(), ErrorCode::LNK_018);
+}
+
+#[tokio::test]
+async fn request_recipe_load_check_gives_lnk_018_for_a_known_id_with_an_unknown_reference() {
+    let fixture = world();
+    fixture.store.seed_load_request(&pending(9, 101));
+    let mut other = input(1, 9);
+    other.reference = reference("R2");
+
+    let error = check(fixture.context(), Role::Operator, other)
+        .await
+        .unwrap_err();
+
+    assert_eq!(error.code(), ErrorCode::LNK_018);
 }

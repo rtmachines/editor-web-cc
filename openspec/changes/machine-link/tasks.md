@@ -328,7 +328,7 @@ Marks: `[opus]` is new normative text (Opus). `[sonnet]` is a Sonnet task. `[mec
   - Red test: a busy `export.permits` gate gives the error of `503 E-WEB-009` and an empty journal. A version of a `Utf8` machine gives `E-LNK-015` and no request.
   - Red test: a known id while every export permit is held gives the stored request and takes no permit. A known id with another version gives `E-LNK-018`.
   - Check: `cargo test -p recipe-app --all-features --locked request_recipe_load_check`.
-- [ ] 6.5 (recipe-app) [sonnet] Implement the rule order of `RequestRecipeLoad` (D7).
+- [x] 6.5 (recipe-app) [sonnet] Implement the rule order of `RequestRecipeLoad` (D7).
   - Red test: each rule of the table in order, and the retry with the same id and its stored state.
   - Red test: an id with another version gives `E-LNK-018`. An `unknown` request gives `E-LNK-003`.
   - Red test: a conflict of the insert gives the answer of rule 1 or 2 and rolls back the `RecipeLoadExpired` write.

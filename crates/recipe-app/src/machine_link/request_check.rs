@@ -6,7 +6,7 @@
 use recipe_domain::export::ExportStatus;
 use recipe_domain::machine_link::LinkError;
 use recipe_domain::plant::{Machine, MachineId};
-use recipe_domain::recipe::{RecipeId, RecipeVersionId, ReferenceNumber, VersionState};
+use recipe_domain::recipe::{Recipe, RecipeId, RecipeVersionId, ReferenceNumber, VersionState};
 
 use super::request::RequestRecipeLoadInput;
 use crate::context::AppContext;
@@ -100,7 +100,10 @@ pub(super) struct Target {
 ///
 /// # Errors
 ///
-/// Returns `NotFound` (`E-WEB-005`) when no recipe or version has the URL.
+/// Returns `NotFound` (`E-WEB-005`) when no recipe or version has the URL and the id is new.
+/// Returns `LinkError::LoadRequestIdInUse` (`E-LNK-018`) when no recipe or version has the URL and
+/// the id is known: a known id comes first (design D7, "A known id gives the answer of rule 1 or 2
+/// at once"), and its stored request names another version.
 /// Returns `AppError::Storage` when the database fails.
 pub(super) async fn resolve(
     ctx: &AppContext,
@@ -111,25 +114,12 @@ pub(super) async fn resolve(
         .machine_link_reads()
         .load_request(input.request_id)
         .await?;
-    let recipe = tx
-        .recipes()
-        .recipe_by_reference(&input.reference)
-        .await?
-        .ok_or_else(|| AppError::NotFound {
-            entity: Missing::Recipe(input.reference.clone()),
-        })?;
-    let header = recipe
-        .version(input.number)
-        .ok_or_else(|| AppError::NotFound {
-            entity: Missing::version(&input.reference, input.number),
-        })?;
-    let (state, version) = (header.state(), header.id());
-    let target = Target {
-        reference: input.reference.clone(),
-        number: input.number,
-        recipe: recipe.id(),
-        version,
-        machine: recipe.machine(),
+    let found = tx.recipes().recipe_by_reference(&input.reference).await?;
+    let (state, target) = match locate(input, found) {
+        Ok(located) => located,
+        // Orchestrator decision: a known id comes first, so a URL that names nothing is rule 2.
+        Err(_) if stored.is_some() => return Err(LinkError::LoadRequestIdInUse.into()),
+        Err(error) => return Err(error),
     };
     let machine = if stored.is_none() && state == VersionState::Approved {
         let id = target.machine;
@@ -150,6 +140,36 @@ pub(super) async fn resolve(
         state,
         machine,
     })
+}
+
+/// Find the version of the URL in the recipe that the read returned.
+///
+/// The function solves one problem: `resolve` must turn a URL that names nothing into `E-LNK-018`
+/// when the id is known, and into `E-WEB-005` when the id is new.
+///
+/// # Errors
+///
+/// Returns `NotFound` (`E-WEB-005`) when no recipe or version has the URL.
+fn locate(
+    input: &RequestRecipeLoadInput,
+    found: Option<Recipe>,
+) -> Result<(VersionState, Target), AppError> {
+    let recipe = found.ok_or_else(|| AppError::NotFound {
+        entity: Missing::Recipe(input.reference.clone()),
+    })?;
+    let header = recipe
+        .version(input.number)
+        .ok_or_else(|| AppError::NotFound {
+            entity: Missing::version(&input.reference, input.number),
+        })?;
+    let target = Target {
+        reference: input.reference.clone(),
+        number: input.number,
+        recipe: recipe.id(),
+        version: header.id(),
+        machine: recipe.machine(),
+    };
+    Ok((header.state(), target))
 }
 
 /// Run the `loadable` check of ADR-0119 (j), (k) for an `Approved` version of a new id.

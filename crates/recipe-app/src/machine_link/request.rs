@@ -1,20 +1,52 @@
 //! The command `RequestRecipeLoad` (ADR-0227 (ao), (ap), design D7 and decision 11).
 //!
-//! This file holds the stage before the transaction: the permission check, the short read of the
+//! The stage before the transaction (`check`) does the permission check, the short read of the
 //! `load_request_id`, rule 1 and rule 2 of a known id, and the `loadable` check of a new id. The
-//! rule order of a new id and the write transaction join this use case in a later task. They
-//! start from `RequestCheck::New`.
+//! write transaction (`execute`) starts from `RequestCheck::New`. It takes the locks of D7 and
+//! applies rules 3 to 7 in order.
 
-use recipe_domain::machine_link::{LinkError, LoadRequestId};
-use recipe_domain::recipe::{ReferenceNumber, VersionState};
+use std::time::Duration;
 
-use super::request_check::{
-    Loadability, RequestCheck, Target, VersionCheck, check_loadable, resolve,
+use recipe_domain::audit::{AuditEntry, AuditTarget, RowAction, RowChange};
+use recipe_domain::machine_link::{
+    EffectiveLinkState, EffectiveLoadRequestState, LinkError, LoadRequestId, MachineState,
+    effective_link_state,
 };
+use recipe_domain::plant::{Machine, MachineId, PlantError};
+use recipe_domain::recipe::{RecipeVersionId, ReferenceNumber, VersionState};
+use recipe_domain::timestamp::Timestamp;
+
+use super::request_check::{Loadability, RequestCheck, VersionCheck, check_loadable, resolve};
 use crate::auth::{CurrentUser, Operation, RequestMeta, authorize};
-use crate::context::{AppContext, UseCase};
-use crate::error::AppError;
-use crate::ports::LoadRequestRow;
+use crate::context::{AppContext, UseCase, audit_context};
+use crate::error::{AppError, Missing, StorageError};
+use crate::ports::{
+    InsertedLoad, Isolation, LinkPolicy, LinkStateRow, LoadRequestRow, Locked, NewLoadRequest,
+    NonEmpty,
+};
+
+/// Default of `machine_link.claim_timeout` in seconds (`reliability.md` section 7.11).
+const DEFAULT_CLAIM_TIMEOUT_SECONDS: u64 = 60;
+
+/// The setting that `RequestRecipeLoad` applies to a new request (`reliability.md` section 7.11).
+///
+/// The type solves one problem: `claim_deadline = requested_at + machine_link.claim_timeout`, and
+/// the value comes from the settings, not from the store. `LinkPolicy` serves the freshness rule
+/// and the lease, so this value has its own small type.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RequestPolicy {
+    /// The time from a load request to its `claim_deadline` (`machine_link.claim_timeout`).
+    pub claim_timeout: Duration,
+}
+
+impl Default for RequestPolicy {
+    /// Return the value of `reliability.md` section 7.11.
+    fn default() -> Self {
+        Self {
+            claim_timeout: Duration::from_secs(DEFAULT_CLAIM_TIMEOUT_SECONDS),
+        }
+    }
+}
 
 /// The request of `RequestRecipeLoad`.
 ///
@@ -38,6 +70,8 @@ pub struct RequestRecipeLoadInput {
 #[derive(Clone)]
 pub struct RequestRecipeLoad {
     ctx: AppContext,
+    link: LinkPolicy,
+    request: RequestPolicy,
 }
 
 impl UseCase for RequestRecipeLoad {
@@ -45,10 +79,10 @@ impl UseCase for RequestRecipeLoad {
 }
 
 impl RequestRecipeLoad {
-    /// Build the use case over a context.
+    /// Build the use case over a context, the link settings, and the request settings.
     #[must_use]
-    pub const fn new(ctx: AppContext) -> Self {
-        Self { ctx }
+    pub const fn new(ctx: AppContext, link: LinkPolicy, request: RequestPolicy) -> Self {
+        Self { ctx, link, request }
     }
 
     /// Run the stage before the transaction.
@@ -79,7 +113,11 @@ impl RequestRecipeLoad {
         let resolved = resolve(&self.ctx, &input).await?;
         let target = resolved.target;
         if let Some(row) = resolved.stored {
-            return Ok(RequestCheck::Stored(Box::new(known_id(row, &target)?)));
+            return Ok(RequestCheck::Stored(Box::new(known_id(
+                row,
+                target.machine,
+                target.version,
+            )?)));
         }
         let loadability = match resolved.machine {
             Some(machine) if resolved.state == VersionState::Approved => {
@@ -94,14 +132,195 @@ impl RequestRecipeLoad {
             loadability,
         }))
     }
+
+    /// Run the command: the stage before the transaction, then the write transaction.
+    ///
+    /// A known id gives rule 1 (the stored request) or rule 2 (`E-LNK-018`) at once. For a new id,
+    /// the write transaction takes the locks of D7 and applies rules 3 to 7. The first rule that
+    /// matches gives the answer, and rules 1 and 2 run again after the `machine` lock, so a
+    /// parallel retry sees the first commit. The effective states use `now()` of the transaction.
+    ///
+    /// Orchestrator decision: when the pre-check found the version not `Approved` but the version
+    /// is `Approved` under the lock, the command has no `loadable` result. It answers `E-LNK-014`
+    /// and writes nothing. A retry runs the pre-check again.
+    ///
+    /// # Errors
+    ///
+    /// Returns every error of [`check`](Self::check).
+    /// Returns `NotFound` (`E-WEB-005`) when the machine, recipe, or version vanished after the
+    /// pre-check.
+    /// Returns `PlantError::MachineArchived` (`E-PLT-010`) for an archived machine (rule 3).
+    /// Returns `LinkError::VersionNotApproved` (`E-LNK-014`) for a version that is not `Approved`
+    /// (rule 3).
+    /// Returns `LinkError::VersionNotLoadable` (`E-LNK-015`) for `loadable = false` (rule 4).
+    /// Returns `LinkError::NoFreshReport` (`E-LNK-001`) or `LinkError::MachineNotReady`
+    /// (`E-LNK-002`) from the link state (rule 5).
+    /// Returns `LinkError::LoadRequestActive` (`E-LNK-003`) for an active request (rule 6).
+    /// Returns `LinkError::LoadRequestIdInUse` (`E-LNK-018`) when the insert finds an id of another
+    /// request (rule 2).
+    /// Returns `AppError::Storage` or `AppError::AuditWriteFailed` when the database fails.
+    #[tracing::instrument(name = "use_case", skip_all, fields(operation = %Self::OPERATION))]
+    pub async fn execute(
+        &self,
+        user: &CurrentUser,
+        meta: &RequestMeta,
+        input: RequestRecipeLoadInput,
+    ) -> Result<LoadRequestRow, AppError> {
+        let version = match self.check(user, meta, input.clone()).await? {
+            RequestCheck::Stored(row) => return Ok(*row),
+            RequestCheck::New(version) => version,
+        };
+        self.write(user, meta, &input, &version).await
+    }
+
+    /// Run the write transaction for a new id (rules 3 to 7, then the insert).
+    async fn write(
+        &self,
+        user: &CurrentUser,
+        meta: &RequestMeta,
+        input: &RequestRecipeLoadInput,
+        version: &VersionCheck,
+    ) -> Result<LoadRequestRow, AppError> {
+        let mut tx = self.ctx.uow.begin(Isolation::ReadCommitted).await?;
+        let machine = require_machine(
+            tx.plant()
+                .lock_machine_for_no_key_update(version.machine)
+                .await?,
+            version.machine,
+        )?;
+        // Rule 1 and rule 2 run again after the lock: a parallel retry has then committed.
+        if let Some(row) = tx
+            .machine_link_reads()
+            .load_request(input.request_id)
+            .await?
+        {
+            return Ok(known_id(row, version.machine, version.version)?);
+        }
+        let now = tx.load_requests().transaction_time().await?;
+        // Rule 3: an archived machine, or a version that is not `Approved`.
+        if !machine.is_live() {
+            return Err(PlantError::MachineArchived {
+                code: machine.code(),
+            }
+            .into());
+        }
+        if !tx
+            .load_requests()
+            .lock_recipe_key_share(version.recipe)
+            .await?
+        {
+            return Err(AppError::NotFound {
+                entity: Missing::Recipe(input.reference.clone()),
+            });
+        }
+        let shared = tx
+            .recipes()
+            .lock_version_shared(version.version)
+            .await?
+            .ok_or_else(|| AppError::NotFound {
+                entity: Missing::version(&input.reference, input.number),
+            })?;
+        if shared.state != VersionState::Approved || version.loadability == Loadability::NotApproved
+        {
+            return Err(LinkError::VersionNotApproved.into());
+        }
+        // Rule 4: the pre-check gave `loadable = false`.
+        version.require_loadable()?;
+        // Rule 5: no fresh link state, or a state other than `ready_for_changeover`.
+        let link = tx.load_requests().link_state(version.machine).await?;
+        require_ready(link.as_ref(), now, self.link, &machine)?;
+        // Rule 6: an active request. An overdue `pending` request becomes `expired` first.
+        let mut entries = Vec::new();
+        let active = tx
+            .load_requests()
+            .lock_active_request(version.machine)
+            .await?;
+        if let Some(Locked { state, before }) = active {
+            if state.times().effective_state(now) != EffectiveLoadRequestState::Expired {
+                return Err(LinkError::LoadRequestActive {
+                    machine: machine.code(),
+                }
+                .into());
+            }
+            let after = tx.load_requests().expire_request(state.id).await?;
+            entries.push(AuditEntry::row(
+                RowAction::RecipeLoadExpired,
+                AuditTarget::load_request(version.machine, state.id),
+                RowChange::Update {
+                    before: before.into_value(),
+                    after: after.into_value(),
+                },
+                audit_context(user, meta),
+            ));
+        }
+        // Rule 7: a `pending` request with the id of the form as its primary key.
+        let content_sha256 = shared
+            .content_sha256
+            .ok_or_else(|| StorageError::invariant("an approved version has no content_sha256"))?;
+        let new = NewLoadRequest {
+            id: input.request_id,
+            machine: version.machine,
+            version: version.version,
+            content_sha256,
+            requested_by: user.user(),
+            claim_timeout: self.request.claim_timeout,
+        };
+        match tx.load_requests().insert_request(&new).await? {
+            InsertedLoad::Inserted { row, after } => {
+                let requested = AuditEntry::row(
+                    RowAction::RecipeLoadRequested,
+                    AuditTarget::load_request(version.machine, row.id),
+                    RowChange::Create {
+                        after: after.into_value(),
+                    },
+                    audit_context(user, meta),
+                );
+                let entries = NonEmpty::with_last(entries, requested);
+                self.ctx.uow.commit(tx, entries).await?;
+                Ok(row)
+            }
+            // The id belongs to a parallel request. The drop of `tx` rolls back the expiry.
+            InsertedLoad::Existing(row) => Ok(known_id(row, version.machine, version.version)?),
+        }
+    }
+}
+
+/// Return the locked machine, or `NotFound` when it vanished after the pre-check.
+fn require_machine(locked: Option<Locked<Machine>>, id: MachineId) -> Result<Machine, AppError> {
+    locked.map(|locked| locked.state).ok_or(AppError::NotFound {
+        entity: Missing::MachineId(id),
+    })
+}
+
+/// Apply rule 5: the link state must be fresh and `ready_for_changeover`.
+fn require_ready(
+    link: Option<&LinkStateRow>,
+    now: Timestamp,
+    policy: LinkPolicy,
+    machine: &Machine,
+) -> Result<(), LinkError> {
+    let state = effective_link_state(link.map(LinkStateRow::stored), now, policy.stale_after);
+    match state {
+        EffectiveLinkState::NoLink => Err(LinkError::NoFreshReport {
+            machine: machine.code(),
+        }),
+        EffectiveLinkState::Reported(MachineState::ReadyForChangeover) => Ok(()),
+        EffectiveLinkState::Reported(_) => Err(LinkError::MachineNotReady {
+            machine: machine.code(),
+        }),
+    }
 }
 
 /// Apply rule 1 and rule 2 to a known id.
 ///
 /// The version fixes the recipe, and the recipe fixes the machine. The function still compares the
 /// machine, because the stored row names it.
-fn known_id(row: LoadRequestRow, target: &Target) -> Result<LoadRequestRow, LinkError> {
-    if row.version == target.version && row.machine == target.machine {
+fn known_id(
+    row: LoadRequestRow,
+    machine: MachineId,
+    version: RecipeVersionId,
+) -> Result<LoadRequestRow, LinkError> {
+    if row.version == version && row.machine == machine {
         Ok(row)
     } else {
         Err(LinkError::LoadRequestIdInUse)
