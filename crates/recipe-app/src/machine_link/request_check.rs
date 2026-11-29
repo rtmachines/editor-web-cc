@@ -95,8 +95,10 @@ pub(super) struct Resolved {
     pub(super) target: Target,
     /// The state of the version at the read.
     pub(super) state: VersionState,
-    /// The machine of the recipe.
-    pub(super) machine: Machine,
+    /// The code of the machine of the recipe.
+    pub(super) code: MachineCode,
+    /// The whole machine, read only for an `Approved` version of a new id. `check_loadable` needs it.
+    pub(super) machine: Option<Machine>,
 }
 
 /// The version that the URL names.
@@ -111,8 +113,10 @@ pub(super) struct Target {
 /// Read the `load_request_id`, resolve the URL, and read the machine in one `ReadOnly` transaction.
 ///
 /// The function solves one problem: a known id must give its answer at once, before a permit or a
-/// check. The answer names the code of the machine, so the machine read belongs to every path. The
-/// transaction ends when the function returns.
+/// check. The answer names the code of the machine, so every path reads the code. Only an
+/// `Approved` version of a new id reads the whole machine, because `check_loadable` needs it. The
+/// other paths read the code alone and not the unit tree. The transaction ends when the function
+/// returns.
 ///
 /// # Errors
 ///
@@ -145,17 +149,25 @@ pub(super) async fn resolve(
         Err(error) => return Err(error),
     };
     let id = target.machine;
-    let machine = tx
-        .plant()
-        .machine_by_id(id)
-        .await?
-        .ok_or_else(|| AppError::NotFound {
-            entity: Missing::MachineId(id),
-        })?;
+    let missing = || AppError::NotFound {
+        entity: Missing::MachineId(id),
+    };
+    let (code, machine) = if stored.is_none() && state == VersionState::Approved {
+        let machine = tx.plant().machine_by_id(id).await?.ok_or_else(missing)?;
+        (machine.code(), Some(machine))
+    } else {
+        let code = tx
+            .plant()
+            .machine_code_by_id(id)
+            .await?
+            .ok_or_else(missing)?;
+        (code, None)
+    };
     Ok(Resolved {
         stored,
         target,
         state,
+        code,
         machine,
     })
 }

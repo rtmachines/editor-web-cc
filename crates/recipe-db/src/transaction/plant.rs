@@ -41,6 +41,13 @@ impl PlantRepository for PgTransaction {
         machines::by_id(&mut self.tx, id).await
     }
 
+    async fn machine_code_by_id(
+        &mut self,
+        id: MachineId,
+    ) -> Result<Option<MachineCode>, StorageError> {
+        machines::code_by_id(&mut self.tx, id).await
+    }
+
     async fn list_machines(
         &mut self,
         filter: &MachineFilter,

@@ -121,13 +121,14 @@ impl RequestRecipeLoad {
             let request = known_id(row, target.machine, target.version)?;
             return Ok(RequestCheck::Stored(Box::new(LoadRequestAnswer {
                 request,
-                machine: resolved.machine.code(),
+                machine: resolved.code,
             })));
         }
-        let loadability = if resolved.state == VersionState::Approved {
-            check_loadable(&self.ctx, &target, resolved.machine).await?
-        } else {
-            Loadability::NotApproved
+        let loadability = match resolved.machine {
+            Some(machine) if resolved.state == VersionState::Approved => {
+                check_loadable(&self.ctx, &target, machine).await?
+            }
+            _ => Loadability::NotApproved,
         };
         Ok(RequestCheck::New(VersionCheck {
             recipe: target.recipe,

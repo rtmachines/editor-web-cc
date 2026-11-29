@@ -309,6 +309,14 @@ impl PlantRepository for CountingTransaction {
         self.inner.plant().machine_by_id(id).await
     }
 
+    async fn machine_code_by_id(
+        &mut self,
+        id: MachineId,
+    ) -> Result<Option<MachineCode>, StorageError> {
+        self.count();
+        self.inner.plant().machine_code_by_id(id).await
+    }
+
     async fn list_machines(
         &mut self,
         filter: &MachineFilter,

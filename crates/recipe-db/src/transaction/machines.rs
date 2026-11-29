@@ -39,6 +39,9 @@ const SELECT_EXPORT_BY_CODE: &str = "SELECT id, code, name, plc_platform, db_num
 const SELECT_BY_ID: &str = "\
 SELECT id, code, name, plc_platform, db_number, string_encoding, archived_at FROM machine WHERE id = $1";
 
+/// The code of a machine, live or archived. The primary key serves it.
+const SELECT_CODE_BY_ID: &str = "SELECT code FROM machine WHERE id = $1";
+
 /// `machine FOR SHARE` (`AddUnit`, `CreateRecipe`). The image comes from the locked row.
 const LOCK_SHARED: &str = "\
 SELECT id, code, name, plc_platform, db_number, string_encoding, archived_at, to_jsonb(m) AS image \
@@ -201,6 +204,19 @@ pub(super) async fn by_id(
 ) -> Result<Option<Machine>, StorageError> {
     let query = sqlx::query_as(SELECT_BY_ID).bind(*id.as_uuid());
     read_one(connection, query).await
+}
+
+pub(super) async fn code_by_id(
+    connection: &mut PgConnection,
+    id: MachineId,
+) -> Result<Option<MachineCode>, StorageError> {
+    let code = sqlx::query_scalar::<_, String>(SELECT_CODE_BY_ID)
+        .bind(*id.as_uuid())
+        .fetch_optional(&mut *connection)
+        .await
+        .map_err(map_error)?;
+    code.map(|text| MachineCode::parse(&text).map_err(|error| corrupt("machine", error)))
+        .transpose()
 }
 
 /// Take the row lock of `statement` and read the machine with its units.

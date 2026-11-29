@@ -1,6 +1,10 @@
 //! Seed helpers for the plant tables. They need no transaction.
 
 use recipe_domain::plant::Machine;
+#[cfg(test)]
+use recipe_domain::plant::{MachineId, UnitId, UnitPath};
+#[cfg(test)]
+use recipe_domain::text::Text;
 
 use crate::memory::MemoryStore;
 use crate::memory::rows::{MachineRow, UnitRow};
@@ -36,6 +40,25 @@ impl MemoryStore {
                 };
                 state.units.insert(row.id, row);
             }
+        });
+    }
+
+    /// Insert a unit row whose parent unit does not exist, so `machine_by_id` fails on the machine.
+    ///
+    /// A test uses it to prove that a read of the code alone does not build the unit tree.
+    #[cfg(test)]
+    pub(crate) fn seed_orphan_unit(&self, machine: MachineId, path: UnitPath) {
+        self.update_state(|state, now| {
+            let row = UnitRow {
+                id: UnitId::from(uuid::Uuid::from_u128(u128::MAX)),
+                machine,
+                path,
+                name: Text::parse("Orphan").unwrap(),
+                archived_at: None,
+                created_at: now,
+                updated_at: now,
+            };
+            state.units.insert(row.id, row);
         });
     }
 }

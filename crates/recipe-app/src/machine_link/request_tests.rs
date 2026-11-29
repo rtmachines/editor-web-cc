@@ -6,7 +6,7 @@ use recipe_domain::error_codes::ErrorCode;
 use recipe_domain::export::Sha256;
 use recipe_domain::identity::Role;
 use recipe_domain::machine_link::{EffectiveLoadRequestState, LoadRequestId, LoadRequestState};
-use recipe_domain::plant::{MachineCode, PlcPlatform};
+use recipe_domain::plant::{MachineCode, PlcPlatform, UnitPath};
 use recipe_domain::recipe::VersionState;
 use time::Duration as TimeDuration;
 
@@ -208,6 +208,28 @@ async fn request_recipe_load_check_takes_no_permit_for_a_draft_version() {
         journal_since(&fixture, own_lines),
         vec![JournalEntry::Begin(Isolation::ReadOnly)]
     );
+}
+
+#[tokio::test]
+async fn request_recipe_load_check_reads_the_whole_machine_only_for_an_approved_new_id() {
+    let fixture = world();
+    fixture
+        .store
+        .seed_orphan_unit(mid(1), UnitPath::parse("U9.1").unwrap());
+    fixture.store.seed_load_request(&pending(9, 101));
+
+    let approved_new = check(fixture.context(), Role::Operator, input(1, 10)).await;
+    let draft_new = new_check(check(fixture.context(), Role::Operator, input(2, 11)).await);
+    let known = check(fixture.context(), Role::Operator, input(1, 9)).await;
+
+    assert!(matches!(approved_new, Err(AppError::Storage(_))));
+    assert_eq!(draft_new.loadability, Loadability::NotApproved);
+    let stored = match known.unwrap() {
+        RequestCheck::Stored(stored) => Some(stored),
+        RequestCheck::New(_) => None,
+    }
+    .expect("a known id must give the stored request");
+    assert_eq!(stored.machine, MachineCode::parse("M1").unwrap());
 }
 
 #[tokio::test(start_paused = true)]
