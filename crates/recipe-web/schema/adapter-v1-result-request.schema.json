@@ -1,0 +1,53 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:recipe-editor:adapter:v1:result-request",
+  "title": "Body of POST /adapter/v1/load-requests/{request_id}/result",
+  "description": "api.md section 10.7, design D8. The reason hash_mismatch is not in the enum: only the editor sets it.",
+  "type": "object",
+  "required": ["outcome"],
+  "oneOf": [
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["outcome", "content_sha256"],
+      "properties": {
+        "outcome": { "const": "succeeded" },
+        "content_sha256": { "$ref": "#/$defs/sha256" }
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["outcome", "reason", "written"],
+      "properties": {
+        "outcome": { "const": "failed" },
+        "reason": {
+          "enum": [
+            "machine_not_ready",
+            "interlock_refused",
+            "plc_unreachable",
+            "write_failed",
+            "verify_failed",
+            "document_changed",
+            "adapter_restarted",
+            "other"
+          ]
+        },
+        "written": { "enum": ["none", "partial", "all", "unknown"] },
+        "vendor_code": {
+          "description": "Error code of the PLC or of its protocol library.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "sha256": {
+      "description": "64 lower-case hexadecimal digits (api.md section 10.3).",
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    }
+  }
+}

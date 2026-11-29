@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:recipe-editor:adapter:v1:result-answer",
+  "title": "Answer of POST /adapter/v1/load-requests/{request_id}/result",
+  "description": "api.md section 10.7. The stored outcome holds no content_sha256 and no vendor_code. Only the answer can hold the reason hash_mismatch.",
+  "type": "object",
+  "required": ["outcome"],
+  "oneOf": [
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["outcome"],
+      "properties": { "outcome": { "const": "succeeded" } }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["outcome", "reason", "written"],
+      "properties": {
+        "outcome": { "const": "failed" },
+        "reason": {
+          "enum": [
+            "machine_not_ready",
+            "interlock_refused",
+            "plc_unreachable",
+            "write_failed",
+            "verify_failed",
+            "document_changed",
+            "adapter_restarted",
+            "hash_mismatch",
+            "other"
+          ]
+        },
+        "written": { "enum": ["none", "partial", "all", "unknown"] }
+      }
+    }
+  ]
+}

@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:recipe-editor:adapter:v1:error-answer",
+  "title": "Error answer of a route under /adapter/v1/",
+  "description": "api.md section 10.2. The three fields code, message, and request_id. Only E-LNK-009 adds path.",
+  "type": "object",
+  "required": ["code", "message", "request_id"],
+  "properties": {
+    "code": { "type": "string", "pattern": "^E-[A-Z]{3}-[0-9]{3}$" },
+    "message": { "type": "string", "minLength": 1 },
+    "request_id": {
+      "type": "string",
+      "format": "uuid",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    },
+    "path": {
+      "description": "The place of the fault in the request body. $ names the whole body.",
+      "type": "string",
+      "pattern": "^\\$([.][a-z_]+|\\[[0-9]+\\])*$"
+    }
+  },
+  "additionalProperties": false,
+  "if": { "properties": { "code": { "const": "E-LNK-009" } }, "required": ["code"] },
+  "then": { "required": ["path"] },
+  "else": { "not": { "required": ["path"] } }
+}

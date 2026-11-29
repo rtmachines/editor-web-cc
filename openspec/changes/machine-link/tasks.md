@@ -384,7 +384,7 @@ Marks: `[opus]` is new normative text (Opus). `[sonnet]` is a Sonnet task. `[mec
   - Red test: a form body, `charset=utf-8`, a syntax error, an unknown field with its parent path, and a claim body other than `{}`.
   - Red test: a wrong Basic password with a JSON syntax error gives `401`.
   - Check: `cargo test -p recipe-web --all-features --locked adapter_body`.
-- [ ] 7.4 (recipe-web) [sonnet] Add the JSON Schema files of D4 and D8 and their golden tests.
+- [x] 7.4 (recipe-web) [sonnet] Add the JSON Schema files of D4 and D8 and their golden tests.
   - Red test: each example passes its schema. The result schema refuses `hash_mismatch` and a hash of 63 digits. It accepts `written` `unknown`.
   - Red test: the `document` path of each answer example is the Basic route `/export/v1/machines/{code}/recipes/{ref}/approved` of `api.md` §2.7.
   - Check: `cargo test -p recipe-web --all-features --locked adapter_schema`.

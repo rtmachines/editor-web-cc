@@ -42,6 +42,8 @@ sha2 = { workspace = true }
 time = { workspace = true }
 tracing-subscriber = { workspace = true, features = ["fmt"] }
 dhat = "0.3.3"
+# Compiles the adapter schema files in the golden tests (design D4, task 7.4).
+jsonschema = { workspace = true }
 
 [lints]
 workspace = true
