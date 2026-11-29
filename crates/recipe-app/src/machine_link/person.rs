@@ -4,6 +4,7 @@
 //! problem: the two commands must resolve the machine, map a vanished machine, and read the active
 //! request in the same way.
 
+use recipe_domain::machine_link::LoadRequestId;
 use recipe_domain::plant::{Machine, MachineCode, MachineId};
 use recipe_domain::timestamp::Timestamp;
 
@@ -23,7 +24,7 @@ pub(super) async fn live_machine_id(
     let machine = tx.plant().machine_by_code(code).await?;
     machine
         .map(|machine| machine.id())
-        .ok_or_else(|| not_found(code))
+        .ok_or_else(|| machine_not_found(code))
 }
 
 /// Return the locked machine, or `NotFound` when it is archived or vanished after the URL step.
@@ -34,16 +35,23 @@ pub(super) fn require_live(
     locked
         .map(|locked| locked.state)
         .filter(Machine::is_live)
-        .ok_or_else(|| not_found(code))
+        .ok_or_else(|| machine_not_found(code))
 }
 
-/// Return `E-WEB-005` for the URL of `code`.
-///
-/// The error names the machine of the URL. A load request has no `Missing` variant, and the URL
-/// `/machines/{code}/load-requests/{request_id}` does not exist for that machine.
-pub(super) fn not_found(code: MachineCode) -> AppError {
+/// Return `E-WEB-005` for a machine code of the URL that names no live machine.
+pub(super) fn machine_not_found(code: MachineCode) -> AppError {
     AppError::NotFound {
         entity: Missing::Machine(code),
+    }
+}
+
+/// Return `E-WEB-005` for a `{request_id}` of the URL that names no request of the machine.
+///
+/// The error also covers a request of another machine, so the answer does not show that the
+/// request exists.
+pub(super) fn request_not_found(id: LoadRequestId) -> AppError {
+    AppError::NotFound {
+        entity: Missing::LoadRequest(id),
     }
 }
 

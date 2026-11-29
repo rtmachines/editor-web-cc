@@ -13,7 +13,7 @@ use super::request_tests::{pending, world};
 use super::{ReleaseRecipeLoad, ReleaseRecipeLoadInput, ReleaseRecipeLoadOutput};
 use crate::auth::Operation;
 use crate::context::{AppContext, UseCase};
-use crate::error::AppError;
+use crate::error::{AppError, Missing};
 use crate::memory::fixtures::{Fixture, actor, instant, machine_on, meta, mid, user, uuid};
 use crate::memory::{JournalEntry, LockMode};
 use crate::ports::LoadRequestRow;
@@ -58,6 +58,13 @@ fn stored(fixture: &Fixture, id: u128) -> LoadRequestRow {
         .get(&LoadRequestId::from(uuid(id)))
         .cloned()
         .unwrap()
+}
+
+fn missing_of(result: Result<ReleaseRecipeLoadOutput, AppError>) -> Option<Missing> {
+    match result.unwrap_err() {
+        AppError::NotFound { entity } => Some(entity),
+        _ => None,
+    }
 }
 
 fn code_of(result: Result<ReleaseRecipeLoadOutput, AppError>) -> ErrorCode {
@@ -286,9 +293,12 @@ async fn release_recipe_load_rule_1_refuses_a_request_of_another_machine_with_we
     fixture.store.seed_load_request(&other);
     advance(&fixture, RESULT_DEADLINE);
 
-    let code = code_of(run(fixture.context(), Role::Administrator, input(9)).await);
+    let result = run(fixture.context(), Role::Administrator, input(9)).await;
 
-    assert_eq!(code, ErrorCode::WEB_005);
+    assert_eq!(
+        missing_of(result),
+        Some(Missing::LoadRequest(LoadRequestId::from(uuid(9))))
+    );
     assert_eq!(stored(&fixture, 9), other);
     assert!(fixture.store.audit_entries().is_empty());
 }
@@ -310,9 +320,12 @@ async fn release_recipe_load_rule_1_comes_before_rule_2() {
 async fn release_recipe_load_gives_web_005_for_an_unknown_request() {
     let fixture = world();
 
-    let code = code_of(run(fixture.context(), Role::Administrator, input(9)).await);
+    let missing = missing_of(run(fixture.context(), Role::Administrator, input(9)).await);
 
-    assert_eq!(code, ErrorCode::WEB_005);
+    assert_eq!(
+        missing,
+        Some(Missing::LoadRequest(LoadRequestId::from(uuid(9))))
+    );
 }
 
 #[tokio::test]

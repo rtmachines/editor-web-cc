@@ -195,6 +195,7 @@ missing-type = Typ { $name } maszyny { $code }
 missing-recipe = Receptura { $reference }
 missing-version = Wersja { $number } receptury { $reference }
 missing-user = Użytkownik { $login }
+missing-load-request = Żądanie ładowania { $id }
 missing-malformed-login = Użytkownik
 
 # Password reasons and task stages

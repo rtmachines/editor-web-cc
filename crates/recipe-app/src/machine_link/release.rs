@@ -7,7 +7,7 @@ use recipe_domain::machine_link::{
 use recipe_domain::plant::MachineCode;
 
 use super::get::EffectiveLoadRequest;
-use super::person::{active_after, live_machine_id, not_found, require_live};
+use super::person::{active_after, live_machine_id, request_not_found, require_live};
 use crate::auth::{CurrentUser, Operation, RequestMeta, authorize};
 use crate::context::{AppContext, UseCase, audit_context};
 use crate::error::AppError;
@@ -97,7 +97,7 @@ impl ReleaseRecipeLoad {
         let Some(Locked { state: row, before }) =
             locked.filter(|locked| locked.state.machine == machine.id())
         else {
-            return Err(not_found(input.code));
+            return Err(request_not_found(input.request_id));
         };
         let now = tx.load_requests().transaction_time().await?;
         // Rule 2: a request with `released_at` gives success, also after a late result.

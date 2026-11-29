@@ -11,6 +11,7 @@ use recipe_domain::identity::Role;
 
 use recipe_app::error::{Missing, TaskStage};
 use recipe_domain::identity::{Login, PasswordReason};
+use recipe_domain::machine_link::LoadRequestId;
 use recipe_domain::plant::{MachineCode, MachineId, TypeName, UnitPath};
 use recipe_domain::recipe::{ParameterKey, ReferenceNumber};
 use uuid::Uuid;
@@ -58,6 +59,7 @@ fn every_missing() -> Vec<Missing> {
         },
         Missing::AuditEntry(AuditEntryId::from(NonZeroU64::new(1234).unwrap())),
         Missing::MalformedAuditEntry,
+        Missing::LoadRequest(LoadRequestId::from(Uuid::nil())),
     ]
 }
 
@@ -274,6 +276,21 @@ fn values_missing_audit_entry_names_the_full_id_in_polish_and_a_malformed_id_nam
     assert_eq!(
         missing_text(&bundles, Lang::Pl, &Missing::MalformedAuditEntry),
         "Wpis audytu"
+    );
+}
+
+#[test]
+fn values_missing_load_request_names_the_request_and_not_the_machine() {
+    let bundles = Bundles::load().unwrap();
+    let missing = every_missing().remove(17);
+    assert_eq!(missing_key(&missing), "missing-load-request");
+    assert_eq!(
+        missing_text(&bundles, Lang::En, &missing),
+        "Load request 00000000-0000-0000-0000-000000000000"
+    );
+    assert_eq!(
+        missing_text(&bundles, Lang::Pl, &missing),
+        "Żądanie ładowania 00000000-0000-0000-0000-000000000000"
     );
 }
 
