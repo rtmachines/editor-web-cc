@@ -13,6 +13,7 @@ use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use recipe_app::auth::Operation;
 use recipe_domain::identity::Role;
+use time::Duration;
 
 use super::matrix::{assert_error, fill};
 use super::{Access, RouteEntry, assemble, table};
@@ -27,6 +28,10 @@ const PASSWORD: &str = "adapt3r-s3cret";
 const REPORTS: &str = "/adapter/v1/reports";
 /// The path of the adapter probe that stands for the claim route.
 const CLAIM: &str = "/adapter/v1/load-requests/{request_id}/claim";
+/// The person page that shows whether a session is alive.
+const PERSON_PAGE: &str = "/machines";
+/// The idle timeout of a seeded session, in seconds (`session.idle_timeout`).
+const IDLE_SECONDS: i64 = 1800;
 /// A well-formed `{request_id}`.
 const REQUEST_ID: &str = "0b8f7c52-4d1e-4a6b-9d3c-2f1e8a7b6c5d";
 /// A path that only a test of the path text would take for an adapter route.
@@ -129,7 +134,7 @@ async fn adapter_access_route_without_token_and_origin_reaches_its_handler() {
 }
 
 #[tokio::test]
-async fn adapter_access_route_ignores_the_session_cookie() {
+async fn adapter_access_route_with_only_a_session_cookie_gets_401() {
     let (fixture, session) = fixture();
     let router = router_of(&fixture, rows_with_adapter_probes());
 
@@ -142,6 +147,50 @@ async fn adapter_access_route_ignores_the_session_cookie() {
     // A cookie never replaces the Basic check, and no CSRF token is needed.
     assert_eq!(reply.status, StatusCode::UNAUTHORIZED, "{}", reply.body);
     assert!(!reached(&reply), "{}", reply.body);
+}
+
+/// Return true when the session cookie still opens a person page. The request renews the session.
+async fn session_is_alive(router: &Router, session: &TestSession) -> bool {
+    let reply = call(
+        router,
+        request(Method::GET, PERSON_PAGE)
+            .header("cookie", session.cookie.as_str())
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await;
+    reply.status == StatusCode::OK
+}
+
+/// The session layer must not read or renew the session of an adapter request (design D4).
+///
+/// The request carries a valid Basic header and a live session cookie. If the layer renewed the
+/// session, the second idle period would stay below the timeout and the session would live on.
+#[tokio::test]
+async fn adapter_access_route_with_a_valid_basic_header_does_not_renew_the_session_cookie() {
+    let (fixture, session) = fixture();
+    let router = router_of(&fixture, rows_with_adapter_probes());
+    let header = authorization("plc-m10");
+    let clock = fixture.store.clock();
+    assert!(session_is_alive(&router, &session).await);
+
+    clock.advance(Duration::seconds(IDLE_SECONDS / 2));
+    let reply = call(
+        &router,
+        bare_post(
+            REPORTS,
+            &[
+                ("cookie", session.cookie.as_str()),
+                ("authorization", &header),
+            ],
+        ),
+    )
+    .await;
+    assert_eq!(reply.status, StatusCode::OK, "{}", reply.body);
+    assert!(reached(&reply), "{}", reply.body);
+
+    clock.advance(Duration::seconds(IDLE_SECONDS / 2 + 1));
+    assert!(!session_is_alive(&router, &session).await);
 }
 
 #[tokio::test]
