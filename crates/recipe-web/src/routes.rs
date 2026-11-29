@@ -26,7 +26,7 @@ use crate::gates::gates;
 use crate::limits::{body_limit, largest_limit, value_body_permit};
 use crate::pages;
 use crate::pipeline::request_id_in;
-use crate::session::session_layer;
+use crate::session::{is_passive, session_layer};
 use crate::state::WebState;
 use crate::static_files;
 use crate::{lang, panic, pipeline, timeout};
@@ -320,6 +320,21 @@ impl AccessTable {
             self.lookup(matched.as_str(), request.method()),
             Lookup::Found(Access::Adapter(_))
         )
+    }
+
+    /// Return true when `request` is a passive request of the route that it matched.
+    ///
+    /// The layer `render_errors` asks it to choose `204` for a failed poll (ADR-0227). It runs
+    /// outside `resolve_access`, so the request has no `Access` extension yet. The row of the
+    /// matched route gives the access, and the rule of the session layer decides.
+    pub(crate) fn is_passive(&self, request: &Request) -> bool {
+        let Some(matched) = request.extensions().get::<MatchedPath>() else {
+            return false;
+        };
+        match self.lookup(matched.as_str(), request.method()) {
+            Lookup::Found(access) => is_passive(access, request),
+            Lookup::OtherMethod | Lookup::Unlisted => false,
+        }
     }
 }
 

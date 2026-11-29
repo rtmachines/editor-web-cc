@@ -55,7 +55,7 @@ impl Access {
 /// request is passive only when it is a `GET` of a machine page with both headers
 /// `HX-Request: true` and `HX-Target: machine-link-panel`. Any other method, route, or header
 /// set is a normal request that renews the session.
-fn is_passive(access: Access, request: &Request) -> bool {
+pub(crate) fn is_passive(access: Access, request: &Request) -> bool {
     let headers = request.headers();
     let has_header = |name: &str, expected: &str| {
         headers

@@ -428,7 +428,7 @@ Marks: `[opus]` is new normative text (Opus). `[sonnet]` is a Sonnet task. `[mec
   - Check: `cargo test -p recipe-web --all-features --locked machine_link_poll`.
   - Check: `cd e2e && npm ci && npm test -- machine-link`, with `E2E_PASSWORD` exported. The cases of task 9.4 pass.
   - Green run (2026-11-29): `npx playwright test tests/machine-link.spec.ts` gives 2 passed, the two cases of task 9.4.
-- [ ] 7.14 (recipe-web) [sonnet] Give a failed passive request the answer `204`.
+- [x] 7.14 (recipe-web) [sonnet] Give a failed passive request the answer `204`.
   - Red test: a poll during a database outage and a poll with a handler panic each give `204`. `E-WEB-004` keeps `HX-Redirect: /login`.
   - Check: `cargo test -p recipe-web --all-features --locked passive_error`.
 - [ ] 7.15 (recipe-web, e2e) [sonnet] Change `static/request-state.js` as D10 states, within 45 lines.
