@@ -32,11 +32,11 @@ const FORM_START: &str = "<form method=\"post\" action=\"/recipes/R-400/versions
 /// The English heading of the load part.
 const HEADING_EN: &str = "<h2>Load into the machine</h2>";
 /// The Polish heading of the load part.
-const HEADING_PL: &str = "<h2>Załaduj do maszyny</h2>";
+const HEADING_PL: &str = "<h2>Wgraj do maszyny</h2>";
 /// The English text of the button of the machine `M30`.
 const BUTTON_EN: &str = "Load into M30";
 /// The Polish text of the button of the machine `M30`.
-const BUTTON_PL: &str = "Załaduj do M30";
+const BUTTON_PL: &str = "Wgraj do M30";
 /// The English text of the notice of a `Utf8` machine.
 const UTF8_EN: &str =
     "This machine uses UTF-8 for STRING values. The link does not load a recipe into this machine.";

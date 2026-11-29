@@ -212,7 +212,7 @@ async fn load_route_success_fragment_is_polish_in_the_polish_interface() {
         "{}",
         reply.body
     );
-    assert!(reply.body.contains("Załaduj do M30"), "{}", reply.body);
+    assert!(reply.body.contains("Wgraj do M30"), "{}", reply.body);
 }
 
 #[tokio::test]

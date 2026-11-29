@@ -290,7 +290,7 @@ fn values_missing_load_request_names_the_request_and_not_the_machine() {
     );
     assert_eq!(
         missing_text(&bundles, Lang::Pl, &missing),
-        "Żądanie ładowania 00000000-0000-0000-0000-000000000000"
+        "Żądanie wgrania 00000000-0000-0000-0000-000000000000"
     );
 }
 
