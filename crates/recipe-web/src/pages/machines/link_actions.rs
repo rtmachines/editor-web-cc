@@ -72,6 +72,33 @@ pub(crate) struct LinkActions {
     pub(super) release: Option<ActionForm>,
 }
 
+/// Build the form of `request` for the route verb `verb` with the texts of `keys`.
+///
+/// The function solves one problem: the cancel form and the release form differ only in their verb
+/// and their text keys, so one builder makes both. `keys` holds the keys of the summary, the
+/// notice, and the button.
+fn action_form(
+    t: Texts<'_>,
+    code: &MachineCode,
+    request: &LinkRequest,
+    verb: &str,
+    keys: [&str; 3],
+) -> ActionForm {
+    let [summary, notice, button] = keys;
+    let mut args = FluentArgs::new();
+    args.set("reference", request.reference.to_string());
+    args.set("version", request.version_number.to_string());
+    ActionForm {
+        action: format!(
+            "/machines/{code}/load-requests/{}/{verb}",
+            request.request.row.id
+        ),
+        summary: t.get(summary),
+        notice: t.get(notice),
+        button: t.with(button, &args),
+    }
+}
+
 impl LinkActions {
     /// Build the action part of the machine `code` for its `active` request.
     ///
@@ -85,52 +112,33 @@ impl LinkActions {
         active: Option<&LinkRequest>,
         rights: ActionRights,
     ) -> Self {
-        let form_of = |request: &LinkRequest, verb: &str, keys: [&str; 3]| {
-            let [summary, notice, button] = keys;
-            let mut args = FluentArgs::new();
-            args.set("reference", request.reference.to_string());
-            args.set("version", request.version_number.to_string());
-            ActionForm {
-                action: format!(
-                    "/machines/{code}/load-requests/{}/{verb}",
-                    request.request.row.id
-                ),
-                summary: t.get(summary),
-                notice: t.get(notice),
-                button: t.with(button, &args),
-            }
+        let form_for = |state, allowed: bool, verb, keys| {
+            active
+                .filter(|request| allowed && request.request.state == state)
+                .map(|request| action_form(t, &code, request, verb, keys))
         };
-        let state = active.map(|request| (request, request.request.state));
-        let cancel = state
-            .filter(|(_, state)| *state == EffectiveLoadRequestState::Pending && rights.cancel)
-            .map(|(request, _)| {
-                form_of(
-                    request,
-                    "cancel",
-                    [
-                        "load-cancel-summary",
-                        "load-cancel-notice",
-                        "load-cancel-button",
-                    ],
-                )
-            });
-        let release = state
-            .filter(|(_, state)| *state == EffectiveLoadRequestState::Unknown && rights.release)
-            .map(|(request, _)| {
-                form_of(
-                    request,
-                    "release",
-                    [
-                        "load-release-summary",
-                        "load-release-instruction",
-                        "load-release-button",
-                    ],
-                )
-            });
         Self {
             csrf_token,
-            cancel,
-            release,
+            cancel: form_for(
+                EffectiveLoadRequestState::Pending,
+                rights.cancel,
+                "cancel",
+                [
+                    "load-cancel-summary",
+                    "load-cancel-notice",
+                    "load-cancel-button",
+                ],
+            ),
+            release: form_for(
+                EffectiveLoadRequestState::Unknown,
+                rights.release,
+                "release",
+                [
+                    "load-release-summary",
+                    "load-release-instruction",
+                    "load-release-button",
+                ],
+            ),
         }
     }
 

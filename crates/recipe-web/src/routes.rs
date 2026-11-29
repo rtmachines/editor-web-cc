@@ -373,6 +373,31 @@ async fn resolve_access(
     }
 }
 
+/// Wrap the handler of one row in the layers that its access class needs.
+///
+/// The function solves one problem: the Basic check wraps the handler, and the guard of ADR-0055
+/// wraps the check, so the order is guard, Basic check, handler (ADR-0109 (p)). The router layers
+/// of `assemble` wrap both.
+fn guarded_handler(state: &WebState, entry: RouteEntry) -> MethodRouter<WebState> {
+    let handler = match entry.access {
+        Access::Basic(_) => entry
+            .handler
+            .layer(from_fn_with_state(state.clone(), basic_layer)),
+        // The class skips the CSRF layer, so the Basic check is its only authentication.
+        Access::Adapter(_) => entry
+            .handler
+            .layer(from_fn_with_state(state.clone(), adapter_basic_layer)),
+        _ => entry.handler,
+    };
+    // The guard of an adapter row follows the route class, never the text of the path.
+    let needs_guard = is_export_path(entry.path) || matches!(entry.access, Access::Adapter(_));
+    if needs_guard {
+        handler.layer(from_fn_with_state(state.clone(), export_guard))
+    } else {
+        handler
+    }
+}
+
 /// Build the router from the rows and a router of unlisted routes.
 ///
 /// The router of unlisted routes exists for the test of the fail-closed rule.
@@ -384,27 +409,9 @@ pub(crate) fn assemble(
     let mut access = AccessTable::default();
     let mut routes = Router::new();
     for entry in entries {
-        access.insert(entry.path, entry.method, entry.access);
-        // The Basic check wraps the handler, and the guard of ADR-0055 wraps the check, so the
-        // order is guard, Basic check, handler (ADR-0109 (p)). The router layers below wrap both.
-        let handler = match entry.access {
-            Access::Basic(_) => entry
-                .handler
-                .layer(from_fn_with_state(state.clone(), basic_layer)),
-            // The class skips the CSRF layer, so the Basic check is its only authentication.
-            Access::Adapter(_) => entry
-                .handler
-                .layer(from_fn_with_state(state.clone(), adapter_basic_layer)),
-            _ => entry.handler,
-        };
-        // The guard of an adapter row follows the route class, never the text of the path.
-        let needs_guard = is_export_path(entry.path) || matches!(entry.access, Access::Adapter(_));
-        let handler = if needs_guard {
-            handler.layer(from_fn_with_state(state.clone(), export_guard))
-        } else {
-            handler
-        };
-        routes = routes.route(entry.path, handler);
+        access.insert(entry.path, entry.method.clone(), entry.access);
+        let path = entry.path;
+        routes = routes.route(path, guarded_handler(&state, entry));
     }
     let settings = state.settings().clone();
     // A layer that is added later runs earlier. The order of design D5 is therefore the reverse

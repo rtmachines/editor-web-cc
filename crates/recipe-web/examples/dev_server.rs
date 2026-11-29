@@ -28,6 +28,9 @@
 
 #![forbid(unsafe_code)]
 
+#[path = "dev_server/link_seed.rs"]
+mod link_seed;
+
 use std::fmt;
 use std::net::{Ipv4Addr, SocketAddr};
 use std::num::NonZeroU16;
@@ -47,12 +50,9 @@ use recipe_app::ports::{NewUser, ReadOnlySwitch};
 use recipe_domain::identity::{
     KeyRing, KeyRingReason, Login, LoginReason, NewPassword, PasswordReason, Role, UserId,
 };
-use recipe_domain::plant::{
-    Machine, MachineCode, MachineCodeReason, MachineId, PlantError, PlcPlatform, StringEncoding,
-    UnitId,
-};
+use recipe_domain::plant::{MachineCodeReason, PlantError};
 use recipe_domain::recipe::{LangCode, RecipeError};
-use recipe_domain::text::{Text, TextReason};
+use recipe_domain::text::TextReason;
 use recipe_domain::timestamp::Timestamp;
 use recipe_web::{BundleReason, WebSettings, WebState, router};
 use time::OffsetDateTime;
@@ -81,16 +81,6 @@ const SEEDED_USERS: [(&str, Role, u128); 4] = [
     ("operator", Role::Operator, 3),
     ("plc-m12", Role::ExportClient, 4),
 ];
-/// The code of the seeded machine.
-const SEEDED_MACHINE_CODE: &str = "M12";
-/// The name of the seeded machine.
-const SEEDED_MACHINE_NAME: &str = "Machine 12";
-/// The name of the main unit of the seeded machine.
-const SEEDED_UNIT_NAME: &str = "Main";
-/// The identifier of the seeded machine.
-const SEEDED_MACHINE_ID: u128 = 12;
-/// The identifier of the main unit of the seeded machine.
-const SEEDED_UNIT_ID: u128 = 1201;
 
 /// Why the dev server does not start.
 ///
@@ -274,28 +264,6 @@ async fn follow_wall_clock(clock: MemoryClock) {
     }
 }
 
-/// Make the machine `M12` with its main unit `U1`.
-///
-/// The function solves one problem: the e2e suite of the machine link needs one live machine that
-/// the adapter account `plc-m12` reports on.
-fn seeded_machine() -> Result<Machine, DevServerError> {
-    let name = |text| Text::parse(text).map_err(|reason| DevServerError::MachineName { reason });
-    Machine::create(
-        MachineId::from(Uuid::from_u128(SEEDED_MACHINE_ID)),
-        MachineCode::parse(SEEDED_MACHINE_CODE)
-            .map_err(|reason| DevServerError::MachineCode { reason })?,
-        name(SEEDED_MACHINE_NAME)?,
-        PlcPlatform::TwinCat3,
-        None,
-        StringEncoding::Latin1,
-        (
-            UnitId::from(Uuid::from_u128(SEEDED_UNIT_ID)),
-            name(SEEDED_UNIT_NAME)?,
-        ),
-    )
-    .map_err(|reason| DevServerError::Machine { reason })
-}
-
 /// Insert the primitive types, the machine `M12`, and the four accounts into the store.
 ///
 /// The four accounts share one hash, so the start hashes the password once.
@@ -305,7 +273,7 @@ fn seed_store(
     password: &NewPassword,
 ) -> Result<(), DevServerError> {
     store.seed_primitive_types();
-    store.seed_machine(&seeded_machine()?);
+    store.seed_machine(&link_seed::seeded_machine()?);
     let hash = hasher
         .hash(password)
         .map_err(|reason| DevServerError::Hash { reason })?;

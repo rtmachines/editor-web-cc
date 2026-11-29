@@ -39,6 +39,7 @@ mod tree_page;
 pub(crate) fn rows() -> Vec<RouteEntry> {
     let mut rows = page_rows();
     rows.extend(command_rows());
+    rows.extend(link_command_rows());
     rows
 }
 
@@ -123,6 +124,12 @@ fn command_rows() -> Vec<RouteEntry> {
             Operation::SetPlcConnection,
             post(connection_save::save),
         ),
+    ]
+}
+
+/// Return the rows that cancel and release a load request of the machine link.
+fn link_command_rows() -> Vec<RouteEntry> {
+    vec![
         operation_row(
             Method::POST,
             "/machines/{code}/load-requests/{request_id}/cancel",
