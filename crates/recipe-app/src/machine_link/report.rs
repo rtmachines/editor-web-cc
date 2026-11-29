@@ -62,6 +62,7 @@ impl ReportMachineState {
     /// Returns `Forbidden` (`E-WEB-002`) when the role lacks `MachineLinkReport`.
     /// Returns `LinkError::BadEntryList` (`E-LNK-010`) for an empty list, a list above
     /// `machine_link.report_max_machines`, or a machine code twice.
+    /// Returns `LinkError::BadBody` (`E-LNK-009`) for a loaded version above `i32::MAX`.
     /// Returns `AppError::Storage` when the database fails.
     #[tracing::instrument(name = "use_case", skip_all, fields(operation = %Self::OPERATION))]
     pub async fn execute(
@@ -72,6 +73,7 @@ impl ReportMachineState {
     ) -> Result<Vec<EntryOutcome>, AppError> {
         authorize(Self::OPERATION, user, meta, self.ctx.security.as_ref()).await?;
         check_entry_list(&input.entries)?;
+        check_loaded_versions(&input.entries)?;
         let report = StatusReport {
             account: user.user(),
             run_id: input.run_id,
@@ -90,4 +92,21 @@ fn check_entry_list(entries: &[StatusEntry]) -> Result<(), LinkError> {
         return Err(LinkError::BadEntryList);
     }
     Ok(())
+}
+
+/// Refuse a loaded version above `i32::MAX` (`E-LNK-009`). The column `loaded_version` is an
+/// `INTEGER`, so the store would report such a value as a row defect.
+fn check_loaded_versions(entries: &[StatusEntry]) -> Result<(), LinkError> {
+    let is_too_high = |entry: &StatusEntry| {
+        entry
+            .loaded
+            .as_ref()
+            .is_some_and(|loaded| i32::try_from(loaded.version).is_err())
+    };
+    match entries.iter().position(is_too_high) {
+        Some(index) => Err(LinkError::BadBody {
+            path: format!("$.machines[{index}].loaded.version"),
+        }),
+        None => Ok(()),
+    }
 }

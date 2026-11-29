@@ -7,9 +7,10 @@ use recipe_domain::error_codes::ErrorCode;
 use recipe_domain::export::Sha256;
 use recipe_domain::identity::Role;
 use recipe_domain::machine_link::{
-    AdapterRunId, LoadRequestId, LoadRequestState, MachineState, ReportSeq,
+    AdapterRunId, LinkError, LoadRequestId, LoadRequestState, MachineState, ReportSeq,
 };
 use recipe_domain::plant::{MachineCode, PlcPlatform};
+use recipe_domain::recipe::ReferenceNumber;
 use recipe_domain::timestamp::Timestamp;
 use time::Duration as TimeDuration;
 
@@ -20,7 +21,8 @@ use crate::context::UseCase;
 use crate::error::AppError;
 use crate::memory::fixtures::{Fixture, actor, instant, meta, mid, user, uuid, vid};
 use crate::ports::{
-    EntryOutcome, EntryRefusal, EntryResult, LinkPolicy, LoadRequestRow, OpenRequest, StatusEntry,
+    EntryOutcome, EntryRefusal, EntryResult, LinkPolicy, LoadRequestRow, LoadedRecipe, OpenRequest,
+    StatusEntry,
 };
 
 /// `machine_link.result_timeout` of the tests.
@@ -252,6 +254,30 @@ async fn report_machine_state_refuses_a_bad_entry_list_and_writes_nothing() {
         assert_eq!(error.code(), ErrorCode::LNK_010, "{name}");
         assert!(matches!(error, AppError::Link(_)), "{name}");
     }
+    assert!(fixture.store.state().link_states.is_empty());
+    assert!(fixture.store.journal().is_empty(), "no store call");
+}
+
+#[tokio::test]
+async fn report_machine_state_refuses_a_loaded_version_above_i32_max_and_writes_nothing() {
+    let fixture = world();
+    let too_high = u32::try_from(i32::MAX).unwrap() + 1;
+    let mut bad = entry("M2");
+    bad.loaded = Some(LoadedRecipe {
+        reference: ReferenceNumber::parse("R2").unwrap(),
+        version: too_high,
+        content_sha256: Sha256::from([0xab; 32]),
+    });
+
+    let error = send(&fixture, input(1, 0, vec![entry("M1"), bad]))
+        .await
+        .unwrap_err();
+
+    assert_eq!(error.code(), ErrorCode::LNK_009);
+    assert!(
+        matches!(&error, AppError::Link(LinkError::BadBody { path }) if path == "$.machines[1].loaded.version"),
+        "{error:?}"
+    );
     assert!(fixture.store.state().link_states.is_empty());
     assert!(fixture.store.journal().is_empty(), "no store call");
 }

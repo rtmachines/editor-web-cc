@@ -127,6 +127,9 @@ struct LiveMachine {
 }
 
 /// The values that one upsert binds. The conversion runs before the transaction starts.
+///
+/// The use case has already refused a loaded version above `i32::MAX` (`E-LNK-009`). A version
+/// that still fails the conversion is a defect of the caller, so it maps to a row defect.
 struct LinkValues<'a> {
     entry: &'a StatusEntry,
     code: String,
