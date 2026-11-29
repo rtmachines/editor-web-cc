@@ -6,7 +6,7 @@ use recipe_domain::timestamp::Timestamp;
 use time::{Duration, OffsetDateTime};
 use uuid::Uuid;
 
-use super::authenticate;
+use super::{authenticate, authenticate_passive};
 use crate::error::AppError;
 use crate::identity::fixtures::IdentityFixture;
 use crate::memory::Fault;
@@ -202,4 +202,43 @@ async fn debug_of_authenticated_hides_the_session_id_and_the_csrf_token() {
         "{shown}"
     );
     assert!(shown.contains("[redacted]"), "{shown}");
+}
+
+#[tokio::test]
+async fn a_passive_check_returns_the_data_and_moves_no_time() {
+    let fixture = fixture_with_session(Role::ProcessEngineer);
+    let before = fixture
+        .store
+        .state()
+        .sessions
+        .get(&SessionId::of(&token()))
+        .unwrap()
+        .clone();
+    advance(&fixture, Duration::minutes(10));
+    let found = authenticate_passive(&fixture.context, &token())
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(found.user().user(), user_id());
+    assert_eq!(found.user().role(), Role::ProcessEngineer);
+    assert_eq!(found.session_id(), &SessionId::of(&token()));
+    let after = fixture
+        .store
+        .state()
+        .sessions
+        .get(&SessionId::of(&token()))
+        .unwrap()
+        .clone();
+    assert_eq!(after.last_seen_at, before.last_seen_at);
+    assert_eq!(after.expires_at, before.expires_at);
+}
+
+#[tokio::test]
+async fn a_passive_check_of_an_idle_session_gives_none() {
+    let fixture = fixture_with_session(Role::Operator);
+    advance(&fixture, Duration::minutes(31));
+    let found = authenticate_passive(&fixture.context, &token())
+        .await
+        .unwrap();
+    assert!(found.is_none());
 }

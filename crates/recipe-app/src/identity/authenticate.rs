@@ -8,6 +8,7 @@ use recipe_domain::identity::{CsrfToken, SessionId, SessionToken};
 use super::IdentityContext;
 use crate::auth::CurrentUser;
 use crate::error::AppError;
+use crate::ports::SessionRow;
 
 /// Text that `Debug` prints in place of a secret.
 const REDACTED: &str = "[redacted]";
@@ -95,17 +96,41 @@ pub async fn authenticate(
 ) -> Result<Option<Authenticated>, AppError> {
     let id = SessionId::of(token);
     let limits = ctx.settings.session_limits();
-    let Some(row) = ctx.sessions.authenticate(&id, &limits).await? else {
-        return Ok(None);
-    };
-    Ok(Some(Authenticated {
+    let row = ctx.sessions.authenticate(&id, &limits).await?;
+    Ok(row.map(|row| authenticated(id, row)))
+}
+
+/// Turn the session cookie of a passive request into the data of its session.
+///
+/// A passive request is the poll of the link panel (design D10, ADR-0227). The function runs the
+/// statement `SessionStore::authenticate_passive`. It checks expiry, epoch, and account like
+/// [`authenticate`], but it moves neither `last_seen_at` nor `expires_at`. A session that gets
+/// only passive requests therefore ends after `session.idle_timeout`. The statement also runs in
+/// read-only mode.
+///
+/// # Errors
+///
+/// Returns `AppError::Storage` when the statement fails.
+pub async fn authenticate_passive(
+    ctx: &IdentityContext,
+    token: &SessionToken,
+) -> Result<Option<Authenticated>, AppError> {
+    let id = SessionId::of(token);
+    let limits = ctx.settings.session_limits();
+    let row = ctx.sessions.authenticate_passive(&id, &limits).await?;
+    Ok(row.map(|row| authenticated(id, row)))
+}
+
+/// Build the data of a request from the session row that a statement returned.
+fn authenticated(id: SessionId, row: SessionRow) -> Authenticated {
+    Authenticated {
         user: CurrentUser::new(row.user_id, row.login, row.role),
         session_ref: SessionRef::of(&id),
         session_id: id,
         epoch: row.epoch,
         csrf_token: row.csrf_token,
         must_change_password: row.must_change_password,
-    }))
+    }
 }
 
 #[cfg(test)]

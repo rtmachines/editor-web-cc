@@ -414,7 +414,7 @@ Marks: `[opus]` is new normative text (Opus). `[sonnet]` is a Sonnet task. `[mec
 - [x] 7.10 (recipe-web) [sonnet] Wire the in-memory adapters of the link into `examples/dev_server.rs`, with one seeded machine and an adapter account.
   - Red test: the dev server test finds the seeded machine `M12` and the adapter account `plc-m12` in the in-memory stores. It fails before the seed exists.
   - Check: `cargo test -p recipe-web --all-features --locked dev_server`.
-- [ ] 7.11 (recipe-web) [sonnet] Add the passive request of D10 to the session layer, with the passive method of the session port.
+- [x] 7.11 (recipe-web) [sonnet] Add the passive request of D10 to the session layer, with the passive method of the session port.
   - Red test: with a test clock, a session with only passive requests ends after `session.idle_timeout` and gets `HX-Redirect: /login`. A request that is not passive renews the session.
   - Red test: a form `POST` and a `GET` of another route with both headers renew the session.
   - Check: `cargo test -p recipe-web --all-features --locked passive_request`.

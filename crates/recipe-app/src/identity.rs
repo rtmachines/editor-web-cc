@@ -33,7 +33,7 @@ mod throttle;
 mod unlock_login;
 
 pub use activate_user::ActivateUser;
-pub use authenticate::{Authenticated, authenticate};
+pub use authenticate::{Authenticated, authenticate, authenticate_passive};
 pub use authenticate_basic::{BasicCredentials, BasicPrincipal, authenticate_basic};
 pub use basic_permit::{BasicPermit, BasicPool};
 pub use bootstrap::{BootstrapOutcome, bootstrap_administrator};
