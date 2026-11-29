@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 
 use super::requests::text_of;
 use super::{LoadRequestRow, claimed, load_id, mid, pending, user, world};
-use crate::error::StorageError;
+use crate::error::{LOAD_REQUEST_CLAIMED_BY_FKEY, LOAD_REQUEST_RELEASED_BY_FKEY, StorageError};
 use crate::memory::MemoryTransaction;
 use crate::memory::fixtures::Fixture;
 use crate::ports::{Isolation, LoadRequestRepository as _, LoadResultBody, StoredOutcome};
@@ -117,6 +117,7 @@ async fn machine_link_memory_requests_expire_and_cancel_end_a_pending_request() 
 #[tokio::test]
 async fn machine_link_memory_requests_claim_sets_the_claimant_and_the_result_deadline() {
     let fixture = seeded(&pending(7, 1));
+    fixture.seed_operator(5, "claimant");
     let mut tx = begin(&fixture);
 
     let claimed = tx
@@ -147,6 +148,7 @@ async fn machine_link_memory_requests_claim_sets_the_claimant_and_the_result_dea
 #[tokio::test]
 async fn machine_link_memory_requests_release_sets_both_release_columns() {
     let fixture = seeded(&claimed(7, 1, 5, super::at(-30)));
+    fixture.seed_operator(9, "releaser");
     let mut tx = begin(&fixture);
 
     let image = tx.release_request(load_id(7), user(9)).await.unwrap();
@@ -339,4 +341,66 @@ async fn machine_link_memory_requests_a_dropped_change_keeps_the_stored_row() {
     drop(tx);
 
     assert_eq!(stored(&fixture), pending(7, 1));
+}
+
+#[tokio::test]
+async fn machine_link_memory_requests_claim_by_an_unknown_user_gives_a_missing_reference() {
+    let fixture = seeded(&pending(7, 1));
+    let mut tx = begin(&fixture);
+
+    let error = tx
+        .claim_request(load_id(7), user(99), Duration::from_secs(120))
+        .await
+        .unwrap_err();
+
+    assert!(
+        matches!(&error, StorageError::MissingReference { constraint }
+            if constraint == LOAD_REQUEST_CLAIMED_BY_FKEY),
+        "{error:?}"
+    );
+    assert_eq!(error.code(), ErrorCode::DB_007);
+    assert_eq!(
+        tx.state().load_requests.get(&load_id(7)),
+        Some(&pending(7, 1))
+    );
+    assert_eq!(stored(&fixture), pending(7, 1));
+}
+
+#[tokio::test]
+async fn machine_link_memory_requests_release_by_an_unknown_user_gives_a_missing_reference() {
+    let held = claimed(7, 1, 5, super::at(-30));
+    let fixture = seeded(&held);
+    let mut tx = begin(&fixture);
+
+    let error = tx.release_request(load_id(7), user(99)).await.unwrap_err();
+
+    assert!(
+        matches!(&error, StorageError::MissingReference { constraint }
+            if constraint == LOAD_REQUEST_RELEASED_BY_FKEY),
+        "{error:?}"
+    );
+    assert_eq!(error.code(), ErrorCode::DB_007);
+    assert_eq!(tx.state().load_requests.get(&load_id(7)), Some(&held));
+    assert_eq!(stored(&fixture), held);
+}
+
+#[tokio::test]
+async fn machine_link_memory_requests_the_transition_trigger_comes_before_the_user_key() {
+    // PostgreSQL runs the BEFORE trigger first and checks the foreign key after the statement.
+    let finished = LoadRequestRow {
+        state: LoadRequestState::Cancelled,
+        ended_at: Some(super::at(-1)),
+        ..pending(7, 1)
+    };
+    let fixture = seeded(&finished);
+    let mut tx = begin(&fixture);
+
+    let claim = tx
+        .claim_request(load_id(7), user(99), Duration::from_secs(1))
+        .await
+        .unwrap_err();
+    let release = tx.release_request(load_id(7), user(99)).await.unwrap_err();
+
+    assert_eq!(claim.code(), ErrorCode::LNK_030, "{claim:?}");
+    assert_eq!(release.code(), ErrorCode::LNK_030, "{release:?}");
 }

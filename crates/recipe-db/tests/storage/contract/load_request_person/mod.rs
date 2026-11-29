@@ -8,8 +8,9 @@
 mod fixtures;
 mod postgres_only;
 
-use recipe_app::error::StorageError;
+use recipe_app::error::{LOAD_REQUEST_RELEASED_BY_FKEY, StorageError};
 use recipe_domain::error_codes::ErrorCode;
+use recipe_domain::identity::UserId;
 use recipe_domain::machine_link::LoadRequestState;
 use recipe_domain::plant::MachineId;
 use recipe_domain::recipe::ReferenceNumber;
@@ -273,4 +274,30 @@ contract_case!(
     release_of_a_released_request_gives_e_lnk_030,
     load_request_store_person_release_twice_gives_e_lnk_030_memory,
     load_request_store_person_release_twice_gives_e_lnk_030_postgres
+);
+
+async fn release_by_an_unknown_user_gives_a_missing_reference(h: &dyn Harness) {
+    let (_, claimed) = claimed_request(h, 1).await;
+    let mut tx = begin(h).await;
+    tx.load_requests().lock_request(claimed.id).await.unwrap();
+
+    let error = tx
+        .load_requests()
+        .release_request(claimed.id, UserId::from(Uuid::from_u128(0xdead)))
+        .await
+        .unwrap_err();
+
+    assert!(
+        matches!(&error, StorageError::MissingReference { constraint }
+            if constraint == LOAD_REQUEST_RELEASED_BY_FKEY),
+        "{error:?}"
+    );
+    drop(tx);
+    assert_eq!(read(h, claimed.id).await, Some(claimed));
+}
+
+contract_case!(
+    release_by_an_unknown_user_gives_a_missing_reference,
+    load_request_store_person_release_unknown_user_gives_a_missing_reference_memory,
+    load_request_store_person_release_unknown_user_gives_a_missing_reference_postgres
 );

@@ -18,7 +18,8 @@ use super::reads::linked;
 use super::store::after;
 use super::triggers::check_transition;
 use crate::error::{
-    LOAD_REQUEST_MACHINE_ID_ACTIVE_UNIQUE, LOAD_REQUEST_REQUESTED_BY_FKEY, StorageError,
+    LOAD_REQUEST_CLAIMED_BY_FKEY, LOAD_REQUEST_MACHINE_ID_ACTIVE_UNIQUE,
+    LOAD_REQUEST_RELEASED_BY_FKEY, LOAD_REQUEST_REQUESTED_BY_FKEY, StorageError,
 };
 use crate::memory::rows::{duplicate, missing_reference, missing_row};
 use crate::memory::{LockMode, MemoryState, MemoryTransaction};
@@ -73,6 +74,31 @@ fn locked(tx: &MemoryTransaction, found: Option<LoadRequestRow>) -> Option<Locke
     })
 }
 
+/// Check the foreign keys `claimed_by` and `released_by` of a changed row.
+///
+/// PostgreSQL checks a key of an `UPDATE` only when its column changes, and only after the
+/// trigger `load_request_transition`. So the caller runs this check after `check_transition`.
+fn check_person_keys(
+    state: &MemoryState,
+    old: &LoadRequestRow,
+    new: &LoadRequestRow,
+) -> Result<(), StorageError> {
+    let keys = [
+        (old.claimed_by, new.claimed_by, LOAD_REQUEST_CLAIMED_BY_FKEY),
+        (
+            old.released_by,
+            new.released_by,
+            LOAD_REQUEST_RELEASED_BY_FKEY,
+        ),
+    ];
+    for (before, after, constraint) in keys {
+        if after.is_some_and(|user| before != after && !state.users.contains_key(&user)) {
+            return Err(missing_reference(constraint));
+        }
+    }
+    Ok(())
+}
+
 /// Change the stored row of `id` to `next` and return the image after the change.
 ///
 /// The method runs the checks of the trigger `load_request_transition` on the changed row and sets
@@ -104,6 +130,7 @@ fn changed(
     row.state = next;
     change(&mut row);
     check_transition(old, &row)?;
+    check_person_keys(state, old, &row)?;
     state.load_requests.insert(id, row.clone());
     state.load_request_updated.insert(id, now);
     let after = request_image(state, &row);

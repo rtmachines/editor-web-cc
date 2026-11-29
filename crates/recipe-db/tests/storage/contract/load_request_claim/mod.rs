@@ -9,10 +9,12 @@ mod postgres_only;
 
 use std::time::Duration;
 
-use recipe_app::error::StorageError;
+use recipe_app::error::{LOAD_REQUEST_CLAIMED_BY_FKEY, StorageError};
 use recipe_domain::error_codes::ErrorCode;
+use recipe_domain::identity::UserId;
 use recipe_domain::machine_link::LoadRequestState;
 use time::Duration as SignedDuration;
+use uuid::Uuid;
 
 use super::harness::{Harness, begin, commit};
 use super::images::{Kind, assert_shape, field, text};
@@ -143,4 +145,35 @@ contract_case!(
     claim_of_a_cancelled_request_gives_e_lnk_030,
     load_request_store_claim_of_a_cancelled_request_gives_e_lnk_030_memory,
     load_request_store_claim_of_a_cancelled_request_gives_e_lnk_030_postgres
+);
+
+async fn claim_by_an_unknown_user_gives_a_missing_reference(h: &dyn Harness) {
+    let world = world(h, 1).await;
+    let stored = seed_request(h, &new_request(h, &world, 1)).await;
+    let mut tx = begin(h).await;
+    tx.load_requests().lock_request(stored.id).await.unwrap();
+
+    let error = tx
+        .load_requests()
+        .claim_request(
+            stored.id,
+            UserId::from(Uuid::from_u128(0xdead)),
+            Duration::from_secs(RESULT_TIMEOUT_SECONDS),
+        )
+        .await
+        .unwrap_err();
+
+    assert!(
+        matches!(&error, StorageError::MissingReference { constraint }
+            if constraint == LOAD_REQUEST_CLAIMED_BY_FKEY),
+        "{error:?}"
+    );
+    drop(tx);
+    assert_eq!(read(h, stored.id).await, Some(stored));
+}
+
+contract_case!(
+    claim_by_an_unknown_user_gives_a_missing_reference,
+    load_request_store_claim_unknown_user_gives_a_missing_reference_memory,
+    load_request_store_claim_unknown_user_gives_a_missing_reference_postgres
 );

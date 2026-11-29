@@ -160,6 +160,11 @@ fn constraint_names_match_the_documents() {
             LOAD_REQUEST_REQUESTED_BY_FKEY,
             "load_request_requested_by_fkey",
         ),
+        (LOAD_REQUEST_CLAIMED_BY_FKEY, "load_request_claimed_by_fkey"),
+        (
+            LOAD_REQUEST_RELEASED_BY_FKEY,
+            "load_request_released_by_fkey",
+        ),
     ];
     for (constant, text) in names {
         assert_eq!(constant, text);

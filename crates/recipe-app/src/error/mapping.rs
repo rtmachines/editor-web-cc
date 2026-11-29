@@ -37,6 +37,10 @@ pub const UNIT_PARENT_EXISTS: &str = "unit_parent_exists";
 pub const LOAD_REQUEST_MACHINE_ID_ACTIVE_UNIQUE: &str = "load_request_machine_id_active_unique";
 /// Foreign key from a load request to the person who made it (`data-model.md` section 3.20).
 pub const LOAD_REQUEST_REQUESTED_BY_FKEY: &str = "load_request_requested_by_fkey";
+/// Foreign key from a load request to the person who claimed it (`data-model.md` section 3.20).
+pub const LOAD_REQUEST_CLAIMED_BY_FKEY: &str = "load_request_claimed_by_fkey";
+/// Foreign key from a load request to the person who released it (`data-model.md` section 3.20).
+pub const LOAD_REQUEST_RELEASED_BY_FKEY: &str = "load_request_released_by_fkey";
 
 /// Turn an optimistic outcome into a result.
 ///
