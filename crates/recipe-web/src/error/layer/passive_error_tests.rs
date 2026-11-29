@@ -3,7 +3,8 @@
 //!
 //! A passive request is the poll of the status part of the link panel. When it fails in the error
 //! layer, the answer is `204` with no body and no `HX-*` header, so the status part keeps its
-//! content. `E-WEB-004` keeps `HX-Redirect: /login`. The backstop panic layer keeps its `500`.
+//! content. `E-WEB-004` keeps `HX-Redirect: /login`. `E-IDN-007` gets `HX-Redirect: /me/password`
+//! (ADR-0228). The backstop panic layer keeps its `500`.
 
 use std::hint::black_box;
 
@@ -24,6 +25,10 @@ use crate::test_support::{Fixture, PEER, Reply, capture_logs, get_with};
 const POLL: [(&str, &str); 2] = [HTMX, ("hx-target", "machine-link-panel")];
 /// The machine page `M7` without the query key of a poll.
 const M7_PAGE: &str = "/machines/M7";
+/// The password form, the target of the redirect of `E-IDN-007` (ADR-0228).
+const PASSWORD_PATH: &str = "/me/password";
+/// The number of the seeded user whose password must change.
+const MUST_CHANGE_USER: u8 = 4;
 /// The route of a test machine page that panics.
 const PANIC_ROUTE: &str = "/machines/{code}";
 /// The message of the test panic. No answer and no log line may hold it.
@@ -49,6 +54,30 @@ fn assert_no_content(reply: &Reply) {
         .collect();
     assert!(hx.is_empty(), "{hx:?}");
     assert!(reply.set_cookies().is_empty(), "{:?}", reply.set_cookies());
+}
+
+/// Return the poll of the machine page `M7` by its identifier (`api.md` section 7.2).
+fn poll_by_id_path() -> String {
+    format!("/machines/by-id/{M7_ID}")
+}
+
+/// Assert that `reply` is the answer of ADR-0228: `204`, `HX-Redirect: /me/password`, and nothing else.
+fn assert_password_redirect(reply: &Reply) {
+    assert_eq!(reply.status, StatusCode::NO_CONTENT, "{}", reply.body);
+    assert_eq!(reply.header("hx-redirect"), PASSWORD_PATH, "{}", reply.body);
+    assert!(reply.body.is_empty(), "{}", reply.body);
+    assert!(
+        reply.headers.get("location").is_none(),
+        "{:?}",
+        reply.headers
+    );
+    assert!(reply.set_cookies().is_empty(), "{:?}", reply.set_cookies());
+    let other: Vec<_> = reply
+        .headers
+        .keys()
+        .filter(|name| name.as_str().starts_with("hx-") && name.as_str() != "hx-redirect")
+        .collect();
+    assert!(other.is_empty(), "{other:?}");
 }
 
 /// Return the log lines that the error mapping writes.
@@ -132,6 +161,35 @@ async fn passive_error_missing_cookie_keeps_the_login_redirect() {
     let reply = get_with(&world.fixture.router(), &poll_path(), &POLL).await;
     assert_eq!(reply.header("hx-redirect"), "/login", "{}", reply.body);
     assert!(!reply.status.is_success(), "{}", reply.status);
+}
+
+#[tokio::test]
+async fn passive_error_password_change_gives_the_password_redirect() {
+    let world = world();
+    let session = world
+        .fixture
+        .seed_session(MUST_CHANGE_USER, Role::Operator, true);
+    for path in [poll_path(), poll_by_id_path()] {
+        let (logs, _guard) = capture_logs();
+        let reply = world.get(&session, &path, &POLL).await;
+        assert_password_redirect(&reply);
+        let text = logs.text();
+        let lines = failure_lines(&text);
+        assert_eq!(lines.len(), 1, "{path}: {lines:?}");
+        let line = lines.first().unwrap();
+        assert!(line.contains("error_code=E-IDN-007"), "{path}: {line}");
+    }
+}
+
+#[tokio::test]
+async fn passive_error_password_change_of_a_normal_htmx_request_keeps_the_see_other() {
+    let world = world();
+    let session = world
+        .fixture
+        .seed_session(MUST_CHANGE_USER, Role::Operator, true);
+    let reply = world.get(&session, M7_PAGE, &[HTMX]).await;
+    assert_eq!(reply.status, StatusCode::SEE_OTHER, "{}", reply.body);
+    assert_eq!(reply.header("location"), PASSWORD_PATH, "{}", reply.body);
 }
 
 /// A handler that panics. `black_box` hides the `None` from the optimizer and from clippy.

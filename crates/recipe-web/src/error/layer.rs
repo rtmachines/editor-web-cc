@@ -5,7 +5,7 @@ use std::sync::Arc;
 use super::Retry;
 use super::WebError;
 use super::adapter_json::{ADAPTER_LANG, adapter_answer};
-use super::answer::{ErrorContext, answer, logged};
+use super::answer::{ErrorContext, answer, logged, password_redirect};
 use super::json::json_answer;
 use crate::export_path::is_export_path;
 use crate::i18n::Lang;
@@ -39,11 +39,17 @@ fn take_error(response: &mut Response, request_id: RequestId) -> Option<Arc<WebE
 /// content and its render time. The error is logged once like every other error
 /// (`reliability.md` section 1.1). `E-WEB-004` keeps the answer of the normal mapping with
 /// `HX-Redirect: /login`, because a poll of an ended session must send the user to the login page.
+/// `E-IDN-007` gets `204` with `HX-Redirect: /me/password`, because a poll of a session with
+/// `must_change_password` must send the user to the password form (ADR-0228).
 fn passive_answer(error: &WebError, ctx: &ErrorContext<'_>) -> Response {
-    if error.code() == ErrorCode::WEB_004 {
+    let code = error.code();
+    if code == ErrorCode::WEB_004 {
         return answer(error, ctx);
     }
     logged(error, ctx);
+    if code == ErrorCode::IDN_007 {
+        return password_redirect();
+    }
     StatusCode::NO_CONTENT.into_response()
 }
 
@@ -56,7 +62,8 @@ fn passive_answer(error: &WebError, ctx: &ErrorContext<'_>) -> Response {
 /// `Access::Adapter` (ADR-0227), and the HTML mapping on every other route. A panic that
 /// the inner panic layer caught gets the same answer as `WebError::Internal`.
 ///
-/// A passive request, the poll of the link panel, is the one exception (`passive_answer`).
+/// A passive request, the poll of the link panel, is the one exception (`passive_answer`). It gets
+/// `204`, or `204` with `HX-Redirect` for `E-WEB-004` and `E-IDN-007` (ADR-0228).
 pub(crate) async fn render_errors(
     State((state, routes)): State<(WebState, Arc<AccessTable>)>,
     request: Request,

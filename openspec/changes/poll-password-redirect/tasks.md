@@ -12,7 +12,7 @@ ADR-0228 and the changes of `api.md` §5.1, §5.3, and §7.4 are part of the pla
 
 ## 1. Server answer
 
-- [ ] 1.1 (recipe-web) Give `E-IDN-007` of a passive request the answer of ADR-0228 (a) to (c), as `design.md` D1 and D2 state.
+- [x] 1.1 (recipe-web) Give `E-IDN-007` of a passive request the answer of ADR-0228 (a) to (c), as `design.md` D1 and D2 state.
   - Red test: add `passive_error_password_change_gives_the_password_redirect` to `src/error/layer/passive_error_tests.rs`.
   - The test seeds the session 4 of `world()` with `Role::Operator` and `must_change_password` set to true. It sends the poll of `M7` with that session.
   - A second case sends the poll of `/machines/by-id/{uuid}` of the same machine (`api.md` §7.2) with that session. It asserts the same answer.
@@ -24,6 +24,7 @@ ADR-0228 and the changes of `api.md` §5.1, §5.3, and §7.4 are part of the pla
   - Code: add the `pub(super)` function of D2 to `src/error/answer.rs`. Add the branch of D1 to `passive_answer` in `src/error/layer.rs`.
   - Update the doc comments of `passive_answer`, of `render_errors`, and of the module `passive_error_tests.rs`. They name `E-IDN-007` and ADR-0228.
   - Check: `cargo test -p recipe-web passive_error` passes. `cargo clippy --all-targets --all-features -- -D warnings` and `cargo fmt --check` pass.
+  - Run note: red `passive_error_password_change_gives_the_password_redirect` failed on a missing `hx-redirect`. Green after the change, with `passive_error_password_change_of_a_normal_htmx_request_keeps_the_see_other` as guard.
 
 ## 2. Browser test
 
