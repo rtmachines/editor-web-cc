@@ -13,9 +13,13 @@ use axum::extract::{FromRef, FromRequest, Request};
 use axum::http::HeaderMap;
 use axum::http::header::CONTENT_TYPE;
 use recipe_domain::machine_link::LinkError;
-use serde::de::DeserializeOwned;
+use serde::Deserialize;
+use serde::de::value::MapAccessDeserializer;
+use serde::de::{DeserializeOwned, Deserializer, MapAccess, Visitor};
 use serde_json::error::Category;
 use serde_path_to_error::Segment;
+use std::fmt;
+use std::marker::PhantomData;
 
 use crate::error::{ByteLimit, WebError};
 use crate::state::WebState;
@@ -52,6 +56,35 @@ where
         }
         let bytes = read_body(body, limit).await?;
         parse(&bytes).map(Self)
+    }
+}
+
+/// A nested struct that only a JSON object can fill.
+///
+/// The wrapper solves one problem: a derived struct also reads a JSON array as the list of its
+/// fields in declaration order, so `deny_unknown_fields` cannot apply to it and the path of a fault
+/// names no field of the schema. The wrapper asks the deserializer for a map, so an array gives
+/// a data fault at the path of the array (`api.md` section 10.2).
+pub(crate) struct Object<T>(pub(crate) T);
+
+impl<'de, T: Deserialize<'de>> Deserialize<'de> for Object<T> {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        deserializer.deserialize_map(ObjectVisitor(PhantomData))
+    }
+}
+
+/// The visitor of `Object`. It hands the entries of the map to the derive of `T`.
+struct ObjectVisitor<T>(PhantomData<T>);
+
+impl<'de, T: Deserialize<'de>> Visitor<'de> for ObjectVisitor<T> {
+    type Value = Object<T>;
+
+    fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("a JSON object")
+    }
+
+    fn visit_map<A: MapAccess<'de>>(self, map: A) -> Result<Self::Value, A::Error> {
+        T::deserialize(MapAccessDeserializer::new(map)).map(Object)
     }
 }
 

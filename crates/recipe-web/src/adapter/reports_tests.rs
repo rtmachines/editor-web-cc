@@ -481,6 +481,32 @@ async fn adapter_reports_bad_bodies_give_422_e_lnk_009_with_the_path_of_the_faul
 }
 
 #[tokio::test]
+async fn adapter_reports_entry_or_loaded_sent_as_an_array_gives_422_with_the_path_of_the_array() {
+    let fixture = fixture();
+    let router = router_of(&fixture);
+    // A derived struct would also read an array as the list of its fields in declaration order.
+    let mut entry_array = report(1, vec![]);
+    entry_array["machines"] = json!([["M7", "running", null, null]]);
+    let mut loaded_array = report(1, vec![entry("M7")]);
+    loaded_array["machines"][0]["loaded"] = json!(["R-100", 3, ZERO_HASH]);
+    let mut entry_array_with_bad_field = report(1, vec![]);
+    entry_array_with_bad_field["machines"] = json!([["M7", 7, null, null]]);
+    let mut second_entry_array = report(1, vec![entry("M7")]);
+    second_entry_array["machines"] = json!([entry("M7"), ["M8", "running", null, null]]);
+    let cases = [
+        (entry_array, "$.machines[0]"),
+        (loaded_array, "$.machines[0].loaded"),
+        (entry_array_with_bad_field, "$.machines[0]"),
+        (second_entry_array, "$.machines[1]"),
+    ];
+    for (body, path) in cases {
+        let reply = as_adapter(&router, &body).await;
+        assert_json_error(&reply, StatusCode::UNPROCESSABLE_ENTITY, ErrorCode::LNK_009);
+        assert_eq!(parsed(&reply)["path"], path, "{body}");
+    }
+}
+
+#[tokio::test]
 async fn adapter_reports_body_that_is_not_json_gives_422_with_the_root_path() {
     let fixture = fixture();
     let router = router_of(&fixture);

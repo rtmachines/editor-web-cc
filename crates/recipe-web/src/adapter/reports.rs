@@ -25,7 +25,7 @@ use recipe_domain::recipe::ReferenceNumber;
 use serde::de::Error as _;
 use serde::{Deserialize, Deserializer, Serialize};
 
-use crate::adapter_json_body::AdapterJson;
+use crate::adapter_json_body::{AdapterJson, Object};
 use crate::basic_auth::BasicUser;
 use crate::error::WebError;
 use crate::routes::{Access, RouteEntry};
@@ -61,7 +61,7 @@ struct ReportBody {
     #[serde(deserialize_with = "seq")]
     seq: ReportSeq,
     /// The list can be empty here. The use case gives `E-LNK-010` for it.
-    machines: Vec<EntryBody>,
+    machines: Vec<Object<EntryBody>>,
 }
 
 /// One entry of the report. `loaded` and `claim` are required and can be `null`.
@@ -177,7 +177,7 @@ fn version<'de, D: Deserializer<'de>>(deserializer: D) -> Result<u32, D::Error> 
 
 /// Read `loaded`. The field is required, so the function has no default for a missing key.
 fn loaded<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<LoadedBody>, D::Error> {
-    Option::<LoadedBody>::deserialize(deserializer)
+    Option::<Object<LoadedBody>>::deserialize(deserializer).map(|loaded| loaded.map(|body| body.0))
 }
 
 /// Read `claim`. The field is required, so the function has no default for a missing key.
@@ -328,7 +328,11 @@ async fn report(
     let input = ReportMachineStateInput {
         run_id: body.run_id,
         seq: body.seq,
-        entries: body.machines.into_iter().map(StatusEntry::from).collect(),
+        entries: body
+            .machines
+            .into_iter()
+            .map(|entry| StatusEntry::from(entry.0))
+            .collect(),
     };
     let outcomes =
         ReportMachineState::new(state.identity().app().clone(), store, LinkPolicy::default())
