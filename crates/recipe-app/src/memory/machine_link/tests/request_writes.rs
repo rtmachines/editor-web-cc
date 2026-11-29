@@ -119,13 +119,14 @@ async fn machine_link_memory_requests_claim_sets_the_claimant_and_the_result_dea
     let fixture = seeded(&pending(7, 1));
     let mut tx = begin(&fixture);
 
-    let image = tx
+    let claimed = tx
         .claim_request(load_id(7), user(5), Duration::from_secs(120))
         .await
         .unwrap();
 
+    assert_eq!(claimed.row.result_deadline, Some(super::at(120)));
     assert_eq!(
-        image.as_value(),
+        claimed.after.as_value(),
         &with(
             pending_image(),
             &[

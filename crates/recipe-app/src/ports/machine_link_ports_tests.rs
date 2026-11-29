@@ -21,10 +21,11 @@ use time::OffsetDateTime;
 use uuid::Uuid;
 
 use super::{
-    EntryOutcome, EntryRefusal, EntryResult, InsertedLoad, LinkPolicy, LinkStateRow, LinkedRequest,
-    LoadRequestRepository, LoadRequestRow, LoadResultBody, LoadedLookup, LoadedRecipe, Locked,
-    MachineLinkReads, MachineLinkStore, MachineLinkView, NewLoadRequest, OpenRequest, RowImage,
-    SessionLimits, SessionRow, SessionStore, StatusEntry, StatusReport, StoredOutcome,
+    ClaimedLoad, EntryOutcome, EntryRefusal, EntryResult, InsertedLoad, LinkPolicy, LinkStateRow,
+    LinkedRequest, LoadRequestRepository, LoadRequestRow, LoadResultBody, LoadedLookup,
+    LoadedRecipe, Locked, MachineLinkReads, MachineLinkStore, MachineLinkView, NewLoadRequest,
+    OpenRequest, RowImage, SessionLimits, SessionRow, SessionStore, StatusEntry, StatusReport,
+    StoredOutcome,
 };
 use crate::error::StorageError;
 
@@ -244,8 +245,11 @@ impl LoadRequestRepository for RequestsStub {
         _id: LoadRequestId,
         _by: UserId,
         _result_timeout: Duration,
-    ) -> Result<RowImage, StorageError> {
-        Ok(image())
+    ) -> Result<ClaimedLoad, StorageError> {
+        Ok(ClaimedLoad {
+            row: pending_row(),
+            after: image(),
+        })
     }
 
     async fn release_request(

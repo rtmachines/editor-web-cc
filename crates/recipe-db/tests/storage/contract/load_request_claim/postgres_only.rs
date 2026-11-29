@@ -119,7 +119,8 @@ async fn claim_sequence(
         .load_requests()
         .claim_request(id, by, RESULT_TIMEOUT)
         .await
-        .unwrap();
+        .unwrap()
+        .after;
     Claimed {
         tx,
         version_state: shared.state,

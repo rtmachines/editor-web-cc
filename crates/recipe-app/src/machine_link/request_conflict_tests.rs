@@ -28,11 +28,12 @@ use crate::error::StorageError;
 use crate::memory::MemoryStore;
 use crate::memory::fixtures::{Fixture, actor, meta};
 use crate::ports::{
-    AttemptRepository, AuditReads, AuditWritten, DiffReads, DraftRepository, InsertedLoad,
-    Isolation, LinkStateRow, LinkedRequest, LoadRequestRepository, LoadRequestRow, LoadResultBody,
-    Locked, MachineLinkReads, MachineLinkView, NewLoadRequest, NonEmpty, PlantRepository,
-    PlcConnections, RecipeReads, RecipeRepository, RowImage, SessionRepository, SettingRepository,
-    StoredOutcome, Transaction, TypeCatalog, UnitLookup, UnitOfWork, UserRepository,
+    AttemptRepository, AuditReads, AuditWritten, ClaimedLoad, DiffReads, DraftRepository,
+    InsertedLoad, Isolation, LinkStateRow, LinkedRequest, LoadRequestRepository, LoadRequestRow,
+    LoadResultBody, Locked, MachineLinkReads, MachineLinkView, NewLoadRequest, NonEmpty,
+    PlantRepository, PlcConnections, RecipeReads, RecipeRepository, RowImage, SessionRepository,
+    SettingRepository, StoredOutcome, Transaction, TypeCatalog, UnitLookup, UnitOfWork,
+    UserRepository,
 };
 
 /// A unit of work whose write transaction meets `conflicting` at the insert.
@@ -228,7 +229,7 @@ impl LoadRequestRepository for BlindTransaction {
         id: LoadRequestId,
         by: UserId,
         result_timeout: Duration,
-    ) -> Result<RowImage, StorageError> {
+    ) -> Result<ClaimedLoad, StorageError> {
         self.inner
             .load_requests()
             .claim_request(id, by, result_timeout)

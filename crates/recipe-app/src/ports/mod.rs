@@ -70,8 +70,8 @@ pub use document_writer::DocumentWriter;
 pub use draft::DraftRepository;
 pub use isolation::Isolation;
 pub use load_request::{
-    InsertedLoad, LoadRequestRepository, LoadRequestRow, LoadResultBody, NewLoadRequest,
-    StoredOutcome,
+    ClaimedLoad, InsertedLoad, LoadRequestRepository, LoadRequestRow, LoadResultBody,
+    NewLoadRequest, StoredOutcome,
 };
 pub use machine_link::{
     EntryOutcome, EntryRefusal, EntryResult, LinkPolicy, LinkStateRow, LoadedRecipe,

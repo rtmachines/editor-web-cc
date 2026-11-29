@@ -1,7 +1,5 @@
 //! The command `ClaimLoadRequest` (ADR-0227, design D7 and decision 11).
 
-use std::time::Duration;
-
 use recipe_domain::audit::{AuditEntry, AuditTarget, RowAction, RowChange};
 use recipe_domain::machine_link::{
     EffectiveLoadRequestState, LinkError, LoadRequestId, LoadRequestState,
@@ -138,7 +136,7 @@ impl ClaimLoadRequest {
             return Err(LinkError::VersionNotApproved.into());
         }
         // Rule 5: otherwise the request becomes `claimed` by this account.
-        let after = tx
+        let written = tx
             .load_requests()
             .claim_request(row.id, user.user(), self.policy.result_timeout)
             .await?;
@@ -147,19 +145,13 @@ impl ClaimLoadRequest {
             AuditTarget::load_request(machine.id(), row.id),
             RowChange::Update {
                 before: before.into_value(),
-                after: after.into_value(),
+                after: written.after.into_value(),
             },
             audit_context(user, meta),
         );
-        let result_deadline = after_span(now, self.policy.result_timeout);
-        let claimed = open(&row, Some(result_deadline));
+        // The answer carries the deadline that the statement stored.
+        let claimed = open(&row, written.row.result_deadline);
         self.ctx.uow.commit(tx, NonEmpty::new(entry)).await?;
         Ok(claimed)
     }
-}
-
-/// Return `instant + span`. The result stops at the largest instant on overflow.
-fn after_span(instant: Timestamp, span: Duration) -> Timestamp {
-    let span = time::Duration::try_from(span).unwrap_or(time::Duration::MAX);
-    Timestamp::from(instant.as_offset_date_time().saturating_add(span))
 }

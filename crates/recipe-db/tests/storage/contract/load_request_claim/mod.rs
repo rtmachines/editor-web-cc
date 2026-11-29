@@ -33,7 +33,7 @@ async fn claim_sets_the_claimant_columns_and_the_result_deadline(h: &dyn Harness
     tx.load_requests().lock_request(stored.id).await.unwrap();
     let now = tx.load_requests().transaction_time().await.unwrap();
 
-    let after = tx
+    let claimed = tx
         .load_requests()
         .claim_request(
             stored.id,
@@ -42,20 +42,22 @@ async fn claim_sets_the_claimant_columns_and_the_result_deadline(h: &dyn Harness
         )
         .await
         .unwrap();
+    let after = &claimed.after;
     let during = tx.load_requests().active_request(world.machine).await;
     commit(h, tx, world.machine).await;
 
-    assert_eq!(text(&after, "state"), "claimed");
-    assert_eq!(text(&after, "claimed_by"), h.user().to_string());
-    assert!(!field(&after, "claimed_at").is_null());
-    assert!(!field(&after, "result_deadline").is_null());
-    assert!(field(&after, "ended_at").is_null());
-    assert!(field(&after, "released_at").is_null());
+    assert_eq!(text(after, "state"), "claimed");
+    assert_eq!(text(after, "claimed_by"), h.user().to_string());
+    assert!(!field(after, "claimed_at").is_null());
+    assert!(!field(after, "result_deadline").is_null());
+    assert!(field(after, "ended_at").is_null());
+    assert!(field(after, "released_at").is_null());
     assert_eq!(
         during.unwrap().map(|linked| linked.row.state),
         Some(LoadRequestState::Claimed)
     );
     let row = read(h, stored.id).await.expect("the row stays");
+    assert_eq!(claimed.row, row, "the answer holds the written row");
     assert_eq!(row.state, LoadRequestState::Claimed);
     assert_eq!(row.claimed_by, Some(h.user()));
     assert_eq!(row.claimed_at, Some(now));
@@ -88,7 +90,7 @@ async fn claim_image_keeps_the_shape_of_a_request_row(h: &dyn Harness) {
         .unwrap()
         .expect("the request exists");
 
-    let after = tx
+    let claimed = tx
         .load_requests()
         .claim_request(
             stored.id,
@@ -105,7 +107,7 @@ async fn claim_image_keeps_the_shape_of_a_request_row(h: &dyn Harness) {
             *kind = Kind::String;
         }
     }
-    assert_shape(&after, &expected);
+    assert_shape(&claimed.after, &expected);
 }
 
 contract_case!(

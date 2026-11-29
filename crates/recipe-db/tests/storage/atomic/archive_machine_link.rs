@@ -144,7 +144,7 @@ async fn claim(app: &App, seed: &Seed, result_timeout: Duration) {
         .await
         .unwrap()
         .expect("the request exists");
-    let after = tx
+    let claimed = tx
         .load_requests()
         .claim_request(seed.request, app.user.user(), result_timeout)
         .await
@@ -154,7 +154,7 @@ async fn claim(app: &App, seed: &Seed, result_timeout: Duration) {
         AuditTarget::load_request(MachineId::from(seed.machine.id), seed.request),
         RowChange::Update {
             before: locked.before.into_value(),
-            after: after.into_value(),
+            after: claimed.after.into_value(),
         },
         context(app),
     );

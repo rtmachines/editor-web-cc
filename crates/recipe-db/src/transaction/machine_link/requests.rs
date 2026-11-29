@@ -7,7 +7,8 @@ use std::time::Duration;
 
 use recipe_app::error::StorageError;
 use recipe_app::ports::{
-    InsertedLoad, LinkStateRow, LoadRequestRow, LoadedRecipe, Locked, NewLoadRequest, RowImage,
+    ClaimedLoad, InsertedLoad, LinkStateRow, LoadRequestRow, LoadedRecipe, Locked, NewLoadRequest,
+    RowImage,
 };
 use recipe_domain::identity::UserId;
 use recipe_domain::machine_link::{AdapterRunId, LoadRequestId, MachineState, ReportSeq};
@@ -89,12 +90,16 @@ UPDATE load_request SET state = 'released', released_by = $2, released_at = now(
 RETURNING to_jsonb(load_request)";
 
 /// The move of a request to `claimed`. The time of the transaction gives `claimed_at`, and
-/// `result_deadline` adds `result_timeout` in whole microseconds.
-const CLAIM: &str = "\
-UPDATE load_request \
-SET state = 'claimed', claimed_by = $2, claimed_at = now(), \
-    result_deadline = now() + $3 * interval '1 microsecond' \
-WHERE id = $1 RETURNING to_jsonb(load_request)";
+/// `result_deadline` adds `result_timeout` in whole microseconds. The statement returns the written
+/// columns and their image, so the answer of the claim carries the stored `result_deadline`.
+const CLAIM: &str = concat!(
+    "UPDATE load_request \
+     SET state = 'claimed', claimed_by = $2, claimed_at = now(), \
+         result_deadline = now() + $3 * interval '1 microsecond' \
+     WHERE id = $1 RETURNING ",
+    columns!(),
+    ", to_jsonb(load_request) AS image"
+);
 
 /// A request by id, without a lock.
 const BY_ID: &str = concat!("SELECT ", columns!(), " FROM load_request WHERE id = $1");
@@ -302,13 +307,20 @@ pub(super) async fn claim(
     id: LoadRequestId,
     by: UserId,
     result_timeout: Duration,
-) -> Result<RowImage, StorageError> {
+) -> Result<ClaimedLoad, StorageError> {
     let timeout = micros(TABLE, result_timeout)?;
-    let statement = sqlx::query_scalar(CLAIM)
+    let written = sqlx::query_as::<_, ImageRecord>(CLAIM)
         .bind(*id.as_uuid())
         .bind(*by.as_uuid())
-        .bind(timeout);
-    image_of(statement, connection).await
+        .bind(timeout)
+        .fetch_optional(connection)
+        .await
+        .map_err(map_error)?
+        .ok_or_else(|| missing_row(TABLE))?;
+    Ok(ClaimedLoad {
+        row: written.record.into_row()?,
+        after: RowImage::new(written.image),
+    })
 }
 
 /// Move a request to `released` and set `released_by` and `released_at`.

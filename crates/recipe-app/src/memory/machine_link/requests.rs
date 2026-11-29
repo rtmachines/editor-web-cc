@@ -21,7 +21,7 @@ use crate::error::StorageError;
 use crate::memory::rows::{duplicate, missing_row};
 use crate::memory::{LockMode, MemoryState, MemoryTransaction};
 use crate::ports::{
-    InsertedLoad, LinkStateRow, LinkedRequest, LoadRequestRepository, LoadRequestRow,
+    ClaimedLoad, InsertedLoad, LinkStateRow, LinkedRequest, LoadRequestRepository, LoadRequestRow,
     LoadResultBody, Locked, NewLoadRequest, RowImage, StoredOutcome,
 };
 
@@ -93,6 +93,16 @@ fn change(
     next: LoadRequestState,
     change: impl FnOnce(&mut LoadRequestRow),
 ) -> Result<RowImage, StorageError> {
+    changed(tx, id, next, change).map(|written| written.after)
+}
+
+/// Move a request to `next` as `change` does and return the written row with its image.
+fn changed(
+    tx: &mut MemoryTransaction,
+    id: LoadRequestId,
+    next: LoadRequestState,
+    change: impl FnOnce(&mut LoadRequestRow),
+) -> Result<ClaimedLoad, StorageError> {
     let now = tx.now();
     let state = tx.state_for_write()?;
     let row = state
@@ -106,7 +116,8 @@ fn change(
     change(row);
     let row = row.clone();
     state.load_request_updated.insert(id, now);
-    Ok(request_image(state, &row))
+    let after = request_image(state, &row);
+    Ok(ClaimedLoad { row, after })
 }
 
 /// Move a request to `next` and set `ended_at` (`expire_request` and `cancel_request`).
@@ -241,9 +252,9 @@ impl LoadRequestRepository for MemoryTransaction {
         id: LoadRequestId,
         by: UserId,
         result_timeout: Duration,
-    ) -> Result<RowImage, StorageError> {
+    ) -> Result<ClaimedLoad, StorageError> {
         let now = self.now();
-        change(self, id, LoadRequestState::Claimed, |row| {
+        changed(self, id, LoadRequestState::Claimed, |row| {
             row.claimed_by = Some(by);
             row.claimed_at = Some(now);
             row.result_deadline = Some(after(now, result_timeout));

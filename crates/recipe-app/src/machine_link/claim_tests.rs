@@ -25,6 +25,8 @@ use crate::memory::fixtures::{
 use crate::memory::{JournalEntry, LockMode};
 use crate::ports::{Isolation, LinkPolicy, LoadRequestRow, OpenRequest};
 
+mod stored_deadline;
+
 /// The claim deadline of `pending`, in seconds after the start of the fixture.
 const CLAIM_DEADLINE: i64 = 60;
 

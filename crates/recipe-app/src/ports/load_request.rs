@@ -150,6 +150,19 @@ pub enum InsertedLoad {
     Existing(LoadRequestRow),
 }
 
+/// The answer of `LoadRequestRepository::claim_request`.
+///
+/// The type solves one problem: the answer of the claim must carry the `result_deadline` that the
+/// statement stored, not a value that the use case computes again. The row holds that value and
+/// the image is the after image for `RecipeLoadClaimed`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ClaimedLoad {
+    /// The row that the claim wrote.
+    pub row: LoadRequestRow,
+    /// The image of that row for `RecipeLoadClaimed`.
+    pub after: RowImage,
+}
+
 /// Repository of the `load_request` rows and of the reads that the load commands need.
 ///
 /// The port solves one problem: the five load commands need the locks, the writes, and the row
@@ -222,12 +235,13 @@ pub trait LoadRequestRepository: Send {
     /// Move a `pending` request to `claimed` by `by` (`ClaimLoadRequest`).
     ///
     /// The statement sets `claimed_by`, `claimed_at`, and `result_deadline = now() + result_timeout`.
+    /// The answer holds the written row, so the caller reads the stored `result_deadline` from it.
     async fn claim_request(
         &mut self,
         id: LoadRequestId,
         by: UserId,
         result_timeout: Duration,
-    ) -> Result<RowImage, StorageError>;
+    ) -> Result<ClaimedLoad, StorageError>;
 
     /// Move a `claimed` request to `released` and set `released_by` and `released_at` (`ReleaseRecipeLoad`).
     async fn release_request(

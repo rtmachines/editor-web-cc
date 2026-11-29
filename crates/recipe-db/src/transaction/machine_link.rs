@@ -13,7 +13,7 @@ use std::time::Duration;
 use async_trait::async_trait;
 use recipe_app::error::StorageError;
 use recipe_app::ports::{
-    InsertedLoad, LinkStateRow, LinkedRequest, LoadRequestRepository, LoadRequestRow,
+    ClaimedLoad, InsertedLoad, LinkStateRow, LinkedRequest, LoadRequestRepository, LoadRequestRow,
     LoadResultBody, Locked, MachineLinkReads, MachineLinkView, NewLoadRequest, RowImage,
     StoredOutcome,
 };
@@ -88,7 +88,7 @@ impl LoadRequestRepository for PgTransaction {
         id: LoadRequestId,
         by: UserId,
         result_timeout: Duration,
-    ) -> Result<RowImage, StorageError> {
+    ) -> Result<ClaimedLoad, StorageError> {
         requests::claim(&mut self.tx, id, by, result_timeout).await
     }
 
