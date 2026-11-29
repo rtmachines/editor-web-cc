@@ -325,7 +325,7 @@ async fn request_recipe_load_insert_conflict_names_the_effective_state_of_the_ri
         .await
         .unwrap();
 
-    assert_eq!(answer.row, rival);
-    assert_eq!(answer.state, EffectiveLoadRequestState::Expired);
+    assert_eq!(answer.request.row, rival);
+    assert_eq!(answer.request.state, EffectiveLoadRequestState::Expired);
     assert!(fixture.store.audit_entries().is_empty());
 }

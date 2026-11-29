@@ -11,7 +11,6 @@ use axum::extract::{Form, Path, State};
 use axum::response::{IntoResponse, Response};
 use recipe_app::machine_link::{RequestPolicy, RequestRecipeLoad, RequestRecipeLoadInput};
 use recipe_app::ports::LinkPolicy;
-use recipe_app::recipe::{GetRecipe, GetRecipeInput};
 use recipe_domain::machine_link::{EffectiveLoadRequestState, LoadRequestId};
 use recipe_domain::plant::MachineCode;
 use recipe_domain::recipe::ReferenceNumber;
@@ -23,7 +22,6 @@ use crate::error::{FieldReason, WebError};
 use crate::pages::machines::link_panel::{StateBadge, request_state_badge};
 use crate::pages::render::{render, see_other_path};
 use crate::pages::request::PageRequest;
-use crate::pages::saved_notice::saved_notice;
 use crate::pages::texts::Texts;
 use crate::state::WebState;
 
@@ -90,32 +88,11 @@ fn requested_load(
     }
 }
 
-/// Read the code of the machine of the recipe, for the answer of a success.
-///
-/// The function solves one problem: the stored request holds only the id of its machine, and the
-/// answer needs the code for the link and for the button of the fresh form. The read stands
-/// before the command, so no read follows the commit. The read never replaces the answer of the
-/// command: its error only leaves the answer without the code.
-async fn machine_code_of(
-    state: &WebState,
-    request: &PageRequest,
-    reference: &ReferenceNumber,
-) -> Result<MachineCode, WebError> {
-    let input = GetRecipeInput {
-        reference: reference.clone(),
-        page: 0,
-    };
-    let view = GetRecipe::new(state.identity().app().clone())
-        .execute(request.auth()?.user(), &request.meta(), input)
-        .await?;
-    Ok(view.machine.code())
-}
-
 /// `POST /recipes/{ref}/versions/{n}/load`: ask the adapter to load the version into its machine.
 ///
 /// The route answers `200` with `#version-load` for an HTMX request and `303` to the machine page
-/// for a request without HTMX. When the read of the machine code failed before the command and the
-/// command then committed, the route answers with the notice of ADR-0163.
+/// for a request without HTMX. The code of the machine comes from the answer of the command, so no
+/// read follows the commit.
 ///
 /// # Errors
 ///
@@ -134,38 +111,24 @@ pub(crate) async fn load(
         number,
         request_id: fields.request_id()?,
     };
-    let code = machine_code_of(&state, &request, &reference).await;
-    let stored = RequestRecipeLoad::new(
+    let answer = RequestRecipeLoad::new(
         state.identity().app().clone(),
         LinkPolicy::default(),
         RequestPolicy::default(),
     )
     .execute(request.auth()?.user(), &request.meta(), input)
     .await?;
+    let (code, stored) = (answer.machine, answer.request);
     let t = Texts::new(state.bundles(), request.lang());
-    let code = match code {
-        Ok(code) => code,
-        Err(fault) => {
-            let href = format!("/machines/by-id/{}", stored.row.machine);
-            return saved_notice(
-                request.is_htmx(),
-                request.request_id(),
-                t,
-                &fault,
-                &href,
-                None,
-            );
-        }
-    };
     if !request.is_htmx() {
         return see_other_path(&format!("/machines/{code}"), request.request_id(), []);
     }
     let target = (&reference, number);
     let mut form = LoadForm::fresh(t, &request, target, code)?;
     form.requested = Some(Box::new(requested_load(t, stored.state, target, code)));
-    let answer = LoadAnswer {
+    let page = LoadAnswer {
         t,
         load: LoadPart::Form(form),
     };
-    Ok(render(&answer, request.request_id())?.into_response())
+    Ok(render(&page, request.request_id())?.into_response())
 }

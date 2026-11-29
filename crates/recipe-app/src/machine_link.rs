@@ -46,5 +46,5 @@ pub use get::{
 pub use release::{ReleaseRecipeLoad, ReleaseRecipeLoadInput, ReleaseRecipeLoadOutput};
 pub use report::{ReportMachineState, ReportMachineStateInput};
 pub use request::{RequestPolicy, RequestRecipeLoad, RequestRecipeLoadInput};
-pub use request_check::{Loadability, RequestCheck, VersionCheck};
+pub use request_check::{LoadRequestAnswer, Loadability, RequestCheck, VersionCheck};
 pub use result::{ReportLoadResult, ReportLoadResultInput};

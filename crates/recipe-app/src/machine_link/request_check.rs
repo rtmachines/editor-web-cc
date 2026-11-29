@@ -5,7 +5,7 @@
 
 use recipe_domain::export::ExportStatus;
 use recipe_domain::machine_link::LinkError;
-use recipe_domain::plant::{Machine, MachineId};
+use recipe_domain::plant::{Machine, MachineCode, MachineId};
 use recipe_domain::recipe::{Recipe, RecipeId, RecipeVersionId, ReferenceNumber, VersionState};
 
 use super::get::EffectiveLoadRequest;
@@ -28,6 +28,19 @@ pub enum Loadability {
     Loadable,
     /// The document v1 of the version has `loadable = false`: a rule fault or a `Utf8` machine.
     NotLoadable,
+}
+
+/// The answer of `RequestRecipeLoad`: the request with its effective state and the machine code.
+///
+/// The type solves one problem: the route needs the code of the machine for the link to the machine
+/// page and for the fresh form, and the row holds only the `MachineId`. The command reads the
+/// machine anyway, so the code costs no extra read after the commit.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LoadRequestAnswer {
+    /// The stored request and its effective state.
+    pub request: EffectiveLoadRequest,
+    /// The code of the machine of the recipe.
+    pub machine: MachineCode,
 }
 
 /// What the check found for a new `load_request_id`.
@@ -69,7 +82,7 @@ pub enum RequestCheck {
     /// The id is known and names the same machine, recipe, and version. Rule 1 answers with the
     /// stored request and its effective state at `now()` of the read. The stage took no permit and
     /// ran no check.
-    Stored(Box<EffectiveLoadRequest>),
+    Stored(Box<LoadRequestAnswer>),
     /// The id is new. The transaction of the command applies rules 3 to 7 with this result.
     New(VersionCheck),
 }
@@ -82,8 +95,8 @@ pub(super) struct Resolved {
     pub(super) target: Target,
     /// The state of the version at the read.
     pub(super) state: VersionState,
-    /// The machine, read only for an `Approved` version of a new id.
-    pub(super) machine: Option<Machine>,
+    /// The machine of the recipe.
+    pub(super) machine: Machine,
 }
 
 /// The version that the URL names.
@@ -95,10 +108,11 @@ pub(super) struct Target {
     pub(super) machine: MachineId,
 }
 
-/// Read the `load_request_id` and resolve the URL in one `ReadOnly` transaction.
+/// Read the `load_request_id`, resolve the URL, and read the machine in one `ReadOnly` transaction.
 ///
 /// The function solves one problem: a known id must give its answer at once, before a permit or a
-/// check. The transaction ends when the function returns.
+/// check. The answer names the code of the machine, so the machine read belongs to every path. The
+/// transaction ends when the function returns.
 ///
 /// # Errors
 ///
@@ -130,19 +144,14 @@ pub(super) async fn resolve(
         Err(_) if stored.is_some() => return Err(LinkError::LoadRequestIdInUse.into()),
         Err(error) => return Err(error),
     };
-    let machine = if stored.is_none() && state == VersionState::Approved {
-        let id = target.machine;
-        let found = tx
-            .plant()
-            .machine_by_id(id)
-            .await?
-            .ok_or_else(|| AppError::NotFound {
-                entity: Missing::MachineId(id),
-            })?;
-        Some(found)
-    } else {
-        None
-    };
+    let id = target.machine;
+    let machine = tx
+        .plant()
+        .machine_by_id(id)
+        .await?
+        .ok_or_else(|| AppError::NotFound {
+            entity: Missing::MachineId(id),
+        })?;
     Ok(Resolved {
         stored,
         target,
