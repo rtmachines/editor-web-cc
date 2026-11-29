@@ -39,6 +39,11 @@ const PASSWORD_PATH = '/me/password';
 const REDIRECT_TIMEOUT_MS = 10_000;
 /** The status that the proxy gives when the server is down (api.md 5.1). */
 const BAD_GATEWAY = 502;
+/** The status of a poll answer that has no body and carries only `HX-Redirect`. */
+const NO_CONTENT = 204;
+
+/** The form of the password page. It exists only when the page rendered. */
+const PASSWORD_FORM = '#password-form';
 
 /** The status part of the link panel. */
 const PANEL = '#machine-link-panel';
@@ -221,7 +226,7 @@ test.describe('passive element of the link panel', () => {
     const code = await createMachine(context);
     await openWithStoppedClock(page, code);
     const server = await answerPolls(page, code, (route) =>
-      route.fulfill({ status: 204, headers: { 'HX-Redirect': PASSWORD_PATH } }),
+      route.fulfill({ status: NO_CONTENT, headers: { 'HX-Redirect': PASSWORD_PATH } }),
     );
 
     // The new page can end a `page.evaluate`, so the test does not use `firePollAndSettle`.
@@ -230,7 +235,7 @@ test.describe('passive element of the link panel', () => {
       timeout: REDIRECT_TIMEOUT_MS,
     });
 
-    expect(new URL(page.url()).pathname, 'the page loads the password form').toBe(PASSWORD_PATH);
+    await expect(page.locator(PASSWORD_FORM), 'the page renders the password form').toBeVisible();
     expect(server.polls(), 'the page sent one poll').toBe(1);
   });
 });
