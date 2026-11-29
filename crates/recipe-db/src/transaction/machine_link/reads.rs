@@ -1,0 +1,138 @@
+//! The read of `GetMachineLink` (task 5.9, `data-model.md` sections 3.19, 3.20, and 6, design D6).
+//!
+//! One statement reads the link state, the active request, the last finished request, and the
+//! approved hash of the loaded recipe. A statement sees one snapshot at `READ COMMITTED`, so the
+//! four parts agree. The finish times use `now()` of the transaction, as the effective states do.
+
+use recipe_app::error::StorageError;
+use recipe_app::ports::{LinkStateRow, LoadRequestRow, LoadedLookup, MachineLinkView};
+use recipe_domain::export::Sha256;
+use recipe_domain::plant::MachineId;
+use recipe_domain::timestamp::Timestamp;
+use sqlx::postgres::PgRow;
+use sqlx::{PgConnection, Row as _};
+use time::OffsetDateTime;
+use uuid::Uuid;
+
+use super::requests::{LinkRecord, link_row};
+use super::rows::{RequestRecord, prefixed_columns};
+use crate::error::{corrupt, map_error};
+
+/// The finish time of a request at `now()` (`domain-model.md` section 2.5). It is `NULL` for an
+/// active request, also for a `pending` request before its `claim_deadline`.
+macro_rules! finished_at {
+    () => {
+        "CASE r.state \
+             WHEN 'pending' THEN CASE WHEN now() >= r.claim_deadline THEN r.claim_deadline END \
+             WHEN 'succeeded' THEN r.reported_at \
+             WHEN 'failed' THEN r.reported_at \
+             WHEN 'cancelled' THEN r.ended_at \
+             WHEN 'expired' THEN r.ended_at \
+             WHEN 'released' THEN r.released_at \
+         END"
+    };
+}
+
+/// The read. `$1` is the machine.
+///
+/// - `l` is the link state, and `a` is the request in the stored state `pending` or `claimed`.
+/// - `f` is the last finished request. The order is the latest finish time, then the later
+///   `requested_at`, then the higher `id`. A `pending` request past its deadline counts as finished.
+/// - `k` is the recipe of the machine with the reference that the link reports as loaded, with the
+///   stored hash of its approved version. A recipe in the table is known, also when it is archived.
+const MACHINE_LINK: &str = concat!(
+    "SELECT now() AS read_at, \
+     l.machine_id AS l_machine_id, l.state AS l_state, l.run_id AS l_run_id, l.seq AS l_seq, \
+     l.loaded_reference AS l_loaded_reference, l.loaded_version AS l_loaded_version, \
+     l.loaded_sha256 AS l_loaded_sha256, l.reported_by AS l_reported_by, \
+     l.received_at AS l_received_at, ",
+    prefixed_columns!("a", "a_"),
+    ", ",
+    prefixed_columns!("f", "f_"),
+    ", k.recipe_id AS k_recipe_id, k.approved_sha256 AS k_approved_sha256 \
+     FROM (SELECT 1) AS one \
+     LEFT JOIN machine_link_state l ON l.machine_id = $1 \
+     LEFT JOIN load_request a ON a.machine_id = $1 AND a.state IN ('pending', 'claimed') \
+     LEFT JOIN LATERAL ( \
+         SELECT r.* FROM ( \
+             SELECT r.*, ",
+    finished_at!(),
+    " AS finished_at FROM load_request r WHERE r.machine_id = $1 \
+         ) r \
+         WHERE r.finished_at IS NOT NULL \
+         ORDER BY r.finished_at DESC, r.requested_at DESC, r.id DESC LIMIT 1 \
+     ) f ON TRUE \
+     LEFT JOIN LATERAL ( \
+         SELECT rc.id AS recipe_id, ( \
+             SELECT v.content_sha256 FROM recipe_version v \
+             WHERE v.recipe_id = rc.id AND v.status = 'approved' AND v.deleted_at IS NULL \
+         ) AS approved_sha256 \
+         FROM recipe rc \
+         WHERE rc.machine_id = $1 AND rc.reference_number = l.loaded_reference \
+     ) k ON TRUE"
+);
+
+/// Build the link state of the columns that the statement named with the prefix `l_`.
+fn link_state(row: &PgRow) -> Result<Option<LinkStateRow>, StorageError> {
+    let Some(machine_id) = row
+        .try_get::<Option<Uuid>, _>("l_machine_id")
+        .map_err(map_error)?
+    else {
+        return Ok(None);
+    };
+    let record = LinkRecord {
+        machine_id,
+        state: row.try_get("l_state").map_err(map_error)?,
+        run_id: row.try_get("l_run_id").map_err(map_error)?,
+        seq: row.try_get("l_seq").map_err(map_error)?,
+        loaded_reference: row.try_get("l_loaded_reference").map_err(map_error)?,
+        loaded_version: row.try_get("l_loaded_version").map_err(map_error)?,
+        loaded_sha256: row.try_get("l_loaded_sha256").map_err(map_error)?,
+        reported_by: row.try_get("l_reported_by").map_err(map_error)?,
+        received_at: row.try_get("l_received_at").map_err(map_error)?,
+    };
+    link_row(record).map(Some)
+}
+
+/// Build the request of the columns that the statement named with `prefix`.
+fn request(row: &PgRow, prefix: &str) -> Result<Option<LoadRequestRow>, StorageError> {
+    RequestRecord::from_prefixed(row, prefix)
+        .map_err(map_error)?
+        .map(RequestRecord::into_row)
+        .transpose()
+}
+
+/// Build what the editor knows about the loaded recipe from the columns `k_*`.
+fn loaded_lookup(row: &PgRow) -> Result<LoadedLookup, StorageError> {
+    let recipe: Option<Uuid> = row.try_get("k_recipe_id").map_err(map_error)?;
+    if recipe.is_none() {
+        return Ok(LoadedLookup::UnknownRecipe);
+    }
+    let hash: Option<String> = row.try_get("k_approved_sha256").map_err(map_error)?;
+    let approved_sha256 = hash
+        .as_deref()
+        .map(Sha256::parse)
+        .transpose()
+        .map_err(|error| corrupt("recipe_version", error))?;
+    Ok(LoadedLookup::Known { approved_sha256 })
+}
+
+/// Read the view of one machine with one statement.
+pub(super) async fn machine_link(
+    connection: &mut PgConnection,
+    machine: MachineId,
+) -> Result<MachineLinkView, StorageError> {
+    let row = sqlx::query(MACHINE_LINK)
+        .bind(*machine.as_uuid())
+        .fetch_one(connection)
+        .await
+        .map_err(map_error)?;
+    let read_at: OffsetDateTime = row.try_get("read_at").map_err(map_error)?;
+    Ok(MachineLinkView {
+        read_at: Timestamp::from(read_at),
+        link: link_state(&row)?,
+        active: request(&row, "a_")?,
+        last_finished: request(&row, "f_")?,
+        loaded_lookup: loaded_lookup(&row)?,
+    })
+}

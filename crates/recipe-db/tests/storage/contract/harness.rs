@@ -9,8 +9,8 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use recipe_app::ports::{
-    AttemptId, Isolation, LoginAttemptStore, NewUser, NonEmpty, RowImage, SecurityEventSink,
-    SessionStore, Transaction, UnitOfWork,
+    AttemptId, Isolation, LoginAttemptStore, MachineLinkStore, NewUser, NonEmpty, RowImage,
+    SecurityEventSink, SessionStore, Transaction, UnitOfWork,
 };
 use recipe_domain::audit::{
     AuditContext, AuditEntry, AuditTarget, RequestId, RowAction, RowChange,
@@ -85,6 +85,9 @@ pub trait Harness: Send + Sync {
 
     /// The `SecurityEventSink` of the adapter. `AuditReads::security_events` reads its rows.
     fn security_events(&self) -> Arc<dyn SecurityEventSink>;
+
+    /// The pool-level `MachineLinkStore` of the adapter (task 5.1). Its `record` seeds the link state.
+    fn machine_link_store(&self) -> Arc<dyn MachineLinkStore>;
 
     /// Insert attempts with a fixed time: `ages[i]` seconds before the time of the adapter.
     ///

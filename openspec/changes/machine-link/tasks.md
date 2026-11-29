@@ -294,7 +294,7 @@ Marks: `[opus]` is new normative text (Opus). `[sonnet]` is a Sonnet task. `[mec
   - Red test: a live `pending` request gives `cancelled` with `RecipeLoadCancelled` and `MachineArchived` in one commit. An overdue one gives `expired` with `RecipeLoadExpired` and `MachineArchived`.
   - Red test: a failed audit insert, with a live and with an overdue `pending` request, leaves the machine live and the request `pending`.
   - Check: `cargo test -p recipe-db --all-features --locked archive_machine`.
-- [ ] 5.9 (recipe-db) [sonnet] Implement the read of `GetMachineLink` as one statement in `READ COMMITTED READ ONLY`.
+- [x] 5.9 (recipe-db) [sonnet] Implement the read of `GetMachineLink` as one statement in `READ COMMITTED READ ONLY`.
   - Red test: the read gives the row, the active request, the last finished request of D6, and the approved hash of the loaded recipe.
   - Red test: a late result of an older request after a newer active request gives both requests. Two finished requests and one lazy expiry give the expiry as the last one.
   - Check: `cargo test -p recipe-db --all-features --locked machine_link_read`.

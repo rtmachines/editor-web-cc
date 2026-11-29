@@ -11,6 +11,8 @@ use recipe_domain::plant::MachineId;
 use recipe_domain::recipe::RecipeVersionId;
 use recipe_domain::timestamp::Timestamp;
 use serde_json::Value;
+use sqlx::Row as _;
+use sqlx::postgres::PgRow;
 use time::OffsetDateTime;
 use uuid::Uuid;
 
@@ -29,6 +31,106 @@ macro_rules! columns {
     };
 }
 pub(super) use columns;
+
+/// Write the columns of `RequestRecord` of the table alias `$alias`, each renamed with `$prefix`.
+///
+/// A statement that returns several requests in one row needs distinct names. The reader
+/// `RequestRecord::from_prefixed` takes them back.
+macro_rules! prefixed_columns {
+    ($alias:literal, $prefix:literal) => {
+        concat!(
+            $alias,
+            ".id AS ",
+            $prefix,
+            "id, ",
+            $alias,
+            ".machine_id AS ",
+            $prefix,
+            "machine_id, ",
+            $alias,
+            ".recipe_version_id AS ",
+            $prefix,
+            "recipe_version_id, ",
+            $alias,
+            ".content_sha256 AS ",
+            $prefix,
+            "content_sha256, ",
+            $alias,
+            ".requested_by AS ",
+            $prefix,
+            "requested_by, ",
+            $alias,
+            ".requested_at AS ",
+            $prefix,
+            "requested_at, ",
+            $alias,
+            ".claim_deadline AS ",
+            $prefix,
+            "claim_deadline, ",
+            $alias,
+            ".state AS ",
+            $prefix,
+            "state, ",
+            $alias,
+            ".claimed_by AS ",
+            $prefix,
+            "claimed_by, ",
+            $alias,
+            ".claimed_at AS ",
+            $prefix,
+            "claimed_at, ",
+            $alias,
+            ".result_deadline AS ",
+            $prefix,
+            "result_deadline, ",
+            $alias,
+            ".ended_at AS ",
+            $prefix,
+            "ended_at, ",
+            $alias,
+            ".released_by AS ",
+            $prefix,
+            "released_by, ",
+            $alias,
+            ".released_at AS ",
+            $prefix,
+            "released_at, ",
+            $alias,
+            ".reported_at AS ",
+            $prefix,
+            "reported_at, ",
+            $alias,
+            ".received_outcome AS ",
+            $prefix,
+            "received_outcome, ",
+            $alias,
+            ".received_sha256 AS ",
+            $prefix,
+            "received_sha256, ",
+            $alias,
+            ".received_reason AS ",
+            $prefix,
+            "received_reason, ",
+            $alias,
+            ".received_written AS ",
+            $prefix,
+            "received_written, ",
+            $alias,
+            ".vendor_code AS ",
+            $prefix,
+            "vendor_code, ",
+            $alias,
+            ".reason AS ",
+            $prefix,
+            "reason, ",
+            $alias,
+            ".written AS ",
+            $prefix,
+            "written"
+        )
+    };
+}
+pub(super) use prefixed_columns;
 
 /// The stored columns of a request, as the statements return them.
 #[derive(sqlx::FromRow)]
@@ -128,6 +230,40 @@ fn stored_outcome(
 }
 
 impl RequestRecord {
+    /// Read the request of the columns that `prefixed_columns!` wrote with `prefix`.
+    ///
+    /// An outer join that finds no request gives `NULL` in `id`, and the result is `None`.
+    pub(super) fn from_prefixed(row: &PgRow, prefix: &str) -> Result<Option<Self>, sqlx::Error> {
+        let column = |name: &str| format!("{prefix}{name}");
+        let Some(id) = row.try_get::<Option<Uuid>, _>(column("id").as_str())? else {
+            return Ok(None);
+        };
+        Ok(Some(Self {
+            id,
+            machine_id: row.try_get(column("machine_id").as_str())?,
+            recipe_version_id: row.try_get(column("recipe_version_id").as_str())?,
+            content_sha256: row.try_get(column("content_sha256").as_str())?,
+            requested_by: row.try_get(column("requested_by").as_str())?,
+            requested_at: row.try_get(column("requested_at").as_str())?,
+            claim_deadline: row.try_get(column("claim_deadline").as_str())?,
+            state: row.try_get(column("state").as_str())?,
+            claimed_by: row.try_get(column("claimed_by").as_str())?,
+            claimed_at: row.try_get(column("claimed_at").as_str())?,
+            result_deadline: row.try_get(column("result_deadline").as_str())?,
+            ended_at: row.try_get(column("ended_at").as_str())?,
+            released_by: row.try_get(column("released_by").as_str())?,
+            released_at: row.try_get(column("released_at").as_str())?,
+            reported_at: row.try_get(column("reported_at").as_str())?,
+            received_outcome: row.try_get(column("received_outcome").as_str())?,
+            received_sha256: row.try_get(column("received_sha256").as_str())?,
+            received_reason: row.try_get(column("received_reason").as_str())?,
+            received_written: row.try_get(column("received_written").as_str())?,
+            vendor_code: row.try_get(column("vendor_code").as_str())?,
+            reason: row.try_get(column("reason").as_str())?,
+            written: row.try_get(column("written").as_str())?,
+        }))
+    }
+
     /// Build the row of the port. The domain parsers check each column again.
     pub(super) fn into_row(self) -> Result<LoadRequestRow, StorageError> {
         let state = LoadRequestState::parse(&self.state).map_err(|error| corrupt(TABLE, error))?;

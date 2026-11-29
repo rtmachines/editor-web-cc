@@ -102,16 +102,16 @@ const BY_ID: &str = concat!("SELECT ", columns!(), " FROM load_request WHERE id 
 
 /// The columns of a link state row.
 #[derive(sqlx::FromRow)]
-struct LinkRecord {
-    machine_id: Uuid,
-    state: String,
-    run_id: Uuid,
-    seq: i64,
-    loaded_reference: Option<String>,
-    loaded_version: Option<i32>,
-    loaded_sha256: Option<String>,
-    reported_by: Uuid,
-    received_at: OffsetDateTime,
+pub(super) struct LinkRecord {
+    pub(super) machine_id: Uuid,
+    pub(super) state: String,
+    pub(super) run_id: Uuid,
+    pub(super) seq: i64,
+    pub(super) loaded_reference: Option<String>,
+    pub(super) loaded_version: Option<i32>,
+    pub(super) loaded_sha256: Option<String>,
+    pub(super) reported_by: Uuid,
+    pub(super) received_at: OffsetDateTime,
 }
 
 /// Build the loaded recipe of the three `loaded_*` columns. The table checks that all are set or none.
@@ -132,7 +132,7 @@ fn loaded_recipe(record: &LinkRecord) -> Result<Option<LoadedRecipe>, StorageErr
 }
 
 /// Build the row of the port from a link state record.
-fn link_row(record: LinkRecord) -> Result<LinkStateRow, StorageError> {
+pub(super) fn link_row(record: LinkRecord) -> Result<LinkStateRow, StorageError> {
     Ok(LinkStateRow {
         machine: MachineId::from(record.machine_id),
         state: MachineState::parse(&record.state).map_err(|error| corrupt(LINK_TABLE, error))?,

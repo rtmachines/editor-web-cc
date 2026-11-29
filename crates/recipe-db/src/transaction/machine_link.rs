@@ -1,8 +1,9 @@
 //! Adapters of the load request ports (tasks 3.1 and 5.4 to 5.9 of `machine-link`).
 //!
 //! The methods of tasks 5.4 to 5.6 live in `requests`. The method of task 5.7 lives in `results`.
-//! The other methods return a storage error until the task that its doc line names writes the SQL.
+//! The read of task 5.9 lives in `reads`.
 
+mod reads;
 mod requests;
 mod results;
 mod rows;
@@ -22,24 +23,6 @@ use recipe_domain::recipe::RecipeId;
 use recipe_domain::timestamp::Timestamp;
 
 use super::PgTransaction;
-
-/// The cause of a storage error for a method that no task has written yet.
-///
-/// The type solves one problem: a placeholder must fail with a cause that names the task.
-#[derive(Debug, thiserror::Error)]
-#[error("the adapter method is not written yet: task {task} of machine-link")]
-pub(crate) struct NotWritten {
-    /// The number of the task in `tasks.md` that writes the method.
-    pub(crate) task: &'static str,
-}
-
-/// Build the storage error of a method that no task has written yet.
-pub(crate) fn not_written(task: &'static str) -> StorageError {
-    StorageError::Other {
-        sqlstate: None,
-        source: Box::new(NotWritten { task }),
-    }
-}
 
 #[async_trait]
 impl LoadRequestRepository for PgTransaction {
@@ -127,9 +110,8 @@ impl LoadRequestRepository for PgTransaction {
 
 #[async_trait]
 impl MachineLinkReads for PgTransaction {
-    /// Placeholder until task 5.9.
-    async fn machine_link(&mut self, _machine: MachineId) -> Result<MachineLinkView, StorageError> {
-        Err(not_written("5.9"))
+    async fn machine_link(&mut self, machine: MachineId) -> Result<MachineLinkView, StorageError> {
+        reads::machine_link(&mut self.tx, machine).await
     }
 
     async fn load_request(
