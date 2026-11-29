@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use recipe_domain::export::{
     DocumentFacts, ExportError, ExportHeader, ExportStatus, HashedBody, ScopeBody, ScopeFacts,
-    Sha256, check_version_parameters,
+    Sha256, check_version_parameters, v1_loadable_of,
 };
 use recipe_domain::identity::Login;
 use recipe_domain::plant::{
@@ -86,7 +86,7 @@ impl BodyRows {
     /// Returns `E-DB-008` when a stored part breaks the earlier rule set (ADR-0119 (k)).
     pub(crate) fn v1_loadable(&self, status: ExportStatus) -> Result<bool, StorageError> {
         let has_rule_fault = find_rule_fault(self)?;
-        Ok(status.loadable() && !has_rule_fault && self.string_encoding == StringEncoding::Latin1)
+        Ok(v1_loadable_of(status, has_rule_fault, self.string_encoding))
     }
 }
 

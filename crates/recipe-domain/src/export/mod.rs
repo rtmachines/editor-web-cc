@@ -23,6 +23,7 @@ pub use body::{ExportHeader, HashedBody};
 pub use error::ExportError;
 pub use facts::{
     DocumentFacts, ExportStatus, SCHEMA_VERSION, SCOPE_SCHEMA_VERSION, ScopeFacts, utc_text,
+    v1_loadable_of,
 };
 pub use listing::{ExportableRecipe, ExportableRecipes};
 pub use parameters::{LimitEntry, OrderedValue, ParameterEntry};
