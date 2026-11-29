@@ -36,7 +36,8 @@ mod result_tests;
 pub use cancel::{CancelRecipeLoad, CancelRecipeLoadInput, CancelRecipeLoadOutput};
 pub use claim::{ClaimLoadRequest, ClaimLoadRequestInput};
 pub use get::{
-    EffectiveLoadRequest, GetMachineLink, GetMachineLinkInput, LoadedComparison, MachineLinkStatus,
+    EffectiveLoadRequest, GetMachineLink, GetMachineLinkInput, LinkRequest, LoadedComparison,
+    MachineLinkStatus,
 };
 pub use release::{ReleaseRecipeLoad, ReleaseRecipeLoadInput, ReleaseRecipeLoadOutput};
 pub use report::{ReportMachineState, ReportMachineStateInput};

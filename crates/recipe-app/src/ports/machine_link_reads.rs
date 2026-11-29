@@ -4,6 +4,7 @@ use async_trait::async_trait;
 use recipe_domain::export::Sha256;
 use recipe_domain::machine_link::LoadRequestId;
 use recipe_domain::plant::MachineId;
+use recipe_domain::recipe::ReferenceNumber;
 use recipe_domain::timestamp::Timestamp;
 
 use super::{LinkStateRow, LoadRequestRow};
@@ -24,6 +25,21 @@ pub enum LoadedLookup {
     },
 }
 
+/// A load request with the reference number and the version number of the version that it loads.
+///
+/// The type solves one problem: the panel names a request by recipe and version number
+/// (`design-system.md` section 10.15), and the row holds only the id of the version. The read joins
+/// the recipe and the version in its one statement, so the three values travel together.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LinkedRequest {
+    /// The stored row.
+    pub row: LoadRequestRow,
+    /// The reference number of the recipe of the loaded version.
+    pub reference: ReferenceNumber,
+    /// The number of the loaded version, from 1 to `i32::MAX`.
+    pub version_number: u32,
+}
+
 /// The snapshot that `GetMachineLink` reads in one statement.
 ///
 /// The type solves one problem: the link state, the active request, and the last finished request
@@ -35,9 +51,9 @@ pub struct MachineLinkView {
     /// The stored link state, or `None` when the machine has no row.
     pub link: Option<LinkStateRow>,
     /// The request in the stored state `pending` or `claimed`. The use case computes its effective state.
-    pub active: Option<LoadRequestRow>,
+    pub active: Option<LinkedRequest>,
     /// The last finished request of design D6 at `read_at`, also an overdue `pending` request.
-    pub last_finished: Option<LoadRequestRow>,
+    pub last_finished: Option<LinkedRequest>,
     /// What the editor knows about the recipe in `link`.
     pub loaded_lookup: LoadedLookup,
 }

@@ -77,7 +77,7 @@ pub use machine_link::{
     EntryOutcome, EntryRefusal, EntryResult, LinkPolicy, LinkStateRow, LoadedRecipe,
     MachineLinkStore, OpenRequest, StatusEntry, StatusReport,
 };
-pub use machine_link_reads::{LoadedLookup, MachineLinkReads, MachineLinkView};
+pub use machine_link_reads::{LinkedRequest, LoadedLookup, MachineLinkReads, MachineLinkView};
 pub use maintenance::MaintenanceStore;
 pub use nonempty::NonEmpty;
 #[cfg(any(test, feature = "memory"))]

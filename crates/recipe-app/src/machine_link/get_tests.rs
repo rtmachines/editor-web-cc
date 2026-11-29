@@ -204,8 +204,8 @@ async fn get_machine_link_a_claimed_request_after_its_deadline_gives_unknown() {
     let status = read(&fixture).await;
 
     let active = status.active.expect("an unknown request is active");
-    assert_eq!(active.state, EffectiveLoadRequestState::Unknown);
-    assert_eq!(active.row.id, LoadRequestId::from(uuid(7)));
+    assert_eq!(active.request.state, EffectiveLoadRequestState::Unknown);
+    assert_eq!(active.request.row.id, LoadRequestId::from(uuid(7)));
     assert!(status.last_finished.is_none());
 }
 
@@ -216,7 +216,7 @@ async fn get_machine_link_a_claimed_request_before_its_deadline_is_claimed() {
     let status = read(&fixture).await;
 
     assert_eq!(
-        status.active.map(|active| active.state),
+        status.active.map(|active| active.request.state),
         Some(EffectiveLoadRequestState::Claimed)
     );
 }
@@ -228,7 +228,7 @@ async fn get_machine_link_a_pending_request_before_its_deadline_is_active() {
     let status = read(&fixture).await;
 
     assert_eq!(
-        status.active.map(|active| active.state),
+        status.active.map(|active| active.request.state),
         Some(EffectiveLoadRequestState::Pending)
     );
     assert!(status.last_finished.is_none());
@@ -245,8 +245,30 @@ async fn get_machine_link_an_overdue_pending_request_is_finished_and_not_active(
     let finished = status
         .last_finished
         .expect("an overdue request is finished");
-    assert_eq!(finished.state, EffectiveLoadRequestState::Expired);
-    assert_eq!(finished.row.id, LoadRequestId::from(uuid(7)));
+    assert_eq!(finished.request.state, EffectiveLoadRequestState::Expired);
+    assert_eq!(finished.request.row.id, LoadRequestId::from(uuid(7)));
+}
+
+#[tokio::test]
+async fn get_machine_link_names_the_reference_number_and_the_version_number_of_each_request() {
+    let fixture = world();
+    fixture.store.seed_load_request(&pending(7));
+    advance(&fixture, 50);
+    let overdue = read(&fixture).await;
+    let finished = overdue
+        .last_finished
+        .expect("an overdue request is finished");
+    assert_eq!(finished.reference, reference("R1"));
+    assert_eq!(finished.version_number, 1);
+
+    let fixture = world();
+    fixture.store.seed_load_request(&claimed(8, at(1)));
+    let active = read(&fixture)
+        .await
+        .active
+        .expect("a claimed request is active");
+    assert_eq!(active.reference, reference("R1"));
+    assert_eq!(active.version_number, 1);
 }
 
 #[tokio::test]

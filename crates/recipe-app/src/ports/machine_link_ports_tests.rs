@@ -21,7 +21,7 @@ use time::OffsetDateTime;
 use uuid::Uuid;
 
 use super::{
-    EntryOutcome, EntryRefusal, EntryResult, InsertedLoad, LinkPolicy, LinkStateRow,
+    EntryOutcome, EntryRefusal, EntryResult, InsertedLoad, LinkPolicy, LinkStateRow, LinkedRequest,
     LoadRequestRepository, LoadRequestRow, LoadResultBody, LoadedLookup, LoadedRecipe, Locked,
     MachineLinkReads, MachineLinkStore, MachineLinkView, NewLoadRequest, OpenRequest, RowImage,
     SessionLimits, SessionRow, SessionStore, StatusEntry, StatusReport, StoredOutcome,
@@ -362,7 +362,11 @@ impl MachineLinkReads for ReadsStub {
         Ok(MachineLinkView {
             read_at: instant(120),
             link: Some(link_row()),
-            active: Some(pending_row()),
+            active: Some(LinkedRequest {
+                row: pending_row(),
+                reference: ReferenceNumber::parse("R-1").unwrap(),
+                version_number: 3,
+            }),
             last_finished: None,
             loaded_lookup: LoadedLookup::UnknownRecipe,
         })

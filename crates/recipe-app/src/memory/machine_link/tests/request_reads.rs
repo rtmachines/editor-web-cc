@@ -57,7 +57,7 @@ async fn last_finished_id(
         .await
         .unwrap()
         .last_finished
-        .map(|row| row.id)
+        .map(|linked| linked.row.id)
 }
 
 #[tokio::test]
@@ -117,8 +117,16 @@ async fn machine_link_memory_requests_the_view_names_the_active_and_the_last_fin
     let view = tx.machine_link(mid(1)).await.unwrap();
 
     assert_eq!(view.link.map(|row| row.machine), Some(mid(1)));
-    assert_eq!(view.active, Some(live));
-    assert_eq!(view.last_finished.map(|row| row.id), Some(load_id(8)));
+    let active = view.active.expect("the pending request is active");
+    assert_eq!(active.row, live);
+    assert_eq!(active.reference, reference("R1"));
+    assert_eq!(active.version_number, 1);
+    let finished = view
+        .last_finished
+        .expect("the cancelled request is finished");
+    assert_eq!(finished.row.id, load_id(8));
+    assert_eq!(finished.reference, reference("R1"));
+    assert_eq!(finished.version_number, 1);
 }
 
 #[tokio::test]
@@ -136,8 +144,8 @@ async fn machine_link_memory_requests_an_overdue_pending_request_is_active_and_l
 
     let view = tx.machine_link(mid(1)).await.unwrap();
 
-    assert_eq!(view.active, Some(overdue.clone()));
-    assert_eq!(view.last_finished, Some(overdue));
+    assert_eq!(view.active.map(|linked| linked.row), Some(overdue.clone()));
+    assert_eq!(view.last_finished.map(|linked| linked.row), Some(overdue));
 }
 
 #[tokio::test]

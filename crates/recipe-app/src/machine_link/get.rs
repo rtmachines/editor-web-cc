@@ -4,13 +4,15 @@ use recipe_domain::machine_link::{
     EffectiveLinkState, EffectiveLoadRequestState, effective_link_state,
 };
 use recipe_domain::plant::MachineId;
+use recipe_domain::recipe::ReferenceNumber;
 use recipe_domain::timestamp::Timestamp;
 
 use crate::auth::{CurrentUser, Operation, RequestMeta, authorize};
 use crate::context::{AppContext, UseCase};
 use crate::error::{AppError, StorageError};
 use crate::ports::{
-    Isolation, LinkPolicy, LinkStateRow, LoadRequestRow, LoadedLookup, MachineLinkView,
+    Isolation, LinkPolicy, LinkStateRow, LinkedRequest, LoadRequestRow, LoadedLookup,
+    MachineLinkView,
 };
 
 /// The request of `GetMachineLink`.
@@ -46,6 +48,21 @@ pub struct EffectiveLoadRequest {
     pub state: EffectiveLoadRequestState,
 }
 
+/// A request of the link panel: its effective state and the version that it loads.
+///
+/// The type solves one problem: the panel shows the reference number and the version number of a
+/// request (`design-system.md` section 10.15), and `EffectiveLoadRequest` also serves the commands
+/// that read no recipe.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LinkRequest {
+    /// The stored row and its effective state.
+    pub request: EffectiveLoadRequest,
+    /// The reference number of the recipe of the loaded version.
+    pub reference: ReferenceNumber,
+    /// The number of the loaded version.
+    pub version_number: u32,
+}
+
 /// The status part of the link panel of one machine (design D10).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct MachineLinkStatus {
@@ -58,9 +75,9 @@ pub struct MachineLinkStatus {
     /// The comparison of the loaded recipe. It is `None` when the effective link state is `no_link`.
     pub loaded: Option<LoadedComparison>,
     /// The request in the effective state `pending`, `claimed`, or `unknown`.
-    pub active: Option<EffectiveLoadRequest>,
+    pub active: Option<LinkRequest>,
     /// The last finished request, also a `pending` request after its claim deadline.
-    pub last_finished: Option<EffectiveLoadRequest>,
+    pub last_finished: Option<LinkRequest>,
 }
 
 /// Shows the link state and the load requests of one machine.
@@ -123,13 +140,13 @@ impl GetMachineLink {
         };
         let active = view
             .active
-            .map(|row| with_state(row, now))
-            .filter(|request| request.state.is_active());
+            .map(|linked| with_state(linked, now))
+            .filter(|request| request.request.state.is_active());
         let last_finished = view
             .last_finished
-            .map(|row| with_state(row, now))
+            .map(|linked| with_state(linked, now))
             .map(|request| {
-                if request.state.is_finished() {
+                if request.request.state.is_finished() {
                     Ok(request)
                 } else {
                     Err(StorageError::invariant(
@@ -150,9 +167,18 @@ impl GetMachineLink {
 }
 
 /// Pair a stored row with its effective state at `now`.
-fn with_state(row: LoadRequestRow, now: Timestamp) -> EffectiveLoadRequest {
+fn with_state(linked: LinkedRequest, now: Timestamp) -> LinkRequest {
+    let LinkedRequest {
+        row,
+        reference,
+        version_number,
+    } = linked;
     let state = row.times().effective_state(now);
-    EffectiveLoadRequest { row, state }
+    LinkRequest {
+        request: EffectiveLoadRequest { row, state },
+        reference,
+        version_number,
+    }
 }
 
 /// Compare the loaded recipe of the link row with the approved version that the editor knows.

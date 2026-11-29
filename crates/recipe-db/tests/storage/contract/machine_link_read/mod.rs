@@ -28,6 +28,8 @@ use super::recipe_seed::retire;
 const RESULT_TIMEOUT_SECONDS: u64 = 600;
 /// The version number that the link reports as loaded.
 const LOADED_VERSION: u32 = 1;
+/// The number of the approved version that `world` seeds.
+const SEEDED_VERSION_NUMBER: u32 = 1;
 
 /// The code that `world` gives to the machine number `n`.
 fn code(n: u128) -> MachineCode {
@@ -157,8 +159,14 @@ async fn the_read_gives_the_row_the_active_request_the_last_finished_request_and
     assert_eq!(link.state, MachineState::Running);
     assert_eq!(link.loaded, Some(loaded(1)));
     assert_eq!(link.reported_by, h.user());
-    assert_eq!(view.active, Some(active));
-    assert_eq!(view.last_finished, Some(finished));
+    let linked_active = view.active.expect("the pending request is active");
+    assert_eq!(linked_active.row, active);
+    assert_eq!(linked_active.reference, reference(1));
+    assert_eq!(linked_active.version_number, SEEDED_VERSION_NUMBER);
+    let linked_finished = view.last_finished.expect("the result finished a request");
+    assert_eq!(linked_finished.row, finished);
+    assert_eq!(linked_finished.reference, reference(1));
+    assert_eq!(linked_finished.version_number, SEEDED_VERSION_NUMBER);
     assert_eq!(
         view.loaded_lookup,
         LoadedLookup::Known {
@@ -189,8 +197,8 @@ async fn a_late_result_of_an_older_request_after_a_newer_active_request_gives_bo
         late.released_at.is_some(),
         "the release stays after the late result"
     );
-    assert_eq!(view.active, Some(newer));
-    assert_eq!(view.last_finished, Some(late));
+    assert_eq!(view.active.map(|linked| linked.row), Some(newer));
+    assert_eq!(view.last_finished.map(|linked| linked.row), Some(late));
 }
 
 contract_case!(
@@ -214,8 +222,11 @@ async fn an_overdue_pending_request_is_the_last_finished_request_after_two_finis
     let (view, _) = view(h, world.machine).await;
 
     assert_eq!(expiry.state, LoadRequestState::Pending);
-    assert_eq!(view.active, Some(expiry.clone()));
-    assert_eq!(view.last_finished, Some(expiry));
+    let linked = view.last_finished.expect("an overdue request is finished");
+    assert_eq!(linked.reference, reference(1));
+    assert_eq!(linked.version_number, SEEDED_VERSION_NUMBER);
+    assert_eq!(view.active.map(|linked| linked.row), Some(expiry.clone()));
+    assert_eq!(linked.row, expiry);
 }
 
 contract_case!(

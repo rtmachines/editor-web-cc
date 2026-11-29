@@ -5,9 +5,10 @@
 //! four parts agree. The finish times use `now()` of the transaction, as the effective states do.
 
 use recipe_app::error::StorageError;
-use recipe_app::ports::{LinkStateRow, LoadRequestRow, LoadedLookup, MachineLinkView};
+use recipe_app::ports::{LinkStateRow, LinkedRequest, LoadedLookup, MachineLinkView};
 use recipe_domain::export::Sha256;
 use recipe_domain::plant::MachineId;
+use recipe_domain::recipe::ReferenceNumber;
 use recipe_domain::timestamp::Timestamp;
 use sqlx::postgres::PgRow;
 use sqlx::{PgConnection, Row as _};
@@ -38,6 +39,8 @@ macro_rules! finished_at {
 /// - `l` is the link state, and `a` is the request in the stored state `pending` or `claimed`.
 /// - `f` is the last finished request. The order is the latest finish time, then the later
 ///   `requested_at`, then the higher `id`. A `pending` request past its deadline counts as finished.
+/// - `av` and `ar` are the version and the recipe of `a`. `fv` and `fr` are those of `f`. They give
+///   the reference number and the version number of each request, so the read stays one statement.
 /// - `k` is the recipe of the machine with the reference that the link reports as loaded, with the
 ///   stored hash of its approved version. A recipe in the table is known, also when it is archived.
 const MACHINE_LINK: &str = concat!(
@@ -49,10 +52,14 @@ const MACHINE_LINK: &str = concat!(
     prefixed_columns!("a", "a_"),
     ", ",
     prefixed_columns!("f", "f_"),
-    ", k.recipe_id AS k_recipe_id, k.approved_sha256 AS k_approved_sha256 \
+    ", ar.reference_number AS a_reference_number, av.number AS a_version_number, \
+     fr.reference_number AS f_reference_number, fv.number AS f_version_number, \
+     k.recipe_id AS k_recipe_id, k.approved_sha256 AS k_approved_sha256 \
      FROM (SELECT 1) AS one \
      LEFT JOIN machine_link_state l ON l.machine_id = $1 \
      LEFT JOIN load_request a ON a.machine_id = $1 AND a.state IN ('pending', 'claimed') \
+     LEFT JOIN recipe_version av ON av.id = a.recipe_version_id \
+     LEFT JOIN recipe ar ON ar.id = av.recipe_id \
      LEFT JOIN LATERAL ( \
          SELECT r.* FROM ( \
              SELECT r.*, ",
@@ -62,6 +69,8 @@ const MACHINE_LINK: &str = concat!(
          WHERE r.finished_at IS NOT NULL \
          ORDER BY r.finished_at DESC, r.requested_at DESC, r.id DESC LIMIT 1 \
      ) f ON TRUE \
+     LEFT JOIN recipe_version fv ON fv.id = f.recipe_version_id \
+     LEFT JOIN recipe fr ON fr.id = fv.recipe_id \
      LEFT JOIN LATERAL ( \
          SELECT rc.id AS recipe_id, ( \
              SELECT v.content_sha256 FROM recipe_version v \
@@ -94,12 +103,31 @@ fn link_state(row: &PgRow) -> Result<Option<LinkStateRow>, StorageError> {
     link_row(record).map(Some)
 }
 
-/// Build the request of the columns that the statement named with `prefix`.
-fn request(row: &PgRow, prefix: &str) -> Result<Option<LoadRequestRow>, StorageError> {
-    RequestRecord::from_prefixed(row, prefix)
-        .map_err(map_error)?
-        .map(RequestRecord::into_row)
-        .transpose()
+/// Build the request of the columns that the statement named with `prefix`, with the reference
+/// number and the version number of its version.
+///
+/// The foreign keys make both values present when the request is. A missing value is a corrupt row.
+fn request(row: &PgRow, prefix: &str) -> Result<Option<LinkedRequest>, StorageError> {
+    let Some(record) = RequestRecord::from_prefixed(row, prefix).map_err(map_error)? else {
+        return Ok(None);
+    };
+    let reference: Option<String> = row
+        .try_get(format!("{prefix}reference_number").as_str())
+        .map_err(map_error)?;
+    let number: Option<i32> = row
+        .try_get(format!("{prefix}version_number").as_str())
+        .map_err(map_error)?;
+    let (Some(reference), Some(number)) = (reference, number) else {
+        return Err(corrupt(
+            "load_request",
+            "the version of the request has no recipe",
+        ));
+    };
+    Ok(Some(LinkedRequest {
+        row: record.into_row()?,
+        reference: ReferenceNumber::parse(&reference).map_err(|error| corrupt("recipe", error))?,
+        version_number: u32::try_from(number).map_err(|error| corrupt("recipe_version", error))?,
+    }))
 }
 
 /// Build what the editor knows about the loaded recipe from the columns `k_*`.

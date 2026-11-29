@@ -11,7 +11,8 @@ use super::requests::is_active;
 use crate::error::StorageError;
 use crate::memory::{MemoryState, MemoryTransaction};
 use crate::ports::{
-    LinkStateRow, LoadRequestRow, LoadedLookup, LoadedRecipe, MachineLinkReads, MachineLinkView,
+    LinkStateRow, LinkedRequest, LoadRequestRow, LoadedLookup, LoadedRecipe, MachineLinkReads,
+    MachineLinkView,
 };
 
 /// Return what the editor knows about the recipe that the adapter reports as loaded (ADR-0227 (z)).
@@ -38,6 +39,24 @@ fn lookup(state: &MemoryState, machine: MachineId, link: Option<&LinkStateRow>) 
     LoadedLookup::Known { approved_sha256 }
 }
 
+/// Pair a request with the reference number and the number of its version, as the join of the
+/// PostgreSQL read does. The foreign keys make a missing recipe or version an invariant breach.
+fn linked(state: &MemoryState, row: &LoadRequestRow) -> Result<LinkedRequest, StorageError> {
+    let version = state
+        .versions
+        .get(&row.version)
+        .ok_or_else(|| StorageError::invariant("a load request names no version"))?;
+    let recipe = state
+        .recipes
+        .get(&version.recipe)
+        .ok_or_else(|| StorageError::invariant("a version of a load request has no recipe"))?;
+    Ok(LinkedRequest {
+        row: row.clone(),
+        reference: recipe.reference.clone(),
+        version_number: version.number,
+    })
+}
+
 #[async_trait]
 impl MachineLinkReads for MemoryTransaction {
     async fn machine_link(&mut self, machine: MachineId) -> Result<MachineLinkView, StorageError> {
@@ -52,11 +71,13 @@ impl MachineLinkReads for MemoryTransaction {
         let active = rows
             .iter()
             .find(|row| is_active(row))
-            .map(|row| (*row).clone());
+            .map(|row| linked(state, row))
+            .transpose()?;
         let times: Vec<LoadRequestTimes> = rows.iter().map(|row| row.times()).collect();
         let last_finished = last_finished_request(&times, read_at)
             .and_then(|found| rows.iter().find(|row| row.id == found.id))
-            .map(|row| (*row).clone());
+            .map(|row| linked(state, row))
+            .transpose()?;
         Ok(MachineLinkView {
             read_at,
             loaded_lookup: lookup(state, machine, link.as_ref()),

@@ -6,7 +6,7 @@
 //! maps each state to its word key, its icon, and its badge class with an exhaustive `match`. The
 //! template only prints the result, so no state shows by color alone.
 
-use recipe_app::machine_link::{EffectiveLoadRequest, LoadedComparison, MachineLinkStatus};
+use recipe_app::machine_link::{LinkRequest, LoadedComparison, MachineLinkStatus};
 use recipe_app::ports::LoadedRecipe;
 use recipe_domain::machine_link::{EffectiveLinkState, EffectiveLoadRequestState, MachineState};
 use recipe_domain::plant::MachineId;
@@ -132,6 +132,17 @@ pub(crate) struct LoadedView {
     pub(super) comparison: StateBadge,
 }
 
+/// A load request of the panel: the badge of its state, the reference number, and the version number.
+///
+/// The type solves one problem: `design-system.md` section 10.15 names a request by its state, its
+/// reference number, and its version number, and the two numbers use `--font-mono`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct RequestView {
+    pub(super) state: StateBadge,
+    pub(super) reference: String,
+    pub(super) version: String,
+}
+
 /// The status part `#machine-link-panel` of one live machine.
 ///
 /// The type solves one problem: the machine page and the answer to a poll show the same element,
@@ -143,8 +154,8 @@ pub(crate) struct LinkPanel {
     pub(super) state: StateBadge,
     pub(super) last_report: Option<String>,
     pub(super) loaded: Option<LoadedView>,
-    pub(super) active: Option<StateBadge>,
-    pub(super) last_finished: Option<StateBadge>,
+    pub(super) active: Option<RequestView>,
+    pub(super) last_finished: Option<RequestView>,
     pub(super) rendered_at: String,
 }
 
@@ -173,9 +184,13 @@ impl LinkPanel {
     }
 }
 
-/// Build the badge of the effective state of a load request.
-fn request_badge(t: Texts<'_>, request: &EffectiveLoadRequest) -> StateBadge {
-    StateBadge::new(t, request_state_row(request.state))
+/// Build the view of a load request from its effective state and its version.
+fn request_badge(t: Texts<'_>, request: &LinkRequest) -> RequestView {
+    RequestView {
+        state: StateBadge::new(t, request_state_row(request.request.state)),
+        reference: request.reference.to_string(),
+        version: request.version_number.to_string(),
+    }
 }
 
 /// Build the view of the loaded recipe of the last report.

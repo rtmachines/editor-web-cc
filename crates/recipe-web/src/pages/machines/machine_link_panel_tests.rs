@@ -295,6 +295,47 @@ async fn machine_link_panel_shows_the_last_finished_request_as_an_icon_and_a_wor
     }
 }
 
+/// Return the `dd` that follows the label `key` in `panel`, up to the next `dt` or the end.
+fn item_of<'a>(panel: &'a str, lang: Lang, key: &str) -> &'a str {
+    let label = format!("<dt>{}</dt>", text(lang, key));
+    let start = panel.find(&label);
+    assert!(start.is_some(), "no item {key}: {panel}");
+    let rest = panel
+        .get(start.unwrap().checked_add(label.len()).unwrap()..)
+        .unwrap();
+    rest.split("<dt>").next().unwrap()
+}
+
+#[tokio::test]
+async fn machine_link_panel_shows_the_reference_number_and_the_version_number_of_each_request() {
+    let world = world();
+    world.fixture.store.seed_load_request(&succeeded_request());
+    world.fixture.store.seed_load_request(&LoadRequestRow {
+        claim_deadline: at(60),
+        requested_at: at(-1),
+        ..request(8, LoadRequestState::Pending)
+    });
+    for lang in [Lang::En, Lang::Pl] {
+        let panel = panel_of_m7(&world, lang).await;
+        for key in ["link-field-active", "link-field-last-finished"] {
+            let item = item_of(&panel, lang, key);
+            assert!(
+                item.contains("<span class=\"data\">R-100</span>"),
+                "{key}: {item}"
+            );
+            assert!(
+                item.contains(&format!(
+                    "<span>{}</span> <span class=\"data\">2</span>",
+                    text(lang, "link-version-label")
+                )),
+                "{key}: {item}"
+            );
+        }
+        assert_badge(&panel, "alert-info", &text(lang, "load-state-pending"));
+        assert_badge(&panel, "alert-success", &text(lang, "load-state-succeeded"));
+    }
+}
+
 #[tokio::test]
 async fn machine_link_panel_shows_each_finished_request_state_with_its_icon_and_word() {
     let rows = [
