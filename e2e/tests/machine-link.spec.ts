@@ -4,6 +4,7 @@ import {
   type APIResponse,
   type Browser,
   type BrowserContext,
+  type Locator,
   type Page,
   type Request,
 } from '@playwright/test';
@@ -16,6 +17,9 @@ import { ADAPTER_LOGIN, AdapterClient } from './support/adapter-client';
 // The fake clock of the page fires the poll, so the test needs no fixed sleep.
 // - "Load flow": a test client reports with Basic, a person asks for a load, the client claims it,
 //   reads the v1 document, and sends the result. The link panel then shows `succeeded`.
+// - "Cancel and release": the action part of the machine page (design D10). A person cancels a
+//   pending request and releases a request whose result did not come. The focus of the cancel
+//   button stays on it during two polls.
 
 /** The seed step and the login hash passwords, so a debug build of the dev server needs time. */
 const SPEC_TIMEOUT_MS = 180_000;
@@ -388,6 +392,277 @@ test.describe('load flow of the link panel', () => {
       await client.dispose();
       await engineer.context.close();
       await administrator.context.close();
+    }
+  });
+});
+
+/** The action part of the machine page. It stands outside the polled status part (design D10). */
+const ACTIONS = '#machine-link-actions';
+/** The route of the cancel form and the route of the release form end with these words (design D10). */
+const CANCEL_SUFFIX = '/cancel';
+const RELEASE_SUFFIX = '/release';
+/** The English words of the request states and of the empty item (keys `load-state-*`, `link-request-none`). */
+const UNKNOWN_TEXT = /Unknown result/;
+const CANCELLED_TEXT = /Cancelled/;
+const RELEASED_TEXT = /Released/;
+const NONE_TEXT = /None/;
+/** `machine_link.claim_timeout` (reliability.md 7.11) plus a margin. A stale pending request ends then. */
+const CLAIM_TIMEOUT_WAIT_MS = 75_000;
+/** `machine_link.result_timeout` (reliability.md 7.11) is 120 s. The dev server follows the wall clock. */
+const RESULT_TIMEOUT_WAIT_MS = 150_000;
+const RESULT_POLL_MS = 5_000;
+/** The time of the whole release case: a seed, a stale wait, and the result timeout. */
+const RELEASE_CASE_TIMEOUT_MS = 420_000;
+/** The fake time that lets HTMX settle a swap after an answer arrived. It is shorter than one poll. */
+const SETTLE_MS = 100;
+
+/** The `dd` that follows the `dt` with the text `term` in the status part. */
+function definitionOf(page: Page, term: string): Locator {
+  return page.locator(`${PANEL} dt`, { hasText: term }).locator('xpath=following-sibling::dd[1]');
+}
+
+/** The form of the action part that posts to a route which ends with `suffix`. */
+function actionForm(page: Page, suffix: string): Locator {
+  return page.locator(`${ACTIONS} form[action$="${suffix}"]`);
+}
+
+/** The summary that opens the danger disclosure of the form with `suffix`. The summary may stand outside the form. */
+function disclosureSummary(page: Page, suffix: string): Locator {
+  return page
+    .locator(`${ACTIONS} details:has(form[action$="${suffix}"]), ${ACTIONS} form[action$="${suffix}"] details`)
+    .first()
+    .locator('summary');
+}
+
+/** Everything that one cancel or release case needs, with the sessions of the other persons. */
+interface LoadSetup {
+  readonly versionPath: string;
+  readonly close: () => Promise<void>;
+}
+
+/** Makes an approved recipe on `M12` and returns its version page. The caller closes the sessions. */
+async function prepareApprovedRecipe(browser: Browser, baseURL: string): Promise<LoadSetup> {
+  const reference = `R-${REFERENCE_NUMBER_BASE + Math.floor(Math.random() * REFERENCE_NUMBER_SPAN)}`;
+  const engineer = await openPerson(browser, baseURL, WATCHER);
+  const administrator = await openPerson(browser, baseURL, ADMINISTRATOR);
+  try {
+    const versionPath = await seedApprovedRecipe(engineer.context, administrator.context, reference);
+    return {
+      versionPath,
+      close: async () => {
+        await engineer.context.close();
+        await administrator.context.close();
+      },
+    };
+  } catch (error) {
+    await engineer.context.close();
+    await administrator.context.close();
+    throw error;
+  }
+}
+
+/** Waits until the machine page shows no active request. An earlier case can leave a pending request. */
+async function awaitNoActiveRequest(page: Page): Promise<void> {
+  await page.goto(`/machines/${LINKED_MACHINE}`);
+  await expect(
+    definitionOf(page, 'Active load request'),
+    'an earlier case left no active request on the machine',
+  ).toContainText(NONE_TEXT, { timeout: CLAIM_TIMEOUT_WAIT_MS });
+}
+
+/**
+ * Sends a fresh report and asks for the load of `versionPath` with the load form.
+ * The first report waits until a row of an earlier run is stale (D5). Returns the request id.
+ */
+async function askForLoad(page: Page, client: AdapterClient, versionPath: string): Promise<string> {
+  await expect
+    .poll(async () => (await client.report(LINKED_MACHINE, 'ready_for_changeover')).entry_result, {
+      timeout: STALE_WAIT_MS,
+      intervals: [STALE_POLL_MS],
+      message: 'the report applies',
+    })
+    .toBeNull();
+  await page.goto(versionPath);
+  const form = page.locator(LOAD_FORM);
+  await expect(form, 'the version page holds the load form').toBeVisible({ timeout: SWAP_WAIT_MS });
+  const requestId = await form.locator('input[name="load_request_id"]').inputValue();
+  await form.locator('button[type="submit"]').click();
+  await expect(page.locator('#version-load'), 'the answer names the request').toContainText(/Pending/, {
+    timeout: SWAP_WAIT_MS,
+  });
+  return requestId;
+}
+
+/** Lets HTMX settle the swap of an answer while the fake clock stands still. */
+async function settleSwap(page: Page): Promise<void> {
+  await page.clock.runFor(SETTLE_MS);
+}
+
+test.describe('cancel and release of the link panel', () => {
+  let client: AdapterClient;
+
+  test.beforeAll(async ({ baseURL }) => {
+    if (!baseURL) {
+      throw new Error('The test needs a baseURL.');
+    }
+    client = await AdapterClient.create(baseURL, ADAPTER_LOGIN, process.env.E2E_PASSWORD ?? '');
+  });
+
+  test.afterAll(async () => {
+    await client.dispose();
+  });
+
+  test('a cancel of a pending request, then two polls update the status part at the same address', async ({
+    page,
+    context,
+    browser,
+    baseURL,
+  }) => {
+    if (!baseURL) {
+      throw new Error('The test needs a baseURL.');
+    }
+    const setup = await prepareApprovedRecipe(browser, baseURL);
+    try {
+      await signIn(context, page, REQUESTER);
+      await awaitNoActiveRequest(page);
+      const requestId = await askForLoad(page, client, setup.versionPath);
+
+      // Step 1: the machine page holds the cancel form of the pending request.
+      await openWithStoppedClock(page, LINKED_MACHINE);
+      const cancelForm = actionForm(page, CANCEL_SUFFIX);
+      await expect(cancelForm, 'the action part holds the cancel form').toHaveCount(1, { timeout: SWAP_WAIT_MS });
+      await expect(cancelForm).toHaveAttribute('action', `/machines/${LINKED_MACHINE}/load-requests/${requestId}/cancel`);
+      await expect(definitionOf(page, 'Active load request')).toContainText(/Pending/);
+      const historyLength = await page.evaluate(() => window.history.length);
+
+      // Step 2: the person opens the disclosure and cancels. The answer is a fresh action part.
+      await disclosureSummary(page, CANCEL_SUFFIX).click();
+      const answered = page.waitForResponse(
+        (response) => response.request().method() === 'POST' && response.url().endsWith(CANCEL_SUFFIX),
+        { timeout: SWAP_WAIT_MS },
+      );
+      await cancelForm.locator('button[type="submit"]').click();
+      expect((await answered).status(), 'the cancel answers 200 with the action part').toBe(POLL_OK);
+      await settleSwap(page);
+      await expect(actionForm(page, CANCEL_SUFFIX), 'the fresh action part holds no cancel form').toHaveCount(0);
+      await expect(page.locator(ACTIONS), 'the fresh action part replaced the old one').toBeAttached();
+
+      // Step 3: two polls update the status part. The address and the history do not change.
+      for (const round of [1, 2]) {
+        const poll = await firePoll(page);
+        expect(poll.status, `poll ${round} answers 200`).toBe(POLL_OK);
+        await expect(definitionOf(page, 'Last finished load request'), `poll ${round} shows the cancel`).toContainText(
+          CANCELLED_TEXT,
+          { timeout: SWAP_WAIT_MS },
+        );
+        await expect(definitionOf(page, 'Active load request')).toContainText(NONE_TEXT);
+        await expect(page.locator(PANEL)).toHaveAttribute('hx-trigger', `every ${POLL_INTERVAL_MS / 1000}s`);
+        expect(new URL(page.url()).pathname, `the address stays after poll ${round}`).toBe(`/machines/${LINKED_MACHINE}`);
+        expect(await page.evaluate(() => window.history.length), 'no poll or form pushes a history entry').toBe(
+          historyLength,
+        );
+      }
+    } finally {
+      await setup.close();
+    }
+  });
+
+  test('the focus of the cancel button stays on it during two polls', async ({
+    page,
+    context,
+    browser,
+    baseURL,
+  }) => {
+    if (!baseURL) {
+      throw new Error('The test needs a baseURL.');
+    }
+    const setup = await prepareApprovedRecipe(browser, baseURL);
+    let cancelAction: string | null = null;
+    try {
+      await signIn(context, page, REQUESTER);
+      await awaitNoActiveRequest(page);
+      await askForLoad(page, client, setup.versionPath);
+      await openWithStoppedClock(page, LINKED_MACHINE);
+
+      // Step 1: the person opens the disclosure and puts the focus on the cancel button.
+      const cancelForm = actionForm(page, CANCEL_SUFFIX);
+      await expect(cancelForm, 'the action part holds the cancel form').toHaveCount(1, { timeout: SWAP_WAIT_MS });
+      cancelAction = await cancelForm.getAttribute('action');
+      await disclosureSummary(page, CANCEL_SUFFIX).click();
+      const button = cancelForm.locator('button[type="submit"]');
+      await button.focus();
+      await expect(button, 'the cancel button has the focus').toBeFocused();
+
+      // Step 2: two polls replace the status part. The action part and the focus stay.
+      for (const round of [1, 2]) {
+        const poll = await firePoll(page);
+        expect(poll.status, `poll ${round} answers 200`).toBe(POLL_OK);
+        await expect(page.locator(PANEL)).toHaveAttribute('hx-trigger', `every ${POLL_INTERVAL_MS / 1000}s`);
+        await expect(button, `the cancel button keeps the focus after poll ${round}`).toBeFocused();
+        expect(
+          await button.evaluate((element) => element.isConnected && element === document.activeElement),
+          `the same button element holds the focus after poll ${round}`,
+        ).toBe(true);
+        await expect(cancelForm, `the cancel form stays after poll ${round}`).toHaveCount(1);
+      }
+    } finally {
+      // Ends the pending request, so the next case finds no active request.
+      if (cancelAction) {
+        await postForm(context, cancelAction, {});
+      }
+      await setup.close();
+    }
+  });
+
+  test('a release after an unknown result ends the request', async ({ page, context, browser, baseURL }) => {
+    test.setTimeout(RELEASE_CASE_TIMEOUT_MS);
+    if (!baseURL) {
+      throw new Error('The test needs a baseURL.');
+    }
+    const setup = await prepareApprovedRecipe(browser, baseURL);
+    try {
+      await signIn(context, page, REQUESTER);
+      await awaitNoActiveRequest(page);
+
+      // Step 1: the request is claimed and the client sends no result.
+      const requestId = await askForLoad(page, client, setup.versionPath);
+      const pending = (await client.report(LINKED_MACHINE, 'ready_for_changeover')).pending;
+      expect(pending?.request_id, 'the report names the request of the form').toBe(requestId);
+      await client.claim(requestId);
+
+      // Step 2: the result deadline passes. The server clock follows the wall clock, so the test waits for it.
+      await expect
+        .poll(
+          async () => UNKNOWN_TEXT.test(await (await context.request.get(`/machines/${LINKED_MACHINE}`)).text()),
+          {
+            timeout: RESULT_TIMEOUT_WAIT_MS,
+            intervals: [RESULT_POLL_MS],
+            message: 'the machine page shows the unknown result after the result deadline',
+          },
+        )
+        .toBe(true);
+      await page.goto(`/machines/${LINKED_MACHINE}`);
+      await expect(definitionOf(page, 'Active load request'), 'the panel shows unknown').toContainText(UNKNOWN_TEXT);
+
+      // Step 3: the action part holds the release form, and the person releases the request.
+      const releaseForm = actionForm(page, RELEASE_SUFFIX);
+      await expect(releaseForm, 'the action part holds the release form').toHaveCount(1, { timeout: SWAP_WAIT_MS });
+      await expect(releaseForm).toHaveAttribute('action', `/machines/${LINKED_MACHINE}/load-requests/${requestId}/release`);
+      await disclosureSummary(page, RELEASE_SUFFIX).click();
+      await releaseForm.locator('button[type="submit"]').click();
+
+      // Step 4: the fresh action part holds no form. The next poll shows the released request.
+      await expect(actionForm(page, RELEASE_SUFFIX), 'the fresh action part holds no release form').toHaveCount(0, {
+        timeout: SWAP_WAIT_MS,
+      });
+      await expect(definitionOf(page, 'Last finished load request'), 'the panel shows released').toContainText(
+        RELEASED_TEXT,
+        { timeout: POLL_INTERVAL_MS + SWAP_WAIT_MS },
+      );
+      await expect(definitionOf(page, 'Active load request')).toContainText(NONE_TEXT);
+      expect(new URL(page.url()).pathname, 'the address stays').toBe(`/machines/${LINKED_MACHINE}`);
+    } finally {
+      await setup.close();
     }
   });
 });

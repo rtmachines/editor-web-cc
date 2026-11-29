@@ -483,11 +483,12 @@ Marks: `[opus]` is new normative text (Opus). `[sonnet]` is a Sonnet task. `[mec
   - Red test: the first run against the dev server fails at the missing load form, before task 7.16. Record the failed run in the task. Tasks 7.16 and 7.17 make it pass.
   - Check: `cd e2e && npm ci && npm test -- machine-link`, with `E2E_PASSWORD` exported, fails at the missing load form. Task 7.17 has the green run.
   - Red run (2026-11-29, before task 7.16): `npx playwright test tests/machine-link.spec.ts --project=chromium` fails the load flow case with `Error: the version page holds the load form` (locator `#version-load form[action$="/versions/1/load"]` not found). The report step passes. The two cases of task 9.4 pass.
-- [ ] 9.3 (e2e) [sonnet] Add the cancel and release cases to `e2e/tests/machine-link.spec.ts`.
+- [x] 9.3 (e2e) [sonnet] Add the cancel and release cases to `e2e/tests/machine-link.spec.ts`.
   - A release after an unknown result. A cancel, then two polls that update the status part while the address stays `/machines/M12`.
   - The focus of the cancel button during two polls.
   - Red test: the first run fails at the missing action part, before task 7.18. Record the failed run in the task. Tasks 7.18 and 7.19 make it pass.
   - Check: `cd e2e && npm ci && npm test -- machine-link`, with `E2E_PASSWORD` exported, fails at the missing action part. Task 7.19 has the green run.
+  - Red run (2026-11-29, before task 7.18): `npx playwright test tests/machine-link.spec.ts --project=chromium` gives 3 failed and 3 passed. The cancel and focus cases fail with `Error: the action part holds the cancel form`, the release case with `Error: the action part holds the release form` (locator `#machine-link-actions form[action$="/release"]` not found).
 - [x] 9.4 (e2e) [sonnet] Write the poll fault cases in `e2e/tests/machine-link.spec.ts`.
   - An archive by another person ends the polling with the terminal status part. After a reuse of the code, the old page shows no state of the new machine.
   - Red test: the first run fails at the missing terminal status part, before task 7.13. Record the failed run in the task. Task 7.13 makes it pass.
