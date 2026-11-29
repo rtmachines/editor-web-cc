@@ -134,4 +134,15 @@ pub trait SessionStore: Send + Sync {
         id: &SessionId,
         limits: &SessionLimits,
     ) -> Result<Option<SessionRow>, StorageError>;
+
+    /// Check a session for a passive request and move no time (`data-model.md` section 3.6, ADR-0227).
+    ///
+    /// The statement checks expiry, epoch, and account like `authenticate`, and it returns the same
+    /// columns. It writes no column, so it moves neither `last_seen_at` nor `expires_at`. It uses
+    /// `limits.absolute_timeout` only. It runs in its own short transaction, also in read-only mode.
+    async fn authenticate_passive(
+        &self,
+        id: &SessionId,
+        limits: &SessionLimits,
+    ) -> Result<Option<SessionRow>, StorageError>;
 }

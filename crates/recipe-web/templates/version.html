@@ -38,6 +38,8 @@
 {{ fields::select(t, "m", t.get("version-compare-m"), String::new(), &form.numbers, form.base.clone(), false) }}
 <button type="submit" class="btn btn-secondary">{{ t.get("version-compare-submit") }}</button>
 </form>
+{% endif %}{% if let Some(load) = load %}<h2>{{ t.get("version-load-heading") }}</h2>
+{% include "version-load.html" %}
 {% endif %}{#- The list of the outdated parameters and the rebind forms (ADR-0043 (l)). The answer of a rebind swaps it out of band. -#}
 {{ rebinds::outdated_list(t, outdated) }}
 {#- Each rebind form starts with its own h2. So the parameter table has its own h2 before #parameter-table, outside that element. The h2 stays on every version page and in place when a rebind swaps the table. #}

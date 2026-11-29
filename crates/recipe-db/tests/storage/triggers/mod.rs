@@ -7,6 +7,8 @@ mod budget;
 mod frozen;
 pub mod hash_chain;
 mod immutable_types;
+mod load_request_insert;
+mod load_request_transition;
 mod transition;
 mod version_insert;
 mod version_mutable;

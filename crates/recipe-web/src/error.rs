@@ -13,6 +13,7 @@ use recipe_app::ports::NonEmpty;
 use recipe_domain::audit::RequestId;
 use recipe_domain::error_codes::ErrorCode;
 
+mod adapter_json;
 mod answer;
 mod conflict;
 mod form;
@@ -256,6 +257,8 @@ impl IntoResponse for WebError {
 pub(crate) use answer::{ErrorContext, answer};
 #[cfg(test)]
 pub(crate) use view::FieldLine;
+#[cfg(test)]
+mod adapter_errors_tests;
 #[cfg(test)]
 mod connection_tests;
 #[cfg(test)]

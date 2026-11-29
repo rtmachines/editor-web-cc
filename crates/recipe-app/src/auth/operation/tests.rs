@@ -1,11 +1,13 @@
 use std::collections::BTreeSet;
 
-use recipe_domain::identity::{Permission, Role};
+use recipe_domain::identity::Permission;
 
 use super::*;
 
-/// The 37 commands of `domain-model.md` sections 5.1 to 5.4.
-const COMMAND_NAMES: [&str; 37] = [
+mod rules;
+
+/// The 42 commands of `domain-model.md` sections 5.1 to 5.4 and 5.6.
+const COMMAND_NAMES: [&str; 42] = [
     "CreateMachine",
     "RenameMachine",
     "SetMachineDataBlock",
@@ -43,10 +45,18 @@ const COMMAND_NAMES: [&str; 37] = [
     "UnlockLogin",
     "ExportVersion",
     "ExportPlcConnection",
+    "RequestRecipeLoad",
+    "CancelRecipeLoad",
+    "ReleaseRecipeLoad",
+    "ClaimLoadRequest",
+    "ReportLoadResult",
 ];
 
-/// The 35 queries of `domain-model.md` section 5.5.
-const QUERY_NAMES: [&str; 35] = [
+/// The adapter report of `domain-model.md` section 5.6. ADR-0227 (w) says it is not a command.
+const ADAPTER_REPORT_NAMES: [&str; 1] = ["ReportMachineState"];
+
+/// The 36 queries of `domain-model.md` section 5.5.
+const QUERY_NAMES: [&str; 36] = [
     "ListMachines",
     "GetMachine",
     "GetUnitTree",
@@ -82,13 +92,14 @@ const QUERY_NAMES: [&str; 35] = [
     "GetLoginForm",
     "GetOwnPasswordForm",
     "GetPlcConnectionForm",
+    "GetMachineLink",
 ];
 
 /// One row per variant: variant, requirement, use case name, command flag.
 type Row = (Operation, Requirement, &'static str, bool);
 
 /// The pinned facts of every operation, in the order of `Operation::ALL`.
-const TABLE: [Row; 74] = [
+const TABLE: [Row; 81] = [
     (
         Operation::CreateMachine,
         Requirement::Permission(Permission::MachineManage),
@@ -528,6 +539,48 @@ const TABLE: [Row; 74] = [
         "GetPlcConnectionForm",
         false,
     ),
+    (
+        Operation::GetMachineLink,
+        Requirement::Permission(Permission::RecipeView),
+        "GetMachineLink",
+        false,
+    ),
+    (
+        Operation::ReportMachineState,
+        Requirement::Permission(Permission::MachineLinkReport),
+        "ReportMachineState",
+        false,
+    ),
+    (
+        Operation::RequestRecipeLoad,
+        Requirement::Permission(Permission::RecipeLoadRequest),
+        "RequestRecipeLoad",
+        true,
+    ),
+    (
+        Operation::CancelRecipeLoad,
+        Requirement::Permission(Permission::RecipeLoadRequest),
+        "CancelRecipeLoad",
+        true,
+    ),
+    (
+        Operation::ReleaseRecipeLoad,
+        Requirement::Permission(Permission::RecipeLoadRequest),
+        "ReleaseRecipeLoad",
+        true,
+    ),
+    (
+        Operation::ClaimLoadRequest,
+        Requirement::Permission(Permission::MachineLinkReport),
+        "ClaimLoadRequest",
+        true,
+    ),
+    (
+        Operation::ReportLoadResult,
+        Requirement::Permission(Permission::MachineLinkReport),
+        "ReportLoadResult",
+        true,
+    ),
 ];
 
 #[test]
@@ -551,17 +604,22 @@ fn table_pins_requirement_name_and_command_flag_of_every_operation() {
 }
 
 #[test]
-fn catalog_has_74_distinct_operations() {
+fn catalog_has_81_distinct_operations() {
     let distinct: BTreeSet<Operation> = Operation::ALL.iter().copied().collect();
-    assert_eq!(Operation::ALL.len(), 74);
-    assert_eq!(distinct.len(), 74);
+    assert_eq!(Operation::ALL.len(), 81);
+    assert_eq!(distinct.len(), 81);
 }
 
 #[test]
 fn names_equal_the_commands_and_queries_of_the_domain_model() {
-    let expected: BTreeSet<&str> = COMMAND_NAMES.iter().chain(&QUERY_NAMES).copied().collect();
+    let expected: BTreeSet<&str> = COMMAND_NAMES
+        .iter()
+        .chain(&ADAPTER_REPORT_NAMES)
+        .chain(&QUERY_NAMES)
+        .copied()
+        .collect();
     let actual: BTreeSet<&str> = Operation::ALL.iter().map(|op| op.name()).collect();
-    assert_eq!(expected.len(), 72);
+    assert_eq!(expected.len(), 79);
     assert_eq!(actual, expected);
 }
 
@@ -583,9 +641,9 @@ fn display_gives_the_use_case_name() {
 }
 
 #[test]
-fn exactly_38_variants_are_commands() {
+fn exactly_43_variants_are_commands() {
     let commands = Operation::ALL.iter().filter(|op| op.is_command()).count();
-    assert_eq!(commands, 38);
+    assert_eq!(commands, 43);
     let command_names: BTreeSet<&str> = Operation::ALL
         .iter()
         .filter(|op| op.is_command())
@@ -593,108 +651,4 @@ fn exactly_38_variants_are_commands() {
         .collect();
     let expected: BTreeSet<&str> = COMMAND_NAMES.iter().copied().collect();
     assert_eq!(command_names, expected);
-}
-
-#[test]
-fn requirement_of_a_sample_matches_the_matrix() {
-    let rows = [
-        (
-            Operation::CreateMachine,
-            Requirement::Permission(Permission::MachineManage),
-        ),
-        (
-            Operation::GetUnitForm,
-            Requirement::Permission(Permission::UnitManage),
-        ),
-        (
-            Operation::DeleteRecipe,
-            Requirement::Permission(Permission::RecipeDelete),
-        ),
-        (
-            Operation::ListDeletedRecipes,
-            Requirement::Permission(Permission::RecipeRestore),
-        ),
-        (
-            Operation::RebindTypeRevision,
-            Requirement::Permission(Permission::ParameterEdit),
-        ),
-        (
-            Operation::ExportApprovedVersion,
-            Requirement::Permission(Permission::VersionExport),
-        ),
-        (
-            Operation::ExportVersionByNumber,
-            Requirement::Permission(Permission::VersionExportHistory),
-        ),
-        (
-            Operation::ExportPlcConnection,
-            Requirement::Permission(Permission::VersionExport),
-        ),
-        (
-            Operation::GetAuditEntry,
-            Requirement::AnyOf(Permission::AuditView, Permission::AuditViewRecipes),
-        ),
-        (
-            Operation::ListSecurityEvents,
-            Requirement::Permission(Permission::AuditView),
-        ),
-        (
-            Operation::GetRecipeHistory,
-            Requirement::Permission(Permission::RecipeView),
-        ),
-        (Operation::GetLoginForm, Requirement::NoSession),
-        (Operation::GetOwnProfile, Requirement::Authenticated),
-    ];
-    for (operation, requirement) in rows {
-        assert_eq!(operation.requirement(), requirement, "{operation}");
-    }
-}
-
-#[test]
-fn read_only_mode_runs_every_query_and_five_commands() {
-    let allowed: BTreeSet<Operation> = Operation::ALL
-        .iter()
-        .copied()
-        .filter(|op| op.runs_in_read_only())
-        .collect();
-    let queries = Operation::ALL.iter().filter(|op| !op.is_command()).copied();
-    let commands = [
-        Operation::Login,
-        Operation::Logout,
-        Operation::ExportApprovedVersion,
-        Operation::ExportVersionByNumber,
-        Operation::ExportPlcConnection,
-    ];
-    let expected: BTreeSet<Operation> = queries.chain(commands).collect();
-    assert_eq!(allowed.len(), 41);
-    assert_eq!(allowed, expected);
-}
-
-#[test]
-fn set_machine_data_block_needs_machine_manage_and_stops_in_read_only_mode() {
-    let operation = Operation::SetMachineDataBlock;
-    assert!(operation.is_command());
-    assert_eq!(operation.name(), "SetMachineDataBlock");
-    assert_eq!(
-        operation.requirement(),
-        Requirement::Permission(Permission::MachineManage)
-    );
-    assert!(!operation.runs_in_read_only());
-}
-
-#[test]
-fn requirement_allows_follows_the_role() {
-    let manage = Requirement::Permission(Permission::MachineManage);
-    assert!(manage.allows(Role::ProcessEngineer));
-    assert!(!manage.allows(Role::Operator));
-    let audit = Requirement::AnyOf(Permission::AuditView, Permission::AuditViewRecipes);
-    assert!(audit.allows(Role::Administrator));
-    assert!(audit.allows(Role::ProcessEngineer));
-    assert!(!audit.allows(Role::Operator));
-    for role in Role::ALL {
-        assert!(Requirement::Authenticated.allows(role));
-        assert!(Requirement::NoSession.allows(role));
-    }
-    assert!(!Requirement::Authenticated.allows(Role::ExportClient));
-    assert!(!Requirement::NoSession.allows(Role::ExportClient));
 }

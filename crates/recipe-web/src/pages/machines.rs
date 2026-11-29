@@ -20,6 +20,10 @@ mod connection_save;
 mod data_block_commands;
 mod data_block_form;
 mod form;
+mod link_actions;
+mod link_commands;
+pub(crate) mod link_panel;
+mod link_poll;
 mod list;
 mod page;
 mod string_encoding_commands;
@@ -31,10 +35,11 @@ mod tree_page;
 ///
 /// The rows are `/machines`, `/machines/new`, `/machines/{code}`, `/machines/by-id/{uuid}`,
 /// `/machines/{code}/units`, `/machines/{code}/connection/edit`, and the commands to create,
-/// rename, and archive a machine and to save its connection, its data block number, or its `STRING` encoding.
+/// rename, and archive a machine, to save its connection, its data block number, or its `STRING` encoding, and to cancel or release a load request.
 pub(crate) fn rows() -> Vec<RouteEntry> {
     let mut rows = page_rows();
     rows.extend(command_rows());
+    rows.extend(link_command_rows());
     rows
 }
 
@@ -122,6 +127,24 @@ fn command_rows() -> Vec<RouteEntry> {
     ]
 }
 
+/// Return the rows that cancel and release a load request of the machine link.
+fn link_command_rows() -> Vec<RouteEntry> {
+    vec![
+        operation_row(
+            Method::POST,
+            "/machines/{code}/load-requests/{request_id}/cancel",
+            Operation::CancelRecipeLoad,
+            post(link_commands::cancel),
+        ),
+        operation_row(
+            Method::POST,
+            "/machines/{code}/load-requests/{request_id}/release",
+            Operation::ReleaseRecipeLoad,
+            post(link_commands::release),
+        ),
+    ]
+}
+
 /// Return the key of the text of a PLC platform in the bundles.
 pub(crate) const fn platform_key(platform: PlcPlatform) -> &'static str {
     match platform {
@@ -161,11 +184,19 @@ mod form_encoding_tests;
 #[cfg(test)]
 mod form_tests;
 #[cfg(test)]
+mod link_actions_part_tests;
+#[cfg(test)]
+mod link_actions_routes_tests;
+#[cfg(test)]
 mod list_tests;
 #[cfg(test)]
 mod machine_connection_tests;
 #[cfg(test)]
 mod machine_data_block_tests;
+#[cfg(test)]
+mod machine_link_panel_tests;
+#[cfg(test)]
+mod machine_link_poll_tests;
 #[cfg(test)]
 mod machine_string_encoding_tests;
 #[cfg(test)]

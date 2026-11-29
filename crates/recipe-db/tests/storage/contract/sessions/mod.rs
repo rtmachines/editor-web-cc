@@ -4,6 +4,7 @@
 //! need PostgreSQL carry the prefix `postgres_only`. A time rule uses a zero timeout, because a
 //! later transaction always has a later `now()` than the insert.
 
+mod passive;
 mod postgres;
 
 use std::time::Duration;

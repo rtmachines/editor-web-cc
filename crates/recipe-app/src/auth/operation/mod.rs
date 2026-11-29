@@ -20,7 +20,9 @@ pub use requirement::Requirement;
 impl Operation {
     /// Return true when the operation still runs in read-only mode (Assumption A24).
     ///
-    /// Every query runs. Of the commands, only `Login`, `Logout`, the two version exports, and `ExportPlcConnection` run.
+    /// Every query and every operation that is not a command runs. This includes the adapter
+    /// report `ReportMachineState` (ADR-0227 (w)). Of the commands, only `Login`, `Logout`, the
+    /// two version exports, `ExportPlcConnection`, and the adapter command `ReportLoadResult` run.
     #[must_use]
     pub const fn runs_in_read_only(self) -> bool {
         match self {
@@ -28,7 +30,8 @@ impl Operation {
             | Self::Logout
             | Self::ExportApprovedVersion
             | Self::ExportVersionByNumber
-            | Self::ExportPlcConnection => true,
+            | Self::ExportPlcConnection
+            | Self::ReportLoadResult => true,
             other => !other.is_command(),
         }
     }

@@ -189,6 +189,56 @@ impl ErrorCode {
     pub const IDN_011: Self = Self::new("E-IDN-011");
     /// E-IDN-012, `IdentityError::ThrottlePolicyInvalid`.
     pub const IDN_012: Self = Self::new("E-IDN-012");
+    /// E-LNK-001, `LinkError::NoFreshReport`.
+    pub const LNK_001: Self = Self::new("E-LNK-001");
+    /// E-LNK-002, `LinkError::MachineNotReady`.
+    pub const LNK_002: Self = Self::new("E-LNK-002");
+    /// E-LNK-003, `LinkError::LoadRequestActive`.
+    pub const LNK_003: Self = Self::new("E-LNK-003");
+    /// E-LNK-004, `LinkError::LoadRequestNotFound`.
+    pub const LNK_004: Self = Self::new("E-LNK-004");
+    /// E-LNK-005, `LinkError::ClaimDeadlinePassed`.
+    pub const LNK_005: Self = Self::new("E-LNK-005");
+    /// E-LNK-006, `LinkError::LoadRequestNotPending`.
+    pub const LNK_006: Self = Self::new("E-LNK-006");
+    /// E-LNK-007, `LinkError::ResultDiffers`.
+    pub const LNK_007: Self = Self::new("E-LNK-007");
+    /// E-LNK-008, `LinkError::ResultWithoutClaim`.
+    pub const LNK_008: Self = Self::new("E-LNK-008");
+    /// E-LNK-009, `LinkError::BadBody`.
+    pub const LNK_009: Self = Self::new("E-LNK-009");
+    /// E-LNK-010, `LinkError::BadEntryList`.
+    pub const LNK_010: Self = Self::new("E-LNK-010");
+    /// E-LNK-012, `LinkError::ReportNotNewer`.
+    pub const LNK_012: Self = Self::new("E-LNK-012");
+    /// E-LNK-013, `LinkError::ResultFromOtherAccount`.
+    pub const LNK_013: Self = Self::new("E-LNK-013");
+    /// E-LNK-014, `LinkError::VersionNotApproved`.
+    pub const LNK_014: Self = Self::new("E-LNK-014");
+    /// E-LNK-015, `LinkError::VersionNotLoadable`.
+    pub const LNK_015: Self = Self::new("E-LNK-015");
+    /// E-LNK-016, `LinkError::ReportedByOtherRun`.
+    pub const LNK_016: Self = Self::new("E-LNK-016");
+    /// E-LNK-017, `LinkError::NoUnknownResult`.
+    pub const LNK_017: Self = Self::new("E-LNK-017");
+    /// E-LNK-018, `LinkError::LoadRequestIdInUse`.
+    pub const LNK_018: Self = Self::new("E-LNK-018");
+    /// E-LNK-030, `StorageError::Constraint`, trigger `load_request_transition`.
+    pub const LNK_030: Self = Self::new("E-LNK-030");
+    /// E-LNK-031, `StorageError::Constraint`, trigger `load_request_insert`.
+    pub const LNK_031: Self = Self::new("E-LNK-031");
+    /// E-LNK-032, `StorageError::Constraint`, trigger `load_request_insert`.
+    pub const LNK_032: Self = Self::new("E-LNK-032");
+    /// E-LNK-033, `StorageError::Constraint`, trigger `load_request_transition`.
+    pub const LNK_033: Self = Self::new("E-LNK-033");
+    /// E-LNK-034, `StorageError::Constraint`, trigger `load_request_transition`.
+    pub const LNK_034: Self = Self::new("E-LNK-034");
+    /// E-LNK-035, `StorageError::Constraint`, trigger `load_request_transition`.
+    pub const LNK_035: Self = Self::new("E-LNK-035");
+    /// E-LNK-036, `StorageError::Constraint`, trigger `load_request_transition`.
+    pub const LNK_036: Self = Self::new("E-LNK-036");
+    /// E-LNK-037, `StorageError::Constraint`, trigger `load_request_transition`.
+    pub const LNK_037: Self = Self::new("E-LNK-037");
 
     /// E-DB-001, `StorageError::Deadlock`.
     pub const DB_001: Self = Self::new("E-DB-001");
@@ -342,6 +392,31 @@ pub const REGISTRY: &[ErrorCode] = &[
     ErrorCode::IDN_010,
     ErrorCode::IDN_011,
     ErrorCode::IDN_012,
+    ErrorCode::LNK_001,
+    ErrorCode::LNK_002,
+    ErrorCode::LNK_003,
+    ErrorCode::LNK_004,
+    ErrorCode::LNK_005,
+    ErrorCode::LNK_006,
+    ErrorCode::LNK_007,
+    ErrorCode::LNK_008,
+    ErrorCode::LNK_009,
+    ErrorCode::LNK_010,
+    ErrorCode::LNK_012,
+    ErrorCode::LNK_013,
+    ErrorCode::LNK_014,
+    ErrorCode::LNK_015,
+    ErrorCode::LNK_016,
+    ErrorCode::LNK_017,
+    ErrorCode::LNK_018,
+    ErrorCode::LNK_030,
+    ErrorCode::LNK_031,
+    ErrorCode::LNK_032,
+    ErrorCode::LNK_033,
+    ErrorCode::LNK_034,
+    ErrorCode::LNK_035,
+    ErrorCode::LNK_036,
+    ErrorCode::LNK_037,
     ErrorCode::PLT_001,
     ErrorCode::PLT_002,
     ErrorCode::PLT_003,
@@ -466,6 +541,7 @@ fn in_registry_range(code: &str) -> bool {
     };
     match context {
         "PLT" | "RCP" => (1..=69).contains(&number),
+        "LNK" => (1..=49).contains(&number),
         "IDN" | "WEB" => (1..=19).contains(&number),
         "AUD" | "EXP" | "DB" => (1..=9).contains(&number),
         _ => false,

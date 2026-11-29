@@ -30,7 +30,7 @@ const ROLES: [Role; 4] = [
 /// One row per operation of `api.md` section 3.3, in the order of `Operation::ALL`.
 ///
 /// The columns are Administrator, ProcessEngineer, Operator, and ExportClient.
-const MATRIX: [(Operation, [Access; 4]); 74] = [
+const MATRIX: [(Operation, [Access; 4]); 81] = [
     (Operation::CreateMachine, [Allowed, Allowed, Denied, Denied]),
     (Operation::RenameMachine, [Allowed, Allowed, Denied, Denied]),
     (
@@ -192,6 +192,34 @@ const MATRIX: [(Operation, [Access; 4]); 74] = [
         Operation::GetPlcConnectionForm,
         [Allowed, Allowed, Denied, Denied],
     ),
+    (
+        Operation::GetMachineLink,
+        [Allowed, Allowed, Allowed, Denied],
+    ),
+    (
+        Operation::ReportMachineState,
+        [Allowed, Denied, Denied, Allowed],
+    ),
+    (
+        Operation::RequestRecipeLoad,
+        [Allowed, Allowed, Allowed, Denied],
+    ),
+    (
+        Operation::CancelRecipeLoad,
+        [Allowed, Allowed, Allowed, Denied],
+    ),
+    (
+        Operation::ReleaseRecipeLoad,
+        [Allowed, Allowed, Allowed, Denied],
+    ),
+    (
+        Operation::ClaimLoadRequest,
+        [Allowed, Denied, Denied, Allowed],
+    ),
+    (
+        Operation::ReportLoadResult,
+        [Allowed, Denied, Denied, Allowed],
+    ),
 ];
 
 /// The purposes of the form queries and the permission of each one, copied from ADR-0046 (c).
@@ -278,8 +306,8 @@ const PURPOSES: [(Operation, Operation, Permission); 16] = [
     ),
 ];
 
-/// The 33 commands that stop in read-only mode (Assumption A24, design D7, ADR-0156 (e)).
-const STOPPED_IN_READ_ONLY: [Operation; 33] = [
+/// The 37 commands that stop in read-only mode (Assumption A24, design D7, ADR-0156 (e)).
+const STOPPED_IN_READ_ONLY: [Operation; 37] = [
     Operation::CreateMachine,
     Operation::RenameMachine,
     Operation::SetMachineDataBlock,
@@ -313,15 +341,21 @@ const STOPPED_IN_READ_ONLY: [Operation; 33] = [
     Operation::ResetPassword,
     Operation::ChangeOwnPassword,
     Operation::UnlockLogin,
+    Operation::RequestRecipeLoad,
+    Operation::CancelRecipeLoad,
+    Operation::ReleaseRecipeLoad,
+    Operation::ClaimLoadRequest,
 ];
 
 /// The commands that still run in read-only mode.
-const RUNS_IN_READ_ONLY: [Operation; 5] = [
+const RUNS_IN_READ_ONLY: [Operation; 7] = [
     Operation::Login,
     Operation::Logout,
     Operation::ExportApprovedVersion,
     Operation::ExportVersionByNumber,
     Operation::ExportPlcConnection,
+    Operation::ReportMachineState,
+    Operation::ReportLoadResult,
 ];
 
 /// Return true when `result` and the number of events match the expected access.

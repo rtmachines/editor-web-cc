@@ -5,6 +5,7 @@ umask 077
 source "$(dirname "${BASH_SOURCE[0]}")/common.sh"
 
 http_probe redirect
+http_probe plain-http-refusal
 [[ $(docker inspect --format '{{.Config.User}}' "$(container app)") == 65532:65532 ]] \
   || fail "app does not run as uid 65532"
 if compose exec -T backup env PGCONNECT_TIMEOUT=5 PGSSLMODE=disable \

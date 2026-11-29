@@ -6,7 +6,7 @@ use async_trait::async_trait;
 use std::net::IpAddr;
 
 use recipe_app::ports::{
-    AttemptId, LoginAttemptStore, SecurityEventSink, SessionStore, UnitOfWork,
+    AttemptId, LoginAttemptStore, MachineLinkStore, SecurityEventSink, SessionStore, UnitOfWork,
 };
 use recipe_db::Database;
 use recipe_db::settings::PoolSettings;
@@ -27,6 +27,7 @@ pub struct PgHarness {
     session_store: Arc<dyn SessionStore>,
     login_attempts: Arc<dyn LoginAttemptStore>,
     security_events: Arc<dyn SecurityEventSink>,
+    machine_link_store: Arc<dyn MachineLinkStore>,
     user: UserId,
 }
 
@@ -57,6 +58,7 @@ impl PgHarness {
             session_store: connected.session_store(),
             login_attempts: connected.login_attempts(),
             security_events: connected.security_events(),
+            machine_link_store: connected.machine_link(),
             user,
         }
     }
@@ -82,6 +84,10 @@ impl Harness for PgHarness {
 
     fn security_events(&self) -> Arc<dyn SecurityEventSink> {
         Arc::clone(&self.security_events)
+    }
+
+    fn machine_link_store(&self) -> Arc<dyn MachineLinkStore> {
+        Arc::clone(&self.machine_link_store)
     }
 
     async fn seed_attempts(

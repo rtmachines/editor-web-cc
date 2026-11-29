@@ -20,6 +20,7 @@ pub mod error;
 pub mod export;
 pub mod identity;
 pub mod jobs;
+pub mod machine_link;
 #[cfg(any(test, feature = "memory"))]
 pub mod memory;
 pub mod operations;

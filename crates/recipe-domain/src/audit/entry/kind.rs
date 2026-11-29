@@ -138,13 +138,27 @@ pub enum RowAction {
     OwnPasswordChanged,
     /// A login throttle was lifted.
     LoginUnlocked,
+    /// A load of an approved version into a machine was requested.
+    RecipeLoadRequested,
+    /// The adapter claimed a load request.
+    RecipeLoadClaimed,
+    /// The adapter reported that a load succeeded.
+    RecipeLoadSucceeded,
+    /// The adapter reported that a load failed.
+    RecipeLoadFailed,
+    /// A person cancelled a pending load request.
+    RecipeLoadCancelled,
+    /// A load request expired.
+    RecipeLoadExpired,
+    /// A person released a claimed load request.
+    RecipeLoadReleased,
     /// A startup setting was changed.
     SettingChanged,
 }
 
 impl RowAction {
     /// Every row action.
-    pub const ALL: [Self; 30] = [
+    pub const ALL: [Self; 37] = [
         Self::MachineCreated,
         Self::MachineRenamed,
         Self::MachineDataBlockSet,
@@ -174,6 +188,13 @@ impl RowAction {
         Self::PasswordReset,
         Self::OwnPasswordChanged,
         Self::LoginUnlocked,
+        Self::RecipeLoadRequested,
+        Self::RecipeLoadClaimed,
+        Self::RecipeLoadSucceeded,
+        Self::RecipeLoadFailed,
+        Self::RecipeLoadCancelled,
+        Self::RecipeLoadExpired,
+        Self::RecipeLoadReleased,
         Self::SettingChanged,
     ];
 }
@@ -210,6 +231,13 @@ impl From<RowAction> for AuditAction {
             RowAction::PasswordReset => Self::PasswordReset,
             RowAction::OwnPasswordChanged => Self::OwnPasswordChanged,
             RowAction::LoginUnlocked => Self::LoginUnlocked,
+            RowAction::RecipeLoadRequested => Self::RecipeLoadRequested,
+            RowAction::RecipeLoadClaimed => Self::RecipeLoadClaimed,
+            RowAction::RecipeLoadSucceeded => Self::RecipeLoadSucceeded,
+            RowAction::RecipeLoadFailed => Self::RecipeLoadFailed,
+            RowAction::RecipeLoadCancelled => Self::RecipeLoadCancelled,
+            RowAction::RecipeLoadExpired => Self::RecipeLoadExpired,
+            RowAction::RecipeLoadReleased => Self::RecipeLoadReleased,
             RowAction::SettingChanged => Self::SettingChanged,
         }
     }

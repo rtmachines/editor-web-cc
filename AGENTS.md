@@ -43,7 +43,7 @@ Give each finding the file and the line, the fault, the evidence, and a proposed
 - A command runs in one transaction and writes its audit entries through `UnitOfWork::commit` (ADR-0015). `Login` and `ChangeOwnPassword` use two transactions (ADR-0035 (b)).
 - Every error code has one row in `reliability.md` section 1.2. An error variant never carries a password, a hash, a token, or a cookie value.
 - Templates have no inline script, no inline style, and no inline event handler. Each `hx-*` attribute holds a literal, except `hx-headers` on `<body>` in `base.html`, which holds the CSRF token. No URL holds the CSRF token. No `|safe` applies to a value that is not a literal.
-- Each mutating route checks CSRF and puts the error code into the fragment. Each mutating request on a draft also carries `row_version` (`.claude/rules/web.md`).
+- Each mutating route checks CSRF and puts the error code into the fragment, except the adapter routes under `/adapter/v1/`. The adapter routes check no CSRF and answer JSON (ADR-0227). Each mutating request on a draft also carries `row_version` (`.claude/rules/web.md`).
 - A value, a limit, or a number in a diff or an audit view is canonical decimal text (A43).
 - A migration that adds or changes a generated column or a column default calls only built-in functions of `pg_catalog` in that expression (ADR-0084 (d)).
 - A new role statement in `deploy/db/initdb/01-roles.sh` has a form of the role grammar in `deploy/pgtools/lib/globals-grammar.sh` (ADR-0095).

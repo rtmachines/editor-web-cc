@@ -6,8 +6,8 @@ use std::time::Duration;
 
 use recipe_app::error::StorageError;
 use recipe_app::ports::{
-    AuditChainReads, LoginAttemptStore, MaintenanceStore, OperationsReads, ReadinessProbe,
-    SecurityEventSink, SessionStore, UnitOfWork,
+    AuditChainReads, LoginAttemptStore, MachineLinkStore, MaintenanceStore, OperationsReads,
+    ReadinessProbe, SecurityEventSink, SessionStore, UnitOfWork,
 };
 use sqlx::PgPool;
 use sqlx::postgres::PgPoolOptions;
@@ -15,6 +15,7 @@ use sqlx::postgres::PgPoolOptions;
 use crate::audit_chain::PgAuditChainReads;
 use crate::error::map_error;
 use crate::login_attempts::PgLoginAttemptStore;
+use crate::machine_link_store::PgMachineLinkStore;
 use crate::maintenance::PgMaintenanceStore;
 use crate::operations::{PgOperationsReads, PgReadinessProbe};
 use crate::options::connect_options;
@@ -125,6 +126,12 @@ impl Database {
     #[must_use]
     pub fn login_attempts(&self) -> Arc<dyn LoginAttemptStore> {
         Arc::new(PgLoginAttemptStore::new(self.pool.clone()))
+    }
+
+    /// Return the store of the adapter status report. `record` runs its own short transaction.
+    #[must_use]
+    pub fn machine_link(&self) -> Arc<dyn MachineLinkStore> {
+        Arc::new(PgMachineLinkStore::new(self.pool.clone()))
     }
 
     /// Return the store of the maintenance writes of the supervised jobs. Every method runs one

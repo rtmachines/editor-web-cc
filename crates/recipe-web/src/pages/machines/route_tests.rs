@@ -3,7 +3,7 @@
 //! `routes::tests` and `pages::sweep_tests` collect both lists. The rows of task 7.1 and later
 //! tasks are added in the order of the tasks.
 
-use axum::http::Method;
+use axum::http::{Method, StatusCode};
 
 use crate::routes::matrix::{Endpoint, Want, endpoint};
 use crate::test_support::plant::M12_ID;
@@ -14,7 +14,7 @@ use crate::test_support::plant::M12_ID;
 /// Administrator, the ProcessEngineer, the Operator, the user who must change the password, and the
 /// deactivated user (`api.md` section 3.3).
 pub(crate) fn route_rows() -> Vec<(Endpoint, [Want; 6])> {
-    use Want::{Conflict, Forbidden, Login, Page, Password, Redirect};
+    use Want::{Conflict, Forbidden, Login, Page, Password, Redirect, Status};
     // The machine M7 has a live draft, so its archive gives E-PLT-011 (a test of the module
     // `commands_tests` covers the success on a machine without a draft).
     let blocked = Conflict("E-PLT-011");
@@ -26,6 +26,9 @@ pub(crate) fn route_rows() -> Vec<(Endpoint, [Want; 6])> {
     // The machine M7 is an S7 machine with a version, so the encoding Latin1 passes the platform
     // check and then gives E-PLT-054 (the tests of `machine_string_encoding_tests` cover success).
     let frozen = Conflict("E-PLT-054");
+    // The matrix store holds no load request, so each role with the permission gets `404`.
+    let absent = Status(StatusCode::NOT_FOUND, "E-WEB-005");
+    let load = [Login, absent, absent, absent, Password, Login];
     vec![
         (endpoint(Method::GET, "/machines", ""), view),
         (endpoint(Method::GET, "/machines/new", ""), manage),
@@ -71,6 +74,22 @@ pub(crate) fn route_rows() -> Vec<(Endpoint, [Want; 6])> {
                 "row_version=0&host=10.0.0.5&rack=0&slot=2",
             ),
             [Login, connected, connected, Forbidden, Password, Login],
+        ),
+        (
+            endpoint(
+                Method::POST,
+                "/machines/{code}/load-requests/{request_id}/cancel",
+                "",
+            ),
+            load,
+        ),
+        (
+            endpoint(
+                Method::POST,
+                "/machines/{code}/load-requests/{request_id}/release",
+                "",
+            ),
+            load,
         ),
     ]
 }

@@ -27,7 +27,7 @@ fn bytes(key: &str) -> usize {
     let value = cell(key);
     let mut words = value.split_whitespace();
     let number: usize = words.next().unwrap().parse().unwrap();
-    let name = words.next().unwrap();
+    let name = words.next().unwrap().trim_end_matches(['.', ',']);
     let (_name, factor) = UNITS.iter().find(|(unit, _factor)| *unit == name).unwrap();
     number.checked_mul(*factor).unwrap()
 }
@@ -56,6 +56,16 @@ fn default_body_limits_equal_the_table() {
         bytes("http.body_limit.translation")
     );
     assert_eq!(settings.body_limit_form, 256 * 1024);
+}
+
+#[test]
+fn adapter_body_default_limit_equals_the_table() {
+    let settings = WebSettings::default();
+    assert_eq!(
+        settings.body_limit_adapter,
+        bytes("http.body_limit.adapter")
+    );
+    assert_eq!(settings.body_limit_adapter, 64 * 1024);
 }
 
 /// Return the language tags of the row `i18n.translation_langs`: the codes in backticks before

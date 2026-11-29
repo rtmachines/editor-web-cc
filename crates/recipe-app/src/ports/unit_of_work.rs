@@ -4,9 +4,9 @@ use async_trait::async_trait;
 use recipe_domain::audit::AuditEntry;
 
 use super::{
-    AttemptRepository, AuditReads, DiffReads, DraftRepository, Isolation, NonEmpty,
-    PlantRepository, PlcConnections, RecipeReads, RecipeRepository, SessionRepository,
-    SettingRepository, TypeCatalog, UnitLookup, UserRepository,
+    AttemptRepository, AuditReads, DiffReads, DraftRepository, Isolation, LoadRequestRepository,
+    MachineLinkReads, NonEmpty, PlantRepository, PlcConnections, RecipeReads, RecipeRepository,
+    SessionRepository, SettingRepository, TypeCatalog, UnitLookup, UserRepository,
 };
 use crate::error::{AppError, StorageError};
 
@@ -107,6 +107,12 @@ pub trait Transaction: Send {
 
     /// Return the repository of the configuration rows of `app_setting` in this transaction.
     fn settings(&mut self) -> &mut dyn SettingRepository;
+
+    /// Return the repository of the `load_request` rows in this transaction (ADR-0227).
+    fn load_requests(&mut self) -> &mut dyn LoadRequestRepository;
+
+    /// Return the read port of the link panel and of the load request by id in this transaction (ADR-0227).
+    fn machine_link_reads(&mut self) -> &mut dyn MachineLinkReads;
 
     /// Write the audit entries in this transaction, in the order of the list.
     async fn append_audit(&mut self, entries: &NonEmpty<AuditEntry>) -> Result<(), StorageError>;

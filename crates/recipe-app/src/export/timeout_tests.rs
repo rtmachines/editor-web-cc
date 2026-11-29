@@ -20,9 +20,9 @@ use crate::memory::MemoryStore;
 use crate::memory::fixtures::{Fixture, actor, meta};
 use crate::ports::{
     AttemptRepository, AuditReads, AuditWritten, DiffReads, DocumentWriter, DraftRepository,
-    Isolation, NonEmpty, PlantRepository, PlcConnections, RecipeReads, RecipeRepository,
-    SessionRepository, SettingRepository, Transaction, TypeCatalog, UnitLookup, UnitOfWork,
-    UserRepository,
+    Isolation, LoadRequestRepository, MachineLinkReads, NonEmpty, PlantRepository, PlcConnections,
+    RecipeReads, RecipeRepository, SessionRepository, SettingRepository, Transaction, TypeCatalog,
+    UnitLookup, UnitOfWork, UserRepository,
 };
 
 /// A unit of work whose transactions wait much longer than any limit of the tests in `finish`.
@@ -95,6 +95,14 @@ impl Transaction for SlowCommitTransaction {
 
     fn settings(&mut self) -> &mut dyn SettingRepository {
         self.inner.settings()
+    }
+
+    fn load_requests(&mut self) -> &mut dyn LoadRequestRepository {
+        self.inner.load_requests()
+    }
+
+    fn machine_link_reads(&mut self) -> &mut dyn MachineLinkReads {
+        self.inner.machine_link_reads()
     }
 
     async fn append_audit(&mut self, entries: &NonEmpty<AuditEntry>) -> Result<(), StorageError> {

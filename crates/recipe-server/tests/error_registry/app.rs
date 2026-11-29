@@ -21,6 +21,7 @@ fn name_of(error: &AppError) -> Option<&'static str> {
         | AppError::Recipes(_)
         | AppError::Export(_)
         | AppError::Identity(_)
+        | AppError::Link(_)
         | AppError::Storage(_)
         | AppError::Audit(_) => None,
         AppError::Forbidden { .. } => Some("AppError::Forbidden"),

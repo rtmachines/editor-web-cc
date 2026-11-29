@@ -1,0 +1,32 @@
+{
+  "load_request": {
+    "request_id": "0193a4c2-7d1e-7b3a-9f20-4c5d6e7f8a9b",
+    "machine_code": "M12",
+    "reference_number": "R-100",
+    "version": 3,
+    "content_sha256": "885d9a7d767af484f1c1824b5d493b9ddc19604db05eff1fa4fbded25bad7497",
+    "document": "/export/v1/machines/M12/recipes/R-100/approved"
+  },
+  "interlock": "permits",
+  "leaves_written": 2,
+  "read_back": [
+    {
+      "unit_path": "U1",
+      "tag": "SPEED",
+      "leaf_path": "",
+      "value": "120"
+    },
+    {
+      "unit_path": "U1.2",
+      "tag": "ZONE1",
+      "leaf_path": ".label",
+      "value": "Z1"
+    },
+    {
+      "unit_path": "U1.2",
+      "tag": "ZONE1",
+      "leaf_path": ".setpoint",
+      "value": "70.0"
+    }
+  ]
+}

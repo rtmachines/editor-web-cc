@@ -16,14 +16,20 @@
 //! mode is on while the file exists and off while the file is missing. The e2e suite creates and
 //! deletes the file to switch the mode. Without the variable, the mode stays off.
 //!
-//! The server listens on `127.0.0.1` only. It seeds the primitive types and no machine.
+//! The server listens on `127.0.0.1` only. It seeds the primitive types and one machine, `M12`.
 //! It seeds the users `admin` (Administrator), `engineer` (Process engineer), and `operator`
-//! (Operator). All three users have the password of `RECIPE_DEV_PASSWORD`.
+//! (Operator). It also seeds the adapter account `plc-m12` (Export client) for the machine link
+//! (ADR-0227). All four accounts have the password of `RECIPE_DEV_PASSWORD`.
+//! The adapter routes of the machine link have no slot in the web state yet, so the server seeds
+//! the machine and the account only.
 //! The server never writes the password to a log.
 //! Each start makes new signing keys, so every browser must log in again after a restart.
 //! A debug build may need several seconds to hash the password. Add `--release` to start faster.
 
 #![forbid(unsafe_code)]
+
+#[path = "dev_server/link_seed.rs"]
+mod link_seed;
 
 use std::fmt;
 use std::net::{Ipv4Addr, SocketAddr};
@@ -44,7 +50,9 @@ use recipe_app::ports::{NewUser, ReadOnlySwitch};
 use recipe_domain::identity::{
     KeyRing, KeyRingReason, Login, LoginReason, NewPassword, PasswordReason, Role, UserId,
 };
+use recipe_domain::plant::{MachineCodeReason, PlantError};
 use recipe_domain::recipe::{LangCode, RecipeError};
+use recipe_domain::text::TextReason;
 use recipe_domain::timestamp::Timestamp;
 use recipe_web::{BundleReason, WebSettings, WebState, router};
 use time::OffsetDateTime;
@@ -64,11 +72,14 @@ const READ_ONLY_FILE_VARIABLE: &str = "RECIPE_DEV_READ_ONLY_FILE";
 const READ_ONLY_POLL: Duration = Duration::from_millis(250);
 /// The translation languages of the dev server (design D11): the default `pl` and `de`.
 const TRANSLATION_LANGS: [&str; 2] = ["pl", "de"];
-/// The logins, the roles, and the identifiers of the seeded users.
-const SEEDED_USERS: [(&str, Role, u128); 3] = [
+/// The logins, the roles, and the identifiers of the seeded accounts.
+///
+/// The last row is the adapter account of the machine `M12` (ADR-0227).
+const SEEDED_USERS: [(&str, Role, u128); 4] = [
     ("admin", Role::Administrator, 1),
     ("engineer", Role::ProcessEngineer, 2),
     ("operator", Role::Operator, 3),
+    ("plc-m12", Role::ExportClient, 4),
 ];
 
 /// Why the dev server does not start.
@@ -124,6 +135,24 @@ enum DevServerError {
     Web {
         /// The reason of the bundle that failed.
         reason: BundleReason,
+    },
+    /// The code of the seeded machine is not a valid machine code.
+    #[error("the seeded machine code is not valid: {reason}")]
+    MachineCode {
+        /// The reason of the machine code grammar.
+        reason: MachineCodeReason,
+    },
+    /// A name of the seeded machine is not a valid text.
+    #[error("a seeded machine name is not valid: {reason}")]
+    MachineName {
+        /// The reason of the text grammar.
+        reason: TextReason,
+    },
+    /// The seeded machine breaks a rule of the plant model.
+    #[error("the seeded machine is not valid: {reason}")]
+    Machine {
+        /// The rule that the machine breaks.
+        reason: PlantError,
     },
     /// Another log subscriber is already set.
     #[error("the log subscriber is already set")]
@@ -235,15 +264,16 @@ async fn follow_wall_clock(clock: MemoryClock) {
     }
 }
 
-/// Insert the primitive types and the three users into the store.
+/// Insert the primitive types, the machine `M12`, and the four accounts into the store.
 ///
-/// The three users share one hash, so the start hashes the password once.
+/// The four accounts share one hash, so the start hashes the password once.
 fn seed_store(
     store: &MemoryStore,
     hasher: &Argon2Hasher,
     password: &NewPassword,
 ) -> Result<(), DevServerError> {
     store.seed_primitive_types();
+    store.seed_machine(&link_seed::seeded_machine()?);
     let hash = hasher
         .hash(password)
         .map_err(|reason| DevServerError::Hash { reason })?;
@@ -290,14 +320,18 @@ fn build_state(
     let identity = IdentityContext::new(
         app,
         Arc::new(store.clone()),
-        Arc::new(store),
+        Arc::new(store.clone()),
         gate,
         fresh_key_ring()?,
         settings,
     );
     // The fake cipher keeps the PLC passwords in memory, so a save of a connection works (ADR-0154).
     WebState::new(identity, dev_web_settings()?, fresh_key_ring()?)
-        .map(|state| state.with_credential_cipher(Arc::new(MemoryCredentialCipher::default())))
+        .map(|state| {
+            state
+                .with_credential_cipher(Arc::new(MemoryCredentialCipher::default()))
+                .with_machine_link_store(Arc::new(store))
+        })
         .map_err(|reason| DevServerError::Web { reason })
 }
 
@@ -377,9 +411,11 @@ mod tests {
     use axum::body::{Body, to_bytes};
     use axum::extract::connect_info::MockConnectInfo;
     use axum::http::{Method, Request, Response, StatusCode};
+    use base64::Engine as _;
+    use base64::engine::general_purpose::STANDARD;
     use recipe_app::memory::seed_type_id;
     use recipe_app::ports::Clock as _;
-    use recipe_domain::plant::Primitive;
+    use recipe_domain::plant::{MachineId, Primitive};
     use recipe_web::issue_pre_session;
     use tower::ServiceExt as _;
 
@@ -678,12 +714,56 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn the_server_seeds_no_machine() {
+    async fn the_server_seeds_the_machine_m12_and_no_other_machine() {
         let app = app();
         let response = log_in(&app, "admin", PASSWORD_FIELD).await;
         let session = session_pair(&response).unwrap();
         let (status, body) = get_english(&app.0, "/machines", &session).await;
         assert_eq!(status, StatusCode::OK);
-        assert!(body.contains("No machine matches"), "{body}");
+        assert!(body.contains("<a href=\"/machines/M12\">M12</a>"), "{body}");
+        assert_eq!(
+            body.matches("<td class=\"data\"><a href=").count(),
+            1,
+            "{body}"
+        );
+    }
+
+    /// Send `GET path` with the HTTP Basic credentials of `login` and the dev password.
+    async fn get_with_basic(router: &Router, path: &str, login: &str) -> StatusCode {
+        let credentials = STANDARD.encode(format!("{login}:{PASSWORD}"));
+        let request = Request::builder()
+            .uri(path)
+            .header("authorization", format!("Basic {credentials}"))
+            .body(Body::empty())
+            .unwrap();
+        router.clone().oneshot(request).await.unwrap().status()
+    }
+
+    #[test]
+    fn seed_store_inserts_the_live_machine_m12_with_its_main_unit() {
+        let store = MemoryStore::default();
+        let hasher = Argon2Hasher::new(CHEAP_ARGON2).unwrap();
+        seed_store(&store, &hasher, &password()).unwrap();
+        let machine = store
+            .state()
+            .machine(MachineId::from(Uuid::from_u128(12)))
+            .unwrap();
+        assert_eq!(machine.code().to_string(), "M12");
+        assert!(machine.archived_at().is_none());
+        assert_eq!(machine.units().count(), 1);
+    }
+
+    #[tokio::test]
+    async fn the_adapter_account_plc_m12_passes_the_basic_check_of_the_export_routes() {
+        let app = app();
+        let path = "/export/v1/machines/M12/recipes";
+        assert_eq!(
+            get_with_basic(&app.0, path, "plc-m12").await,
+            StatusCode::OK
+        );
+        assert_eq!(
+            get_with_basic(&app.0, path, "operator").await,
+            StatusCode::UNAUTHORIZED
+        );
     }
 }

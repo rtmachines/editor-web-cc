@@ -29,6 +29,13 @@ const VALUE_ROUTES: [&str; 4] = [
 /// The path pattern of the route that writes a translation.
 const TRANSLATION_ROUTE: &str = "/recipes/{ref}/versions/{n}/parameters/{key}/translations/{lang}";
 
+/// The path patterns of the three adapter routes (`api.md` section 7.6, ADR-0227 (l)).
+const ADAPTER_ROUTES: [&str; 3] = [
+    "/adapter/v1/reports",
+    "/adapter/v1/load-requests/{request_id}/claim",
+    "/adapter/v1/load-requests/{request_id}/result",
+];
+
 /// Return the size that the request announces: the larger of `Content-Length` and the body hint.
 fn announced_size(request: &Request) -> u64 {
     let declared = request
@@ -44,8 +51,9 @@ fn announced_size(request: &Request) -> u64 {
 /// Return the body limit of the route with the path pattern `pattern`.
 ///
 /// Only a `POST` carries a body. The four value routes get `http.body_limit.value` and the
-/// translation route gets `http.body_limit.translation`. Every other route, and a request that
-/// matched no route, gets `http.body_limit.form`.
+/// translation route gets `http.body_limit.translation`. The three adapter routes get
+/// `http.body_limit.adapter`, so the form limit never applies to them. Every other route, and a
+/// request that matched no route, gets `http.body_limit.form`.
 pub(crate) fn route_limit(settings: &WebSettings, method: &Method, pattern: &str) -> usize {
     if *method != Method::POST {
         settings.body_limit_form
@@ -53,6 +61,8 @@ pub(crate) fn route_limit(settings: &WebSettings, method: &Method, pattern: &str
         settings.body_limit_value
     } else if pattern == TRANSLATION_ROUTE {
         settings.body_limit_translation
+    } else if ADAPTER_ROUTES.contains(&pattern) {
+        settings.body_limit_adapter
     } else {
         settings.body_limit_form
     }
@@ -107,6 +117,7 @@ pub(crate) fn largest_limit(settings: &WebSettings) -> usize {
         .body_limit_form
         .max(settings.body_limit_value)
         .max(settings.body_limit_translation)
+        .max(settings.body_limit_adapter)
 }
 
 /// Return the body limit of the route that matched `request`.

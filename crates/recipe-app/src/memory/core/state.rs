@@ -6,6 +6,7 @@ use std::collections::BTreeSet;
 use std::collections::HashMap;
 
 use recipe_domain::identity::{SessionId, UserId};
+use recipe_domain::machine_link::LoadRequestId;
 use recipe_domain::plant::{
     Machine, MachineId, PlantError, PlcType, PlcTypeId, StoredMachine, StoredUnit, UnitId,
 };
@@ -20,7 +21,7 @@ use crate::memory::identity::StoredSession;
 use crate::memory::plc_connection::ConnectionRow;
 use crate::memory::recipe::{ParameterRow, RecipeRow, VersionRow};
 use crate::memory::rows::{MachineRow, TypeRow, UnitRow};
-use crate::ports::{AttemptId, AttemptRow, ChainPosition, UserRow};
+use crate::ports::{AttemptId, AttemptRow, ChainPosition, LinkStateRow, LoadRequestRow, UserRow};
 
 /// All rows of the in-memory store.
 ///
@@ -58,6 +59,12 @@ pub struct MemoryState {
     pub(crate) attempts: BTreeMap<AttemptId, AttemptRow>,
     /// The last key that the identity column of `login_attempt` gave.
     pub(crate) last_attempt_key: i64,
+    /// The rows of the table `machine_link_state`, keyed by the machine (`data-model.md` 3.19).
+    pub(crate) link_states: BTreeMap<MachineId, LinkStateRow>,
+    /// The rows of the table `load_request`, keyed by the primary key (`data-model.md` 3.20).
+    pub(crate) load_requests: HashMap<LoadRequestId, LoadRequestRow>,
+    /// The column `updated_at` of the rows of `load_request`. A row without an entry keeps its `requested_at`.
+    pub(crate) load_request_updated: HashMap<LoadRequestId, Timestamp>,
     /// The rows of the table `app_setting`, in the byte order of the keys.
     pub(crate) settings: BTreeMap<SettingKey, StoredSetting>,
     /// The number of the last identifier that an insert into `app_setting` took.

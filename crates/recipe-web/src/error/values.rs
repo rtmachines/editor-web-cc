@@ -42,6 +42,8 @@ pub(super) const fn missing_key(missing: &Missing) -> &'static str {
         Missing::TypeRevision { .. } => "missing-type-revision",
         Missing::AuditEntry(_) => "missing-audit-entry",
         Missing::MalformedAuditEntry => "missing-malformed-audit-entry",
+        Missing::LoadRequest(_) => "missing-load-request",
+        Missing::MalformedLoadRequest => "missing-malformed-load-request",
     }
 }
 
@@ -71,8 +73,10 @@ fn missing_args(missing: &Missing) -> FluentArgs<'static> {
         | Missing::MalformedRecipe
         | Missing::MalformedVersion
         | Missing::MalformedParameter
-        | Missing::MalformedAuditEntry => {}
+        | Missing::MalformedAuditEntry
+        | Missing::MalformedLoadRequest => {}
         Missing::AuditEntry(id) => args.set("id", id.to_string()),
+        Missing::LoadRequest(id) => args.set("id", id.to_string()),
         Missing::Parameter {
             reference,
             number,

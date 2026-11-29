@@ -4,8 +4,8 @@
 //! place that reads the failure of the driver. The map follows the order of `reliability.md`
 //! section 1.1:
 //!
-//! 1. A database error whose message starts with a trigger code of the ranges `E-PLT-030..049` and
-//!    `E-RCP-030..049`, or with `E-AUD-003`, becomes `Constraint` with that code, whatever its
+//! 1. A database error whose message starts with a trigger code of the ranges `E-PLT-030..049`,
+//!    `E-RCP-030..049`, and `E-LNK-030..049`, or with `E-AUD-003`, becomes `Constraint` with that code, whatever its
 //!    SQLSTATE. This check comes first.
 //! 2. Then the SQLSTATE decides: `23505`, `23503`, `23514`, `40P01`, `40001`, `57014`, and `55P03`.
 //!    `40P01`, `55P03`, and `40001` give `Deadlock` with the cause `Deadlock`, `LockTimeout`,
@@ -149,9 +149,9 @@ pub(crate) fn is_lock_timeout(error: &sqlx::Error) -> bool {
 
 /// Return the trigger code that starts a database message, when the code lies in a trigger range.
 ///
-/// The trigger ranges are `E-PLT-030..049` and `E-RCP-030..049`. Every code of the registry
-/// in these ranges has a user message. `E-AUD-003` of the trigger `security_event_guard` is the
-/// one trigger code outside these ranges (ADR-0035).
+/// The trigger ranges are `E-PLT-030..049`, `E-RCP-030..049`, and `E-LNK-030..049`. Every code
+/// of the registry in these ranges has a user message. `E-AUD-003` of the trigger
+/// `security_event_guard` is the one trigger code outside these ranges (ADR-0035).
 fn trigger_code(message: &str) -> Option<ErrorCode> {
     let first = message.split_whitespace().next()?;
     let code = ErrorCode::find(first)?;
@@ -159,7 +159,7 @@ fn trigger_code(message: &str) -> Option<ErrorCode> {
         return Some(code);
     }
     let text = code.as_str();
-    let is_trigger_prefix = matches!(text.get(..6), Some("E-PLT-" | "E-RCP-"));
+    let is_trigger_prefix = matches!(text.get(..6), Some("E-PLT-" | "E-RCP-" | "E-LNK-"));
     let number = text.get(6..)?.parse::<u16>().ok()?;
     (is_trigger_prefix && TRIGGER_NUMBERS.contains(&number)).then_some(code)
 }

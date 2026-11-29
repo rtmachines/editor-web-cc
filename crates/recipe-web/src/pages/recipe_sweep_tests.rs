@@ -55,6 +55,7 @@ const HX_LITERALS: [(&str, &[&str]); 7] = [
             "#parameter-summary",
             "#parameter-table",
             "#recipe-name",
+            "#version-load",
             "#versions-table",
             "closest .translation-row",
         ],

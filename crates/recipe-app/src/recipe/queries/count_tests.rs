@@ -37,11 +37,11 @@ use crate::memory::fixtures::{
 };
 use crate::ports::{
     AttemptRepository, AuditReads, AuditWritten, DerivedTypeLock, DiffReads, DraftRepository,
-    Ensured, ExportableRecipes, InsertedMachine, Isolation, Locked, MachineFilter, MachineSummary,
-    NonEmpty, ParameterRow, PlantRepository, PlcConnections, RecipeFilter, RecipeReads,
-    RecipeRepository, RecipeSummary, RowImage, SessionRepository, SettingRepository, Transaction,
-    TypeCatalog, TypeUsageRow, UnitCount, UnitLookup, UnitOfWork, UserRepository, VersionDetail,
-    VersionSummary,
+    Ensured, ExportableRecipes, InsertedMachine, Isolation, LoadRequestRepository, Locked,
+    MachineFilter, MachineLinkReads, MachineSummary, NonEmpty, ParameterRow, PlantRepository,
+    PlcConnections, RecipeFilter, RecipeReads, RecipeRepository, RecipeSummary, RowImage,
+    SessionRepository, SettingRepository, Transaction, TypeCatalog, TypeUsageRow, UnitCount,
+    UnitLookup, UnitOfWork, UserRepository, VersionDetail, VersionSummary,
 };
 
 /// The platform of the test machine.
@@ -151,6 +151,16 @@ impl Transaction for CountingTransaction {
     fn settings(&mut self) -> &mut dyn SettingRepository {
         self.count();
         self.inner.settings()
+    }
+
+    fn load_requests(&mut self) -> &mut dyn LoadRequestRepository {
+        self.count();
+        self.inner.load_requests()
+    }
+
+    fn machine_link_reads(&mut self) -> &mut dyn MachineLinkReads {
+        self.count();
+        self.inner.machine_link_reads()
     }
 
     async fn append_audit(&mut self, entries: &NonEmpty<AuditEntry>) -> Result<(), StorageError> {

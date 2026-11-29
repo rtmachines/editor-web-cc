@@ -10,6 +10,8 @@
 #![forbid(unsafe_code)]
 #![deny(missing_docs)]
 
+mod adapter;
+mod adapter_json_body;
 mod basic_auth;
 mod basic_header;
 mod client;

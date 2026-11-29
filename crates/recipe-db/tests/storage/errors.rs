@@ -7,6 +7,7 @@
 //! |---|---|
 //! | Trigger code `E-RCP-031` | `contract::draft::insert::an_insert_into_an_approved_version_gives_e_rcp_031` |
 //! | Trigger code `E-RCP-033` | `contract::recipe_write::status::the_discard_of_an_approved_version_gives_e_rcp_033` |
+//! | Trigger code `E-LNK-035` | `a_succeeded_load_request_without_its_hash_gives_e_lnk_035` here |
 //! | Trigger code `E-PLT-030..049` | No port reaches one without a domain refusal first. The unit tests of `error` cover the range, and `triggers::*` cover each trigger in SQL |
 //! | `23514` without a trigger code, `E-DB-003` | `a_check_constraint_without_a_trigger_code_gives_e_db_003` here. The contract cases `a_struct_record_gives_the_database_rule_error` and `a_row_that_is_not_a_struct_gives_the_database_rule_error` cover the refusal of the adapter, not a CHECK |
 //! | A code outside the trigger ranges | The unit test `a_code_outside_the_trigger_ranges_gives_e_db_003` of `error`. No trigger of the schema raises such a code |
@@ -33,6 +34,7 @@ use recipe_domain::plant::{Machine, MachineCode, MachineId, PlcPlatform, StringE
 use recipe_domain::recipe::{ParameterKey, RecipeVersionId, StoredValue};
 use recipe_domain::text::Text;
 use serde_json::json;
+use sqlx::PgConnection;
 use std::time::Duration;
 use uuid::Uuid;
 
@@ -154,6 +156,74 @@ async fn two_transactions_that_lock_two_machines_in_opposite_order_give_one_dead
     unit_of_work.commit(winner, list).await.unwrap();
     let mut admin = database.connect(Role::Superuser).await;
     assert_eq!(audit_count(&mut admin).await, 1);
+}
+
+/// Insert a claimed `load_request` and return its id. A probe trigger updates it later.
+async fn claimed_load_request(migrator: &mut PgConnection) -> Uuid {
+    let user = fixtures::user(migrator).await;
+    let machine = fixtures::machine(migrator, fixtures::TWIN_CAT).await;
+    let recipe = fixtures::recipe(migrator, machine, fixtures::TWIN_CAT, user).await;
+    let version = fixtures::draft_version(migrator, recipe, fixtures::TWIN_CAT, 1, user).await;
+    fixtures::approve(migrator, version, user).await;
+    let id = Uuid::new_v4();
+    sqlx::query(
+        "INSERT INTO load_request \
+             (id, machine_id, recipe_version_id, content_sha256, requested_by, requested_at, \
+              claim_deadline, state) \
+         VALUES ($1, $2, $3, repeat('a', 64), $4, now(), now() + interval '60 seconds', 'pending')",
+    )
+    .bind(id)
+    .bind(machine)
+    .bind(version)
+    .bind(user)
+    .execute(&mut *migrator)
+    .await
+    .unwrap();
+    sqlx::query(
+        "UPDATE load_request SET state = 'claimed', claimed_by = $2, claimed_at = now(), \
+             result_deadline = now() + interval '120 seconds' WHERE id = $1",
+    )
+    .bind(id)
+    .bind(user)
+    .execute(&mut *migrator)
+    .await
+    .unwrap();
+    id
+}
+
+#[tokio::test]
+async fn a_succeeded_load_request_without_its_hash_gives_e_lnk_035() {
+    let database = TestDatabase::create().await;
+    let mut migrator = database.connect(Role::Migrator).await;
+    let request = claimed_load_request(&mut migrator).await;
+    probe::install(
+        &database,
+        "machine",
+        "BEFORE",
+        "INSERT",
+        &format!(
+            "UPDATE load_request SET state = 'succeeded', reported_at = now(), \
+                 received_outcome = 'succeeded' WHERE id = '{request}';"
+        ),
+    )
+    .await;
+    let unit_of_work = connect(&database, &PoolSettings::default()).await;
+    let mut tx = unit_of_work.begin(Isolation::ReadCommitted).await.unwrap();
+
+    let error = tx
+        .plant()
+        .insert_machine(&new_machine())
+        .await
+        .err()
+        .unwrap();
+
+    assert!(
+        matches!(&error, StorageError::Constraint { code, message }
+            if *code == ErrorCode::LNK_035
+                && message.as_str()
+                    == "The result or the end time of the load request does not fit its state."),
+        "{error:?}"
+    );
 }
 
 #[tokio::test]

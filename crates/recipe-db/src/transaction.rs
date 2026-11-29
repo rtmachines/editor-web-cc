@@ -12,6 +12,7 @@ mod draft_writes;
 mod drafts;
 mod exportable;
 mod identity;
+pub(crate) mod machine_link;
 mod machine_list;
 mod machines;
 pub(crate) mod parameter_reads;
@@ -41,10 +42,11 @@ use recipe_app::error::StorageError;
 use recipe_app::ports::{
     AggregateId, AttemptRepository, AuditEntryId, AuditFilter, AuditReads, AuditRecord, AuditRow,
     AuditScope, AuditWritten, ChangeFlags, CursorPage, DiffReads, DiffSides, DraftRepository,
-    EntityLabel, ExportableRecipes, NonEmpty, ParameterRow, PlantRepository, PlcConnections,
-    RecipeFilter, RecipeReads, RecipeRepository, RecipeSummary, SecurityEventFilter,
-    SecurityEventId, SecurityEventRow, SessionRepository, SettingRepository, Transaction,
-    TypeCatalog, UnitCount, UnitLookup, UserRepository, VersionDetail, VersionSummary,
+    EntityLabel, ExportableRecipes, LoadRequestRepository, MachineLinkReads, NonEmpty,
+    ParameterRow, PlantRepository, PlcConnections, RecipeFilter, RecipeReads, RecipeRepository,
+    RecipeSummary, SecurityEventFilter, SecurityEventId, SecurityEventRow, SessionRepository,
+    SettingRepository, Transaction, TypeCatalog, UnitCount, UnitLookup, UserRepository,
+    VersionDetail, VersionSummary,
 };
 use recipe_domain::audit::{AggregateType, AuditEntry};
 use recipe_domain::identity::Login;
@@ -140,6 +142,14 @@ impl Transaction for PgTransaction {
     }
 
     fn settings(&mut self) -> &mut dyn SettingRepository {
+        self
+    }
+
+    fn load_requests(&mut self) -> &mut dyn LoadRequestRepository {
+        self
+    }
+
+    fn machine_link_reads(&mut self) -> &mut dyn MachineLinkReads {
         self
     }
 

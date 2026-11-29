@@ -39,6 +39,8 @@ Exceptions to the rules above:
 | `audit_chain_head` | One row with the key `singleton BOOLEAN`. No `id`, no `created_at` | The row holds the end of the audit hash chain (4.9) |
 | `plc_type_member` | Composite primary key `(struct_type_id, ordinal)`. No `id`. No `updated_at`, and `recipe_app` has no `UPDATE` grant | Child rows of one struct type. `recipe_app` inserts and reads the rows, and never changes them (section 5.2) |
 | `draft_editor` | Composite primary key `(recipe_version_id, user_id)`. No `id`. `first_edit_at` instead of `created_at`. No `updated_at` | Set of users who changed one draft. The row records the first edit only (section 3.11) |
+| `machine_link_state` | Primary key `machine_id`. No `id`, no `created_at`, and no `updated_at`. `received_at` serves as `updated_at`, and no trigger sets it | One state row per machine. Each applied status report replaces the row and writes `received_at` (section 3.19, ADR-0227) |
+| `load_request` | `id` has no default | The load form gives the `load_request_id`, and `RequestRecipeLoad` inserts it as the primary key. A retry of a lost answer thus finds the stored request (section 3.20, ADR-0227) |
 
 ### 1.2 Name mapping (Rust ↔ SQL)
 
@@ -71,6 +73,15 @@ Exceptions to the rules above:
 | `Rack`, `Slot`, `TcpPort` of `PlcConnection` | `plc_connection.rack` and `slot` as `SMALLINT`. `plc_connection.port` as `INTEGER`, because 65 535 is outside the `SMALLINT` range. The adapter converts with `try_from` and never uses `as` |
 | `PlcConnection::Iec.mode` (`CommMode`) | `plc_connection.comm_mode` (`Ads`, `OpcUa`, `CodesysV3`, `ModbusTcp`) |
 | `SealedSecret` of the PLC password | `plc_connection.password_sealed` |
+| `MachineState` variants | `machine_link_state.state` values in snake_case (`ready_for_changeover`, `running`, `stopped`, `fault`). The effective link state `no_link` has no stored value (section 3.19) |
+| `AdapterRunId` | `machine_link_state.run_id` |
+| `ReportSeq` | `machine_link_state.seq` as `BIGINT` (`i64`). The range 0 to `i64::MAX` fits the column |
+| Loaded recipe of a status report (`ReferenceNumber`, version number, `Sha256`) | `machine_link_state.loaded_reference`, `loaded_version` as `INTEGER`, and `loaded_sha256`. All three are `NULL` when the adapter does not know the loaded recipe. The version number follows the `u32` row above |
+| `LoadRequestId` | `load_request.id` |
+| `LoadRequestState` variants | `load_request.state` values in snake_case. Only queries and use cases compute the effective states. No write stores `unknown` (section 3.20) |
+| `LoadFailureReason` variants | `load_request.reason` and `load_request.received_reason` values in snake_case. Only `reason` permits `hash_mismatch` |
+| `WrittenExtent` variants | `load_request.written` and `load_request.received_written` (`none`, `partial`, `all`, `unknown`) |
+| `VendorCode` (`u32`) | `load_request.vendor_code` as `BIGINT` (`i64`), because 4 294 967 295 is outside the `INTEGER` range. The adapter converts with `try_from` and never uses `as` |
 
 ### 1.3 Text limits
 
@@ -134,6 +145,12 @@ erDiagram
     app_user |o--o{ security_event : "user (nullable)"
     app_user |o--o{ app_setting : "updated_by (nullable)"
     machine ||--o| plc_connection : "connection settings"
+    machine ||--o| machine_link_state : "link state"
+    app_user ||--o{ machine_link_state : "reported_by"
+    machine ||--o{ load_request : "has"
+    recipe_version ||--o{ load_request : "version to load"
+    app_user ||--o{ load_request : "requested_by"
+    app_user |o--o{ load_request : "claimed_by / released_by (nullable)"
 
     machine {
         uuid id PK
@@ -304,6 +321,41 @@ erDiagram
         text login
         bytea password_sealed
         bigint row_version
+    }
+    machine_link_state {
+        uuid machine_id PK, FK
+        text state
+        uuid run_id
+        bigint seq
+        text loaded_reference
+        integer loaded_version
+        text loaded_sha256
+        uuid reported_by FK
+        timestamptz received_at
+    }
+    load_request {
+        uuid id PK "no default"
+        uuid machine_id FK
+        uuid recipe_version_id FK
+        text content_sha256
+        uuid requested_by FK
+        timestamptz requested_at
+        timestamptz claim_deadline
+        text state
+        uuid claimed_by FK
+        timestamptz claimed_at
+        timestamptz result_deadline
+        timestamptz ended_at
+        uuid released_by FK
+        timestamptz released_at
+        timestamptz reported_at
+        text received_outcome
+        text received_sha256
+        text received_reason
+        text received_written
+        bigint vendor_code
+        text reason
+        text written
     }
 ```
 
@@ -628,6 +680,16 @@ CREATE INDEX session_expires_at_idx ON session (expires_at);
 On every request the application runs one statement: `UPDATE session s SET last_seen_at = now(), expires_at = now() + $idle_timeout FROM app_user u WHERE s.id = $1 AND u.id = s.user_id AND s.expires_at > now() AND s.created_at > now() - $absolute_timeout AND u.is_active AND s.epoch = u.session_epoch RETURNING ...`. `$idle_timeout` is `session.idle_timeout`, and `$absolute_timeout` is `session.absolute_timeout`. The statement returns the user, the role, `must_change_password`, and the CSRF token.
 
 The request is unauthenticated when no row returns: the session is missing or expired, the user is inactive, or the epoch differs. A concurrent `DELETE` of the session therefore also gives no row (ADR-0035).
+
+A passive request of `api.md` 7.2 runs a second statement of the port `SessionStore` instead (ADR-0227). The statement writes no column, so it moves neither `last_seen_at` nor `expires_at`:
+
+`SELECT ... FROM session s JOIN app_user u ON u.id = s.user_id WHERE s.id = $1 AND s.expires_at > now() AND s.created_at > now() - $absolute_timeout AND u.is_active AND s.epoch = u.session_epoch FOR KEY SHARE OF s`
+
+- The statement checks the expiry, the epoch, and the account with the same conditions as the statement above. It returns the same columns.
+- A session that gets only passive requests therefore ends after `session.idle_timeout`, and the next request gets `E-WEB-004`.
+- `FOR KEY SHARE` waits for a concurrent `DELETE` of the session row. Such a `DELETE` therefore also gives no row, as in the statement above.
+- `FOR KEY SHARE` does not wait for the statement above, because that `UPDATE` changes no key column.
+- The `UPDATE` grant of `recipe_app` on `session` permits the row lock (5.2). The statement runs in its own short transaction, also in read-only mode (Assumption A24).
 
 The supervised job `cleanup` deletes rows with `expires_at < now()` or `created_at < now() - session.absolute_timeout` through the port `MaintenanceStore`. It runs every `session.cleanup_interval` (`reliability.md` 7.11).
 
@@ -1146,6 +1208,204 @@ CREATE TRIGGER plc_connection_a_bump
 - `machine.db_number` of 3.1 holds the data block number (ADR-0156). `plc_connection.db_number` is a copy of it for a rollback (ADR-0156 (j)). Each command keeps the copy equal to `machine.db_number`. `recipe-db` writes the copy in SQL, and the domain never reads it. The copy writes no audit entry.
 - This copy is the expand step. `plc_connection_shape` stays as it is, so the previous release can read and write the record after a rollback. The trigger `plc_connection_sync_db_number` of 4.13 writes each number that the previous release saves into `machine.db_number` (ADR-0157). No release up to 0.8.0 saves its own number in the copy, because 0.7.1 has no `plc_connection` and 0.8.0 copies `machine.db_number` (ADR-0197 (d), (e)).
 - A later contract change drops the trigger of 4.13 and its function, then drops `plc_connection.db_number` and relaxes `plc_connection_shape` (ADR-0156 (k), ADR-0157 (k)).
+
+### 3.19 `machine_link_state`
+
+The link state of a machine (ADR-0227). The row holds the last applied status report of the adapter for that machine. The table keeps no history of the reported states. The block belongs to `0020_machine_link.sql`, not to `0001_schema.sql` (section 8).
+
+```sql
+CREATE TABLE machine_link_state (
+    -- One row per machine. The primary key also serves as the index of the foreign key.
+    machine_id       UUID PRIMARY KEY REFERENCES machine (id),
+    state            TEXT NOT NULL,
+    -- The run of the adapter and the number of the report in that run.
+    run_id           UUID NOT NULL,
+    seq              BIGINT NOT NULL,
+    -- The loaded recipe of the report. All three columns are NULL when the adapter does not know it.
+    loaded_reference TEXT,
+    loaded_version   INTEGER,
+    loaded_sha256    TEXT,
+    reported_by      UUID NOT NULL REFERENCES app_user (id),
+    -- Time of the last applied report. It also serves as updated_at (section 1.1).
+    received_at      TIMESTAMPTZ NOT NULL,
+    CONSTRAINT machine_link_state_state_value
+        CHECK (state IN ('ready_for_changeover', 'running', 'stopped', 'fault')),
+    CONSTRAINT machine_link_state_seq_nonnegative CHECK (seq >= 0),
+    CONSTRAINT machine_link_state_loaded_all_or_none CHECK (
+        (loaded_reference IS NULL AND loaded_version IS NULL AND loaded_sha256 IS NULL)
+        OR (loaded_reference IS NOT NULL AND loaded_version IS NOT NULL AND loaded_sha256 IS NOT NULL)
+    ),
+    -- Same pattern as recipe_reference_format (3.9).
+    CONSTRAINT machine_link_state_loaded_reference_format
+        CHECK (loaded_reference ~ '^[A-Z0-9][A-Z0-9_-]{0,49}$'),
+    CONSTRAINT machine_link_state_loaded_version_positive CHECK (loaded_version >= 1),
+    -- Same grammar as recipe_version_hash_format (3.10).
+    CONSTRAINT machine_link_state_loaded_sha256_format CHECK (loaded_sha256 ~ '^[0-9a-f]{64}$')
+);
+CREATE INDEX machine_link_state_reported_by_idx ON machine_link_state (reported_by);
+```
+
+Columns and checks:
+
+- `machine_id` is the primary key and the foreign key to `machine`. The primary key also serves as the index of the foreign key. No write changes `machine_id`.
+- A `CHECK` limits `state` to `ready_for_changeover`, `running`, `stopped`, and `fault`.
+- `run_id` identifies the run of the adapter. The adapter makes a new value at each start. `seq` is the number of the report in that run.
+- A `CHECK` requires `seq >= 0`.
+- `loaded_reference`, `loaded_version`, and `loaded_sha256` hold the loaded recipe that the adapter reports. A `CHECK` requires all three columns or none of them.
+- A `CHECK` gives `loaded_reference` the pattern of `recipe_reference_format` (3.9). A `CHECK` requires `loaded_version >= 1`.
+- A `CHECK` limits `loaded_sha256` to 64 lower-case hexadecimal digits, as `recipe_version_hash_format` does (3.10).
+- The three loaded columns have no foreign key. The adapter can report a recipe that the editor does not know. The panel then shows "unknown recipe".
+- `reported_by` is the foreign key to the `app_user` row of the account that sent the report. It has an index.
+- `received_at` is the time of the last applied report. It also serves as `updated_at` (1.1).
+
+Rules of the writes:
+
+- `ReportMachineState` is an adapter report, not a command. It writes through the port `MachineLinkStore::record` in its own short transaction, with no audit entry (ADR-0227).
+- The write is an upsert. It sets `received_at = GREATEST(received_at, now())`. A report that waits for a lock thus never moves the time back.
+- A report of the stored `run_id` and the stored account replaces the row only with a higher `seq`.
+- A report of another `run_id` or another account replaces the row only when the stored row is stale.
+- A row is stale when `now()` is equal to or later than `received_at + machine_link.stale_after` (`reliability.md` 7.11). Otherwise the row is fresh.
+- The effective link state is `no_link` when the machine has no row or a stale row. Otherwise it is the stored `state`. Only queries compute it, and no job writes it.
+- `recipe_app` gets `INSERT`, `SELECT`, and `UPDATE` on every column except `machine_id` (5.2). It gets no `DELETE`.
+- The table has no trigger. The domain refuses a bad value first. `recipe-db` maps a check violation to `E-DB-003` (`reliability.md` 1.2).
+- A report of the stored account changes no indexed column. PostgreSQL can therefore make the update a HOT update.
+
+### 3.20 `load_request`
+
+A load request asks the adapter to load one approved version into the PLC of one machine (ADR-0227). A person makes the request with `RequestRecipeLoad`. The adapter claims the request and reports its result. A request is business history. The block belongs to `0020_machine_link.sql`, not to `0001_schema.sql` (section 8).
+
+```sql
+CREATE TABLE load_request (
+    -- The load form gives the id, so the table has no default (section 1.1).
+    id                UUID PRIMARY KEY,
+    machine_id        UUID NOT NULL REFERENCES machine (id),
+    recipe_version_id UUID NOT NULL REFERENCES recipe_version (id),
+    -- The content_sha256 of the approved version at the time of the request.
+    content_sha256    TEXT NOT NULL,
+    requested_by      UUID NOT NULL REFERENCES app_user (id),
+    requested_at      TIMESTAMPTZ NOT NULL,
+    -- requested_at + machine_link.claim_timeout (reliability.md 7.11).
+    claim_deadline    TIMESTAMPTZ NOT NULL,
+    -- The seven stored states. The triggers 4.15 and 4.16 check the pairs and the columns of each state.
+    state             TEXT NOT NULL,
+    claimed_by        UUID REFERENCES app_user (id),
+    claimed_at        TIMESTAMPTZ,
+    result_deadline   TIMESTAMPTZ,
+    ended_at          TIMESTAMPTZ,
+    released_by       UUID REFERENCES app_user (id),
+    released_at       TIMESTAMPTZ,
+    reported_at       TIMESTAMPTZ,
+    -- The received body: the parsed body of the first result, never the raw text.
+    received_outcome  TEXT,
+    received_sha256   TEXT,
+    received_reason   TEXT,
+    received_written  TEXT,
+    vendor_code       BIGINT,
+    -- The stored outcome of failed.
+    reason            TEXT,
+    written           TEXT,
+    created_at        TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at        TIMESTAMPTZ NOT NULL DEFAULT now(),
+    CONSTRAINT load_request_state_value CHECK (
+        state IN ('pending', 'claimed', 'succeeded', 'failed', 'cancelled', 'expired', 'released')
+    ),
+    -- Same grammar as recipe_version_hash_format (3.10).
+    CONSTRAINT load_request_content_sha256_format CHECK (content_sha256 ~ '^[0-9a-f]{64}$'),
+    CONSTRAINT load_request_received_sha256_format CHECK (received_sha256 ~ '^[0-9a-f]{64}$'),
+    CONSTRAINT load_request_received_outcome_value CHECK (received_outcome IN ('succeeded', 'failed')),
+    -- The eight reasons of the adapter (ADR-0227).
+    CONSTRAINT load_request_received_reason_value CHECK (
+        received_reason IN ('machine_not_ready', 'interlock_refused', 'plc_unreachable', 'write_failed',
+                            'verify_failed', 'document_changed', 'adapter_restarted', 'other')
+    ),
+    -- The same reasons and hash_mismatch. Only the editor sets hash_mismatch.
+    CONSTRAINT load_request_reason_value CHECK (
+        reason IN ('machine_not_ready', 'interlock_refused', 'plc_unreachable', 'write_failed',
+                   'verify_failed', 'document_changed', 'adapter_restarted', 'other', 'hash_mismatch')
+    ),
+    CONSTRAINT load_request_written_value CHECK (written IN ('none', 'partial', 'all', 'unknown')),
+    CONSTRAINT load_request_received_written_value
+        CHECK (received_written IN ('none', 'partial', 'all', 'unknown')),
+    -- The range of u32.
+    CONSTRAINT load_request_vendor_code_range CHECK (vendor_code BETWEEN 0 AND 4294967295)
+);
+CREATE INDEX load_request_machine_id_requested_at_idx ON load_request (machine_id, requested_at);
+-- The last finished request of a machine. The expression is the finish time of a stored final state.
+-- A request in the stored state pending or claimed has no finish time here. The read GetMachineLink
+-- adds the overdue pending request from the partial unique index below (section 3.20).
+CREATE INDEX load_request_machine_id_finished_at_idx ON load_request (
+    machine_id,
+    (CASE state
+         WHEN 'succeeded' THEN reported_at
+         WHEN 'failed' THEN reported_at
+         WHEN 'cancelled' THEN ended_at
+         WHEN 'expired' THEN ended_at
+         WHEN 'released' THEN released_at
+     END) DESC,
+    requested_at DESC,
+    id DESC
+) WHERE state IN ('succeeded', 'failed', 'cancelled', 'expired', 'released');
+CREATE INDEX load_request_recipe_version_id_idx ON load_request (recipe_version_id);
+CREATE INDEX load_request_requested_by_idx ON load_request (requested_by);
+CREATE INDEX load_request_claimed_by_idx ON load_request (claimed_by);
+CREATE INDEX load_request_released_by_idx ON load_request (released_by);
+-- One active request per machine. A claimed request that the adapter lost is still active.
+CREATE UNIQUE INDEX load_request_machine_id_active_unique ON load_request (machine_id)
+    WHERE state IN ('pending', 'claimed');
+CREATE TRIGGER load_request_set_updated_at
+    BEFORE UPDATE ON load_request FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+```
+
+Identity columns:
+
+- The identity columns are `id`, `machine_id`, `recipe_version_id`, `content_sha256`, `requested_by`, `requested_at`, and `claim_deadline`. The insert sets them, and no write changes them after that.
+- `id` has no default (1.1). `RequestRecipeLoad` inserts the `load_request_id` of the load form as `id`.
+- `machine_id` is the foreign key to `machine`. `recipe_version_id` is the foreign key to `recipe_version`. `requested_by` is the foreign key to `app_user`.
+- `content_sha256` holds the `content_sha256` of the approved version at the time of the request.
+- `claim_deadline` is `requested_at + machine_link.claim_timeout` (`reliability.md` 7.11).
+
+Columns of the state:
+
+- A `CHECK` limits `state` to the seven stored states `pending`, `claimed`, `succeeded`, `failed`, `cancelled`, `expired`, and `released`.
+- The claimant columns are `claimed_by` and `claimed_at`. The claim sets both columns, and no write changes them after that. `claimed_by` is a foreign key to `app_user`.
+- The claim sets `result_deadline` to `claimed_at + machine_link.result_timeout`.
+- A lease is a status report of the claimant that names the claim. Each lease sets `result_deadline = GREATEST(result_deadline, now() + machine_link.result_timeout)`.
+- `ended_at` records the move to `cancelled` or to a stored `expired`.
+- The release columns are `released_by` and `released_at`. Only the transition `claimed` to `released` sets them, both together. After the release, no write changes them. A late result keeps them.
+- `released_by` is a foreign key to `app_user`.
+- The result columns are `reported_at`, the received body, `reason`, and `written`. The first result sets them.
+- The received body is `received_outcome`, `received_sha256`, `received_reason`, `received_written`, and `vendor_code`. It holds the parsed body of the result, never the raw text.
+- A repeated result compares its parsed body with the received body, not with the stored outcome.
+- `reason` and `written` hold the stored outcome of `failed`. A `succeeded` result with a hash other than `content_sha256` gets `failed`, `hash_mismatch`, and `written` `all`.
+- The trigger with the function `set_updated_at` of 3.0 sets `updated_at` at each update.
+
+Checks of the values:
+
+- A `CHECK` limits `content_sha256` and `received_sha256` to 64 lower-case hexadecimal digits.
+- A `CHECK` limits `received_outcome` to `succeeded` and `failed`.
+- A `CHECK` limits `received_reason` to the eight reasons of the adapter. These are `machine_not_ready`, `interlock_refused`, `plc_unreachable`, `write_failed`, `verify_failed`, `document_changed`, `adapter_restarted`, and `other`.
+- A `CHECK` limits `reason` to the same eight reasons and `hash_mismatch`. Only the editor sets `hash_mismatch`.
+- A `CHECK` limits `written` and `received_written` to `none`, `partial`, `all`, and `unknown`.
+- A `CHECK` limits `vendor_code` to the range 0 to 4 294 967 295.
+
+Indexes:
+
+- An index on `(machine_id, requested_at)` serves the foreign key of `machine_id` and the reads of `GetMachineLink`.
+- A partial index on `(machine_id, finish time, requested_at, id)` serves the last finished request of `GetMachineLink`. The finish time is the expression of the stored final states in the index definition. The read finds an overdue `pending` request through the partial unique index below.
+- `recipe_version_id`, `requested_by`, `claimed_by`, and `released_by` each have an index.
+- A partial unique index permits one row per machine in the stored state `pending` or `claimed`. A second such row gives `23505`.
+
+Effective states and deadlines:
+
+- `domain-model.md` section 2.5 defines the effective states and the active request. No write stores `unknown`.
+- The partial unique index covers an active request in the effective state `unknown`, because `unknown` is a stored `claimed`.
+- The use cases compare each deadline with `now()` of their transaction. The triggers check no deadline.
+
+Triggers and grants:
+
+- The insert trigger `load_request_insert` and the update trigger `load_request_transition` of sections 4.15 and 4.16 check the transition table of ADR-0227 and the columns of each state.
+- `recipe_app` gets no `UPDATE` grant on an identity column, on `created_at`, or on `updated_at` (5.2). It gets no `DELETE`.
+- An update of an identity column by `recipe_app` therefore gives `42501`. The trigger code covers a writer with the grant.
 
 ## 4. Triggers and functions
 
@@ -1691,7 +1951,7 @@ CREATE TRIGGER parameter_limit_size_budget
 
 ### 4.11 Trigger error codes
 
-`reliability.md` section 1.2 is the registry of every error code. This table maps each trigger code to its function.
+`reliability.md` section 1.2 is the registry of every error code. This table maps each trigger code to its function. The `E-LNK` rows follow the check order of each function (4.15, 4.16). The first rule that fails gives the code.
 
 | Code | Function | Condition | HTTP |
 |---|---|---|---|
@@ -1712,6 +1972,14 @@ CREATE TRIGGER parameter_limit_size_budget
 | `E-RCP-035` | 4.10 | More than 4 000 parameters in a version | 422 |
 | `E-RCP-036` | 4.10 | More than 32 768 limit rows in a version | 422 |
 | `E-RCP-037` | 4.14 | Insert of a version that is not a live draft with `row_version` 1 | 409 |
+| `E-LNK-031` | 4.15 | A new row is not `pending`, or it has a column of a later state | 422 |
+| `E-LNK-032` | 4.15 | The version does not exist or belongs to a recipe of another machine | 422 |
+| `E-LNK-033` | 4.16 | A change of an identity column | 409 |
+| `E-LNK-030` | 4.16 | A pair of states outside the transition table | 409 |
+| `E-LNK-037` | 4.16 | A change of a set claimant column or of a set release column | 409 |
+| `E-LNK-034` | 4.16 | Claimant columns, `result_deadline`, or release columns that do not fit the state | 422 |
+| `E-LNK-035` | 4.16 | Result columns or `ended_at` that do not fit the state | 422 |
+| `E-LNK-036` | 4.16 | A change of `result_deadline` outside the claim and the lease, or an earlier `result_deadline` | 409 |
 | `E-AUD-002` | check of 4.9 | Hash chain break | 500. Raised by the nightly job `audit_chain_check`. Never returned to a user request |
 | `E-AUD-003` | `security_event_guard` of 5.4 | An update of `security_event` that changes another column than `count`, or changes `count` by another value than 1 | 500. No command of the application causes it |
 
@@ -1799,6 +2067,230 @@ CREATE TRIGGER recipe_version_insert_draft
 - The insert of `CreateVersion` (section 6) names none of the three columns. The column defaults of 3.10 therefore give a live draft with `row_version` 1.
 - The trigger fires before the `CHECK` constraints of 3.10. A new row that is not a live draft therefore gets `E-RCP-037` and not the name of a `CHECK`.
 - ADR-0169 (k) to (p) gives the `EXECUTE` grant of the function and its lines in the restore test.
+
+### 4.15 `load_request_insert` (ADR-0227)
+
+A new row of `load_request` (3.20) is a `pending` request for a version of a recipe of its own machine. The trigger fires `BEFORE INSERT ON load_request FOR EACH ROW` and refuses every other new row, for every role.
+
+The trigger checks two rules in this order:
+
+1. `E-LNK-031`: `state` is not `pending`, or a column outside the identity columns, `state`, `created_at`, and `updated_at` is not `NULL`.
+2. `E-LNK-032`: the recipe of `recipe_version_id` belongs to a machine other than `machine_id`.
+
+```sql
+CREATE FUNCTION load_request_insert() RETURNS trigger
+LANGUAGE plpgsql SET search_path = pg_catalog, public, pg_temp AS $$
+DECLARE
+    v_machine UUID;
+BEGIN
+    IF NEW.state IS DISTINCT FROM 'pending'
+       OR NEW.claimed_by IS NOT NULL
+       OR NEW.claimed_at IS NOT NULL
+       OR NEW.result_deadline IS NOT NULL
+       OR NEW.ended_at IS NOT NULL
+       OR NEW.released_by IS NOT NULL
+       OR NEW.released_at IS NOT NULL
+       OR NEW.reported_at IS NOT NULL
+       OR NEW.received_outcome IS NOT NULL
+       OR NEW.received_sha256 IS NOT NULL
+       OR NEW.received_reason IS NOT NULL
+       OR NEW.received_written IS NOT NULL
+       OR NEW.vendor_code IS NOT NULL
+       OR NEW.reason IS NOT NULL
+       OR NEW.written IS NOT NULL
+    THEN
+        RAISE EXCEPTION 'E-LNK-031 new load request % is not a pending request without a later column', NEW.id
+            USING ERRCODE = 'check_violation';
+    END IF;
+
+    SELECT r.machine_id INTO v_machine
+    FROM recipe_version v JOIN recipe r ON r.id = v.recipe_id
+    WHERE v.id = NEW.recipe_version_id;
+
+    IF v_machine IS DISTINCT FROM NEW.machine_id THEN
+        RAISE EXCEPTION 'E-LNK-032 version % is not a version of machine %', NEW.recipe_version_id, NEW.machine_id
+            USING ERRCODE = 'check_violation';
+    END IF;
+    RETURN NEW;
+END;
+$$;
+
+CREATE TRIGGER load_request_insert
+    BEFORE INSERT ON load_request
+    FOR EACH ROW EXECUTE FUNCTION load_request_insert();
+```
+
+- Rule 1 covers the claimant columns, `result_deadline`, `ended_at`, the release columns, and the result columns. A `pending` row has none of them (4.16).
+- Rule 2 reads `recipe_version.recipe_id` and `recipe.machine_id`. `recipe_app` has no `UPDATE` grant on either column (5.2), so the trigger takes no row lock.
+- The trigger fires before the foreign key check. A `recipe_version_id` that does not exist therefore also gives `E-LNK-032`.
+- The trigger also fires for the insert `ON CONFLICT (id) DO NOTHING` of `RequestRecipeLoad` (section 6). A new row that breaks a rule thus gives its code, also when its `id` exists.
+- The trigger checks no deadline, no state of the version, and no state of the machine. The use case checks them first (ADR-0227).
+
+### 4.16 `load_request_transition` (ADR-0227)
+
+The trigger fires `BEFORE UPDATE ON load_request FOR EACH ROW`. It checks the pairs of stored states, the columns of each state, and the lease. It checks no deadline, because the deadlines are rules of the use cases (ADR-0227). A result after `result_deadline` therefore passes.
+
+The transition table of ADR-0227 permits these pairs of `OLD.state` and `NEW.state`:
+
+| `OLD.state` | `NEW.state` |
+|---|---|
+| `pending` | `claimed`, `cancelled`, `expired` |
+| `claimed` | `claimed` (the lease), `succeeded`, `failed`, `released` |
+| `released` | `succeeded`, `failed` |
+
+Each stored state permits these columns. "Set" means `NOT NULL`, and "empty" means `NULL`:
+
+| State | `claimed_by`, `claimed_at`, `result_deadline` | `released_by`, `released_at` | Result columns | `ended_at` |
+|---|---|---|---|---|
+| `pending` | empty | empty | empty | empty |
+| `claimed` | set | empty | empty | empty |
+| `released` | set | set | empty | empty |
+| `succeeded`, `failed` | set | set after a release, otherwise empty | set as below | empty |
+| `cancelled`, `expired` | empty | empty | empty | set |
+
+The result columns of a stored outcome:
+
+- `succeeded`: `reported_at` is set, `received_outcome` is `succeeded`, and `received_sha256` equals `content_sha256`. `received_reason`, `received_written`, `vendor_code`, `reason`, and `written` are empty.
+- `failed` after a received failure: `received_outcome` is `failed`. `reported_at`, `received_reason`, and `received_written` are set. `received_sha256` is empty, and `vendor_code` can be set or empty.
+- In that case `reason` equals `received_reason`, and `written` equals `received_written`.
+- `failed` after a received success with another hash: `received_outcome` is `succeeded`, and `received_sha256` differs from `content_sha256`. `reported_at` is set.
+- In that case `received_reason`, `received_written`, and `vendor_code` are empty, `reason` is `hash_mismatch`, and `written` is `all`.
+
+The trigger checks six rules in this order. The first rule that fails gives the code:
+
+1. `E-LNK-033`: `NEW` changes an identity column (3.20).
+2. `E-LNK-030`: the pair of `OLD.state` and `NEW.state` is not in the transition table.
+3. `E-LNK-037`: `OLD` holds a claimant column or a release column, and `NEW` changes that column.
+4. `E-LNK-034`: the claimant columns, `result_deadline`, or the release columns of `NEW` do not fit the table of `NEW.state`. The rule also fails when a pair other than `claimed` to `released` sets a release column.
+5. `E-LNK-035`: the result columns or `ended_at` of `NEW` do not fit the table of `NEW.state`, or the result columns do not fit the stored outcome.
+6. `E-LNK-036`: `NEW` changes `result_deadline` outside the pairs `pending` to `claimed` and `claimed` to `claimed`. The rule also fails when a lease makes `result_deadline` earlier.
+
+```sql
+CREATE FUNCTION load_request_transition() RETURNS trigger
+LANGUAGE plpgsql SET search_path = pg_catalog, public, pg_temp AS $$
+DECLARE
+    v_claimant_set   BOOLEAN;
+    v_claimant_empty BOOLEAN;
+    v_release_set    BOOLEAN;
+    v_release_empty  BOOLEAN;
+    v_result_empty   BOOLEAN;
+BEGIN
+    IF NEW.id IS DISTINCT FROM OLD.id
+       OR NEW.machine_id IS DISTINCT FROM OLD.machine_id
+       OR NEW.recipe_version_id IS DISTINCT FROM OLD.recipe_version_id
+       OR NEW.content_sha256 IS DISTINCT FROM OLD.content_sha256
+       OR NEW.requested_by IS DISTINCT FROM OLD.requested_by
+       OR NEW.requested_at IS DISTINCT FROM OLD.requested_at
+       OR NEW.claim_deadline IS DISTINCT FROM OLD.claim_deadline
+    THEN
+        RAISE EXCEPTION 'E-LNK-033 identity of load request % cannot change', OLD.id
+            USING ERRCODE = 'check_violation';
+    END IF;
+
+    IF (   (OLD.state = 'pending'  AND NEW.state IN ('claimed', 'cancelled', 'expired'))
+        OR (OLD.state = 'claimed'  AND NEW.state IN ('claimed', 'succeeded', 'failed', 'released'))
+        OR (OLD.state = 'released' AND NEW.state IN ('succeeded', 'failed'))) IS NOT TRUE
+    THEN
+        RAISE EXCEPTION 'E-LNK-030 load request % cannot change from % to %', OLD.id, OLD.state, NEW.state
+            USING ERRCODE = 'check_violation';
+    END IF;
+
+    IF (OLD.claimed_by IS NOT NULL AND NEW.claimed_by IS DISTINCT FROM OLD.claimed_by)
+       OR (OLD.claimed_at IS NOT NULL AND NEW.claimed_at IS DISTINCT FROM OLD.claimed_at)
+       OR (OLD.released_by IS NOT NULL AND NEW.released_by IS DISTINCT FROM OLD.released_by)
+       OR (OLD.released_at IS NOT NULL AND NEW.released_at IS DISTINCT FROM OLD.released_at)
+    THEN
+        RAISE EXCEPTION 'E-LNK-037 claim or release of load request % cannot change after it is set', OLD.id
+            USING ERRCODE = 'check_violation';
+    END IF;
+
+    v_claimant_set := NEW.claimed_by IS NOT NULL AND NEW.claimed_at IS NOT NULL
+                      AND NEW.result_deadline IS NOT NULL;
+    v_claimant_empty := NEW.claimed_by IS NULL AND NEW.claimed_at IS NULL AND NEW.result_deadline IS NULL;
+    v_release_set := NEW.released_by IS NOT NULL AND NEW.released_at IS NOT NULL;
+    v_release_empty := NEW.released_by IS NULL AND NEW.released_at IS NULL;
+
+    IF (CASE NEW.state
+            WHEN 'claimed' THEN v_claimant_set AND v_release_empty
+            WHEN 'released' THEN v_claimant_set AND v_release_set
+            WHEN 'succeeded' THEN v_claimant_set AND (v_release_set OR v_release_empty)
+            WHEN 'failed' THEN v_claimant_set AND (v_release_set OR v_release_empty)
+            ELSE v_claimant_empty AND v_release_empty
+        END
+        AND (OLD.state = 'claimed' AND NEW.state = 'released'
+             OR (NEW.released_by IS NOT DISTINCT FROM OLD.released_by
+                 AND NEW.released_at IS NOT DISTINCT FROM OLD.released_at))) IS NOT TRUE
+    THEN
+        RAISE EXCEPTION 'E-LNK-034 claim, result deadline, or release of load request % does not fit state %',
+            OLD.id, NEW.state
+            USING ERRCODE = 'check_violation';
+    END IF;
+
+    v_result_empty := NEW.reported_at IS NULL AND NEW.received_outcome IS NULL
+                      AND NEW.received_sha256 IS NULL AND NEW.received_reason IS NULL
+                      AND NEW.received_written IS NULL AND NEW.vendor_code IS NULL
+                      AND NEW.reason IS NULL AND NEW.written IS NULL;
+
+    IF (CASE NEW.state
+            WHEN 'pending' THEN v_result_empty AND NEW.ended_at IS NULL
+            WHEN 'claimed' THEN v_result_empty AND NEW.ended_at IS NULL
+            WHEN 'released' THEN v_result_empty AND NEW.ended_at IS NULL
+            WHEN 'cancelled' THEN v_result_empty AND NEW.ended_at IS NOT NULL
+            WHEN 'expired' THEN v_result_empty AND NEW.ended_at IS NOT NULL
+            WHEN 'succeeded' THEN
+                NEW.ended_at IS NULL
+                AND NEW.reported_at IS NOT NULL
+                AND NEW.received_outcome = 'succeeded'
+                AND NEW.received_sha256 = NEW.content_sha256
+                AND NEW.received_reason IS NULL AND NEW.received_written IS NULL
+                AND NEW.vendor_code IS NULL AND NEW.reason IS NULL AND NEW.written IS NULL
+            WHEN 'failed' THEN
+                NEW.ended_at IS NULL
+                AND NEW.reported_at IS NOT NULL
+                AND ((NEW.received_outcome = 'failed'
+                      AND NEW.received_sha256 IS NULL
+                      AND NEW.received_reason IS NOT NULL
+                      AND NEW.received_written IS NOT NULL
+                      AND NEW.reason = NEW.received_reason
+                      AND NEW.written = NEW.received_written)
+                     OR (NEW.received_outcome = 'succeeded'
+                         AND NEW.received_sha256 IS NOT NULL
+                         AND NEW.received_sha256 <> NEW.content_sha256
+                         AND NEW.received_reason IS NULL AND NEW.received_written IS NULL
+                         AND NEW.vendor_code IS NULL
+                         AND NEW.reason = 'hash_mismatch' AND NEW.written = 'all'))
+            ELSE FALSE
+        END) IS NOT TRUE
+    THEN
+        RAISE EXCEPTION 'E-LNK-035 result or end time of load request % does not fit state %',
+            OLD.id, NEW.state
+            USING ERRCODE = 'check_violation';
+    END IF;
+
+    IF (NEW.result_deadline IS DISTINCT FROM OLD.result_deadline
+        AND NOT (OLD.state IN ('pending', 'claimed') AND NEW.state = 'claimed'))
+       OR (OLD.state = 'claimed' AND NEW.state = 'claimed'
+           AND NEW.result_deadline < OLD.result_deadline)
+    THEN
+        RAISE EXCEPTION 'E-LNK-036 result deadline of load request % cannot change in this way', OLD.id
+            USING ERRCODE = 'check_violation';
+    END IF;
+    RETURN NEW;
+END;
+$$;
+
+CREATE TRIGGER load_request_transition
+    BEFORE UPDATE ON load_request
+    FOR EACH ROW EXECUTE FUNCTION load_request_transition();
+```
+
+- Rule 1 covers a writer with an `UPDATE` grant on an identity column. `recipe_app` has no such grant (5.2), so its update of such a column gives `42501` before the trigger fires.
+- Rule 2 refuses every update of a row in `succeeded`, `failed`, `cancelled`, or `expired`. A final row therefore never changes.
+- Rule 3 keeps the claimant after the claim and the release columns after the release. A late result after a release keeps both release columns.
+- Rule 4 refuses a claim without `claimed_by`, and a release with only one release column. It also refuses an update that sets `released_at` and keeps the state `claimed`.
+- In rule 6, a lease is the pair `claimed` to `claimed`. Rule 6 permits a lease that keeps the old `result_deadline`. The rule of the lease in 3.20 uses `GREATEST`, so a report with a lock wait can write the same value.
+- The function compares with `IS DISTINCT FROM`, so a change to or from `NULL` counts as a change.
+- The function does not check `created_at` or `updated_at`. The trigger with the function `set_updated_at` of 3.0 sets `updated_at` (3.20).
 
 ## 5. Roles and grants
 
@@ -2023,6 +2515,38 @@ GRANT UPDATE (db_number) ON machine TO recipe_app;
 GRANT UPDATE (string_encoding) ON machine TO recipe_app;
 ```
 
+The migration of ADR-0227 grants the rights of `recipe_app` on the two link tables (sections 3.19 and 3.20). The default privilege of step 1 already gives `SELECT`.
+
+| Table | `INSERT` | `UPDATE` columns | No grant |
+|---|---|---|---|
+| `machine_link_state` | the table | `state`, `run_id`, `seq`, `loaded_reference`, `loaded_version`, `loaded_sha256`, `reported_by`, `received_at` | `UPDATE` of `machine_id`. `DELETE`, `TRUNCATE` |
+| `load_request` | the table | `state`, `claimed_by`, `claimed_at`, `result_deadline`, `ended_at`, `released_by`, `released_at`, `reported_at`, `received_outcome`, `received_sha256`, `received_reason`, `received_written`, `vendor_code`, `reason`, `written` | `UPDATE` of the seven identity columns of 3.20, `created_at`, and `updated_at`. `DELETE`, `TRUNCATE` |
+
+The migration `0020_machine_link.sql` runs these grants for `machine_link_state` (ADR-0227).
+
+```sql
+GRANT SELECT, INSERT ON machine_link_state TO recipe_app;
+GRANT UPDATE (state, run_id, seq, loaded_reference, loaded_version, loaded_sha256, reported_by,
+              received_at) ON machine_link_state TO recipe_app;
+```
+
+The migration `0020_machine_link.sql` runs these grants for `load_request` (ADR-0227).
+
+```sql
+GRANT SELECT, INSERT ON load_request TO recipe_app;
+GRANT UPDATE (state, claimed_by, claimed_at, result_deadline, ended_at, released_by, released_at,
+              reported_at, received_outcome, received_sha256, received_reason, received_written,
+              vendor_code, reason, written) ON load_request TO recipe_app;
+```
+
+- No identity column gets an `UPDATE` grant. The identity column of `machine_link_state` is `machine_id`. The identity columns of `load_request` are the seven columns of 3.20.
+- An update of an identity column by `recipe_app` therefore gives `42501`. The trigger of 4.16 covers a writer with the grant.
+- The upsert of `ReportMachineState` sets every column of `machine_link_state` except `machine_id`. `ON CONFLICT DO UPDATE` needs the `UPDATE` grant on each column that it sets.
+- The trigger with the function `set_updated_at` writes `load_request.updated_at`. A change of `NEW` in a trigger needs no column grant, so `updated_at` gets none.
+- The `UPDATE` grant lets `recipe_app` lock a `load_request` row `FOR UPDATE` (section 6).
+- `load_request` is business history, so `recipe_app` gets no `DELETE` on it (ADR-0227). `recipe_app` gets no `DELETE` on `machine_link_state` either (3.19).
+- `crates/recipe-db/tests/grants.expected` gets one row for each grant of the table above (5.3).
+
 ### 5.3 Grant test
 
 CI starts a fresh cluster, runs `01-roles.sh`, and applies every migration of `migrations/` as `recipe_migrator`. A failed statement in `0003_grants.sql` therefore fails the job. Then a storage test (`reliability.md` section 6) runs as `recipe_app`. It compares `information_schema.role_table_grants`, `information_schema.role_column_grants`, and `information_schema.role_routine_grants` with a checked-in list in `crates/recipe-db/tests/grants.expected`.
@@ -2231,19 +2755,19 @@ REVOKE CREATE ON SCHEMA public FROM audit_owner;
 
 ## 6. Transactional operations
 
-Every command writes in exactly one transaction, except `Login` and `ChangeOwnPassword`, which use the two short transactions T1 and T2 (see the rows, ADR-0035 (b)). The Basic check of the export routes also uses T1 and T2. It is not a command (ADR-0109 (m)). Before that transaction, a command can read in one `READ ONLY` transaction that takes no lock. The command transaction then locks the rows and checks them again (ADR-0168 (e), ADR-0213 (a)). A row below that names a step "Before the transaction" keeps that step. An error path of `ApproveVersion` can read once more and then ends without a command transaction (ADR-0213 (a)).
+Every command writes in exactly one transaction, except `Login` and `ChangeOwnPassword`, which use the two short transactions T1 and T2 (see the rows, ADR-0035 (b)). The Basic check of the export routes and of the adapter routes also uses T1 and T2. It is not a command (ADR-0109 (m), ADR-0227). Before that transaction, a command can read in one `READ ONLY` transaction that takes no lock. The command transaction then locks the rows and checks them again (ADR-0168 (e), ADR-0213 (a)). A row below that names a step "Before the transaction" keeps that step. An error path of `ApproveVersion` can read once more and then ends without a command transaction (ADR-0213 (a)).
 
-A `security_event` row has its own short transaction through the port `SecurityEventSink`. The commit path of each operation is in `domain-model.md` section 5. `EnsureDerivedType` is an internal operation and runs inside the transaction of its caller. The use case opens the transaction through `UnitOfWork`. The audit `INSERT` is part of the same transaction. The `COMMIT` either persists everything or nothing (R29).
+A `security_event` row has its own short transaction through the port `SecurityEventSink`. The commit path of each operation is in `domain-model.md` section 5. `EnsureDerivedType` is an internal operation and runs inside the transaction of its caller. The use case opens the transaction through `UnitOfWork`. The audit `INSERT` is part of the same transaction. The `COMMIT` either persists everything or nothing (R29). The status report `ReportMachineState` is an adapter report, not a command. It writes its link state rows and its leases through the port `MachineLinkStore::record` in its own short transaction, with no audit entry (ADR-0227).
 
 Rules:
 
 - Isolation is `READ COMMITTED` for every command. `SetUserRole` and `DeactivateUser` take the guard lock of the last Administrator first. They have no retry (ADR-0096 (a), (b)).
-- Lock order: `machine` → `recipe` → `recipe_version` → `unit` → children (ADR-0015). A command takes only the locks that it needs, always in this order. The identity commands use this order: the class-4 guard lock, then `app_user`, then `session`, then `audit_chain_head` (ADR-0096 (e)).
-- `RenameMachine`, `SetMachineDataBlock`, `SetMachineStringEncoding`, `ArchiveMachine`, `RenameUnit`, `ArchiveUnit`, and `SetPlcConnection` start with `SELECT archived_at FROM machine WHERE id = $m FOR NO KEY UPDATE`.
-- `AddUnit`, `CreateRecipe`, `RestoreRecipe`, `CreateVersion`, `AddParameter`, `UpdateParameterDefinition`, `RebindTypeRevision`, and `DefineUdt` start with `SELECT archived_at FROM machine WHERE id = $m FOR SHARE`. A recipe command reads `recipe.machine_id` without a lock before this statement. The column never changes.
-- Every recipe command then runs `SELECT deleted_at, machine_id FROM recipe WHERE id = $r FOR UPDATE` and requires `deleted_at IS NULL` (`RecipeDeleted`, `E-RCP-012`). A recipe command without a machine lock starts with this statement. There are two exceptions. `CreateRecipe` has no recipe row yet. `RestoreRecipe` takes the same lock and requires `deleted_at IS NOT NULL`.
+- Lock order: `machine` → `recipe` → `recipe_version` → `unit` → children (ADR-0015). A command takes only the locks that it needs, always in this order. The identity commands use this order: the class-4 guard lock, then `app_user`, then `session`, then `audit_chain_head` (ADR-0096 (e)). `machine_link_state` and `load_request` are child rows of the machine, and `machine_link_state` comes before `load_request` (ADR-0227).
+- `RenameMachine`, `SetMachineDataBlock`, `SetMachineStringEncoding`, `ArchiveMachine`, `RenameUnit`, `ArchiveUnit`, and `SetPlcConnection` start with `SELECT archived_at FROM machine WHERE id = $m FOR NO KEY UPDATE`. `RequestRecipeLoad`, `CancelRecipeLoad`, and `ReleaseRecipeLoad` take the same machine lock (ADR-0227).
+- `AddUnit`, `CreateRecipe`, `RestoreRecipe`, `CreateVersion`, `AddParameter`, `UpdateParameterDefinition`, `RebindTypeRevision`, and `DefineUdt` start with `SELECT archived_at FROM machine WHERE id = $m FOR SHARE`. A recipe command reads `recipe.machine_id` without a lock before this statement. The column never changes. `ClaimLoadRequest` takes the same machine lock. It reads `load_request.machine_id` without a lock before the lock, because the identity columns never change (3.20).
+- Every recipe command then runs `SELECT deleted_at, machine_id FROM recipe WHERE id = $r FOR UPDATE` and requires `deleted_at IS NULL` (`RecipeDeleted`, `E-RCP-012`). A recipe command without a machine lock starts with this statement. There are three exceptions. `CreateRecipe` has no recipe row yet. `RestoreRecipe` takes the same lock and requires `deleted_at IS NOT NULL`. `RequestRecipeLoad` takes `recipe FOR KEY SHARE`, not `FOR UPDATE`, because it changes no recipe row (ADR-0227).
 - An insert into `plc_type` checks the foreign key `machine_id` with `FOR KEY SHARE` on the machine row. Every caller of `EnsureDerivedType` and `DefineUdt` already holds `FOR SHARE` on that row. The insert therefore waits for no other transaction.
-- A statement that locks several rows of one table orders them by `id`. This applies to the units of `CreateVersion` and `ArchiveUnit`, the recipes of `ArchiveMachine`, and the versions of `DeleteRecipe`. It also applies to four multi-row deletes. Four commands delete the sessions of one user (`SetUserRole`, `DeactivateUser`, `ResetPassword`, `ChangeOwnPassword`). `UnlockLogin` deletes the attempts of one login. `cleanup` deletes expired sessions and old attempts. Each delete first locks its rows in a CTE. The form is `WITH locked AS (SELECT id FROM <table> WHERE ... ORDER BY id FOR UPDATE) DELETE FROM <table> WHERE id IN (SELECT id FROM locked)`. `app_user` rows are locked `FOR NO KEY UPDATE`. The foreign-key check of an audit or session insert takes `FOR KEY SHARE` on `app_user`, which does not conflict with `FOR NO KEY UPDATE`. The lock order and these rules prevent the four deadlock cycles of ADR-0015.
+- A statement that locks several rows of one table orders them by `id`. This applies to the units of `CreateVersion` and `ArchiveUnit`, the recipes of `ArchiveMachine`, and the versions of `DeleteRecipe`. It also applies to the machines of the status report `ReportMachineState` (ADR-0227). It also applies to four multi-row deletes. Four commands delete the sessions of one user (`SetUserRole`, `DeactivateUser`, `ResetPassword`, `ChangeOwnPassword`). `UnlockLogin` deletes the attempts of one login. `cleanup` deletes expired sessions and old attempts. Each delete first locks its rows in a CTE. The form is `WITH locked AS (SELECT id FROM <table> WHERE ... ORDER BY id FOR UPDATE) DELETE FROM <table> WHERE id IN (SELECT id FROM locked)`. `app_user` rows are locked `FOR NO KEY UPDATE`. The foreign-key check of an audit or session insert takes `FOR KEY SHARE` on `app_user`, which does not conflict with `FOR NO KEY UPDATE`. The lock order and these rules prevent the four deadlock cycles of ADR-0015.
 - `CreateRecipe`, `RestoreRecipe`, and `CreateVersion` also require `machine.archived_at IS NULL` (`MachineArchived`). They read it under the machine lock.
 - Every draft command then runs `SELECT ... FROM recipe_version WHERE id = $v FOR UPDATE` and requires `status = 'draft' AND deleted_at IS NULL` (`VersionNotEditable`). It compares `row_version` with the expected value (`ConcurrentEdit` on mismatch). It runs the "touch" statement, which bumps the token through trigger 4.4: `UPDATE recipe_version SET updated_at = now() WHERE id = $v`. It also writes `draft_editor`. The touch and `INSERT draft_editor` run after the domain check and before the first write of a `parameter`, `parameter_limit`, or `parameter_translation` row. Only `EnsureDerivedType` can write before the touch: `AddParameter`, `UpdateParameterDefinition`, and `RebindTypeRevision` can insert a new derived type first (ADR-0137 (c)).
 - A draft command with `{key}` in the URL selects the parameter by `parameter_key` in the draft and requires the row (`ParameterNotFound`, `E-RCP-051`). `RemoveTranslation` also requires the translation row (`TranslationNotFound`, `E-RCP-050`).
@@ -2262,7 +2786,7 @@ Rules:
 | `RenameMachine` | RC | `machine FOR NO KEY UPDATE` | `UPDATE machine SET name` | `MachineRenamed` | `archived_at IS NOT NULL` → `MachineArchived` |
 | `SetMachineDataBlock` | RC | `machine FOR NO KEY UPDATE` | Before the transaction: read `machine.plc_platform` without a lock. The platform never changes. Run `check_data_block` on the platform and the `db_number` of the request (`reliability.md` 7.4). In the transaction: `UPDATE machine SET db_number`. Then `UPDATE plc_connection SET db_number = $n WHERE machine_id = $m AND db_number IS DISTINCT FROM $n` writes the copy of ADR-0156 (j) when the record exists. A new number bumps `plc_connection.row_version` through `plc_connection_a_bump`. An open connection form then gets `ConnectionConcurrentEdit` on save. The current number changes no record (ADR-0157 (j)). The command compares no `row_version`, as `RenameMachine` | `MachineDataBlockSet` with the full `machine` row before and after (section 10). The copy writes no entry | `archived_at IS NOT NULL` → `MachineArchived` (`E-PLT-010`). A number fault → `DataBlockOutOfRange` (`E-PLT-024`), `DataBlockMissing` (`E-PLT-050`), or `DataBlockNotOnPlatform` (`E-PLT-051`) before the transaction. `machine_db_number_shape` and `machine_db_number_range` are the last line |
 | `SetMachineStringEncoding` | RC | `machine FOR NO KEY UPDATE` | Before the transaction: read `machine.plc_platform` without a lock. The platform never changes. Check the `string_encoding` of the request against the platform (ADR-0202 (b)). In the transaction: `SELECT EXISTS (SELECT 1 FROM recipe_version v JOIN recipe r ON r.id = v.recipe_id WHERE r.machine_id = $m)`. Every row counts, also a discarded draft and a version of a deleted recipe. Then `UPDATE machine SET string_encoding`. The lock conflicts with the `FOR SHARE` lock of `CreateRecipe`, `RestoreRecipe`, and `CreateVersion`, so no version row appears before the commit (ADR-0202 (d3)). The command compares no `row_version`, as `RenameMachine` | `MachineStringEncodingSet` with the full `machine` row before and after (section 10) | `archived_at IS NOT NULL` → `MachineArchived` (`E-PLT-010`). A version row → `StringEncodingFrozen` (`E-PLT-054`). `Utf8` on an S7 platform → `StringEncodingNotOnPlatform` (`E-PLT-053`) before the transaction. The two checks of `string_encoding` are the last line |
-| `ArchiveMachine` | RC | `machine FOR NO KEY UPDATE`, then every recipe of the machine `FOR UPDATE` (`SELECT id FROM recipe WHERE machine_id = $m ORDER BY id FOR UPDATE`) | Require no live draft (`SELECT 1 FROM recipe_version v JOIN recipe r ... WHERE status='draft' AND v.deleted_at IS NULL`). `UPDATE machine SET archived_at = now()`. Recipes stay readable | `MachineArchived` | Draft found → `MachineHasDraft` |
+| `ArchiveMachine` | RC | `machine FOR NO KEY UPDATE`, then every recipe of the machine `FOR UPDATE` (`SELECT id FROM recipe WHERE machine_id = $m ORDER BY id FOR UPDATE`), then the active load request `FOR UPDATE` (`SELECT ... FROM load_request WHERE machine_id = $m AND state IN ('pending', 'claimed') FOR UPDATE`, ADR-0227) | Require no live draft (`SELECT 1 FROM recipe_version v JOIN recipe r ... WHERE status='draft' AND v.deleted_at IS NULL`). Require no load request in the effective state `claimed` or `unknown` (3.20). A live `pending` request becomes `cancelled`, and an overdue `pending` request becomes `expired`. Each of the two writes sets `ended_at = now()`. `UPDATE machine SET archived_at = now()`. Recipes stay readable. A `released` request is not active, so it does not block the archive | `MachineArchived`. Also `RecipeLoadCancelled` for a live `pending` request, or `RecipeLoadExpired` for an overdue one. The person who runs `ArchiveMachine` is the actor of each entry (ADR-0227) | Draft found → `MachineHasDraft`. A load request in the effective state `claimed` or `unknown` → `E-LNK-003` (409), and the command writes nothing |
 | `AddUnit` | RC | `machine FOR SHARE`, then parent `unit FOR SHARE` | `INSERT unit` with the path from `parent_path` and `segment`, and `name` | `UnitAdded` | `unit_path_unique` → `DuplicateUnitPath`. `UnitPath::parse` of `parent_path` and `segment` → `InvalidUnitPath` (`E-PLT-017`, a malformed text or segment) or `UnitDepthExceeded` (`E-PLT-002`, more than 5 segments). `unit_path_format` and `unit_depth_range` are the last line. No unit with `parent_path` on the machine → `ParentNotFound` (`E-PLT-003`). `unit_parent_exists` → `ParentNotFound` (second line). Parent archived → `UnitArchived`. Machine archived → `MachineArchived` |
 | `RenameUnit` | RC | `machine FOR NO KEY UPDATE`, then `unit FOR UPDATE` | `UPDATE unit SET name` | `UnitRenamed` | `UnitArchived` |
 | `ArchiveUnit` | RC | `machine FOR NO KEY UPDATE`, then `unit FOR UPDATE` on the unit and its descendants (`WHERE machine_id = $m AND (path = $p OR path LIKE $p \|\| '.%') ORDER BY id`) | Require no parameter of an approved version or a live draft on these units. `UPDATE unit SET archived_at = now()` for the set | `UnitArchived` (one entry per unit) | Draft reference found → `UnitReferencedByDraft`. Approved reference found → `UnitReferencedByApproved`. Last live main unit → `LastMainUnit` |
@@ -2297,11 +2821,62 @@ Rules:
 | `ExportVersion` | RC | `recipe_version FOR SHARE`. After a lost approved state on `/approved`, one more `recipe_version FOR SHARE` in a new transaction. The flow holds one version lock at a time (ADR-0164 (g)) | `SELECT` version, parameters, limits, types. The machine filter of ADR-0109 (h) and (j) applies to the routes with `{code}`. `/approved` requires status approved under the lock. Another state there ends the transaction without a commit. Then the flow runs the read-only pick once more (ADR-0164 (a)). It locks the new pick in a new transaction and checks the state again. No third pick runs (ADR-0164 (b)). The second pick keeps the `export.permits` permit and runs inside `timeout.export`. It does not run the Basic check, T1, or T2 again (ADR-0164 (e), (f)). `/versions/{n}` accepts approved or retired and has no second pick. Rebuild the hashed body with the module `export` of `recipe-domain` and the array orders of `api.md` 6.3. `parameters[]` is ordered by `unit_path`, segment by segment as integers (the first segment without its `U` prefix), then by `tag` in byte order. `parameter.ordinal` is not exported and not hashed. Compare the SHA-256 of the hashed body with the stored `content_sha256`. The comparison is the same for an approved and a retired version. After the compare, the blocking task checks every value, limit, and S7 address of the version with the current rule set. A broken rule sets `loadable` to `false` and does not change the hash (ADR-0119 (a) to (d), (j)). A unit scope (v2) reads the unit check of ADR-0109 (ja) before the blocking task. Then the blocking task filters `parameters[]`, builds `types[]`, and computes `scope_sha256` (ADR-0109 (w)). The database does not store `scope_sha256` | `VersionExported` (`after_state` holds version id, schema version, `content_sha256`. A unit export adds `scope_unit_path` and `scope_sha256`, section 10) | No approved version at a pick, or a state other than approved under the second lock → `NoApprovedVersion` (404, ADR-0164 (b)). Draft or discarded → `VersionNotExportable` (409). Recipe deleted → `RecipeDeleted` (409, `/versions/{n}` only). Hash mismatch → `ContentHashMismatch` (`E-EXP-002`, 500). Unit without a parameter in the scope → `EmptyScope` (`E-EXP-005`, 404). No such machine, recipe, or unit → `NotFound` (`E-WEB-005`). The alert condition `export_hash_mismatch` of `reliability.md` 3.7 raises the alert. Serializer error → `Serialize` (`E-EXP-004`, 500). Export timeout → `Timeout` (`E-WEB-009`). The rebuild runs in `spawn_blocking`, and a failed task → `TaskFailed` (`E-WEB-011`, ADR-0029) |
 | `ExportPlcConnection` | RC | `machine FOR SHARE`, then `plc_connection FOR SHARE` | Before the transaction: take an `export.permits` permit. `timeout.export` covers the steps up to the `open`. The audit insert and the commit run after the limit (`reliability.md` 7.4). Resolve the machine by the `{code}` rule of `api.md` 2.7: the live machine with the code, else the machine with that code and the latest `archived_at`. In the transaction: `SELECT archived_at, db_number FROM machine WHERE id = $m FOR SHARE`. Read the recipe of the query value `recipe` by `reference_number` without a lock. `SELECT ... FROM plc_connection WHERE machine_id = $m FOR SHARE`. Then check the archive state, `recipe.machine_id = $m`, and the record, in this order. When the record holds `password_sealed`, run `CredentialCipher::open`. Insert the audit entry and commit. Build the JSON body of `api.md` 6 only after the commit (ADR-0154 (jb)). The field `connection.db_number` of the body comes from `machine.db_number`, not from the record (ADR-0156 (g)). In read-only mode, every step runs as in normal mode (ADR-0154 (l)) | `PlcConnectionExported` (`after_state` holds `machine_id`, `row_version`, the schema version, and the reference number of the recipe, section 10) | Missing, malformed, or unknown `recipe` → `NotFound` (`E-WEB-005`). No such machine → `NotFound` (`E-WEB-005`). Archived machine → `MachineArchived` (`E-PLT-010`, 409). Recipe of another machine → `ConnectionRecipeMismatch` (`E-PLT-029`, 404). No record → `ConnectionNotConfigured` (`E-PLT-027`, 404). Failed `open` → `SecretUnreadable` (`E-WEB-014`, 500). An S7 record of a machine without `db_number` is a corrupt stored row → `StorageError::Other` (`E-DB-008`, 500). The transaction then rolls back and writes no entry. Export timeout → `Timeout` (`E-WEB-009`). A failed audit insert and a timeout give an error answer without the password |
 | `ListExportableRecipes` (query, not a command) | RC, `READ ONLY` | none | Resolve the machine by ADR-0109 (j): the live machine with the code, else the machine with that code and the latest `archived_at`. Join `recipe` and `recipe_version` with `status = 'approved'` and `deleted_at IS NULL`. Select `reference_number`, `name`, `version_number`, `approved_at`, and `content_sha256`. Order by `reference_number` with `COLLATE "C"`. The read runs inside `timeout.export`. The statement takes no row lock | none (ADR-0109 (ab)) | No machine → `NotFound` (`E-WEB-005`). Export timeout → `Timeout` (`E-WEB-009`) |
-| `authenticate_basic` (Basic check of the export routes, not a command) | RC, two transactions T1 and T2 (ADR-0109 (m)) | Before T1: the Basic permit (`export.basic_permits`), then one Argon2 permit (`argon2.acquire_timeout`, else `E-WEB-009`). T1: `pg_advisory_xact_lock(1, hashtext($login))` as in `Login`. T2: `app_user FOR NO KEY UPDATE` | T1 through `LoginAttemptStore`, as in `Login`. Outside a transaction: `SELECT app_user WHERE login`. Run the Argon2 check of the password in `spawn_blocking`. An unknown login, an inactive user, and a `TypedLogin` outside `Login` get the dummy hash. Refuse an account of a person after the hash check. T2 through `LoginAttemptStore::confirm_basic(attempt, user, expected_hash)`: lock the user row. Require `is_active`, the role `export_client`, and `password_hash = $expected_hash`. `UPDATE login_attempt SET succeeded = true WHERE id = $attempt`, which can change no row after an `UnlockLogin`. T2 then continues. Commit. T2 inserts no `session` row and writes no audit entry. On a failure, `SecurityEventSink` writes the `security_event` of `Login` with the scheme `basic` in `detail`. In read-only mode, every step runs as in normal mode | none. The check writes no audit entry and does not use `UnitOfWork::commit` | `InvalidCredentials` (`E-IDN-003`, 401) for an unknown, inactive, person, wrong-password, or changed account. `LoginThrottled` (`E-IDN-005`, 429). Argon2 or Basic permit timeout → `Timeout` (`E-WEB-009`) |
+| `authenticate_basic` (Basic check of the export routes and the adapter routes, not a command) | RC, two transactions T1 and T2 (ADR-0109 (m)) | Before T1: the Basic permit (`export.basic_permits` on an export route, `adapter.basic_permits` on an adapter route, ADR-0227), then one Argon2 permit (`argon2.acquire_timeout`, else `E-WEB-009`). T1: `pg_advisory_xact_lock(1, hashtext($login))` as in `Login`. T2: `app_user FOR NO KEY UPDATE` | T1 through `LoginAttemptStore`, as in `Login`. Outside a transaction: `SELECT app_user WHERE login`. Run the Argon2 check of the password in `spawn_blocking`. An unknown login, an inactive user, and a `TypedLogin` outside `Login` get the dummy hash. Refuse an account of a person after the hash check. T2 through `LoginAttemptStore::confirm_basic(attempt, user, expected_hash)`: lock the user row. Require `is_active`, the role `export_client`, and `password_hash = $expected_hash`. `UPDATE login_attempt SET succeeded = true WHERE id = $attempt`, which can change no row after an `UnlockLogin`. T2 then continues. Commit. T2 inserts no `session` row and writes no audit entry. On a failure, `SecurityEventSink` writes the `security_event` of `Login` with the scheme `basic` in `detail`. In read-only mode, every step runs as in normal mode. The gate layer refuses a claim in read-only mode before the check, so the claim runs no hash (ADR-0227) | none. The check writes no audit entry and does not use `UnitOfWork::commit` | `InvalidCredentials` (`E-IDN-003`, 401) for an unknown, inactive, person, wrong-password, or changed account. `LoginThrottled` (`E-IDN-005`, 429). Argon2 or Basic permit timeout → `Timeout` (`E-WEB-009`) |
+| `RequestRecipeLoad` | RC | `machine FOR NO KEY UPDATE`, then `recipe FOR KEY SHARE`, then the approved `recipe_version FOR SHARE`, then the active `load_request FOR UPDATE` (ADR-0227) | Before the transaction: read the `load_request_id` of the form in a `READ COMMITTED READ ONLY` transaction, without a lock. A known id gives the answer of rule 1 or 2 at once, with no permit and no pre-check. For a new id, run the `loadable` check of ADR-0119 (j), (k) on the version, as the version page does (ADR-0119 (l)). The check runs in `spawn_blocking` with a permit of `export.permits` and inside `timeout.export`. In the transaction: read `recipe.machine_id` without a lock. `SELECT archived_at FROM machine WHERE id = $m FOR NO KEY UPDATE`. Read the `load_request_id` again and apply rule 1 or 2. `SELECT machine_id FROM recipe WHERE id = $r FOR KEY SHARE`. `SELECT status, content_sha256 FROM recipe_version WHERE id = $v FOR SHARE`. Apply rules 3 and 4. Rule 5 reads the `machine_link_state` row of the machine without a lock. A status report takes `machine FOR SHARE`, so it waits for the machine lock of this command. `SELECT ... FROM load_request WHERE machine_id = $m AND state IN ('pending', 'claimed') FOR UPDATE`. An overdue `pending` request becomes `expired` with `ended_at = now()`. Then rule 6 checks the active request. Rule 7: `INSERT load_request ... ON CONFLICT (id) DO NOTHING` with the identity columns of 3.20 and the state `pending`. The rules after this table give the conflict path | `RecipeLoadRequested`. Also `RecipeLoadExpired` when the command ends an overdue `pending` request | No such recipe or version, or a malformed `{ref}` or `{n}` → `NotFound` (`E-WEB-005`). The rule order after this table gives `E-LNK-018`, `E-PLT-010`, `E-LNK-014`, `E-LNK-015`, `E-LNK-001`, `E-LNK-002`, and `E-LNK-003`. A busy `export.permits` gate or the end of `timeout.export` → `Timeout` (`E-WEB-009`), and the command writes nothing. A failed blocking task → `TaskFailed` (`E-WEB-011`) |
+| `ClaimLoadRequest` | RC | `machine FOR SHARE`, then `recipe_version FOR SHARE`, then `load_request FOR UPDATE` (ADR-0227) | Read `machine_id` and `recipe_version_id` of the request without a lock. The identity columns never change (3.20). `SELECT archived_at, code FROM machine WHERE id = $m FOR SHARE`. `SELECT status FROM recipe_version WHERE id = $v FOR SHARE`. `SELECT ... FROM load_request WHERE id = $id FOR UPDATE`. Apply the rule order after this table. Rule 5: `UPDATE load_request SET state = 'claimed'`, with the account in `claimed_by`, `claimed_at = now()`, and `result_deadline = now() + machine_link.result_timeout`. The answer holds the claimed request and its `result_deadline` (`api.md` 2.11). The claim does not run the `loadable` check. The adapter checks `loadable` of the document (`api.md` 6.3) | `RecipeLoadClaimed` | No request with `{request_id}`, or a malformed value → `E-LNK-004` (404). The rule order after this table gives `E-LNK-006`, `E-LNK-005`, `E-PLT-010`, and `E-LNK-014`. In read-only mode, the gate layer gives `503 E-WEB-006` before the Basic check, so the use case does not run |
+| `CancelRecipeLoad` | RC | `machine FOR NO KEY UPDATE`, then `load_request FOR UPDATE` (ADR-0227) | `SELECT archived_at FROM machine WHERE id = $m FOR NO KEY UPDATE` on the live machine of `{code}`. `SELECT ... FROM load_request WHERE id = $id FOR UPDATE`. Apply the rule order after this table. Rule 5: `UPDATE load_request SET state = 'cancelled', ended_at = now()`. In the same transaction, the command reads the active request of the machine for its result | `RecipeLoadCancelled` | No live machine with `{code}`, no request with `{request_id}`, or a malformed value → `NotFound` (`E-WEB-005`). The rule order after this table gives `E-WEB-005`, `E-LNK-006`, and `E-LNK-005` |
+| `ReleaseRecipeLoad` | RC | `machine FOR NO KEY UPDATE`, then `load_request FOR UPDATE` (ADR-0227) | `SELECT archived_at FROM machine WHERE id = $m FOR NO KEY UPDATE` on the live machine of `{code}`. `SELECT ... FROM load_request WHERE id = $id FOR UPDATE`. Apply the rule order after this table. Rule 4: `UPDATE load_request SET state = 'released'`, with the user in `released_by` and `released_at = now()`. In the same transaction, the command reads the active request of the machine for its result | `RecipeLoadReleased` | No live machine with `{code}`, no request with `{request_id}`, or a malformed value → `NotFound` (`E-WEB-005`). The rule order after this table gives `E-WEB-005` and `E-LNK-017` |
+| `ReportLoadResult` | RC | `load_request FOR UPDATE` only. No machine lock (ADR-0227) | `SELECT ... FROM load_request WHERE id = $id FOR UPDATE`. Apply the rule order after this table. Rule 4 writes the result columns of 3.20 with `reported_at = now()`, also after `result_deadline`. A `succeeded` body with the `content_sha256` of the request gives the state `succeeded`. A `succeeded` body with another hash gives `failed`, the reason `hash_mismatch`, and `written` `all`. A `failed` body gives `failed`, and `reason` and `written` take the received values. A late result after a release keeps the release columns. No rule of the result reads a machine column, so a late result also applies to a request of an archived machine. In read-only mode, every step runs as in normal mode | `RecipeLoadSucceeded` for the stored state `succeeded`, `RecipeLoadFailed` for the stored state `failed` | No request with `{request_id}`, or a malformed value → `E-LNK-004` (404). The rule order after this table gives `E-LNK-008`, `E-LNK-013`, and `E-LNK-007`. A bad body → `E-LNK-009` (422) before the use case |
+| `ReportMachineState` (adapter report, not a command) | RC, one short transaction through `MachineLinkStore::record` | The entries sorted once by machine id. Each `machine FOR SHARE`, then each `machine_link_state` upsert, then each lease update of `load_request`. Each step runs in the sorted order (ADR-0227) | `SELECT id, code FROM machine WHERE code = ANY($codes) AND archived_at IS NULL ORDER BY id FOR SHARE` resolves the codes and gives the sorted order. A code without a live machine gets `E-PLT-010` when an archived machine has the code, otherwise `E-PLT-019`. Each upsert is `INSERT machine_link_state ... ON CONFLICT (machine_id) DO UPDATE ... WHERE` the run rule of 3.19 permits the write. A first insert also runs in the sorted order, so a second report waits on the first row and cannot deadlock. The update sets `received_at = GREATEST(received_at, now())`. An entry that the run rule refuses gets `E-LNK-012` for the stored `run_id` and account, otherwise `E-LNK-016`. An applied entry with a `claim` runs the lease: `UPDATE load_request SET result_deadline = GREATEST(result_deadline, now() + machine_link.result_timeout) WHERE id = $claim AND machine_id = $m AND state = 'claimed' AND claimed_by = $account`. Then the report reads `pending` and `claimed` of each applied entry. `claim_lost` holds the `claim` when the lease finds no row. An entry with `E-LNK-012` or `E-LNK-016` only reads `claim_lost` and writes nothing. In read-only mode, every step runs as in normal mode | none. The report and its lease write no audit entry and do not use `UnitOfWork::commit` | A bad body → `E-LNK-009` (422). An empty entry list, too many entries, or a code twice → `E-LNK-010` (422). Both errors come before the use case. The entry results `E-PLT-019`, `E-PLT-010`, `E-LNK-012`, and `E-LNK-016` stay inside the `200` answer (`api.md` 2.11). A `CHECK` of 3.19 is the last line |
 | `cleanup` (supervised job, not a command) | RC, one short transaction per statement | The rows of each delete `FOR UPDATE` in `id` order: the expired `session` rows, and the batch of `login_attempt` rows | Through `MaintenanceStore`: `WITH locked AS (SELECT id FROM session WHERE expires_at < now() OR created_at < now() - $absolute_timeout ORDER BY id FOR UPDATE) DELETE FROM session WHERE id IN (SELECT id FROM locked)`. `WITH locked AS (SELECT id FROM login_attempt WHERE id IN (SELECT id FROM login_attempt WHERE attempted_at < now() - $retention ORDER BY attempted_at LIMIT 5000) ORDER BY id FOR UPDATE) DELETE FROM login_attempt WHERE id IN (SELECT id FROM locked)`, each statement in its own transaction, repeated while it deletes 5 000 rows (`login_attempt.purge_batch`). The index `login_attempt_attempted_at_idx` serves it. `SELECT security_event_purge()` once per batch, each call in its own transaction, while the call returns 5 000 (`security_event.purge_batch`, section 4.12) | none | The supervisor logs an error of the job once (`reliability.md` 1.1, 2.4) |
 | `CompareSettings` (internal, step 7 of the start of `serve`, not a command) | RC, one transaction | `app_setting FOR NO KEY UPDATE` on every row except the three state keys, ordered by `id`: `SELECT id, key, value, to_jsonb(s) FROM app_setting s WHERE key <> ALL($state_keys) ORDER BY id FOR NO KEY UPDATE`. No other row lock. `app_setting` is outside the lock chain of ADR-0015 | Through `SettingRepository` of the transaction. Compare each configured key with its locked row (`reliability.md` 7.12). A missing row is a difference with the old value `null`. A locked row without a configured key stays unchanged. Per difference: `INSERT INTO app_setting (key, value) VALUES ($k, $v) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_by = NULL`. Trigger `app_setting_set_updated_at` sets `updated_at` on the update path. No statement writes a state key. `upsert` refuses a state key before any write. The operation also runs in read-only mode (ADR-0061 (e)). With no difference, it writes nothing and ends without a commit (ADR-0079) | `SettingChanged` (one entry per difference). `actor = None`, `aggregate_type = 'app_setting'`, the full row before and after (section 10). All entries of one start share one `request_id` | A state key in `upsert` → `E-DB-008`, no write. Each `StorageError` of the transaction. A failed audit insert → `AuditWriteFailed` (`E-AUD-001`). Each failure gives one `ERROR` line, and the server does not start (`reliability.md` 7.12, ADR-0061 (b)) |
 
 `delay(n)` is `0` for `n < 3`, otherwise `min(2^(n-3), 60)` seconds (`reliability.md` section 7.11).
+
+Rules of the load requests (ADR-0227):
+
+- A load request is past a deadline when `now()` of the transaction is equal to or later than that deadline.
+- `now()` is the start time of the transaction (1.1). A decision can therefore lag the wall clock by the lock waits of its transaction. `db.lock_timeout` bounds each lock wait (`reliability.md` 7.11).
+- Every write reads its rows under the lock and computes the effective state first, with `now()` of its transaction (3.20). It then applies the first rule of the rule order below that matches.
+- A write that waited for a lock never moves a time back. The status report sets `received_at = GREATEST(received_at, now())` (3.19).
+- A lease sets `result_deadline = GREATEST(result_deadline, now() + machine_link.result_timeout)` (3.20). The lease also applies after the old `result_deadline`.
+
+Rule order. Each row is one rule. The first rule that matches gives the answer:
+
+| Use case | # | Rule | Answer and write |
+|---|---|---|---|
+| `RequestRecipeLoad` | 1 | A known `load_request_id` with the same machine, recipe, and version | the stored request with its state, writes nothing |
+| | 2 | A known `load_request_id` with another machine, recipe, or version | `409 E-LNK-018` |
+| | 3 | An archived machine, or a version that is not `Approved` | `E-PLT-010`, or `E-LNK-014` |
+| | 4 | The pre-check gave `loadable = false` | `E-LNK-015` |
+| | 5 | A link state that is stale, or a state other than `ready_for_changeover` | `E-LNK-001`, or `E-LNK-002` |
+| | 6 | An active request, also in the effective state `unknown` | `E-LNK-003`. An overdue `pending` request becomes `expired` first |
+| | 7 | Otherwise | a `pending` request with the `load_request_id` as its primary key |
+| `ClaimLoadRequest` | 1 | The stored state `claimed` by this account | `200` with the stored claim, writes nothing, also after the claim deadline |
+| | 2 | A stored state other than `pending` | `409 E-LNK-006` |
+| | 3 | A `pending` request after its claim deadline | `409 E-LNK-005` |
+| | 4 | An archived machine, or a version that is no longer `Approved` | `E-PLT-010`, or `409 E-LNK-014` |
+| | 5 | Otherwise | `claimed` by this account |
+| `CancelRecipeLoad` | 1 | A request of another machine than `{code}` | `404 E-WEB-005` |
+| | 2 | The stored state `cancelled` | `200`, writes nothing |
+| | 3 | A stored state other than `pending` | `409 E-LNK-006` |
+| | 4 | A `pending` request after its claim deadline | `409 E-LNK-005`, writes nothing |
+| | 5 | Otherwise | `cancelled` |
+| `ReleaseRecipeLoad` | 1 | A request of another machine than `{code}` | `404 E-WEB-005` |
+| | 2 | A request with `released_at`, also after a late result | `200`, writes nothing |
+| | 3 | An effective state other than `unknown` | `409 E-LNK-017` |
+| | 4 | Otherwise | `released` |
+| `ReportLoadResult` | 1 | A request that was never claimed (`pending`, `cancelled`, `expired`) | `409 E-LNK-008` |
+| | 2 | A request of another claimant | `409 E-LNK-013` |
+| | 3 | A request in `succeeded` or `failed` | the parsed body equals the received body: `200` with the stored outcome, writes nothing. Otherwise `409 E-LNK-007` |
+| | 4 | A request in `claimed` or `released` | the outcome of the row `ReportLoadResult` above, also after `result_deadline` |
+
+The insert of a load request (ADR-0227):
+
+- `RequestRecipeLoad` inserts with `ON CONFLICT (id) DO NOTHING`, then reads the stored row and applies rule 1 or 2. Two parallel requests with one id for two machines thus get `E-LNK-018`, not `23505`.
+- Rule 1 also runs after the `machine` lock, so a parallel retry for the same machine waits for the first commit.
+- When the insert finds a conflict, the command reads the stored row in the same transaction. It then rolls the transaction back, also a `RecipeLoadExpired` write of rule 6.
+- The command then gives the answer of rule 1 or 2. The answer of rule 1 names the stored state, for example `succeeded`. A second press of an old form thus does not look like a new request.
 
 ## 7. PLC primitive type matrix (Assumption A3)
 
@@ -2395,6 +2970,7 @@ Notes:
   - `0017_machine_string_encoding.sql`: one transaction. It adds the column `machine.string_encoding` of section 3.1 with the constant default `'Latin1'`, so it rewrites no table. It adds both checks as `NOT VALID` and the grant of section 5.2 (ADR-0202 (n), (o)).
   - `0018_machine_string_encoding_validate.sql`: `VALIDATE CONSTRAINT` on the two checks of `0017` (ADR-0202 (o)).
   - `0019_struct_member_transaction.sql`: one transaction. It runs `CREATE OR REPLACE FUNCTION plc_type_immutable` of section 4.6. The file scans and rewrites no table (ADR-0212).
+  - `0020_machine_link.sql`: the tables `machine_link_state` of section 3.19 and `load_request` of section 3.20, their indexes, the trigger `load_request_set_updated_at`, and their grants of section 5.2 (ADR-0227). The file also holds the functions and the triggers of 4.15 and 4.16. The tables are new, so the file rewrites and locks no table that exists.
 - Migrations never create roles (section 5.1) and never seed a user. The first administrator is created by `recipe-server create-admin` (ADR-0020). It reads the password from stdin or from a secret file and hashes it with Argon2id. It inserts the row with `must_change_password = true`. It does nothing when an active administrator exists.
 - Runner: the one-shot Compose service `migrate` runs `recipe-server migrate` as `recipe_migrator` after `db` is healthy and before `app` starts. The `app` container never holds the migrator credential. Every migration runs in one transaction. `sqlx::migrate!` gives no hook inside that transaction, so a `SET LOCAL` is not possible. The runner therefore sets `lock_timeout` to `migrate.lock_timeout` at session level on its connection, before the first migration. On `55P03` (lock not available) the runner retries up to `migrate.retries` times with a pause of `migrate.retry_pause`, then exits non-zero (`reliability.md` 7.11). The upgrade stops and `app` keeps the old image.
 - A migration that needs `CREATE INDEX CONCURRENTLY` starts with the line `-- no-transaction` and contains only that statement. A concurrent index on an audit object is not a migration. Section 5.1 gives the runbook procedure and the migration that records the index.
@@ -2491,6 +3067,7 @@ Keys of the diff are leaf paths. `ParameterDefinitionUpdated` uses column names 
 | Recipe Management | `RecipeCreated`, `RecipeRenamed`, `RecipeDeleted`, `RecipeRestored`, `VersionCreated`, `DraftDiscarded`, `VersionApproved`, `VersionRetired`, `ParameterAdded`, `ParameterDefinitionUpdated`, `ParameterValueSet`, `LimitsReplaced`, `TranslationUpserted`, `TranslationRemoved`, `ParameterRemoved`, `TypeRevisionRebound` |
 | Identity and Access | `UserLoggedIn`, `UserLoggedOut`, `UserCreated`, `UserRoleSet`, `UserDeactivated`, `UserActivated`, `PasswordReset`, `OwnPasswordChanged`, `LoginUnlocked` |
 | Export | `VersionExported`, `PlcConnectionExported` |
+| Machine Link | `RecipeLoadRequested`, `RecipeLoadClaimed`, `RecipeLoadSucceeded`, `RecipeLoadFailed`, `RecipeLoadCancelled`, `RecipeLoadExpired`, `RecipeLoadReleased` |
 | Configuration | `SettingChanged` |
 
 State rule for `before_state` and `after_state` (the same rule as ADR-0005 and `domain-model.md` 2.4):
@@ -2508,6 +3085,11 @@ State rule for `before_state` and `after_state` (the same rule as ADR-0005 and `
 - `VersionApproved` adds `allow_outdated` to the full row.
 - `MachineDataBlockSet` stores the full `machine` row in both states, as `MachineRenamed`. The copy in `plc_connection` writes no entry (ADR-0156 (j)).
 - `MachineStringEncodingSet` stores the full `machine` row in both states, as `MachineDataBlockSet` (ADR-0202 (d4)).
+- The seven actions of a load request store the full `load_request` row of 3.20 (ADR-0005, ADR-0227). `RecipeLoadRequested` is a create and stores the row only in `after_state`.
+- The other six actions of a load request store the row in `before_state` and in `after_state`. The lock statement gives the row before the change, and the write statement gives the row after it.
+- The row holds account ids and no secret. It holds no password, no hash of a password, and no token.
+- `RecipeLoadClaimed`, `RecipeLoadSucceeded`, and `RecipeLoadFailed` have the `ExportClient` account of the adapter as actor (ADR-0227).
+- The status report `ReportMachineState` and its lease write no audit entry (`domain-model.md` 5). The table `machine_link_state` is not audited (ADR-0227).
 
 `aggregate_type` and `aggregate_id` per entity type:
 
@@ -2519,7 +3101,8 @@ State rule for `before_state` and `after_state` (the same rule as ADR-0005 and `
 | `app_user` | `app_user` | user id |
 | `app_setting` | `app_setting` | setting id |
 | `plc_connection` | `machine` | machine id |
+| `load_request` | `machine` | machine id (ADR-0227) |
 
 `entity_type` is the table name of the changed row, with one exception. A change of a `parameter_limit` row or a `parameter_translation` row writes `entity_type = 'parameter'` and `entity_id` = the parameter id. The diff names the leaf path of the limit or the language of the translation. `draft_editor` rows are not audited.
 
-`UserLoggedIn` and `UserLoggedOut` write `entity_type = 'app_user'` and `entity_id` = the user id, because `session.id` is text and `entity_id` is a UUID. Their state object holds `session_ref`, the first 16 hex characters of the session id. The audit filter of `AuditViewRecipes` (`api.md` 2.9) selects `aggregate_type = 'recipe'`.
+`UserLoggedIn` and `UserLoggedOut` write `entity_type = 'app_user'` and `entity_id` = the user id, because `session.id` is text and `entity_id` is a UUID. Their state object holds `session_ref`, the first 16 hex characters of the session id. The audit filter of `AuditViewRecipes` (`api.md` 2.9) selects `aggregate_type = 'recipe'`. A role with only `AuditViewRecipes` thus does not see the entries of a load request (ADR-0227).

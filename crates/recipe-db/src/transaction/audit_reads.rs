@@ -42,7 +42,8 @@ SELECT l.id, l.occurred_at, actor.login AS actor, l.action, l.entity_type, l.ent
     l.aggregate_type, l.aggregate_id, m.code AS machine_code, u.path AS unit_path, \
     t.name AS type_name, t.revision AS type_revision, r.reference_number, \
     v.number AS version_number, p.tag AS parameter_tag, pv.number AS parameter_version, \
-    au.login AS user_login, s.key AS setting_key";
+    au.login AS user_login, s.key AS setting_key, lqv.number AS load_version_number, \
+    lqr.reference_number AS load_reference_number";
 
 /// The joins of the actor and of the current row of each entity type (ADR-0051 (e)).
 ///
@@ -50,9 +51,12 @@ SELECT l.id, l.occurred_at, actor.login AS actor, l.action, l.entity_type, l.ent
 /// Only a struct type has a name and a revision for a label, as in the memory adapter.
 /// The join of `machine` also serves the entity type `plc_connection`. The record has no label of
 /// its own, so its label is the code of its machine, which is the aggregate (ADR-0154).
+/// A load request gets its machine code, the reference number of its recipe, and its version number
+/// through the joins `lq`, `lqv`, and `lqr` (ADR-0227).
 const LABEL_JOINS: &str = " \
 LEFT JOIN app_user actor ON actor.id = l.actor_user_id \
-LEFT JOIN machine m ON m.id = CASE l.entity_type WHEN 'machine' THEN l.entity_id WHEN 'plc_connection' THEN l.aggregate_id END \
+LEFT JOIN load_request lq ON l.entity_type = 'load_request' AND lq.id = l.entity_id \
+LEFT JOIN machine m ON m.id = CASE l.entity_type WHEN 'machine' THEN l.entity_id WHEN 'plc_connection' THEN l.aggregate_id WHEN 'load_request' THEN lq.machine_id END \
 LEFT JOIN unit u ON l.entity_type = 'unit' AND u.id = l.entity_id \
 LEFT JOIN plc_type t ON l.entity_type = 'plc_type' AND t.id = l.entity_id AND t.kind = 'struct' \
 LEFT JOIN recipe r ON l.entity_type = 'recipe' AND r.id = l.entity_id \
@@ -60,7 +64,9 @@ LEFT JOIN recipe_version v ON l.entity_type = 'recipe_version' AND v.id = l.enti
 LEFT JOIN parameter p ON l.entity_type = 'parameter' AND p.id = l.entity_id \
 LEFT JOIN recipe_version pv ON pv.id = p.recipe_version_id \
 LEFT JOIN app_user au ON l.entity_type = 'app_user' AND au.id = l.entity_id \
-LEFT JOIN app_setting s ON l.entity_type = 'app_setting' AND s.id = l.entity_id";
+LEFT JOIN app_setting s ON l.entity_type = 'app_setting' AND s.id = l.entity_id \
+LEFT JOIN recipe_version lqv ON lqv.id = lq.recipe_version_id \
+LEFT JOIN recipe lqr ON lqr.id = lqv.recipe_id";
 
 /// The columns of one entry in the inner select besides the list columns (ADR-0051 (f)).
 ///
@@ -110,6 +116,8 @@ struct LabelRecord {
     parameter_version: Option<i32>,
     user_login: Option<String>,
     setting_key: Option<String>,
+    load_version_number: Option<i32>,
+    load_reference_number: Option<String>,
 }
 
 /// One list row as the statement returns it.
@@ -205,6 +213,27 @@ fn label(kind: AuditEntityType, columns: LabelRecord) -> Result<EntityLabel, Sto
         AuditEntityType::AppSetting => {
             parsed("app_setting", columns.setting_key.as_deref(), Text::parse)?
                 .map(EntityLabel::Setting)
+        }
+        AuditEntityType::LoadRequest => {
+            let machine = parsed(
+                "machine",
+                columns.machine_code.as_deref(),
+                MachineCode::parse,
+            )?;
+            let reference = parsed(
+                "recipe",
+                columns.load_reference_number.as_deref(),
+                ReferenceNumber::parse,
+            )?;
+            let version = number("recipe_version", columns.load_version_number)?;
+            machine
+                .zip(reference)
+                .zip(version)
+                .map(|((machine, reference), version)| EntityLabel::LoadRequest {
+                    machine,
+                    reference,
+                    version,
+                })
         }
     };
     Ok(found.unwrap_or(EntityLabel::Missing))

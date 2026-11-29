@@ -174,6 +174,51 @@ fn limits_route_limit_gives_the_translation_limit_to_the_translation_route_only(
     );
 }
 
+/// The prefix of every adapter path.
+const ADAPTER_PREFIX: &str = "/adapter/v1/";
+/// The path patterns of the three adapter routes (`api.md` section 7.6).
+const ADAPTER_PATTERNS: [&str; 3] = [
+    "/adapter/v1/reports",
+    "/adapter/v1/load-requests/{request_id}/claim",
+    "/adapter/v1/load-requests/{request_id}/result",
+];
+
+#[test]
+fn adapter_body_route_limit_gives_the_adapter_limit_to_the_three_adapter_routes() {
+    let settings = WebSettings {
+        body_limit_adapter: 12_345,
+        ..WebSettings::default()
+    };
+    for pattern in ADAPTER_PATTERNS {
+        assert_eq!(
+            route_limit(&settings, &Method::POST, pattern),
+            12_345,
+            "{pattern}"
+        );
+    }
+}
+
+#[test]
+fn adapter_body_route_limit_gives_no_adapter_limit_to_a_lookalike_path() {
+    let settings = WebSettings {
+        body_limit_adapter: 12_345,
+        ..WebSettings::default()
+    };
+    for pattern in [
+        "/adapter/v1x/reports",
+        "/adapter/v1/reports/{id}",
+        "/adapter/v1/load-requests/{request_id}/cancel",
+        "/adapter/v1/load-requests/{id}/claim",
+        "/reports",
+    ] {
+        assert_eq!(
+            route_limit(&settings, &Method::POST, pattern),
+            settings.body_limit_form,
+            "{pattern}"
+        );
+    }
+}
+
 #[test]
 fn limits_route_limit_gives_the_form_limit_to_every_other_route() {
     let settings = WebSettings::default();
@@ -213,9 +258,22 @@ fn limits_largest_limit_is_the_value_limit_of_the_table() {
         body_limit_form: 10,
         body_limit_value: 5,
         body_limit_translation: 7,
+        body_limit_adapter: 3,
         ..WebSettings::default()
     };
     assert_eq!(largest_limit(&small), 10);
+}
+
+#[test]
+fn adapter_body_largest_limit_counts_the_adapter_limit() {
+    let large = WebSettings {
+        body_limit_form: 1,
+        body_limit_value: 2,
+        body_limit_translation: 3,
+        body_limit_adapter: 40,
+        ..WebSettings::default()
+    };
+    assert_eq!(largest_limit(&large), 40);
 }
 
 // --- The link to the real route table -------------------------------------------------------------
@@ -229,6 +287,14 @@ fn limit_mismatches(paths: &[&str]) -> Vec<String> {
     let settings = WebSettings::default();
     let mut found = Vec::new();
     for path in paths {
+        if path.starts_with(ADAPTER_PREFIX) {
+            // The adapter limit equals the translation limit in the table, so the two checks
+            // below do not apply. A path under the prefix must get the adapter limit.
+            if route_limit(&settings, &Method::POST, path) != settings.body_limit_adapter {
+                found.push(format!("{path}: adapter limit"));
+            }
+            continue;
+        }
         let under_version = path.starts_with("/recipes/") && path.contains("/versions/");
         let value = under_version
             && ["/parameters", "/definition", "/value", "/rebind"]
@@ -265,6 +331,8 @@ fn limits_the_check_of_the_table_accepts_the_real_patterns_and_finds_a_wrong_one
     assert!(limit_mismatches(&VALUE_PATTERNS).is_empty());
     assert!(limit_mismatches(&[TRANSLATION_PATTERN]).is_empty());
     assert!(limit_mismatches(&FORM_PATTERNS).is_empty());
+    assert!(limit_mismatches(&ADAPTER_PATTERNS).is_empty());
+    assert!(!limit_mismatches(&["/adapter/v1/other"]).is_empty());
     let wrong = [
         "/recipes/{id}/versions/{n}/parameters",
         "/recipes/{ref}/versions/{n}/parameters/{key}/translations/{code}/value",

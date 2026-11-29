@@ -44,7 +44,11 @@ const HX_GRAMMAR: Readonly<Record<string, RegExp>> = {
   'hx-push-url': /^(true|false)$/,
   'hx-swap': /^(innerHTML|outerHTML|beforeend)( show:none focus-scroll:true)?$/,
   'hx-swap-oob': /^(true|innerHTML)$/,
-  'hx-target': /^(#[a-z][a-z0-9-]*|closest \.[a-z][a-z0-9-]*)$/,
+  'hx-target': /^(#[a-z][a-z0-9-]*|closest \.[a-z][a-z0-9-]*|this)$/,
+  // The status part of the link panel (api.md section 9, ADR-0227): an empty `hx-get` polls `location.href`.
+  'hx-get': /^$/,
+  'hx-trigger': /^every 5s$/,
+  'hx-include': /^find input$/,
   'hx-post': /^\/[a-z][a-z/-]*$/,
   'hx-headers': /^\{"X-CSRF-Token":"[A-Za-z0-9_.~+/=-]+"\}$/,
 };

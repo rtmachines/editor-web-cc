@@ -16,6 +16,19 @@ This file records the notable changes of the recipe editor. The format follows [
   The run checks for an early end to WAL replay on a copy of the archive with one damaged record.
 - The load job adds a value leg of two rounds of four concurrent value saves (ADR-0222).
   The job checks the memory ceiling of 384 MiB on round 2 of the musl leg and only reports round 1 and the `cc-debian13` leg.
+- ADR-0227 defines the adapter link of the machines. Assumption A55 is the new reading of R03. The editor still holds no PLC protocol client.
+- The capability `machine-link` is the eighth capability of `openspec/specs/`.
+- Three routes under `/adapter/v1/` give an external adapter a JSON contract. `POST /adapter/v1/reports` takes a status report. `POST /adapter/v1/load-requests/{request_id}/claim` claims a load request. `POST /adapter/v1/load-requests/{request_id}/result` sends its result.
+- The adapter routes use HTTP Basic on each request. They have their own permit pool `adapter.basic_permits` and need no CSRF token. They return the JSON error body of `api.md` §10.
+- The machine page of a live machine shows a link panel. The panel shows the link state of the machine and its load request. A passive poll renews the status part every 5 seconds.
+- A person with the permission `RecipeLoadRequest` asks for a load of an approved version. The version page shows the load form. The machine page shows the cancel form and the release form.
+- A load request covers the whole version. A machine has at most one active request. A request that ends with an unknown result blocks the machine until a person releases it.
+- Migration `0020_machine_link.sql` adds the tables `machine_link_state` and `load_request`. It also adds the triggers `load_request_insert` and `load_request_transition`.
+- The permission `MachineLinkReport` belongs to the role `ExportClient`. Every person role gets the permission `RecipeLoadRequest`. This amends ADR-0013.
+- The error codes `E-LNK-001` to `E-LNK-018` and `E-LNK-030` to `E-LNK-037` name the link errors. `reliability.md` §1.2 gives each code.
+- The audit log records the entity type `load_request` and seven actions. The actions run from `RecipeLoadRequested` to `RecipeLoadReleased`.
+- `reliability.md` §7.11 gets the settings `adapter.basic_permits`, `machine_link.report_interval`, `machine_link.stale_after`, `machine_link.claim_timeout`, `machine_link.result_timeout`, `machine_link.report_max_machines`, `ui.link_poll_interval`, and `http.body_limit.adapter`.
+- The guide `docs/ops/adapter-account.md` gives the steps to create, restore, and roll back the account of an adapter.
 
 ### Changed
 

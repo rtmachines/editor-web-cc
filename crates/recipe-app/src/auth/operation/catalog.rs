@@ -11,7 +11,7 @@ use super::Requirement;
 
 /// Define the enum `Operation` and its accessors from one table.
 ///
-/// The macro solves one problem: three exhaustive matches of 74 arms must not drift apart.
+/// The macro solves one problem: three exhaustive matches of 81 arms must not drift apart.
 macro_rules! operation_catalog {
     (
         count: $count:literal;
@@ -37,7 +37,7 @@ macro_rules! operation_catalog {
         }
 
         impl Operation {
-            /// Every operation: 38 commands and 36 queries.
+            /// Every operation: 44 commands and 37 queries.
             pub const ALL: [Self; $count] = [$(Self::$variant),+];
 
             /// Return the name of the use case.
@@ -72,7 +72,7 @@ macro_rules! operation_catalog {
 }
 
 operation_catalog! {
-    count: 74;
+    count: 81;
     /// Command `CreateMachine`.
     CreateMachine => { name: "CreateMachine", command: true, requires: Requirement::Permission(Permission::MachineManage) },
     /// Command `RenameMachine`.
@@ -221,4 +221,18 @@ operation_catalog! {
     GetOwnPasswordForm => { name: "GetOwnPasswordForm", command: false, requires: Requirement::Authenticated },
     /// Form query `GetPlcConnectionForm`.
     GetPlcConnectionForm => { name: "GetPlcConnectionForm", command: false, requires: Requirement::Permission(Permission::MachineManage) },
+    /// Query `GetMachineLink`.
+    GetMachineLink => { name: "GetMachineLink", command: false, requires: Requirement::Permission(Permission::RecipeView) },
+    /// Adapter report `ReportMachineState`. It is not a command (ADR-0227 (w)). It writes no audit entry.
+    ReportMachineState => { name: "ReportMachineState", command: false, requires: Requirement::Permission(Permission::MachineLinkReport) },
+    /// Command `RequestRecipeLoad`.
+    RequestRecipeLoad => { name: "RequestRecipeLoad", command: true, requires: Requirement::Permission(Permission::RecipeLoadRequest) },
+    /// Command `CancelRecipeLoad`.
+    CancelRecipeLoad => { name: "CancelRecipeLoad", command: true, requires: Requirement::Permission(Permission::RecipeLoadRequest) },
+    /// Command `ReleaseRecipeLoad`.
+    ReleaseRecipeLoad => { name: "ReleaseRecipeLoad", command: true, requires: Requirement::Permission(Permission::RecipeLoadRequest) },
+    /// Adapter command `ClaimLoadRequest`. It stops in read-only mode (design D9).
+    ClaimLoadRequest => { name: "ClaimLoadRequest", command: true, requires: Requirement::Permission(Permission::MachineLinkReport) },
+    /// Adapter command `ReportLoadResult`. It runs in read-only mode and writes its audit entry (design D9).
+    ReportLoadResult => { name: "ReportLoadResult", command: true, requires: Requirement::Permission(Permission::MachineLinkReport) },
 }

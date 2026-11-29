@@ -7,7 +7,8 @@ use recipe_app::memory::{MemoryClock, MemoryStore};
 use std::net::IpAddr;
 
 use recipe_app::ports::{
-    AttemptId, Clock as _, LoginAttemptStore, SecurityEventSink, SessionStore, UnitOfWork,
+    AttemptId, Clock as _, LoginAttemptStore, MachineLinkStore, SecurityEventSink, SessionStore,
+    UnitOfWork,
 };
 use recipe_domain::identity::{TypedLogin, UserId};
 use recipe_domain::timestamp::Timestamp;
@@ -52,6 +53,10 @@ impl Harness for MemoryHarness {
 
     fn security_events(&self) -> Arc<dyn SecurityEventSink> {
         Arc::new(self.store.sink())
+    }
+
+    fn machine_link_store(&self) -> Arc<dyn MachineLinkStore> {
+        Arc::new(self.store.clone())
     }
 
     async fn seed_attempts(

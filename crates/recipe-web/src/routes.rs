@@ -15,7 +15,8 @@ use axum::routing::{MethodRouter, get, post};
 use recipe_app::auth::Operation;
 use tracing::Span;
 
-use crate::basic_auth::basic_layer;
+use crate::adapter;
+use crate::basic_auth::{adapter_basic_layer, basic_layer};
 use crate::client::client_address;
 use crate::csrf::csrf_layer;
 use crate::error::{WebError, render_errors};
@@ -25,7 +26,7 @@ use crate::gates::gates;
 use crate::limits::{body_limit, largest_limit, value_body_permit};
 use crate::pages;
 use crate::pipeline::request_id_in;
-use crate::session::session_layer;
+use crate::session::{is_passive, session_layer};
 use crate::state::WebState;
 use crate::static_files;
 use crate::{lang, panic, pipeline, timeout};
@@ -45,6 +46,13 @@ pub enum Access {
     /// It ignores the session cookie and has no CSRF token. The layer `basic_layer` checks the
     /// header, and the handler reads the account through the extractor `BasicUser`.
     Basic(Operation),
+    /// The route runs this operation for an adapter account with HTTP Basic (ADR-0227). It is the
+    /// one class that needs no CSRF token and no `Origin` header. It ignores the session cookie.
+    /// The layer `adapter_basic_layer` checks the header with the pool `BasicPool::Adapter`.
+    ///
+    /// The type of the route decides the exemption, never the text of its path. A path that only
+    /// begins like `/adapter/v1/` is not an adapter route.
+    Adapter(Operation),
     /// The route serves a static file. It has no operation and needs no session.
     Static,
     /// `POST /lang`. The route has no use case. It works without a session and in read-only mode.
@@ -117,6 +125,7 @@ pub(crate) fn table() -> Vec<RouteEntry> {
     rows.extend(pages::security_events::rows());
     rows.extend(pages::export::rows());
     rows.extend(pages::export_api::rows());
+    rows.extend(adapter::rows());
     rows
 }
 
@@ -259,7 +268,7 @@ fn user_state_rows() -> Vec<RouteEntry> {
 
 /// The access of each listed method and path.
 #[derive(Default)]
-struct AccessTable {
+pub(crate) struct AccessTable {
     rows: HashMap<&'static str, Vec<(Method, Access)>>,
 }
 
@@ -296,6 +305,36 @@ impl AccessTable {
             .map_or(Lookup::OtherMethod, |(_listed, access)| {
                 Lookup::Found(*access)
             })
+    }
+
+    /// Return true when the route that `request` matched has the class `Access::Adapter`.
+    ///
+    /// The layer `render_errors` asks it to choose the form of an error answer. The class of the
+    /// row decides and never the text of the path (ADR-0227). A request that matched no route is
+    /// no adapter request.
+    pub(crate) fn is_adapter(&self, request: &Request) -> bool {
+        let Some(matched) = request.extensions().get::<MatchedPath>() else {
+            return false;
+        };
+        matches!(
+            self.lookup(matched.as_str(), request.method()),
+            Lookup::Found(Access::Adapter(_))
+        )
+    }
+
+    /// Return true when `request` is a passive request of the route that it matched.
+    ///
+    /// The layer `render_errors` asks it to choose `204` for a failed poll (ADR-0227). It runs
+    /// outside `resolve_access`, so the request has no `Access` extension yet. The row of the
+    /// matched route gives the access, and the rule of the session layer decides.
+    pub(crate) fn is_passive(&self, request: &Request) -> bool {
+        let Some(matched) = request.extensions().get::<MatchedPath>() else {
+            return false;
+        };
+        match self.lookup(matched.as_str(), request.method()) {
+            Lookup::Found(access) => is_passive(access, request),
+            Lookup::OtherMethod | Lookup::Unlisted => false,
+        }
     }
 }
 
@@ -334,6 +373,31 @@ async fn resolve_access(
     }
 }
 
+/// Wrap the handler of one row in the layers that its access class needs.
+///
+/// The function solves one problem: the Basic check wraps the handler, and the guard of ADR-0055
+/// wraps the check, so the order is guard, Basic check, handler (ADR-0109 (p)). The router layers
+/// of `assemble` wrap both.
+fn guarded_handler(state: &WebState, entry: RouteEntry) -> MethodRouter<WebState> {
+    let handler = match entry.access {
+        Access::Basic(_) => entry
+            .handler
+            .layer(from_fn_with_state(state.clone(), basic_layer)),
+        // The class skips the CSRF layer, so the Basic check is its only authentication.
+        Access::Adapter(_) => entry
+            .handler
+            .layer(from_fn_with_state(state.clone(), adapter_basic_layer)),
+        _ => entry.handler,
+    };
+    // The guard of an adapter row follows the route class, never the text of the path.
+    let needs_guard = is_export_path(entry.path) || matches!(entry.access, Access::Adapter(_));
+    if needs_guard {
+        handler.layer(from_fn_with_state(state.clone(), export_guard))
+    } else {
+        handler
+    }
+}
+
 /// Build the router from the rows and a router of unlisted routes.
 ///
 /// The router of unlisted routes exists for the test of the fail-closed rule.
@@ -345,34 +409,22 @@ pub(crate) fn assemble(
     let mut access = AccessTable::default();
     let mut routes = Router::new();
     for entry in entries {
-        access.insert(entry.path, entry.method, entry.access);
-        // The Basic check wraps the handler, and the guard of ADR-0055 wraps the check, so the
-        // order is guard, Basic check, handler (ADR-0109 (p)). The router layers below wrap both.
-        let handler = if matches!(entry.access, Access::Basic(_)) {
-            entry
-                .handler
-                .layer(from_fn_with_state(state.clone(), basic_layer))
-        } else {
-            entry.handler
-        };
-        let handler = if is_export_path(entry.path) {
-            handler.layer(from_fn_with_state(state.clone(), export_guard))
-        } else {
-            handler
-        };
-        routes = routes.route(entry.path, handler);
+        access.insert(entry.path, entry.method.clone(), entry.access);
+        let path = entry.path;
+        routes = routes.route(path, guarded_handler(&state, entry));
     }
     let settings = state.settings().clone();
     // A layer that is added later runs earlier. The order of design D5 is therefore the reverse
     // of this list: render_errors, inner panic layer, request timeout, value body permit, body
     // deadline, client, body limit, DefaultBodyLimit, access, session, csrf, gates, handler.
+    let access = Arc::new(access);
     let routes = routes
         .merge(unlisted)
         .fallback(not_found)
         .layer(from_fn_with_state(state.clone(), gates))
         .layer(from_fn_with_state(state.clone(), csrf_layer))
         .layer(from_fn_with_state(state.clone(), session_layer))
-        .layer(from_fn_with_state(Arc::new(access), resolve_access))
+        .layer(from_fn_with_state(Arc::clone(&access), resolve_access))
         .layer(DefaultBodyLimit::max(largest_limit(&settings)))
         .layer(from_fn_with_state(state.clone(), body_limit))
         .layer(from_fn_with_state(state.clone(), client_address))
@@ -380,7 +432,7 @@ pub(crate) fn assemble(
         .layer(from_fn_with_state(state.clone(), value_body_permit))
         .layer(from_fn_with_state(state.clone(), timeout::request_timeout))
         .layer(panic::inner_layer())
-        .layer(from_fn_with_state(state.clone(), render_errors))
+        .layer(from_fn_with_state((state.clone(), access), render_errors))
         .with_state(state);
     pipeline::wrap(routes, &settings)
 }
@@ -392,6 +444,8 @@ pub fn router(state: WebState) -> Router {
     assemble(state, table(), Router::new())
 }
 
+#[cfg(test)]
+mod adapter_access_tests;
 #[cfg(test)]
 mod approval_access_tests;
 #[cfg(test)]

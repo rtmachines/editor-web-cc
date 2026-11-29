@@ -41,6 +41,35 @@ class HttpProbeTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     self.probe.check_redirect(status, {"location": location}, "/recipes")
 
+    def test_plain_http_refusal_checks_both_routes_without_credentials(self):
+        connection = Mock()
+        connection.getresponse.return_value = Mock(status=403, getheader={}.get)
+        with patch.dict("os.environ", {"PROXY_ADDRESS": "127.0.0.1"}), patch(
+            "http.client.HTTPConnection", return_value=connection
+        ) as connect:
+            self.probe.check_plain_http_refusal()
+        self.assertEqual(connect.call_args_list, [call("127.0.0.1", 80, timeout=5)] * 2)
+        self.assertEqual(connection.request.call_args_list, [
+            call("POST", "/adapter/v1/reports", headers={"Host": "localhost"}),
+            call("GET", "/export/v1/machines", headers={"Host": "localhost"}),
+        ])
+
+    def test_plain_http_refusal_rejects_wrong_status_or_any_location(self):
+        denied = Mock(status=403, getheader={}.get)
+        routes = ("POST /adapter/v1/reports", "GET /export/v1/machines")
+        for index, route in enumerate(routes):
+            for status, location in ((308, "https://localhost/redirect"), (200, None), (403, ""), (403, "/redirect")):
+                with self.subTest(route=route, status=status, location=location):
+                    connection = Mock()
+                    headers = {} if location is None else {"Location": location}
+                    rejected = Mock(status=status, getheader=headers.get)
+                    connection.getresponse.side_effect = [denied] * index + [rejected]
+                    with patch.dict("os.environ", {"PROXY_ADDRESS": "127.0.0.1"}), patch(
+                        "http.client.HTTPConnection", return_value=connection
+                    ):
+                        with self.assertRaisesRegex(self.probe.HttpCheckError, f"{route}.*HTTP {status}"):
+                            self.probe.check_plain_http_refusal()
+
     def relogin_client(self, status=303, location="/recipes", cookies=None):
         client = Mock()
         client.secret.side_effect = lambda name: {"new_password": "NEW-VALUE"}[name]

@@ -4,12 +4,13 @@ use recipe_domain::audit::AuditAction;
 use recipe_domain::identity::Role;
 
 use super::test_world::{
-    HOLD, M12, R100, R300, SPEED_TABLE, context_with_pages, entry_id, ids, login, october, world,
+    HOLD, M12, R100, R300, SPEED_TABLE, commit_at, context_with_pages, entry_id, ids,
+    load_requested, login, october, world,
 };
 use super::{AuditListInput, ListAuditEntries};
 use crate::blocking::PageSizes;
 use crate::memory::JournalEntry;
-use crate::memory::fixtures::{Fixture, actor, meta, mid, pid, rid};
+use crate::memory::fixtures::{Fixture, actor, meta, mid, pid, rid, uuid};
 use crate::ports::Isolation;
 use crate::ports::{
     AggregateId, AuditEntityType, AuditFilter, AuditRow, CursorPage, EntityFilter, EntityId,
@@ -260,5 +261,80 @@ async fn list_audit_entries_runs_in_one_read_only_transaction() {
     assert_eq!(
         journal.get(mark..),
         Some([JournalEntry::Begin(Isolation::ReadOnly)].as_slice())
+    );
+}
+
+/// Return the filter of the entity type `load_request`.
+fn load_request_filter() -> AuditFilter {
+    AuditFilter {
+        entity: Some(EntityFilter {
+            entity_type: AuditEntityType::LoadRequest,
+            entity_id: None,
+        }),
+        ..AuditFilter::default()
+    }
+}
+
+#[test]
+fn audit_entity_type_load_request_has_its_table_name_as_sql_text() {
+    assert_eq!(AuditEntityType::LoadRequest.as_sql(), "load_request");
+    assert_eq!(
+        AuditEntityType::from_sql("load_request"),
+        Some(AuditEntityType::LoadRequest)
+    );
+    assert!(AuditEntityType::ALL.contains(&AuditEntityType::LoadRequest));
+    assert!(!AuditEntityType::LoadRequest.is_recipe_scope());
+}
+
+#[tokio::test]
+async fn audit_entity_type_load_request_gives_an_administrator_the_entries_of_a_load_request() {
+    let fixture = world().await;
+    commit_at(&fixture, october(18, 9, 0), load_requested(0x77)).await;
+    let page = list(&fixture, Role::Administrator, load_request_filter(), None).await;
+    assert_eq!(ids(&page.rows), [9]);
+    let row = page.rows.first().unwrap();
+    assert_eq!(row.action, AuditAction::RecipeLoadRequested);
+    assert_eq!(row.entity_type, AuditEntityType::LoadRequest);
+    assert_eq!(row.aggregate_id, AggregateId::from(*mid(M12).as_uuid()));
+}
+
+#[tokio::test]
+async fn audit_entity_type_load_request_keeps_one_load_request_with_its_id() {
+    let fixture = world().await;
+    commit_at(&fixture, october(18, 9, 0), load_requested(0x77)).await;
+    commit_at(&fixture, october(18, 9, 1), load_requested(0x78)).await;
+    let filter = AuditFilter {
+        entity: Some(EntityFilter {
+            entity_type: AuditEntityType::LoadRequest,
+            entity_id: Some(EntityId::from(uuid(0x78))),
+        }),
+        ..AuditFilter::default()
+    };
+    assert_eq!(admin_list(&fixture, filter).await, [10]);
+    assert_eq!(admin_list(&fixture, load_request_filter()).await, [10, 9]);
+}
+
+#[tokio::test]
+async fn audit_entity_type_load_request_gives_a_recipe_only_role_the_empty_list_without_a_read() {
+    let fixture = world().await;
+    commit_at(&fixture, october(18, 9, 0), load_requested(0x77)).await;
+    let before = fixture.store.journal().len();
+    let page = list(&fixture, Role::ProcessEngineer, load_request_filter(), None).await;
+    assert!(page.rows.is_empty());
+    assert_eq!(
+        fixture.store.journal().len(),
+        before,
+        "no transaction is opened"
+    );
+    let unfiltered = list(
+        &fixture,
+        Role::ProcessEngineer,
+        AuditFilter::default(),
+        None,
+    )
+    .await;
+    assert!(
+        !ids(&unfiltered.rows).contains(&9),
+        "the recipe-only scope hides the entry"
     );
 }

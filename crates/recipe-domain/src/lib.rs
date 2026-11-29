@@ -6,7 +6,7 @@
 //! The crate does no I/O and defines no port trait.
 //!
 //! Each bounded context has one error enum: `PlantError`, `RecipeError`,
-//! `IdentityError`, and `ExportError`.
+//! `IdentityError`, `ExportError`, and `LinkError`.
 //!
 //! See `docs/architecture/overview.md` section 5 and `docs/architecture/domain-model.md`.
 
@@ -17,6 +17,7 @@ pub mod audit;
 pub mod error_codes;
 pub mod export;
 pub mod identity;
+pub mod machine_link;
 pub mod plant;
 pub mod recipe;
 pub mod setting;

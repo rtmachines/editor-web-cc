@@ -4,7 +4,7 @@ use crate::lines::{code_lines, unquote};
 use crate::table::Table;
 
 #[test]
-fn caddy_http_export_paths_return_403_without_a_redirect() {
+fn caddy_http_export_and_adapter_paths_return_403_without_a_redirect() {
     let inputs = crate::inputs::Inputs::load();
     for file in ["deploy/Caddyfile", "deploy/Caddyfile.dev"] {
         let lines = code_lines(inputs.text(file));
@@ -20,15 +20,15 @@ fn caddy_http_export_paths_return_403_without_a_redirect() {
             site,
             [
                 "import default_headers",
-                "@export path /export/*",
-                "handle @export {",
+                "@https_only path /export/* /adapter/*",
+                "handle @https_only {",
                 "respond 403",
                 "}",
                 "handle {",
                 "redir https://{host}{uri} 308",
                 "}",
             ],
-            "{file}: HTTP must refuse every /export/ path before the fallback redirect"
+            "{file}: HTTP must refuse every /export/ and /adapter/ path before the fallback redirect"
         );
     }
 }

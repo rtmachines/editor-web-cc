@@ -270,6 +270,15 @@ fn expected_routes() -> Vec<(String, &'static str)> {
         .map(|(endpoint, _wants)| (endpoint.method.to_string(), endpoint.path))
         .collect();
     routes.extend(EXPORT_ROUTES.map(|path| ("GET".to_owned(), path)));
+    routes.push(("POST".to_owned(), "/adapter/v1/reports"));
+    routes.push((
+        "POST".to_owned(),
+        "/adapter/v1/load-requests/{request_id}/claim",
+    ));
+    routes.push((
+        "POST".to_owned(),
+        "/adapter/v1/load-requests/{request_id}/result",
+    ));
     routes.push(("GET".to_owned(), "/static/htmx.min.js"));
     routes.push(("GET".to_owned(), "/static/app.css"));
     routes.push(("GET".to_owned(), "/static/components.css"));
@@ -336,6 +345,7 @@ fn routes_table_collects_the_rows_of_each_area() {
         ("security_events", pages::security_events::rows()),
         ("export", pages::export::rows()),
         ("export_api", pages::export_api::rows()),
+        ("adapter", crate::adapter::rows()),
     ];
     for (area, rows) in &areas {
         for key in keys_of(rows) {
@@ -347,6 +357,7 @@ fn routes_table_collects_the_rows_of_each_area() {
         .len()
         .checked_sub(matrix().len())
         .and_then(|rows| rows.checked_sub(EXPORT_ROUTES.len()))
+        .and_then(|rows| rows.checked_sub(crate::adapter::rows().len()))
         .unwrap();
     let parts = [static_rows, p31_matrix().len(), area_rows];
     assert_eq!(listed.len(), parts.iter().sum::<usize>());
@@ -530,9 +541,12 @@ async fn route_coverage_each_mutating_route_rejects_four_bad_requests() {
     let credentials = credentials(&fixture);
     let router =
         assemble(fixture.state.clone(), table(), Router::new()).layer(MockConnectInfo(PEER));
+    // An adapter row needs no token: the class `Access::Adapter` skips the CSRF layer. The tests
+    // of the class in `adapter_access_tests.rs` cover it.
     let mutating: Vec<(Method, &'static str)> = table()
         .into_iter()
         .filter(|row| crate::csrf::is_mutating(&row.method))
+        .filter(|row| !matches!(row.access, Access::Adapter(_)))
         .map(|row| (row.method, row.path))
         .collect();
     assert_eq!(mutating.len(), mutating_rows(&matrix()));

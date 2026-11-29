@@ -17,6 +17,7 @@ mod database;
 mod error;
 mod interval;
 mod login_attempts;
+mod machine_link_store;
 mod maintenance;
 mod migrator;
 mod operations;

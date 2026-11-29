@@ -32,6 +32,12 @@ pub enum Permission {
     VersionExport,
     /// Export a retired version by number.
     VersionExportHistory,
+    /// Request, cancel, and release the load of an approved version onto a machine
+    /// (ADR-0227). A load changes no recipe data.
+    RecipeLoadRequest,
+    /// Report the machine state and the load results, and claim load requests, as an
+    /// adapter (ADR-0227).
+    MachineLinkReport,
     /// Add, edit, and delete the parameters, limits, and translations of a draft.
     ParameterEdit,
     /// Create, rename, and archive a machine.
@@ -52,7 +58,7 @@ pub enum Permission {
 
 impl Permission {
     /// Every permission, in the order of `api.md` section 3.1.
-    pub const ALL: [Self; 19] = [
+    pub const ALL: [Self; 21] = [
         Self::RecipeView,
         Self::RecipeCreate,
         Self::RecipeEdit,
@@ -64,6 +70,8 @@ impl Permission {
         Self::VersionDiscard,
         Self::VersionExport,
         Self::VersionExportHistory,
+        Self::RecipeLoadRequest,
+        Self::MachineLinkReport,
         Self::ParameterEdit,
         Self::MachineManage,
         Self::UnitManage,
@@ -88,6 +96,8 @@ impl Permission {
             Self::VersionDiscard => "VersionDiscard",
             Self::VersionExport => "VersionExport",
             Self::VersionExportHistory => "VersionExportHistory",
+            Self::RecipeLoadRequest => "RecipeLoadRequest",
+            Self::MachineLinkReport => "MachineLinkReport",
             Self::ParameterEdit => "ParameterEdit",
             Self::MachineManage => "MachineManage",
             Self::UnitManage => "UnitManage",
@@ -107,7 +117,7 @@ impl fmt::Display for Permission {
 }
 
 /// Permissions of the `ProcessEngineer` (`api.md` section 3.3).
-const PROCESS_ENGINEER_PERMISSIONS: [Permission; 14] = [
+const PROCESS_ENGINEER_PERMISSIONS: [Permission; 15] = [
     Permission::RecipeView,
     Permission::VersionExport,
     Permission::VersionExportHistory,
@@ -122,13 +132,19 @@ const PROCESS_ENGINEER_PERMISSIONS: [Permission; 14] = [
     Permission::UnitManage,
     Permission::UdtManage,
     Permission::AuditViewRecipes,
+    Permission::RecipeLoadRequest,
 ];
 
 /// Permissions of the `Operator` (`api.md` section 3.3).
-const OPERATOR_PERMISSIONS: [Permission; 2] = [Permission::RecipeView, Permission::VersionExport];
+const OPERATOR_PERMISSIONS: [Permission; 3] = [
+    Permission::RecipeView,
+    Permission::VersionExport,
+    Permission::RecipeLoadRequest,
+];
 
-/// Permissions of the `ExportClient` (ADR-0109 (a), (b)).
-const EXPORT_CLIENT_PERMISSIONS: [Permission; 1] = [Permission::VersionExport];
+/// Permissions of the `ExportClient` (ADR-0109 (a), (b), ADR-0227 (e)).
+const EXPORT_CLIENT_PERMISSIONS: [Permission; 2] =
+    [Permission::VersionExport, Permission::MachineLinkReport];
 
 /// Role of a user. A role maps to a fixed set of permissions (ADR-0013).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]

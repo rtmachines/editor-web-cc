@@ -209,3 +209,123 @@ fn check_result_fault_codes_are_in_registry() {
         assert!(REGISTRY.contains(&code));
     }
 }
+
+/// The registry text of `reliability.md` (`include_str!` reads the file at build time).
+const RELIABILITY: &str = include_str!("../../../../docs/architecture/reliability.md");
+
+/// The seventeen codes of `LinkError` with the HTTP column of their rows (ADR-0227).
+/// `E-LNK-011` stays free. `E-LNK-012` and `E-LNK-016` are entry results and have no HTTP answer.
+const LINK_REQUEST_CODES: [(ErrorCode, &str, &str); 17] = [
+    (ErrorCode::LNK_001, "E-LNK-001", "409"),
+    (ErrorCode::LNK_002, "E-LNK-002", "409"),
+    (ErrorCode::LNK_003, "E-LNK-003", "409"),
+    (ErrorCode::LNK_004, "E-LNK-004", "404"),
+    (ErrorCode::LNK_005, "E-LNK-005", "409"),
+    (ErrorCode::LNK_006, "E-LNK-006", "409"),
+    (ErrorCode::LNK_007, "E-LNK-007", "409"),
+    (ErrorCode::LNK_008, "E-LNK-008", "409"),
+    (ErrorCode::LNK_009, "E-LNK-009", "422"),
+    (ErrorCode::LNK_010, "E-LNK-010", "422"),
+    (ErrorCode::LNK_012, "E-LNK-012", "-"),
+    (ErrorCode::LNK_013, "E-LNK-013", "409"),
+    (ErrorCode::LNK_014, "E-LNK-014", "409"),
+    (ErrorCode::LNK_015, "E-LNK-015", "409"),
+    (ErrorCode::LNK_016, "E-LNK-016", "-"),
+    (ErrorCode::LNK_017, "E-LNK-017", "409"),
+    (ErrorCode::LNK_018, "E-LNK-018", "409"),
+];
+
+/// Return the cells of the rows of section 1.2 that start with `code`.
+fn rows_of_code(code: &str) -> Vec<Vec<&'static str>> {
+    let start = format!("| `{code}` |");
+    RELIABILITY
+        .lines()
+        .filter(|line| line.starts_with(&start))
+        .map(|line| line.split('|').map(str::trim).collect())
+        .collect()
+}
+
+#[test]
+fn link_codes_have_the_text_form_and_are_in_registry() {
+    for (code, text, _http) in LINK_REQUEST_CODES {
+        assert_eq!(code.as_str(), text);
+        assert_eq!(ErrorCode::find(text), Some(code), "{text}");
+    }
+}
+
+#[test]
+fn link_codes_have_exactly_one_row_with_their_status() {
+    for (_code, text, http) in LINK_REQUEST_CODES {
+        let rows = rows_of_code(text);
+        assert_eq!(rows.len(), 1, "{text}");
+        assert_eq!(rows.first().and_then(|cells| cells.get(3)), Some(&http));
+    }
+}
+
+#[test]
+fn link_range_check_accepts_the_request_and_trigger_ranges() {
+    for code in ["E-LNK-001", "E-LNK-029", "E-LNK-030", "E-LNK-049"] {
+        assert!(in_registry_range(code), "{code}");
+    }
+    assert!(!in_registry_range("E-LNK-050"));
+}
+
+#[test]
+fn link_code_e_lnk_011_has_no_row_and_no_registry_entry() {
+    assert!(rows_of_code("E-LNK-011").is_empty());
+    assert_eq!(ErrorCode::find("E-LNK-011"), None);
+}
+
+/// The eight trigger codes of the load request with the HTTP column of their rows (ADR-0227).
+/// A trigger code owns no `LinkError` variant. A shape rule gives `422` and a state rule gives `409`.
+const LINK_TRIGGER_CODES: [(ErrorCode, &str, &str); 8] = [
+    (ErrorCode::LNK_030, "E-LNK-030", "409"),
+    (ErrorCode::LNK_031, "E-LNK-031", "422"),
+    (ErrorCode::LNK_032, "E-LNK-032", "422"),
+    (ErrorCode::LNK_033, "E-LNK-033", "409"),
+    (ErrorCode::LNK_034, "E-LNK-034", "422"),
+    (ErrorCode::LNK_035, "E-LNK-035", "422"),
+    (ErrorCode::LNK_036, "E-LNK-036", "409"),
+    (ErrorCode::LNK_037, "E-LNK-037", "409"),
+];
+
+#[test]
+fn link_trigger_codes_have_the_text_form_and_are_in_registry() {
+    for (code, text, _http) in LINK_TRIGGER_CODES {
+        assert_eq!(code.as_str(), text);
+        assert_eq!(ErrorCode::find(text), Some(code), "{text}");
+    }
+}
+
+#[test]
+fn link_trigger_codes_have_exactly_one_row_with_their_status() {
+    for (_code, text, http) in LINK_TRIGGER_CODES {
+        let rows = rows_of_code(text);
+        assert_eq!(rows.len(), 1, "{text}");
+        assert_eq!(rows.first().and_then(|cells| cells.get(3)), Some(&http));
+    }
+}
+
+#[test]
+fn link_trigger_codes_name_a_storage_constraint_and_a_trigger_function() {
+    for (_code, text, _http) in LINK_TRIGGER_CODES {
+        let rows = rows_of_code(text);
+        let source = rows.first().and_then(|cells| cells.get(2)).copied();
+        let source = source.unwrap_or_default();
+        assert!(source.starts_with("`StorageError::Constraint`"), "{text}");
+        assert!(source.contains("trigger function `load_request_"), "{text}");
+    }
+}
+
+#[test]
+fn link_codes_have_no_registry_entry_between_the_request_and_trigger_codes() {
+    let link_entries = REGISTRY
+        .iter()
+        .filter(|code| code.as_str().starts_with("E-LNK-"))
+        .count();
+    assert_eq!(
+        link_entries,
+        LINK_REQUEST_CODES.len() + LINK_TRIGGER_CODES.len()
+    );
+    assert_eq!(ErrorCode::find("E-LNK-038"), None);
+}

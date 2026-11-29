@@ -85,8 +85,22 @@ impl DocumentFacts {
     /// body of the document v1 does not change (ADR-0202 (k)).
     #[must_use]
     pub fn v1_loadable(&self) -> bool {
-        self.loadable() && self.string_encoding == StringEncoding::Latin1
+        v1_loadable_of(self.status, self.has_rule_fault, self.string_encoding)
     }
+}
+
+/// Return the value of `loadable` in a document v1 from its three inputs (ADR-0202 (l)).
+///
+/// The function solves one problem: the export and the pre-check of `RequestRecipeLoad` must
+/// give one answer, and the pre-check has no `DocumentFacts`. Only an approved version without a
+/// rule fault on a `Latin1` machine is loadable.
+#[must_use]
+pub fn v1_loadable_of(
+    status: ExportStatus,
+    has_rule_fault: bool,
+    string_encoding: StringEncoding,
+) -> bool {
+    status.loadable() && !has_rule_fault && string_encoding == StringEncoding::Latin1
 }
 
 /// The fields of the export document v2 that the hash of the scope body does not cover.

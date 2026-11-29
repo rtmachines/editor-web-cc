@@ -172,11 +172,26 @@ def redirect():
         connection.close()
 
 
+def check_plain_http_refusal():
+    routes = (("POST", "/adapter/v1/reports"), ("GET", "/export/v1/machines"))
+    for method, path in routes:
+        connection = http.client.HTTPConnection(os.environ["PROXY_ADDRESS"], 80, timeout=5)
+        try:
+            connection.request(method, path, headers={"Host": "localhost"})
+            response = connection.getresponse()
+            if response.status != 403 or response.getheader("Location") is not None:
+                raise HttpCheckError(f"{method} {path} over HTTP must return 403 without Location", response.status, "")
+        finally:
+            connection.close()
+
+
 def main():
     os.umask(0o077)
     action = sys.argv[1]
     if action == "redirect":
         redirect()
+    elif action == "plain-http-refusal":
+        check_plain_http_refusal()
     elif action == "export":
         export(Client(pathlib.Path(os.environ["CI_STATE"])), sys.argv[2])
     else:

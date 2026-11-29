@@ -22,8 +22,8 @@ use crate::context::AppContext;
 use crate::error::AppError;
 use crate::identity::fixtures::fake_hash;
 use crate::identity::{
-    Argon2Params, BlockingHasher, HashFailure, HashGate, IdentityContext, IdentitySettings,
-    PasswordHasher,
+    Argon2Params, BasicPool, BlockingHasher, HashFailure, HashGate, IdentityContext,
+    IdentitySettings, PasswordHasher,
 };
 use crate::memory::{MemoryClock, MemorySink, MemoryStore};
 use crate::ports::NewUser;
@@ -184,7 +184,13 @@ impl Fixture {
         login: &str,
         password: &str,
     ) -> Result<BasicPrincipal, AppError> {
-        authenticate_basic(&self.context, credentials(login, password), &meta()).await
+        authenticate_basic(
+            &self.context,
+            BasicPool::Export,
+            credentials(login, password),
+            &meta(),
+        )
+        .await
     }
 
     /// Run a check that must fail. Assert the facts that every refusal shares. Return the error
@@ -589,9 +595,14 @@ async fn a_dropped_check_keeps_its_basic_permit_until_the_hash_ends() {
     let task = {
         let context = context.clone();
         tokio::spawn(async move {
-            authenticate_basic(&context, credentials("anna", PASSWORD), &meta())
-                .await
-                .map(|_principal| ())
+            authenticate_basic(
+                &context,
+                BasicPool::Export,
+                credentials("anna", PASSWORD),
+                &meta(),
+            )
+            .await
+            .map(|_principal| ())
         })
     };
     assert!(hasher.wait_started(1).await, "the hash did not start");
@@ -604,7 +615,7 @@ async fn a_dropped_check_keeps_its_basic_permit_until_the_hash_ends() {
     // A running blocking task stops the auto-advance of paused time, so the test advances it.
     let waiting = {
         let context = context.clone();
-        tokio::spawn(async move { context.acquire_basic().await.err() })
+        tokio::spawn(async move { context.acquire_basic(BasicPool::Export).await.err() })
     };
     tokio::task::yield_now().await;
     let past_limit = context
@@ -622,7 +633,7 @@ async fn a_dropped_check_keeps_its_basic_permit_until_the_hash_ends() {
         wait_for_hash_permits(&context, 4).await,
         "permits stayed held"
     );
-    assert!(context.acquire_basic().await.is_ok());
+    assert!(context.acquire_basic(BasicPool::Export).await.is_ok());
 }
 
 #[tokio::test(start_paused = true)]
@@ -633,9 +644,14 @@ async fn basic_check_writes_login_failed_after_the_caller_drops_the_future() {
     let task = {
         let context = context.clone();
         tokio::spawn(async move {
-            authenticate_basic(&context, credentials("nobody", PASSWORD), &meta())
-                .await
-                .map(|_principal| ())
+            authenticate_basic(
+                &context,
+                BasicPool::Export,
+                credentials("nobody", PASSWORD),
+                &meta(),
+            )
+            .await
+            .map(|_principal| ())
         })
     };
     assert!(hasher.wait_started(1).await, "the hash did not start");

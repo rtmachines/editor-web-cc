@@ -9,7 +9,7 @@ use recipe_domain::error_codes::ErrorCode;
 use super::sample::Sample;
 
 /// The codes that a `Constraint` value carries: the trigger codes and `E-DB-003`.
-const CONSTRAINT_CODES: [ErrorCode; 19] = [
+const CONSTRAINT_CODES: [ErrorCode; 27] = [
     ErrorCode::PLT_030,
     ErrorCode::PLT_031,
     ErrorCode::PLT_032,
@@ -27,6 +27,14 @@ const CONSTRAINT_CODES: [ErrorCode; 19] = [
     ErrorCode::RCP_035,
     ErrorCode::RCP_036,
     ErrorCode::RCP_037,
+    ErrorCode::LNK_030,
+    ErrorCode::LNK_031,
+    ErrorCode::LNK_032,
+    ErrorCode::LNK_033,
+    ErrorCode::LNK_034,
+    ErrorCode::LNK_035,
+    ErrorCode::LNK_036,
+    ErrorCode::LNK_037,
     ErrorCode::AUD_003,
     ErrorCode::DB_003,
 ];

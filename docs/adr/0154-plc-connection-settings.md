@@ -1,6 +1,6 @@
 # ADR-0154: PLC connection settings of a machine
 
-Status: Accepted. Amended by ADR-0155 (`app_setting` records `security.plc_credential_key_file`). Amended by ADR-0156 (the data block number moves to the machine). Amended by ADR-0165 (the carrier `PlantErrors` gets `code()`)
+Status: Accepted. Amended by ADR-0155 (`app_setting` records `security.plc_credential_key_file`). Amended by ADR-0156 (the data block number moves to the machine). Amended by ADR-0165 (the carrier `PlantErrors` gets `code()`). Amended by ADR-0227 (item (ch): the reading of R03 gets A55 next to A47)
 Date: 2026-11-10
 Deciders: project owner
 

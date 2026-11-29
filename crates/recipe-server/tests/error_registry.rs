@@ -21,6 +21,8 @@ mod check_result;
 mod export;
 #[path = "error_registry/identity.rs"]
 mod identity;
+#[path = "error_registry/link.rs"]
+mod link;
 #[path = "error_registry/plant.rs"]
 mod plant;
 #[path = "error_registry/recipe.rs"]
@@ -78,6 +80,11 @@ const SCOPE: &[ScopeEntry] = &[
         "IdentityError",
         identity::samples,
         include_str!("error_registry/identity.rs"),
+    ),
+    (
+        "LinkError",
+        link::samples,
+        include_str!("error_registry/link.rs"),
     ),
     (
         "PlantError",

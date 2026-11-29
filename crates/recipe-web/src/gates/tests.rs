@@ -61,3 +61,15 @@ fn gates_lang_arm_runs_in_read_only_mode_and_stays_open_while_the_password_must_
     assert!(Access::Lang.runs_in_read_only());
     assert!(Access::Lang.open_while_password_change());
 }
+
+#[test]
+fn gates_adapter_arm_follows_the_operation_in_read_only_mode() {
+    assert!(Access::Adapter(Operation::ReportMachineState).runs_in_read_only());
+    assert!(!Access::Adapter(Operation::ClaimLoadRequest).runs_in_read_only());
+}
+
+#[test]
+fn gates_adapter_arm_stays_open_while_the_password_must_change() {
+    assert!(Access::Adapter(Operation::ReportMachineState).open_while_password_change());
+    assert!(Access::Adapter(Operation::ClaimLoadRequest).open_while_password_change());
+}

@@ -1,6 +1,7 @@
 //! Labels of the audit rows from the current rows of the store (ADR-0051 (e)).
 
 use recipe_domain::identity::UserId;
+use recipe_domain::machine_link::LoadRequestId;
 use recipe_domain::plant::{MachineId, PlcType, PlcTypeId, RecordShape, UnitId};
 use recipe_domain::recipe::{ParameterId, RecipeId, RecipeVersionId};
 
@@ -11,6 +12,8 @@ use crate::ports::{AggregateId, AuditEntityType, EntityId, EntityLabel};
 ///
 /// `aggregate` is the root of the aggregate of the entry. The connection record has no label of its
 /// own, so its label is the code of its machine, which is the aggregate (ADR-0154).
+/// A load request gets the code of its machine, the reference of its recipe, and its version number
+/// (ADR-0227).
 /// A row that no longer exists gives `EntityLabel::Missing`. No label comes from a stored state.
 pub(super) fn label(
     state: &MemoryState,
@@ -49,9 +52,23 @@ pub(super) fn label(
             .users
             .get(&UserId::from(uuid))
             .map(|row| EntityLabel::User(row.login.clone())),
+        AuditEntityType::LoadRequest => load_request_label(state, LoadRequestId::from(uuid)),
         AuditEntityType::AppSetting => None,
     };
     found.unwrap_or(EntityLabel::Missing)
+}
+
+/// Return the code of the machine, the reference of the recipe, and the version number of a request.
+fn load_request_label(state: &MemoryState, id: LoadRequestId) -> Option<EntityLabel> {
+    let request = state.load_requests.get(&id)?;
+    let machine = state.machines.get(&request.machine)?;
+    let version = state.versions.get(&request.version)?;
+    let recipe = state.recipes.get(&version.recipe)?;
+    Some(EntityLabel::LoadRequest {
+        machine: machine.code,
+        reference: recipe.reference.clone(),
+        version: version.number,
+    })
 }
 
 /// Return the tag of the parameter and the number of its version.

@@ -17,11 +17,11 @@ impl Access {
     /// Return true when a user who must change the password may open the route.
     ///
     /// The routes are `GET /me/password`, `POST /me/password`, `POST /logout`, `POST /lang`, and
-    /// the static files (`api.md` section 7.4). A Basic row counts as open, because it has no
-    /// session and so no flag (ADR-0109 (l)).
+    /// the static files (`api.md` section 7.4). A Basic row and an adapter row count as open,
+    /// because they have no session and so no flag (ADR-0109 (l), ADR-0227).
     fn open_while_password_change(self) -> bool {
         match self {
-            Self::Static | Self::Lang | Self::Basic(_) => true,
+            Self::Static | Self::Lang | Self::Basic(_) | Self::Adapter(_) => true,
             Self::Authenticated => false,
             Self::Operation(operation) => matches!(
                 operation,
@@ -34,7 +34,9 @@ impl Access {
     fn runs_in_read_only(self) -> bool {
         match self {
             Self::Static | Self::Lang | Self::Authenticated => true,
-            Self::Operation(operation) | Self::Basic(operation) => operation.runs_in_read_only(),
+            Self::Operation(operation) | Self::Basic(operation) | Self::Adapter(operation) => {
+                operation.runs_in_read_only()
+            }
         }
     }
 }
@@ -72,5 +74,7 @@ pub(crate) async fn gates(
     Ok(next.run(request).await)
 }
 
+#[cfg(test)]
+mod link_read_only_tests;
 #[cfg(test)]
 mod tests;

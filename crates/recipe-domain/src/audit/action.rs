@@ -79,13 +79,27 @@ pub enum AuditAction {
     VersionExported,
     /// The PLC connection document of a machine was exported.
     PlcConnectionExported,
+    /// A load of an approved version into a machine was requested.
+    RecipeLoadRequested,
+    /// The adapter claimed a load request.
+    RecipeLoadClaimed,
+    /// The adapter reported that a load succeeded.
+    RecipeLoadSucceeded,
+    /// The adapter reported that a load failed.
+    RecipeLoadFailed,
+    /// A person cancelled a pending load request.
+    RecipeLoadCancelled,
+    /// A load request expired.
+    RecipeLoadExpired,
+    /// A person released a claimed load request.
+    RecipeLoadReleased,
     /// A startup setting was changed.
     SettingChanged,
 }
 
 impl AuditAction {
     /// Every audit action, in the order of `data-model.md` section 10.
-    pub const ALL: [Self; 39] = [
+    pub const ALL: [Self; 46] = [
         Self::MachineCreated,
         Self::MachineRenamed,
         Self::MachineDataBlockSet,
@@ -124,6 +138,13 @@ impl AuditAction {
         Self::LoginUnlocked,
         Self::VersionExported,
         Self::PlcConnectionExported,
+        Self::RecipeLoadRequested,
+        Self::RecipeLoadClaimed,
+        Self::RecipeLoadSucceeded,
+        Self::RecipeLoadFailed,
+        Self::RecipeLoadCancelled,
+        Self::RecipeLoadExpired,
+        Self::RecipeLoadReleased,
         Self::SettingChanged,
     ];
 
@@ -169,6 +190,13 @@ impl AuditAction {
             Self::LoginUnlocked => "LoginUnlocked",
             Self::VersionExported => "VersionExported",
             Self::PlcConnectionExported => "PlcConnectionExported",
+            Self::RecipeLoadRequested => "RecipeLoadRequested",
+            Self::RecipeLoadClaimed => "RecipeLoadClaimed",
+            Self::RecipeLoadSucceeded => "RecipeLoadSucceeded",
+            Self::RecipeLoadFailed => "RecipeLoadFailed",
+            Self::RecipeLoadCancelled => "RecipeLoadCancelled",
+            Self::RecipeLoadExpired => "RecipeLoadExpired",
+            Self::RecipeLoadReleased => "RecipeLoadReleased",
             Self::SettingChanged => "SettingChanged",
         }
     }

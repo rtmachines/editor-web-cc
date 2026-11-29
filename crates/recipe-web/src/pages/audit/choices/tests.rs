@@ -18,7 +18,7 @@ fn choices_the_groups_hold_() {
         .flat_map(|group| group.options)
         .map(|choice| choice.value)
         .collect();
-    assert_eq!(values.len(), 39);
+    assert_eq!(values.len(), 46);
     let distinct: BTreeSet<&str> = values.iter().map(String::as_str).collect();
     let expected: BTreeSet<&str> = AuditAction::ALL
         .iter()
@@ -51,7 +51,7 @@ fn choices_the_entity_select_starts_with_every_type_and_the_scope_cuts_it() {
     for lang in [Lang::En, Lang::Pl] {
         let t = Texts::new(&bundles, lang);
         let all = entity_choices(t, true);
-        assert_eq!(all.len(), 10);
+        assert_eq!(all.len(), 11);
         assert_eq!(all.first().map(|choice| choice.value.as_str()), Some(""));
         let recipes: Vec<String> = entity_choices(t, false)
             .into_iter()

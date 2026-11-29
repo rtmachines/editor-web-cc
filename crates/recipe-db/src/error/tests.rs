@@ -91,6 +91,24 @@ fn check_violation_with_a_trigger_code_gives_that_code_and_its_message() {
 }
 
 #[test]
+fn check_violation_with_a_link_trigger_code_gives_that_code_and_its_message() {
+    let error = database_error_with_message(
+        "23514",
+        "E-LNK-035 load request 7 in state succeeded has no result hash",
+    );
+
+    let mapped = map_error(error);
+
+    assert!(
+        matches!(&mapped, StorageError::Constraint { code, message }
+            if *code == ErrorCode::LNK_035
+                && message.as_str()
+                    == "The result or the end time of the load request does not fit its state."),
+        "{mapped:?}"
+    );
+}
+
+#[test]
 fn the_guard_of_security_event_gives_e_aud_003_and_its_message() {
     let error =
         database_error_with_message("23514", "E-AUD-003 security event 7 allows only count + 1");

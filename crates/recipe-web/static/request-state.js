@@ -1,7 +1,9 @@
 (function () {
   "use strict";
   var forms = new WeakMap();
+  function passive(event) { return event.detail.elt.hasAttribute("data-passive"); }
   document.addEventListener("htmx:beforeRequest", function (event) {
+    if (passive(event)) return;
     document.querySelectorAll("#error-panel [data-transport-error]").forEach(function (lost) { lost.remove(); });
     var form = event.detail.elt.closest("form");
     if (!form) return;
@@ -30,7 +32,9 @@
       if (event.target.closest('form[aria-busy="true"]')) event.preventDefault();
     }, true);
   });
-  function showLostAnswer() {
+  document.addEventListener("htmx:beforeSwap", function (event) { if (passive(event) && event.detail.xhr.status >= 400) event.detail.shouldSwap = false; });
+  function showLostAnswer(event) {
+    if (passive(event)) return;
     var panel = document.getElementById("error-panel");
     panel.replaceChildren(document.getElementById("transport-error").content.cloneNode(true));
     document.getElementById("toast").replaceChildren();

@@ -1,5 +1,7 @@
 //! Tests of step 6: the failure paths of the build of the Argon2id hasher.
 
+mod link;
+
 use std::sync::Arc;
 
 use anyhow::anyhow;

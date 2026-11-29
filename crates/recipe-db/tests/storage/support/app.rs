@@ -139,6 +139,11 @@ impl App {
         self._database.connect(role).await
     }
 
+    /// The pool of the app as `recipe_app`. A test takes a pool-level store from it.
+    pub fn database(&self) -> &Database {
+        &self.database
+    }
+
     /// A clone of the context. The clone shares the adapters.
     pub fn context(&self) -> AppContext {
         self.context.clone()

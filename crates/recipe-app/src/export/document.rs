@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use recipe_domain::export::{
     DocumentFacts, ExportError, ExportHeader, ExportStatus, HashedBody, ScopeBody, ScopeFacts,
-    Sha256, check_version_parameters,
+    Sha256, check_version_parameters, v1_loadable_of,
 };
 use recipe_domain::identity::Login;
 use recipe_domain::plant::{
@@ -22,7 +22,7 @@ use crate::error::{AppError, Missing, StorageError};
 use crate::ports::{DocumentWriter, Transaction};
 
 /// The rows of the locked version that the hashed body needs (step 4).
-pub(super) struct BodyRows {
+pub(crate) struct BodyRows {
     header: ExportHeader,
     parameters: Vec<Parameter>,
     units: LiveUnits,
@@ -56,6 +56,37 @@ impl BodyRows {
                 path: path.clone(),
             },
         })
+    }
+}
+
+/// Check the parameters of the version against the current rule set (ADR-0119 (f)).
+///
+/// The function solves one problem: the export task and the pre-check of `RequestRecipeLoad` must
+/// find the same rule fault. It returns `true` when a stored part breaks a rule.
+///
+/// # Errors
+///
+/// Returns `E-DB-008` when a stored part breaks the earlier rule set (ADR-0119 (k)).
+fn find_rule_fault(rows: &BodyRows) -> Result<bool, StorageError> {
+    let found = check_version_parameters(&rows.parameters, &rows.trees).map_err(|broken| {
+        let (key, fault) = broken.into_parts();
+        StorageError::broken_stored_parameter(key, fault)
+    })?;
+    Ok(!found.is_empty())
+}
+
+impl BodyRows {
+    /// Return the value of `loadable` in a document v1 of a version with `status` (ADR-0202 (l)).
+    ///
+    /// The pre-check of `RequestRecipeLoad` calls it on a blocking thread. The value equals
+    /// `DocumentFacts::v1_loadable` of the export of the same rows.
+    ///
+    /// # Errors
+    ///
+    /// Returns `E-DB-008` when a stored part breaks the earlier rule set (ADR-0119 (k)).
+    pub(crate) fn v1_loadable(&self, status: ExportStatus) -> Result<bool, StorageError> {
+        let has_rule_fault = find_rule_fault(self)?;
+        Ok(v1_loadable_of(status, has_rule_fault, self.string_encoding))
     }
 }
 
@@ -136,7 +167,7 @@ struct WrittenDocument {
 /// # Errors
 ///
 /// Returns `NotFound` when the machine has no units, and `Storage` or `Plant` errors.
-pub(super) async fn read_rows(
+pub(crate) async fn read_rows(
     tx: &mut dyn Transaction,
     machine: &Machine,
     (reference, version, number): (&ReferenceNumber, RecipeVersionId, u32),
@@ -261,12 +292,7 @@ pub(super) async fn write_document(
             if stored != Some(hash) {
                 return Err(mismatch().into());
             }
-            let found =
-                check_version_parameters(&rows.parameters, &rows.trees).map_err(|broken| {
-                    let (key, fault) = broken.into_parts();
-                    StorageError::broken_stored_parameter(key, fault)
-                })?;
-            let has_rule_fault = !found.is_empty();
+            let has_rule_fault = find_rule_fault(&rows)?;
             let facts = facts.complete(&rows, hash, has_rule_fault);
             let written = write_scope(
                 writer.as_ref(),

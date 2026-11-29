@@ -1,4 +1,4 @@
-//! The gate that limits the Basic checks of the export routes (design D2 step 1, ADR-0109 (n)).
+//! The gates that limit the Basic checks (design D2 step 1, D3, ADR-0109 (n), ADR-0227 (i)).
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -7,10 +7,23 @@ use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 
 use crate::error::{AppError, TaskStage, TimeoutStage};
 
-/// The gate in front of the Basic checks.
+/// The permit pool of a Basic check (ADR-0227 (i)).
+///
+/// The type solves one problem: the export routes and the adapter routes both run a Basic check,
+/// and neither flood may use the permits of the other or the permits of the UI logins. Each pool
+/// has its own gate, so the two Basic gates take at most 2 of the 4 `argon2.permits`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BasicPool {
+    /// The transfer routes under `/export/` (`export.basic_permits`).
+    Export,
+    /// The routes under `/adapter/v1/` (`adapter.basic_permits`).
+    Adapter,
+}
+
+/// The gate in front of the Basic checks of one pool.
 ///
 /// The type solves one problem: a flood of Basic checks must not use all `argon2.permits`, because
-/// the UI logins share them. A semaphore with `export.basic_permits` permits limits the checks
+/// the UI logins share them. A semaphore with the permits of one [`BasicPool`] limits the checks
 /// that wait for or hold an Argon2 permit at the same time. A caller waits at most
 /// `argon2.acquire_timeout`.
 #[derive(Clone)]

@@ -294,6 +294,16 @@ fn missing_malformed_login_names_a_user_and_never_the_typed_text() {
 }
 
 #[test]
+fn missing_malformed_load_request_names_a_request_and_never_the_typed_text() {
+    assert_eq!(Missing::MalformedLoadRequest.to_string(), "Load request");
+    let error = AppError::NotFound {
+        entity: Missing::MalformedLoadRequest,
+    };
+    assert_eq!(error.code(), ErrorCode::WEB_005);
+    assert!(!error.to_string().contains("00000000-"));
+}
+
+#[test]
 fn missing_entities_display_their_text() {
     let id = MachineId::from(Uuid::from_u128(9));
     let cases = [

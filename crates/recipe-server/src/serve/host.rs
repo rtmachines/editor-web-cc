@@ -16,8 +16,8 @@ use async_trait::async_trait;
 use recipe_app::identity::{Argon2Params, PasswordHasher};
 use recipe_app::ports::{
     AlertWebhook, AuditChainReads, BackupDirectory, CheckResults, Clock, DiskSpace,
-    LoginAttemptStore, MaintenanceStore, OperationsReads, ReadinessProbe, SecurityEventSink,
-    SessionStore, UnitOfWork,
+    LoginAttemptStore, MachineLinkStore, MaintenanceStore, OperationsReads, ReadinessProbe,
+    SecurityEventSink, SessionStore, UnitOfWork,
 };
 use recipe_db::settings::PoolSettings;
 use recipe_db::{CloseOutcome, Database};
@@ -109,7 +109,7 @@ impl PoolClose for Database {
 
 /// The ports of the main pool (`db.pool_size`) and the handle that closes it.
 ///
-/// The type solves one problem: the start wires ten adapters from one pool, and a long list of
+/// The type solves one problem: the start wires eleven adapters from one pool, and a long list of
 /// arguments hides which adapter is which. A test fills the fields with memory adapters.
 pub struct MainPool {
     /// The opener of transactions.
@@ -120,6 +120,8 @@ pub struct MainPool {
     pub sessions: Arc<dyn SessionStore>,
     /// The store of T1 of `Login`.
     pub login_attempts: Arc<dyn LoginAttemptStore>,
+    /// The store of the link state: the fifth write port (ADR-0227).
+    pub machine_link: Arc<dyn MachineLinkStore>,
     /// The maintenance writes of the jobs.
     pub maintenance: Arc<dyn MaintenanceStore>,
     /// The reads of the audit chain.
@@ -139,6 +141,7 @@ impl MainPool {
             security_events: database.security_events(),
             sessions: database.session_store(),
             login_attempts: database.login_attempts(),
+            machine_link: database.machine_link(),
             maintenance: database.maintenance(),
             audit_chain: database.audit_chain(),
             operations: database.operations(),

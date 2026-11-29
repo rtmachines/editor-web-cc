@@ -1,0 +1,90 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:recipe-editor:adapter:v1:report-answer",
+  "title": "Answer of POST /adapter/v1/reports",
+  "description": "api.md section 10.4. One result per entry, in the order of the report. A field that an entry does not hold is absent, not null.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["machines"],
+  "properties": {
+    "machines": { "type": "array", "items": { "$ref": "#/$defs/entry_result" } }
+  },
+  "$defs": {
+    "uuid": {
+      "type": "string",
+      "format": "uuid",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    },
+    "machine_code": { "type": "string", "pattern": "^M[1-9][0-9]{0,6}$" },
+    "claim_lost": {
+      "description": "The id of claim when it names no request of this machine claimed by this account. Otherwise null.",
+      "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/uuid" }]
+    },
+    "load_request": {
+      "description": "The load request of an answer (api.md section 10.5).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "request_id",
+        "machine_code",
+        "reference_number",
+        "version",
+        "content_sha256",
+        "document"
+      ],
+      "properties": {
+        "request_id": { "$ref": "#/$defs/uuid" },
+        "machine_code": { "$ref": "#/$defs/machine_code" },
+        "reference_number": { "type": "string", "pattern": "^[A-Z0-9][A-Z0-9_-]{0,49}$" },
+        "version": { "type": "integer", "minimum": 1, "maximum": 2147483647 },
+        "content_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+        "document": {
+          "description": "The Basic route of the v1 document (api.md section 2.7). It never names a v2 unit document.",
+          "type": "string",
+          "pattern": "^/export/v1/machines/M[1-9][0-9]{0,6}/recipes/[A-Z0-9][A-Z0-9_-]{0,49}/approved$"
+        }
+      }
+    },
+    "nullable_load_request": {
+      "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/load_request" }]
+    },
+    "entry_result": {
+      "oneOf": [
+        {
+          "description": "An applied entry.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["machine_code", "entry_result", "pending", "claimed", "claim_lost"],
+          "properties": {
+            "machine_code": { "$ref": "#/$defs/machine_code" },
+            "entry_result": { "type": "null" },
+            "pending": { "$ref": "#/$defs/nullable_load_request" },
+            "claimed": { "$ref": "#/$defs/nullable_load_request" },
+            "claim_lost": { "$ref": "#/$defs/claim_lost" }
+          }
+        },
+        {
+          "description": "A known live machine with a refused entry. The server reads claim_lost and writes nothing.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["machine_code", "entry_result", "claim_lost"],
+          "properties": {
+            "machine_code": { "$ref": "#/$defs/machine_code" },
+            "entry_result": { "enum": ["E-LNK-012", "E-LNK-016"] },
+            "claim_lost": { "$ref": "#/$defs/claim_lost" }
+          }
+        },
+        {
+          "description": "An unknown or archived machine. The entry holds no other field.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["machine_code", "entry_result"],
+          "properties": {
+            "machine_code": { "$ref": "#/$defs/machine_code" },
+            "entry_result": { "enum": ["E-PLT-019", "E-PLT-010"] }
+          }
+        }
+      ]
+    }
+  }
+}

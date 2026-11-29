@@ -15,9 +15,10 @@ use crate::error::StorageError;
 use crate::memory::fixtures::Fixture;
 use crate::ports::{
     AttemptRepository, AuditReads, AuditWritten, DiffReads, DraftRepository, InsertedMachine,
-    Isolation, Locked, MachineFilter, MachineSummary, NonEmpty, PlantRepository, PlcConnections,
-    RecipeReads, RecipeRepository, RowImage, SessionRepository, SettingRepository, Transaction,
-    TypeCatalog, UnitLookup, UnitOfWork, UserRepository,
+    Isolation, LoadRequestRepository, Locked, MachineFilter, MachineLinkReads, MachineSummary,
+    NonEmpty, PlantRepository, PlcConnections, RecipeReads, RecipeRepository, RowImage,
+    SessionRepository, SettingRepository, Transaction, TypeCatalog, UnitLookup, UnitOfWork,
+    UserRepository,
 };
 
 /// A unit of work whose transactions drop the last row image of `insert_machine` and `archive_units`.
@@ -90,6 +91,14 @@ impl Transaction for ShortRowsTransaction {
 
     fn settings(&mut self) -> &mut dyn SettingRepository {
         self.inner.settings()
+    }
+
+    fn load_requests(&mut self) -> &mut dyn LoadRequestRepository {
+        self.inner.load_requests()
+    }
+
+    fn machine_link_reads(&mut self) -> &mut dyn MachineLinkReads {
+        self.inner.machine_link_reads()
     }
 
     async fn append_audit(&mut self, entries: &NonEmpty<AuditEntry>) -> Result<(), StorageError> {

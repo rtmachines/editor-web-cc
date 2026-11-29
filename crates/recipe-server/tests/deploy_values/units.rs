@@ -111,6 +111,11 @@ const DURATION_KEYS: &[&str] = &[
     "clock.skew_warn",
     "clock.check_interval",
     "pg.checkpoint_timeout",
+    "machine_link.report_interval",
+    "machine_link.stale_after",
+    "machine_link.claim_timeout",
+    "machine_link.result_timeout",
+    "ui.link_poll_interval",
 ];
 
 const SIZE_IEC_KEYS: &[&str] = &[
@@ -118,6 +123,7 @@ const SIZE_IEC_KEYS: &[&str] = &[
     "http.body_limit.form",
     "http.body_limit.value",
     "http.body_limit.translation",
+    "http.body_limit.adapter",
     "budget.value_bytes",
     "db.shm_size",
     "audit.check_batch_bytes",

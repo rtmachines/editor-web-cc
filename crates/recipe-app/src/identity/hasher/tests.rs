@@ -260,6 +260,21 @@ fn the_default_settings_equal_the_table() {
         number_at(basic, 0)
     );
 
+    let adapter = settings_cell("adapter.basic_permits");
+    assert_eq!(
+        u64::try_from(settings.adapter_basic_permits).unwrap(),
+        number_at(adapter, 0)
+    );
+
+    // The UI logins keep the permits that no Basic gate can take (ADR-0227 (i)).
+    let ui_logins = settings
+        .argon2_permits
+        .checked_sub(settings.export_basic_permits)
+        .and_then(|rest| rest.checked_sub(settings.adapter_basic_permits))
+        .unwrap();
+    assert_eq!(ui_logins, 2);
+    assert!(permits.contains("keep 2 permits"), "{permits}");
+
     let detached = settings_cell("identity.detached_tasks");
     assert_eq!(
         u64::try_from(settings.detached_tasks).unwrap(),

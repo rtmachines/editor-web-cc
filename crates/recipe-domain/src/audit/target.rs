@@ -3,6 +3,7 @@
 use uuid::Uuid;
 
 use crate::identity::UserId;
+use crate::machine_link::LoadRequestId;
 use crate::plant::{MachineId, PlcConnectionId, PlcTypeId, UnitId};
 use crate::recipe::{ParameterId, RecipeId, RecipeVersionId};
 use crate::setting::SettingId;
@@ -57,6 +58,7 @@ enum EntityType {
     Parameter,
     AppUser,
     AppSetting,
+    LoadRequest,
 }
 
 impl EntityType {
@@ -71,6 +73,7 @@ impl EntityType {
             Self::Parameter => "parameter",
             Self::AppUser => "app_user",
             Self::AppSetting => "app_setting",
+            Self::LoadRequest => "load_request",
         }
     }
 }
@@ -190,6 +193,17 @@ impl AuditTarget {
     pub fn app_setting(setting: SettingId) -> Self {
         let id = *setting.as_uuid();
         Self::new(EntityType::AppSetting, id, AggregateType::AppSetting, id)
+    }
+
+    /// Target a load request row. The aggregate is the machine of the request (ADR-0227).
+    #[must_use]
+    pub fn load_request(machine: MachineId, request: LoadRequestId) -> Self {
+        Self::new(
+            EntityType::LoadRequest,
+            *request.as_uuid(),
+            AggregateType::Machine,
+            *machine.as_uuid(),
+        )
     }
 
     /// Return the text of the column `entity_type`, the table name of the changed row.

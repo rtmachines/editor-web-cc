@@ -19,6 +19,8 @@ const DEFAULT_BODY_READ_TIMEOUT_SECONDS: u64 = 10;
 const DEFAULT_BODY_LIMIT_FORM: usize = 256 * 1024;
 /// Default of `http.body_limit.value`: 16 MiB (ADR-0211 (i)).
 const DEFAULT_BODY_LIMIT_VALUE: usize = 16 * 1024 * 1024;
+/// Default of `http.body_limit.adapter`: 64 KiB (ADR-0227 (l)).
+const DEFAULT_BODY_LIMIT_ADAPTER: usize = 64 * 1024;
 /// Default of `http.value_body_permits`: 4 requests at the same time (ADR-0211 (m)).
 const DEFAULT_VALUE_BODY_PERMITS: usize = 4;
 /// Default of `http.body_limit.translation`: 64 KiB.
@@ -60,6 +62,8 @@ pub struct WebSettings {
     pub body_limit_value: usize,
     /// The body limit of a translation (`http.body_limit.translation`).
     pub body_limit_translation: usize,
+    /// The body limit of each route under `/adapter/v1/` (`http.body_limit.adapter`).
+    pub body_limit_adapter: usize,
     /// The count of value-route requests that wait for, read, or hold a body at the same time
     /// (`http.value_body_permits`).
     pub value_body_permits: usize,
@@ -93,6 +97,7 @@ impl Default for WebSettings {
             body_limit_form: DEFAULT_BODY_LIMIT_FORM,
             body_limit_value: DEFAULT_BODY_LIMIT_VALUE,
             body_limit_translation: DEFAULT_BODY_LIMIT_TRANSLATION,
+            body_limit_adapter: DEFAULT_BODY_LIMIT_ADAPTER,
             value_body_permits: DEFAULT_VALUE_BODY_PERMITS,
             static_cache_max_age: Duration::from_secs(SECONDS_PER_DAY),
             hsts_max_age: Duration::from_secs(DEFAULT_HSTS_MAX_AGE_SECONDS),

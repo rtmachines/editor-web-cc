@@ -20,9 +20,10 @@ rules:
     - "Add the section `## Out of scope`. List in it what the change does not do."
     - "In the section `## Why`, cite each R-number of `docs/architecture/overview.md` section 7 that the change satisfies."
     - "Also cite each A-number of `overview.md` section 9 that the change uses."
-    - "The section `## Capabilities` names only the seven capabilities of `.claude/rules/openspec.md`."
+    - "The section `## Capabilities` names only the eight capabilities of `.claude/rules/openspec.md`."
   specs:
-    - "Use only these seven capabilities: `plant-model`, `recipe-management`, `identity-access`, `audit`, `export`, `web-ui`, `operations`."
+    - "Use only these eight capabilities: `plant-model`, `recipe-management`, `identity-access`, `audit`, `export`, `web-ui`, `operations`, `machine-link`."
+    - "The capability `machine-link` covers the status reports of the adapter, the link state, the load requests, and the adapter routes under `/adapter/v1/` (ADR-0227)."
     - "Do not add a capability without the approval of the user."
     - "Start each requirement with the heading `### Requirement: <name>`."
     - "Write each requirement sentence with SHALL or MUST."

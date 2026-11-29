@@ -126,7 +126,7 @@ impl EntityId {
     }
 }
 
-/// The entity type of an audit entry: one of the nine values of `data-model.md` section 10.
+/// The entity type of an audit entry: one of the ten values of `data-model.md` section 10.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum AuditEntityType {
     /// A machine row.
@@ -147,11 +147,13 @@ pub enum AuditEntityType {
     AppUser,
     /// A setting row.
     AppSetting,
+    /// A load request row (ADR-0227). Its entries have `aggregate_type = 'machine'`.
+    LoadRequest,
 }
 
 impl AuditEntityType {
     /// Every entity type, in the order of `data-model.md` section 10.
-    pub const ALL: [Self; 9] = [
+    pub const ALL: [Self; 10] = [
         Self::Machine,
         Self::Unit,
         Self::PlcType,
@@ -161,6 +163,7 @@ impl AuditEntityType {
         Self::Parameter,
         Self::AppUser,
         Self::AppSetting,
+        Self::LoadRequest,
     ];
 
     /// Return the text that the column `entity_type` stores.
@@ -176,6 +179,7 @@ impl AuditEntityType {
             Self::Parameter => "parameter",
             Self::AppUser => "app_user",
             Self::AppSetting => "app_setting",
+            Self::LoadRequest => "load_request",
         }
     }
 
@@ -305,6 +309,16 @@ pub enum EntityLabel {
     User(Login),
     /// A setting: its key.
     Setting(Text),
+    /// A load request: the code of its machine, the reference number of its recipe, and the
+    /// number of its version (ADR-0227).
+    LoadRequest {
+        /// The code of the machine of the request.
+        machine: MachineCode,
+        /// The reference number of the recipe of the version.
+        reference: ReferenceNumber,
+        /// The number of the version that the request loads.
+        version: u32,
+    },
     /// No current row gives a label: the row does not exist, or the row is not a `struct` type.
     /// The page shows the word of the entity type and the short id.
     Missing,

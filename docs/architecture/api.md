@@ -2,7 +2,7 @@
 
 Status: Accepted (design stage, revised 2026-10-12 after review)
 Source of requirements: `general-draft.txt`
-Related: `domain-model.md`, `data-model.md`, `reliability.md`, ADR-0001, ADR-0008, ADR-0013, ADR-0014, ADR-0015, ADR-0016, ADR-0018, ADR-0019, ADR-0021, ADR-0022, ADR-0109, ADR-0154
+Related: `domain-model.md`, `data-model.md`, `reliability.md`, ADR-0001, ADR-0008, ADR-0013, ADR-0014, ADR-0015, ADR-0016, ADR-0018, ADR-0019, ADR-0021, ADR-0022, ADR-0109, ADR-0154, ADR-0227
 
 ## 1. Scope
 
@@ -10,8 +10,9 @@ This document defines the HTTP surface of `recipe-web`. It is a hypermedia API (
 
 - A full page request returns `text/html`.
 - An HTMX request (`HX-Request: true`) returns an HTML fragment.
-- The export endpoints return `application/json`. No other public endpoint returns JSON.
+- The export endpoints and the adapter endpoints return `application/json`. No other public endpoint returns JSON.
 - The six export endpoints use two schemes. Two use the session cookie. Four use HTTP Basic (section 2.7).
+- The three adapter endpoints use HTTP Basic of an `ExportClient` account (section 2.11, ADR-0227).
 - The health endpoints live on a separate internal listener (section 2.10). They are not part of the public surface.
 
 URL policy:
@@ -19,6 +20,7 @@ URL policy:
 - HTML routes have no version prefix. Example: `/recipes/R-100/versions/3`.
 - The JSON export lives under `/export/v1/` and `/export/v2/`. A breaking change of the export document creates the next prefix (ADR-0019).
 - The unit scope document breaks v1, so it lives under `/export/v2/` (section 6.4, ADR-0109 (aa)).
+- The JSON contract of the adapter link lives under `/adapter/v1/` (section 10, ADR-0227).
 
 Path values are the human identifiers from `domain-model.md`. The table gives the value object for each path value and the error for a bad value. The rule is in `reliability.md` 4.2. A path value that is a domain value object with its own error code returns that code with 422. A path value that names a resource returns `404 E-WEB-005` when the resource does not exist, also when the text cannot name one. The exemption to this rule follows the table.
 
@@ -34,20 +36,23 @@ Path values are the human identifiers from `domain-model.md`. The table gives th
 | `{lang}` | `LangCode` | `422 E-RCP-027` for a malformed code. `404 E-WEB-005` for a code of a version that does not exist. `404 E-RCP-050` for a well-formed code that the existing draft does not hold. `422 E-WEB-008` for a code outside `i18n.translation_langs` on the route that writes a translation (ADR-0043) |
 | `{login}` | `Login` | `404 E-WEB-005` |
 | `{id}` | audit entry id | `404 E-WEB-005` |
+| `{request_id}` | `LoadRequestId` (UUID) | On a route under `/adapter/v1/`: `404 E-LNK-004` for a malformed value or a load request that does not exist. On a UI route: `404 E-WEB-005` (ADR-0227) |
 
 No path value holds an S7 address.
 
 Exemption from the `E-WEB-005` rule. `E-WEB-005 NotFound` is for an unknown `{ref}`, `{n}`, `{code}`, or `{login}`, a malformed `{key}` (not a UUID), and a `{key}` or `{lang}` of a version that does not exist. `E-RCP-051 ParameterNotFound` and `E-RCP-050 TranslationNotFound` are for a well-formed `{key}` or `{lang}` that is absent from an existing draft. The draft commands of section 2.6 return them. The two DELETE rows of section 2.6 cite both codes with this rule.
 
+Exemption of the adapter routes. A route under `/adapter/v1/` gives `404 E-LNK-004` in place of `404 E-WEB-005` for a bad `{request_id}`. It sends that code in the JSON error body of section 10. The UI routes with `{request_id}` of section 2.2 keep `404 E-WEB-005` (ADR-0227).
+
 Query values. A query value of a `GET` route can name a resource that the route needs. It then follows the rule of the path value with the same value object, for example `parent_path`, `from`, and `rev` of section 2 (ADR-0037). A query value that only selects a message, such as `archived`, is a request field. A malformed value gives the code of its value object, or `422 E-WEB-008` when the value object has no code. The audit filter `actor` of section 2.9 is an exception (ADR-0051 (d)).
 
 Request fields. `E-WEB-005` is for URL values only. A request field that names a machine that does not exist returns `404 E-PLT-019 MachineNotFound`, for example `machine_code` of `CreateRecipe`. A request field that names a unit that does not exist returns `404 E-PLT-020 UnitNotFound`, for example `unit_path` of `AddParameter`. A missing parent in `AddUnit` returns `422 E-PLT-003 ParentNotFound`.
 
-Mutating requests use `POST`. No route uses `PUT` or `DELETE`, because a form sends only `GET` and `POST` (ADR-0040). Every mutating request carries the CSRF token (section 7). Every mutating request on a `Draft` carries `row_version` (section 4).
+Mutating requests use `POST`. No route uses `PUT` or `DELETE`, because a form sends only `GET` and `POST` (ADR-0040). Every mutating request carries the CSRF token (section 7). The adapter routes of section 2.11 are the exception. They need no CSRF token and no `Origin` header (section 7.3, ADR-0227). Every mutating request on a `Draft` carries `row_version` (section 4).
 
 Line ends. A browser sends each line end of a `textarea` as CRLF. `recipe-web` converts each CRLF of the fields `description_en`, `description`, and `change_note` to LF before the parse (ADR-0112). A lone CR stays, and the parse refuses it.
 
-The use case names in the tables are the commands from `domain-model.md` section 5 and ADR-0016, and the queries of `domain-model.md` 5.5. A query is also a use case. It checks its permission first, in the same way as a command (R28).
+The use case names in the tables are the commands from `domain-model.md` section 5 and ADR-0016, and the queries of `domain-model.md` 5.5. A query is also a use case. It checks its permission first, in the same way as a command (R28). `ReportMachineState` of section 2.11 is an adapter report, not a command. It also checks its permission first (ADR-0227).
 
 Every `GET` row of the tables of section 2 names its query use case, except the export rows. Four of them run the command `ExportVersion`. One runs the query `ListExportableRecipes`, and one runs the command `ExportPlcConnection`. The row `GET /recipes/{ref}/compare` names no use case, because it only redirects to the diff route, which runs `DiffVersions` (ADR-0108 (e)). A form or preview query has the permission of the command that it prepares.
 
@@ -55,13 +60,13 @@ Every `GET` row of the tables of section 2 names its query use case, except the 
 
 Columns: Method, Path, Use case, Permission, Request, Success, Errors. The error column lists the HTTP status and the error code from `reliability.md` section 1.2. Every endpoint can also return these codes:
 
-- `401 E-WEB-004` (no session), `403 E-WEB-002` (no permission), `403 E-WEB-007` (CSRF). The four transfer routes of section 2.7 return `401 E-WEB-012` or `401 E-IDN-003` in place of `E-WEB-004`.
-- `413 E-WEB-003` (request too large), `422 E-WEB-008` (malformed field).
+- `401 E-WEB-004` (no session), `403 E-WEB-002` (no permission), `403 E-WEB-007` (CSRF). The four transfer routes of section 2.7 and the three adapter routes of section 2.11 return `401 E-WEB-012` or `401 E-IDN-003` in place of `E-WEB-004`.
+- `413 E-WEB-003` (request too large), `422 E-WEB-008` (malformed field). The adapter routes return `422 E-LNK-009` in place of `E-WEB-008` (ADR-0227).
 - `503 E-WEB-006` (read-only mode), `503 E-WEB-009` (timeout), `500 E-WEB-010` (internal error), `500 E-WEB-011` (a failed task or a failed read of random bytes, `reliability.md` 1.1 lists the causes).
 - The storage codes `503 E-DB-001`, `503 E-DB-002`, `409 E-DB-003`, `503 E-DB-004`, `503 E-DB-005`, `409 E-DB-006`, `409 E-DB-007`, `500 E-DB-008`.
 - The code of a bad path value (section 1).
 
-The tables do not repeat these codes. In read-only mode every command route returns `E-WEB-006`, except `POST /login`, `POST /logout`, and the six export routes of section 2.7 (section 5.1). In that mode a page shows no control of a blocked command. A form route shows a notice in place of the form (`design-system.md` section 10.1, ADR-0113).
+The tables do not repeat these codes. In read-only mode every command route returns `E-WEB-006`, except `POST /login`, `POST /logout`, the six export routes of section 2.7, and two adapter routes (section 5.1). These are `POST /adapter/v1/reports` and `POST /adapter/v1/load-requests/{request_id}/result` (ADR-0227). In that mode a page shows no control of a blocked command. A form route shows a notice in place of the form (`design-system.md` section 10.1, ADR-0113).
 
 ### 2.1 Auth and language
 
@@ -83,14 +88,16 @@ Static files. `GET /static/*` serves the files of section 9, the style sheets `s
 | GET | `/machines` | `ListMachines` | `RecipeView` | `q`, `page`, `show_archived`, optional `archived` | `200` list of live machines, `page.machines` rows per page. `show_archived=1` adds the archived machines, each with a link to `/machines/by-id/{uuid}` | - |
 | GET | `/machines/new` | `GetMachineForm` | `MachineManage` | - | `200` form | - |
 | POST | `/machines` | `CreateMachine` | `MachineManage` | `code`, `name`, `plc_platform`, `db_number`, `string_encoding`, `main_unit_name` | `303` to `/machines/{code}` | `409 E-PLT-001`, `422 E-PLT-024`, `422 E-PLT-050`, `422 E-PLT-051`, `422 E-PLT-053` |
-| GET | `/machines/{code}` | `GetMachine` | `RecipeView` | optional `archived` | `200` page of the live machine with this code, with the unit tree | `404 E-WEB-005` |
-| GET | `/machines/by-id/{uuid}` | `GetMachine` | `RecipeView` | - | `200` machine page of a live or an archived machine, with the unit tree. Read-only for an archived machine | `404 E-WEB-005` |
+| GET | `/machines/{code}` | `GetMachine` | `RecipeView` | optional `archived` | `200` page of the live machine with this code, with the unit tree. A `GET` with `HX-Request` and `HX-Target: machine-link-panel` renews the status part every `ui.link_poll_interval` (`reliability.md` 7.11, ADR-0227) | `404 E-WEB-005` |
+| GET | `/machines/by-id/{uuid}` | `GetMachine` | `RecipeView` | - | `200` machine page of a live or an archived machine, with the unit tree. Read-only for an archived machine. On a live machine, a `GET` with `HX-Request` and `HX-Target: machine-link-panel` renews the status part every `ui.link_poll_interval` (`reliability.md` 7.11, ADR-0227) | `404 E-WEB-005` |
 | POST | `/machines/{code}/rename` | `RenameMachine` | `MachineManage` | `name` | `200` fragment. A request without `HX-Request` gets `303` to `/machines/{code}` | `404 E-WEB-005`, `409 E-PLT-010` |
 | POST | `/machines/{code}/data-block` | `SetMachineDataBlock` | `MachineManage` | `db_number` | `200` fragment. A request without `HX-Request` gets `303` to `/machines/{code}` | `404 E-WEB-005`, `409 E-PLT-010`, `422 E-PLT-024`, `422 E-PLT-050`, `422 E-PLT-051` |
 | POST | `/machines/{code}/string-encoding` | `SetMachineStringEncoding` | `MachineManage` | `string_encoding` | `200` fragment. A request without `HX-Request` gets `303` to `/machines/{code}` | `404 E-WEB-005`, `409 E-PLT-010`, `409 E-PLT-054`, `422 E-PLT-053` |
 | GET | `/machines/{code}/connection/edit` | `GetPlcConnectionForm` | `MachineManage` | - | `200` form with the connection fields of the platform of the machine and the hidden field `row_version` | `404 E-WEB-005` |
 | POST | `/machines/{code}/connection` | `SetPlcConnection` | `MachineManage` | `row_version`, `host`, `rack`, `slot`, `port`, `address`, `comm_mode`, `login`, `password` | `200` fragment with `HX-Trigger: {"rowVersion": <new>}`. A request without `HX-Request` gets `303` to `/machines/{code}` | `404 E-WEB-005`, `409 E-PLT-010`, `422 E-PLT-022`, `422 E-PLT-023`, `422 E-PLT-025`, `422 E-PLT-026`, `422 E-PLT-028`, `409 E-WEB-013` |
-| POST | `/machines/{code}/archive` | `ArchiveMachine` | `MachineManage` | CSRF token | `303` to `/machines?archived={code}` (ADR-0037) | `404 E-WEB-005`, `409 E-PLT-011` |
+| POST | `/machines/{code}/archive` | `ArchiveMachine` | `MachineManage` | CSRF token | `303` to `/machines?archived={code}` (ADR-0037) | `404 E-WEB-005`, `409 E-PLT-011`, `409 E-LNK-003` (ADR-0227) |
+| POST | `/machines/{code}/load-requests/{request_id}/cancel` | `CancelRecipeLoad` | `RecipeLoadRequest` | CSRF token | `200` fresh action part `#machine-link-actions`. A request without `HX-Request` gets `303` to `/machines/{code}` (ADR-0227) | `404 E-WEB-005`, `409 E-LNK-005`, `409 E-LNK-006` |
+| POST | `/machines/{code}/load-requests/{request_id}/release` | `ReleaseRecipeLoad` | `RecipeLoadRequest` | CSRF token | `200` fresh action part `#machine-link-actions`. A request without `HX-Request` gets `303` to `/machines/{code}` (ADR-0227) | `404 E-WEB-005`, `409 E-LNK-017` |
 | GET | `/machines/{code}/units` | `GetUnitTree` | `RecipeView` | - | `200` fragment of the whole unit tree. A request without `HX-Request` gets the page of the tree (ADR-0037) | `404 E-WEB-005` |
 | GET | `/machines/{code}/units/new` | `GetUnitForm` | `UnitManage` | optional `parent_path` | `200` form | `404 E-WEB-005` |
 | POST | `/machines/{code}/units` | `AddUnit` | `UnitManage` | `parent_path` (empty for a main unit), `segment`, `name` | `200` tree fragment with the new unit as the focus unit. A request without `HX-Request` gets `303` to `/machines/{code}` (ADR-0037) | `404 E-WEB-005`, `422 E-PLT-002`, `422 E-PLT-003`, `409 E-PLT-004`, `409 E-PLT-009`, `409 E-PLT-010`, `422 E-PLT-017` |
@@ -116,6 +123,16 @@ PLC connection record (ADR-0154). The machine page shows the record without the 
 `/machines/{code}` and every route under it resolve to the live machine with that code. An archived machine keeps its history at `/machines/by-id/{uuid}`, because a new machine can use its code (A32, ADR-0021).
 
 `ArchiveMachine` is blocked while a recipe of the machine has a live `Draft` (`E-PLT-011`). The recipes stay readable. `ArchiveUnit` is blocked while the live `Draft` of a recipe references the unit or a descendant (`E-PLT-012`). It is also blocked while the `Approved` version of a recipe references them (`E-PLT-014`), and when the unit is the last live main unit (`E-PLT-008`). A unit that is already archived gives `E-PLT-009` (ADR-0029).
+
+`ArchiveMachine` is also blocked while a load request of the machine has the effective state `claimed` or `unknown` (`E-LNK-003`). It ends a `pending` request of the machine as `cancelled`, or as `expired` after its claim deadline (ADR-0227).
+
+Link panel (ADR-0227). The page of a live machine holds the status part `#machine-link-panel` and the action part `#machine-link-actions`. The page of an archived machine holds no link panel. The rules of the panel follow:
+
+- The action part holds the cancel form for an effective `pending` request and the release form for an effective `unknown` request. A person without `RecipeLoadRequest` sees neither form.
+- The release form tells the person to check the machine before the release.
+- `{request_id}` of the cancel and the release route names a load request of the machine of `{code}`. A request of another machine gives `404 E-WEB-005`.
+- A cancel of a `cancelled` request gives `200` and writes nothing. A release of a request with `released_at` gives `200` and writes nothing, also after a late result.
+- A passive request is a `GET` of `/machines/{code}` or `/machines/by-id/{uuid}` with `HX-Request: true` and `HX-Target: machine-link-panel`. It runs the query `GetMachineLink` with `RecipeView` and gives only the status part. Section 7.2 gives its rules.
 
 ### 2.3 Types
 
@@ -174,6 +191,7 @@ The recipe page holds the delete form in a danger disclosure for a role with `Re
 | POST | `/recipes/{ref}/versions/{n}/approve` | `ApproveVersion` | `VersionApprove` | `row_version`, `allow_outdated` (default `false`), CSRF token | `200` version page. Shows the retired version number when one exists. An already approved version with `row_version == expected + 1` returns the same page without a change | `404 E-WEB-005`, `409 E-RCP-007`, `409 E-RCP-012`, `409 E-RCP-015`, `409 E-WEB-001`, `422 E-RCP-008`, `422 E-RCP-016`, `422 E-RCP-020`, `422 E-RCP-022`, `422 E-RCP-023`, `422 E-RCP-024`, `422 E-RCP-056`, `422 E-RCP-057`, `422 E-RCP-058`, `500 E-EXP-004` |
 | POST | `/recipes/{ref}/versions/{n}/retire` | `RetireVersion` | `VersionRetire` | `row_version`, CSRF token | `200` version page | `404 E-WEB-005`, `409 E-RCP-009`, `409 E-RCP-012`, `409 E-WEB-001` |
 | POST | `/recipes/{ref}/versions/{n}/discard` | `DiscardDraft` | `VersionDiscard` | `row_version`, CSRF token | `303` to `/recipes/{ref}` | `404 E-WEB-005`, `409 E-RCP-007`, `409 E-RCP-012`, `409 E-WEB-001` |
+| POST | `/recipes/{ref}/versions/{n}/load` | `RequestRecipeLoad` | `RecipeLoadRequest` | `load_request_id` (UUID), CSRF token | `200` fragment `#version-load` with the state of the request and a fresh load form. A request without `HX-Request` gets `303` to the machine page of the recipe (ADR-0227) | `404 E-WEB-005`, `409 E-PLT-010`, `409 E-LNK-001`, `409 E-LNK-002`, `409 E-LNK-003`, `409 E-LNK-014`, `409 E-LNK-015`, `409 E-LNK-018`, `503 E-WEB-009` the `loadable` check gets no permit or passes `timeout.export`, `500 E-WEB-011` the pre-check task fails (ADR-0227 (ao)) |
 | POST | `/recipes/{ref}/versions/{n}/rebind` | `RebindTypeRevision` | `ParameterEdit` | `row_version`, `from_type_id`, `to_type_id`, one field `new_member_values[<key>]<leaf path>` per new member leaf (ADR-0039) | `200` parameter table fragment | `404 E-WEB-005`, `409 E-RCP-002`, `409 E-RCP-012`, `409 E-WEB-001`, `422 E-RCP-005`, `422 E-RCP-021`, `422 E-RCP-022`, `422 E-RCP-028`, `422 E-RCP-029`, `422 E-RCP-052`, `422 E-RCP-055`, `422 E-RCP-056`, `422 E-RCP-057`, `422 E-RCP-058`, `422 E-PLT-018` |
 | GET | `/recipes/{ref}/versions/{n}/diff/{m}` | `DiffVersions` | `RecipeView` | `kind`, `page` (ADR-0050) | `200` parameter diff between versions `n` and `m` | `404 E-WEB-005`, `409 E-RCP-012` |
 | GET | `/recipes/{ref}/compare` | - (redirect only) | authenticated | `n`, `m` (version numbers, ADR-0108 (e)) | `303` to `/recipes/{ref}/versions/{max(n,m)}/diff/{min(n,m)}` | `404 E-WEB-005` (malformed `{ref}`), `422 E-WEB-008` |
@@ -197,6 +215,15 @@ The compare form of the version page has the lists `n` and `m`, which hold each 
 The header of an `Approved` or a `Retired` version shows the field `content_sha256` of section 6. A `Draft` shows no content hash (ADR-0108 (c)).
 
 The version page of an `Approved` version shows a notice when a value, a limit, or an S7 address breaks a current rule (ADR-0119 (l)). The notice gives the code of each broken rule. The export link names the notice in `aria-describedby`, and the page reads the values of every parameter to run the check (ADR-0119 (m)). The check takes a permit of `export.permits` and runs inside `timeout.export` (ADR-0122).
+
+Load request (ADR-0227). The rules of the load form and of its route follow:
+
+- The version page holds the load form only for an `Approved` version of a live machine, when the version is loadable. A person without `RecipeLoadRequest` sees no load form.
+- For a machine with the string encoding `Utf8`, the version page shows a notice in place of the load form. Such a machine gets no load.
+- `load_request_id` is a UUID that the server makes at each render of the form. The command stores it as the id of the new load request.
+- A known `load_request_id` with the same machine, recipe, and version gives the stored request with its state and writes nothing. A known id with other values gives `409 E-LNK-018`.
+- For a new id, the command runs the `loadable` check of the version page before its transaction. That check takes a permit of `export.permits` and runs inside `timeout.export`.
+- `domain-model.md` 5 gives the order of the rules.
 
 ### 2.6 Parameters
 
@@ -327,6 +354,23 @@ The health endpoints are not on the public listener. `recipe-server` opens a sec
 
 `reliability.md` section 7.2 gives the health router, its layers, and the subcommand `healthcheck` (ADR-0059 (a), (k) to (m)).
 
+### 2.11 Adapter link
+
+| Method | Path | Use case | Permission | Request | Success | Errors |
+|---|---|---|---|---|---|---|
+| POST | `/adapter/v1/reports` | `ReportMachineState` | `MachineLinkReport` | JSON status report (section 10) | `200 application/json` with one result per entry. The entry results `E-PLT-019`, `E-PLT-010`, `E-LNK-012`, and `E-LNK-016` stay inside this answer | `422 E-LNK-009`, `422 E-LNK-010` |
+| POST | `/adapter/v1/load-requests/{request_id}/claim` | `ClaimLoadRequest` | `MachineLinkReport` | the empty JSON object `{}` | `200 application/json` with the claimed request and its `result_deadline` | `404 E-LNK-004`, `409 E-LNK-005`, `409 E-LNK-006`, `409 E-LNK-014`, `409 E-PLT-010`, `422 E-LNK-009`, `503 E-WEB-006` in read-only mode, before the Basic check |
+| POST | `/adapter/v1/load-requests/{request_id}/result` | `ReportLoadResult` | `MachineLinkReport` | JSON result body (section 10) | `200 application/json` with the stored outcome | `404 E-LNK-004`, `409 E-LNK-007`, `409 E-LNK-008`, `409 E-LNK-013`, `422 E-LNK-009` |
+
+An external adapter calls these routes. The editor never opens a connection to an adapter or to a PLC (A55, ADR-0227). The rules of the three routes follow:
+
+- The routes use HTTP Basic of an `ExportClient` account and never read the session cookie. Section 7.7 defines the Basic check. The routes also return the codes of section 7.7.
+- Each answer is `application/json`, also an error answer. Only the backstop panic layer keeps its `text/plain` `500` (ADR-0057). Section 10 gives the JSON contract, the error body, and the order of the layers.
+- The routes need no CSRF token and no `Origin` header (section 7.3). The navigation guard of ADR-0055 refuses a cross-site request and an HTMX request with `403 E-WEB-007`.
+- A repeated claim of the same account gives `200` with the stored claim and writes nothing. A repeated result with the same body gives `200` with the stored outcome and writes nothing.
+- In read-only mode, the status report and the result apply. The claim gets `503 E-WEB-006` before the Basic check, so a load does not start.
+- A status report writes no audit entry. A claim and a first result each write one audit entry (`domain-model.md` 5).
+
 ## 3. Permission matrix
 
 ### 3.1 Permission enum
@@ -338,6 +382,7 @@ pub enum Permission {
     RecipeView, RecipeCreate, RecipeEdit, RecipeDelete, RecipeRestore,
     VersionCreate, VersionApprove, VersionRetire, VersionDiscard,
     VersionExport, VersionExportHistory,
+    RecipeLoadRequest, MachineLinkReport,
     ParameterEdit,
     MachineManage, UnitManage, UdtManage,
     UserManage, LoginUnlock,
@@ -351,7 +396,10 @@ pub enum Permission {
 - A form or preview route is a query use case with the permission of the command that it prepares (`domain-model.md` 5.5). The matrix row of that command names the query.
 - The input of a form query names the command that it serves, the purpose. The query checks the permission of that command, and a `forbidden` event names that command. A write route of a form runs its form query before it reads its fields (ADR-0046). The five action routes of ADR-0049 have no form query and read their body first (ADR-0049 (l)).
 - A role maps to a fixed set of permissions. There are no per-user overrides (ADR-0013).
-- `ExportClient` is the role of a technical account. It holds only `VersionExport` (ADR-0109 (a), (b)). The three roles of R22 stay the roles of persons (A45). The four transfer routes accept only an `ExportClient` account, and `Login` refuses it.
+- `ExportClient` is the role of a technical account. It holds `VersionExport` and `MachineLinkReport` (ADR-0109 (a), (b), ADR-0227). The three roles of R22 stay the roles of persons (A45). The four transfer routes and the three adapter routes accept only an `ExportClient` account, and `Login` refuses it.
+- One `ExportClient` account per adapter serves both the transfer routes and the adapter routes. Administrator also holds `MachineLinkReport`, because Administrator holds every permission (R26). The Basic check refuses a person account, so only an `ExportClient` account reaches the adapter routes over HTTP (ADR-0227).
+- `ReportMachineState`, `ClaimLoadRequest`, and `ReportLoadResult` check `MachineLinkReport` first. `RequestRecipeLoad`, `CancelRecipeLoad`, and `ReleaseRecipeLoad` check `RecipeLoadRequest` first. `GetMachineLink` is a query with `RecipeView` (ADR-0227).
+- Administrator, ProcessEngineer, and Operator hold `RecipeLoadRequest`. `ExportClient` does not hold it. A load changes no recipe data, so the Operator still cannot change recipes (R24, ADR-0227).
 - A generated integration test checks every (operation, role) pair of the matrix below, for commands and for queries (`reliability.md` section 6).
 - Last administrator rule: `SetUserRole` and `DeactivateUser` return `Err(LastAdministrator)` when the target is the last active user with role `Administrator`. The use case takes the class-4 guard lock, then counts active administrators in a `READ COMMITTED` transaction with no retry (`data-model.md` section 6, ADR-0096). There is no database trigger for this rule.
 - Separation of duties: `ApproveVersion` returns `Err(ApproverEditedDraft)` when the approver is `created_by` of the draft or has a row in `draft_editor` for it. The configuration value `approval.separation_of_duties` is `true` by default (A34). The server stores it in `app_setting`. A change of the value writes the audit entry `SettingChanged` at the next start (`reliability.md` 7.12).
@@ -365,11 +413,17 @@ Legend: ✓ allowed, ✗ denied, (c) allowed with the condition in the last colu
 
 | Operation | Permission | Administrator | ProcessEngineer | Operator | ExportClient | Condition |
 |---|---|---|---|---|---|---|
-| View recipes, versions, parameters, machines, units, UDTs, type usage. Queries `ListMachines`, `GetMachine`, `GetUnitTree`, `GetUnit`, `ListTypes`, `GetTypeTree`, `GetTypeUsage`, `ListRecipes`, `GetRecipe`, `ListVersions`, `GetVersion`, `DiffVersions`, `ListParameters`, `GetParameter`, `GetLimits`, `GetTranslations` | `RecipeView` | ✓ | ✓ | ✓ | ✗ | - |
+| View recipes, versions, parameters, machines, units, UDTs, type usage. Queries `ListMachines`, `GetMachine`, `GetUnitTree`, `GetUnit`, `ListTypes`, `GetTypeTree`, `GetTypeUsage`, `ListRecipes`, `GetRecipe`, `ListVersions`, `GetVersion`, `DiffVersions`, `ListParameters`, `GetParameter`, `GetLimits`, `GetTranslations`, `GetMachineLink` | `RecipeView` | ✓ | ✓ | ✓ | ✗ | - |
 | View recipe history (`/recipes/{ref}/history`). Query `GetRecipeHistory` | `RecipeView` | ✓ | ✓ | ✓ | ✗ | - |
 | Export the `Approved` version (`ExportVersion`) | `VersionExport` | ✓ | ✓ | ✓ | ✓ | A4. ADR-0109 (b). Over HTTP, only an `ExportClient` account reaches the four transfer routes (section 7.7) |
 | List the recipes of a machine with an `Approved` version (`ListExportableRecipes`) | `VersionExport` | ✓ | ✓ | ✓ | ✓ | R18, A4. ADR-0109 (g) |
 | Read the PLC connection record with the password for a recipe of the machine (`ExportPlcConnection`) | `VersionExport` | ✓ | ✓ | ✓ | ✓ | A45, A47. ADR-0154 (j). Over HTTP, only an `ExportClient` account reaches the route (section 7.7) |
+| Send the status report of an adapter (`ReportMachineState`) | `MachineLinkReport` | ✓ | ✗ | ✗ | ✓ | A55. ADR-0227. Over HTTP, only an `ExportClient` account reaches the route (section 7.7) |
+| Request the load of an `Approved` version into the PLC of its machine (`RequestRecipeLoad`) | `RecipeLoadRequest` | ✓ | ✓ | ✓ | ✗ | A55. ADR-0227 |
+| Cancel a load request before its claim deadline (`CancelRecipeLoad`) | `RecipeLoadRequest` | ✓ | ✓ | ✓ | ✗ | A55. ADR-0227 |
+| Release a load request with an unknown result (`ReleaseRecipeLoad`) | `RecipeLoadRequest` | ✓ | ✓ | ✓ | ✗ | A55. ADR-0227 |
+| Claim a load request for an adapter (`ClaimLoadRequest`) | `MachineLinkReport` | ✓ | ✗ | ✗ | ✓ | A55. ADR-0227. Over HTTP, only an `ExportClient` account reaches the route (section 7.7) |
+| Send the result of a load request for an adapter (`ReportLoadResult`) | `MachineLinkReport` | ✓ | ✗ | ✗ | ✓ | A55. ADR-0227. Over HTTP, only an `ExportClient` account reaches the route (section 7.7) |
 | Export a `Retired` version by number (`ExportVersion`) | `VersionExportHistory` | ✓ | ✓ | ✗ | ✗ | ADR-0019 |
 | Create recipe (`CreateRecipe`). Form query `GetRecipeForm` with the purpose `CreateRecipe` | `RecipeCreate` | ✓ | ✓ | ✗ | ✗ | R25 |
 | Rename recipe (`RenameRecipe`). Form query `GetRecipeForm` with the purpose `RenameRecipe` | `RecipeEdit` | ✓ | ✓ | ✗ | ✗ | R25, ADR-0046 |
@@ -399,9 +453,9 @@ Role to permission mapping:
 | Role | Permissions |
 |---|---|
 | Administrator | every permission |
-| ProcessEngineer | `RecipeView`, `VersionExport`, `VersionExportHistory`, `RecipeCreate`, `RecipeEdit`, `RecipeDelete` (c), `VersionCreate`, `ParameterEdit`, `VersionApprove` (c), `VersionDiscard`, `MachineManage`, `UnitManage`, `UdtManage`, `AuditViewRecipes` |
-| Operator | `RecipeView`, `VersionExport` |
-| ExportClient | `VersionExport` |
+| ProcessEngineer | `RecipeView`, `VersionExport`, `VersionExportHistory`, `RecipeCreate`, `RecipeEdit`, `RecipeDelete` (c), `VersionCreate`, `ParameterEdit`, `VersionApprove` (c), `VersionDiscard`, `MachineManage`, `UnitManage`, `UdtManage`, `AuditViewRecipes`, `RecipeLoadRequest` |
+| Operator | `RecipeView`, `VersionExport`, `RecipeLoadRequest` |
+| ExportClient | `VersionExport`, `MachineLinkReport` |
 
 ## 4. Concurrency protocol
 
@@ -430,32 +484,34 @@ Read requests do not use `row_version`. An `Approved` version is immutable, but 
 |---|---|---|
 | Malformed field, missing field, wrong content type (`E-WEB-008`) | `422` | `field-errors.html`: one line per field. A changed form body gives one line (ADR-0041, ADR-0138) |
 | Value or shape error from the domain (`E-PLT-*`, `E-RCP-*` with status 422 in `reliability.md` section 1.2) | `422` | `field-errors.html`, with `leaf_path` for value errors. The approve summary (`E-RCP-020`) lists every failing parameter |
-| State conflict: wrong status, duplicate, last administrator, has approved version, deleted recipe, approver edited the draft, version not exportable (`E-PLT-*`, `E-RCP-*`, `E-IDN-*`, `E-EXP-003` with status 409) | `409` | `error.html` with the rule that blocks the operation |
+| State conflict: wrong status, duplicate, last administrator, has approved version, deleted recipe, approver edited the draft, version not exportable (`E-PLT-*`, `E-RCP-*`, `E-IDN-*`, `E-EXP-003`, `E-LNK-*` with 409) | `409` | `error.html` with the rule that blocks the operation |
 | Connection record changed by another user (`E-WEB-013`) | `409` | `error.html` in `#error-panel`. It shows the code, one sentence, and the `request_id`. It does not use `conflict.html` |
 | Database rule without a domain code (`StorageError` of `recipe-app`: `E-DB-003`, `E-DB-006`, `E-DB-007`) | `409` | `error.html`. The event log gets an `ERROR` line |
 | Concurrent edit (`E-WEB-001`) | `409` | `conflict.html` (section 4) |
-| Database trigger (`E-PLT-030..038`, `E-RCP-030..037`) | `409` for a state rule, `422` for a shape rule, as `reliability.md` section 1.2 gives | `error.html`. The event log gets an `ERROR` line, because the domain check should have fired first |
+| Database trigger (`E-PLT-030..038`, `E-RCP-030..037`, `E-LNK-030..037`) | `409` for a state rule, `422` for a shape rule, as `reliability.md` section 1.2 gives | `error.html`. The event log gets an `ERROR` line, because the domain check should have fired first |
 | No permission (`E-WEB-002`) | `403` | `error.html` with the operation name |
 | CSRF token missing or wrong (`E-WEB-007`) | `403` | `error.html` |
 | No session, expired session (`E-WEB-004`) | `401` | `HX-Redirect: /login` for HTMX, `303` to `/login` otherwise. `E-WEB-004` is the only code with `HX-Redirect` |
-| Basic credentials missing or malformed (`E-WEB-012`) | `401` | JSON body of section 5.3 with the header `WWW-Authenticate` (section 7.7). Only the four transfer routes return it |
-| Wrong credentials (`E-IDN-003`) | `401` | `field-errors.html` on the login form. No redirect. On a transfer route: the JSON body of section 5.3 with the header `WWW-Authenticate` |
+| Basic credentials missing or malformed (`E-WEB-012`) | `401` | JSON body of section 5.3 with the header `WWW-Authenticate` (section 7.7). Only the four transfer routes and the three adapter routes return it. An adapter route sends the JSON error body of section 10 |
+| Wrong credentials (`E-IDN-003`) | `401` | `field-errors.html` on the login form. No redirect. On a transfer route: the JSON body of section 5.3 with the header `WWW-Authenticate`. On an adapter route: the JSON error body of section 10 with that header |
 | Wrong current password (`E-IDN-008`) | `422` | `field-errors.html` on the password form |
-| Missing resource in the URL (`E-WEB-005`, `E-EXP-001`, `E-EXP-005`, `E-RCP-050`, `E-RCP-051`, `E-PLT-027`, `E-PLT-029`) or in a request field (`E-PLT-019`, `E-PLT-020`) | `404` | `error.html` |
+| Missing resource in the URL (`E-WEB-005`, `E-EXP-001`, `E-EXP-005`, `E-RCP-050`, `E-RCP-051`, `E-PLT-027`, `E-PLT-029`) or in a request field (`E-PLT-019`, `E-PLT-020`). A UI route gives `E-WEB-005` for a load request that the machine page cannot find. An adapter route gives `E-LNK-004` | `404` | `error.html`. Under `/adapter/v1/`: the JSON error body of section 10 |
 | Request too large (`E-WEB-003`) | `413` | `error.html` |
 | Login throttled (`E-IDN-005`) | `429` | `error.html` with `Retry-After` |
-| Read-only mode (`E-WEB-006`). Every command except `Login`, `Logout`, `ExportVersion`, and `ExportPlcConnection` gets it. Queries, the six export routes, `POST /login`, `POST /logout`, and `POST /lang` stay available (`reliability.md` 7.8) | `503` | `error.html` with the banner text |
+| Read-only mode (`E-WEB-006`). Every command except `Login`, `Logout`, `ExportVersion`, `ExportPlcConnection`, and `ReportLoadResult` gets it. Queries, the six export routes, `POST /login`, `POST /logout`, and `POST /lang` stay available (`reliability.md` 7.8). The adapter routes `POST /adapter/v1/reports` and `POST /adapter/v1/load-requests/{request_id}/result` also stay available (ADR-0227). The adapter report `ReportMachineState` applies with its lease and writes no audit entry. `ReportLoadResult` applies and writes its audit entry. The query `GetMachineLink` applies. `RequestRecipeLoad`, `CancelRecipeLoad`, `ReleaseRecipeLoad`, and `ArchiveMachine` get the code and write nothing. The gate layer refuses `ClaimLoadRequest` before the Basic check. The claim thus runs no hash and writes nothing, so a load does not start | `503` | `error.html` with the banner text. Under `/adapter/v1/`: the JSON error body of section 10 |
 | Timeout, deadlock, pool exhausted, database unavailable (`E-WEB-009`, and the `StorageError` codes `E-DB-001`, `E-DB-002`, `E-DB-004`, `E-DB-005`) | `503` | `error.html` with `Retry-After` set to `http.retry_after` (`reliability.md` 7.11) |
 | Export failure: content hash mismatch or serializer error (`E-EXP-002`, `E-EXP-004`) | `500` | JSON error body on the export routes. `ApproveVersion` returns `E-EXP-004` with `error.html` |
 | Unexpected, caught panic, failed task or failed read of random bytes (`reliability.md` 1.1), unexpected database error, unreadable stored PLC password (`E-WEB-010`, `E-WEB-011`, `E-WEB-014`, `E-AUD-001`, `E-DB-008`) | `500` | `error.html` with `request_id` and code only. Never the error chain, never SQL, never a path |
 
 On a path under `/export/`, every family with a status of 400 or more gets the JSON body of section 5.3. That body replaces the fragment. On the two session routes, `E-WEB-004` and `E-IDN-007` keep their redirects (ADR-0053). A transfer route never answers `303` (ADR-0109 (r)).
 
-A caught panic gives `500 E-WEB-010` with the answer of sections 5.2 and 5.3 (ADR-0057 (a), (b)). That answer is the page, the HTMX fragment, or the JSON body on `/export/`. The answer of the backstop is the one exception to sections 5.1 to 5.3 (ADR-0057 (c) to (e)):
+On a path under `/adapter/v1/`, every family with a status of 400 or more gets the JSON error body of section 10. That body replaces the fragment (ADR-0227).
+
+A caught panic gives `500 E-WEB-010` with the answer of sections 5.2 and 5.3 (ADR-0057 (a), (b)). That answer is the page, the HTMX fragment, or the JSON body on `/export/` and `/adapter/v1/`. A passive request of section 7.2 gets `204` instead (section 5.3, `reliability.md` 2.4 rule 3). The answer of the backstop is the one exception to sections 5.1 to 5.3 (ADR-0057 (c) to (e)):
 
 - The backstop is the second `CatchPanicLayer` directly inside the layer `request_id`. It catches a panic of `TraceLayer`, the header layers, and `render_errors`.
 - Its answer is a plain `500` with `Content-Type: text/plain`. The body holds the code `E-WEB-010` and the English text of its row in `reliability.md` section 1.2 without the reference.
-- The layer `request_id` adds `X-Request-Id`. The answer has no `HX-*` header and no JSON body, also on `/export/`.
+- The layer `request_id` adds `X-Request-Id`. The answer has no `HX-*` header and no JSON body, also on `/export/` and `/adapter/v1/`. A passive request also gets this plain `500` from the backstop (ADR-0227).
 
 ### 5.2 Error fragment content
 
@@ -473,6 +529,9 @@ The same code appears in the structured log of the request. A user can report th
 - The same HTMX error response also sets `HX-Push-Url: false`. A refused form with `hx-push-url="true"` then keeps the URL of its page (ADR-0037 (z)).
 - A request without `HX-Request` gets a full error page with the same content and the page layout.
 - The export endpoints return `application/json` errors: `{"code": "E-EXP-001", "message": "...", "request_id": "..."}`. `message` is the sentence of the code in the UI language, without the reference. The answer has no `HX-*` header, also for an HTMX request. On the two session routes, a request without a valid session gets `303` to `/login`, and a session with `must_change_password` gets `303` to `/me/password` (ADR-0053). On a transfer route, `message` uses the UI language of the request, and the default is `pl` (ADR-0109 (r)).
+- The adapter routes under `/adapter/v1/` return the JSON error body of section 10. The answer has no `HX-*` header, also for a request with `HX-Request: true` (ADR-0227). These routes read no cookie, so `message` uses `pl` (section 8).
+- A passive request of section 7.2 is an exception to the first rule. When it fails in the error layer, it gets `204`, so the status part keeps its content and its render time (ADR-0227).
+- A panic that the inner panic layer catches also gives `204` to a passive request (`reliability.md` 2.4 rule 3). `E-WEB-004` keeps `HX-Redirect: /login` for a passive request.
 - The answer of the backstop of section 5.1 is the one exception to these rules (ADR-0057 (e)).
 
 ### 5.4 Success answer after a failed read
@@ -772,12 +831,22 @@ The default of the trusted-proxy list `http.trusted_proxies` is `172.28.0.2/32`,
 
 | Setting | Default | Rule |
 |---|---|---|
-| Idle timeout | 30 min | The session ends when there is no request for this time |
+| Idle timeout | 30 min | The session ends when there is no request for this time. A passive request does not count (below) |
 | Absolute timeout | 12 h | The session ends this long after login, with or without activity |
 
 The values are in `reliability.md` section 7.11 (A21). The idle and absolute limits are a security control (essential exception of WCAG 2.2.1 Timing Adjustable), so the UI shows no expiry warning or extension. A session that ends returns `401 E-WEB-004`. The supervised job `cleanup` deletes expired session rows every `session.cleanup_interval`.
 
 A session row holds `user_id` and the `session_epoch` of the user at login. On every request the server reads `role`, `is_active`, `must_change_password`, and `session_epoch` from `app_user`. The session is invalid when the user is inactive or when the epoch differs. `SetUserRole`, `DeactivateUser`, `ResetPassword` delete the sessions of the user. `ChangeOwnPassword` deletes every session of the user and creates a new session for the current request. All deletions run in the transaction of the command.
+
+Passive request (ADR-0227). The status part `#machine-link-panel` of the machine page sends it as a poll (section 9).
+
+- A passive request is a `GET` of `/machines/{code}` or `/machines/by-id/{uuid}` with both headers `HX-Request: true` and `HX-Target: machine-link-panel`.
+- Any other method or route with these headers is a normal request.
+- The session layer checks a passive request with the passive statement of the port `SessionStore` (`data-model.md` 3.6).
+- That statement checks the expiry, the epoch, and the account like the statement of a normal request. It moves neither `last_seen_at` nor `expires_at`.
+- A poll therefore does not keep a session alive. A session that gets only passive requests ends after the idle timeout, and its next request gets `401 E-WEB-004`.
+- A passive request runs `GetMachineLink` for the live machine whose id equals the query key `machine_id`. The answer holds only the status part.
+- Section 9 gives the terminal status part. Section 5.3 gives the answer of a failed passive request.
 
 ### 7.3 CSRF
 
@@ -788,8 +857,12 @@ A session row holds `user_id` and the `session_epoch` of the user at login. On e
 - A mutating request is a request with any method except `GET`, `HEAD`, and `OPTIONS` (ADR-0035).
 - Every mutating request must carry an `Origin` header that matches the site, or `Sec-Fetch-Site: same-origin`. An `Origin` matches the site when it equals `https://` followed by the `Host` header (ADR-0035). With `session.secure=false` in a `dev` build, an `Origin` also matches when it equals `http://` followed by the `Host` header (ADR-0220). A request without either is rejected.
 - A mutating request without a valid token or without a valid origin gets `403 E-WEB-007` and writes a `security_event` of kind `csrf_rejected` through the port `SecurityEventSink`. These events aggregate per client address and minute (`data-model.md` 3.8). When the event cannot be written, the request gets the storage error (ADR-0035).
+- The routes of the class `Access::Adapter` are the one exception to the token rule and the `Origin` rule above (ADR-0227). The class holds the three adapter routes of section 2.11.
+- The CSRF layer and the `Origin` check read the route class, not the path text. The adapter routes read no cookie and need no CSRF token and no `Origin` header.
+- The Basic check of section 7.7 authenticates each adapter request. The navigation guard below also runs on each adapter route, before the Basic check (section 10).
+- A test lists every route and proves that each person route still needs the token. It also sends `POST /adapter/v1/../users/mhoffman/deactivate` and its encoded forms. None of them reaches a handler without the token.
 - The export endpoints are `GET` and need no token.
-- A guard runs before the use case on every export route. On the two session routes, it runs after the session layer and the gates. On the four transfer routes, it runs before the Basic check, so a rejected cross-site request runs no hash (ADR-0109 (p)). A request with a `Sec-Fetch-Site` header other than `same-origin` or `none` gets `403 E-WEB-007`. A request with `HX-Request: true` gets the same answer. The answer is the JSON body of section 5.3, and the guard writes one `csrf_rejected` event. The event kind aggregates per client address and minute. A request without `Sec-Fetch-Site` passes (ADR-0055).
+- A guard runs before the use case on every export route. On the two session routes, it runs after the session layer and the gates. On the four transfer routes, it runs before the Basic check, so a rejected cross-site request runs no hash (ADR-0109 (p)). A request with a `Sec-Fetch-Site` header other than `same-origin` or `none` gets `403 E-WEB-007`. A request with `HX-Request: true` gets the same answer. The answer is the JSON body of section 5.3, and the guard writes one `csrf_rejected` event. On an adapter route, the answer is the JSON error body of section 10 (ADR-0227). The event kind aggregates per client address and minute. A request without `Sec-Fetch-Site` passes (ADR-0055).
 - Session fixation: `Login` always creates a new session row and a new token. When the login request carries a session cookie, `Login` deletes that session row.
 
 ### 7.4 Login protection
@@ -822,14 +895,17 @@ A deactivated user gets the same `401 E-IDN-003` response as a wrong password (A
 | HTML forms | 256 KiB |
 | The four routes that carry a parameter value: `POST .../parameters` (`AddParameter`, the value fields), `POST .../parameters/{key}/definition` (`UpdateParameterDefinition`, the value fields), `POST .../parameters/{key}/value` (`SetParameterValue`), and `POST .../rebind` (`RebindTypeRevision`, the fields `new_member_values`) | 16 MiB |
 | `POST .../translations/{lang}` | 64 KiB |
+| The three adapter routes under `/adapter/v1/` (section 2.11) | 64 KiB, the setting `http.body_limit.adapter` |
 
 The values are in `reliability.md` section 7.11. A request above the limit gets `413 E-WEB-003`. Each route has its own limit, also the buffer of the CSRF check (ADR-0039).
+
+The form limit does not apply to an adapter route (ADR-0227). The body limit layer refuses an announced body above `http.body_limit.adapter`. The JSON extractor of the handler refuses a chunked body above that limit. Both give `413 E-WEB-003` with the JSON error body of section 10.
 
 A `POST` on the four value routes first takes one of `http.value_body_permits` permits. A request that waits longer than `http.body_read_timeout` gets `503 E-WEB-009` and writes nothing (ADR-0211).
 
 ### 7.7 HTTP Basic of a technical account
 
-The four transfer routes of section 2.7 use HTTP Basic (ADR-0109, ADR-0154 (j)). The session cookie, the CSRF token, and the session store play no part. A `GET` request needs no token.
+The four transfer routes of section 2.7 use HTTP Basic (ADR-0109, ADR-0154 (j)). The three adapter routes of section 2.11 use the same Basic check (ADR-0227). The session cookie, the CSRF token, and the session store play no part. A `GET` request needs no token. An adapter route is a `POST` route and needs no token either (section 7.3).
 
 Parser of the header. The parser runs before any hash. It never logs the header. It gives `401 E-WEB-012` for each of these cases:
 
@@ -841,28 +917,38 @@ Parser of the header. The parser runs before any hash. It never logs the header.
 
 The Basic check is a use case of the identity module, not a command. It runs these steps:
 
-1. It takes the Basic permit (`export.basic_permits`), then the Argon2 permit. Both use the acquire timeout of section 7.4.
+1. It takes the Basic permit of its route, then the Argon2 permit. Both use the acquire timeout of section 7.4. The list after these steps gives the Basic permits.
 2. It runs T1 of `Login` (section 7.4). A throttled check gives `429 E-IDN-005` with `Retry-After`. A permit timeout gives `503 E-WEB-009` with `Retry-After`.
 3. It hashes the password in `spawn_blocking`. An unknown login, an inactive account, or a login outside `Login` gets the dummy hash (A42).
 4. It refuses an account of a person after the hash check.
 5. T2 locks the `app_user` row `FOR NO KEY UPDATE`. It checks again that the account is active, has the role `ExportClient`, and has the same password hash.
 6. When T2 finds no change, it sets `succeeded = true`. T2 writes no audit entry and creates no session.
 
+Basic permits (ADR-0109 (n), ADR-0227):
+
+- A Basic check of a transfer route takes one of `export.basic_permits` permits (1).
+- A Basic check of an adapter route takes one of `adapter.basic_permits` permits (1).
+- `argon2.permits` stays 4, so the UI logins keep 2 of the 4 Argon2 permits.
+- One status report holds the entries of many machines (section 10). One adapter thus runs one hash per `machine_link.report_interval`, not one hash per machine.
+
 An unknown login, an inactive account, an account of a person, a changed state, and a wrong password give the same answer: `401 E-IDN-003`. The status, the body, and the hash work are the same (A42, ADR-0109 (m)). Each failure writes a `security_event` through `SecurityEventSink`. Its `detail` holds the reason and the scheme `basic`. T1 and T2 are an exception to the rule of one transaction per command, as T1 and T2 of `Login` are (ADR-0035 (b)).
 
-The result is a `BasicPrincipal` with the `CurrentUser` of the account. It holds no session id, no session reference, no epoch, and no CSRF token (ADR-0109 (mb)). The audit entry of the export therefore has no session reference.
+The result is a `BasicPrincipal` with the `CurrentUser` of the account. It holds no session id, no session reference, no epoch, and no CSRF token (ADR-0109 (mb)). The audit entry of the export therefore has no session reference. The audit entries of a claim and of a result also have none.
 
 Answers:
 
 - Every `401` of a transfer route has the header `WWW-Authenticate: RecipeExport realm="export"`. A browser does not know the scheme, so it shows no password dialog and keeps no credentials. The client sends `Authorization: Basic` on its first request (ADR-0109 (o)).
+- Every `401` of an adapter route has the header `WWW-Authenticate: RecipeAdapter realm="adapter"`. The reasons of the scheme `RecipeExport` apply to the scheme `RecipeAdapter` too (ADR-0227).
 - `Login` refuses an `ExportClient` account after the password check with `401 E-IDN-003`. The `security_event` row has the reason `technical_account` (ADR-0109 (c)).
 - In read-only mode, the four routes stay available. The Basic check keeps its `login_attempt` rows (ADR-0109 (ac)).
-- Caddy handles TLS. The HTTP site of Caddy answers each path under `/export/` with `403` and no redirect (ADR-0109 (ad), (ae)).
+- In read-only mode, the Basic check of a status report and of a result still runs. The gate layer refuses the claim before the Basic check (section 5.1, ADR-0227).
+- Caddy handles TLS. The HTTP site of Caddy answers each path under `/export/` and under `/adapter/` with `403` and no redirect (ADR-0109 (ad), (ae), ADR-0227).
 
 ## 8. Internationalization
 
 - The plain cookie `recipe_lang` stores the UI language. The session does not store it. The default is `pl` (R10). `en` is the second supported language (A17).
 - Cookie `recipe_lang`: value `pl` or `en`, `Max-Age` from `i18n.lang_cookie_max_age` (`reliability.md` 7.11), `Secure`, `SameSite=Strict`, `Path=/`. With `session.secure=false`, the cookie keeps its name and has no `Secure` (section 7.1, ADR-0171). It holds no secret, so it needs no `HttpOnly`. The server checks the value on every request. Any other value counts as missing, and the UI uses `pl`.
+- A route under `/adapter/v1/` reads no cookie, also not `recipe_lang` (ADR-0227). The `message` of its JSON error body therefore always uses the default language `pl` (R10, section 10).
 - The server ignores `Accept-Language`. A plant workstation often has an English operating system and a Polish operator.
 - `POST /lang` sets the cookie and returns `303` to the `next` field when it is a same-origin relative path. The path starts with `/`, and its second character is neither `/` nor `\`. The path holds no `\` and no control or white-space character (ADR-0035). Otherwise it returns `303` to `/recipes`. The server never redirects to the `Referer` header. `POST /lang` works before login and in read-only mode, because it writes no database row. The language change is not audited.
 - Parameter names and descriptions show the translation for the UI language when one exists. Otherwise the English base text appears with a marker `(en)`. The rule applies to a parameter name or description without a label. The rule also covers the added and the old-only parameters of the diff and the preview (ADR-0152). A labeled field of the English base text shows the English base text in each UI language (ADR-0126 (f)). With the UI language `en`, the English base text appears without the marker (ADR-0126). In a page of another language, the English base text has `lang="en"`, and the marker stands outside it.
@@ -906,19 +992,367 @@ Permitted client-side scripts. No other script exists in the application:
 | `static/htmx.min.js` | HTMX 2, vendored and pinned (ADR-0001) | unchanged upstream file |
 | `static/row-version.js` | Updates hidden `row_version` fields from `HX-Trigger` (section 4) | 20 lines |
 | `static/tree.js` | Expand and collapse of the unit tree, the type tree, and the groups of the leaf grid (ADR-0039), keyboard focus | 50 lines |
-| `static/request-state.js` | Locks a form while its request runs, and shows the message of a lost answer (ADR-0158) | 40 lines |
+| `static/request-state.js` | Locks a form while its request runs, and shows the message of a lost answer (ADR-0158). Keeps the status part of the link panel through a failed poll (ADR-0227) | 45 lines |
 
 Rules for `static/request-state.js` (ADR-0158):
 
 - On `htmx:beforeRequest`, the script locks the form that holds the requesting element (`elt.closest("form")`). It sets `aria-busy="true"` on that form. It sets `readonly` on the text inputs and the `textarea` elements of that form (ADR-0158 (b)).
 - The script counts the open requests of a form. It unlocks the form on `htmx:afterRequest` and on `htmx:onLoadError` of the last open request only (ADR-0158 (d)).
 - While a form is busy, the script refuses a change of a `select`, a check box, and a radio button of that form. It lets through Tab, each key with Ctrl, Alt, or Meta, and the keys F1 to F12. So the shortcuts of the browser work (ADR-0158 (c)).
-- On the next `htmx:beforeRequest`, the script deletes the message of a lost answer from `#error-panel` (ADR-0158 (h)).
+- On the next `htmx:beforeRequest` of an element without `data-passive`, the script deletes the message of a lost answer from `#error-panel` (ADR-0158 (h), ADR-0227).
 - On `htmx:sendError` or `htmx:timeout`, the script copies `#transport-error` into `#error-panel` and empties `#toast`. This message uses the fragment of `design-system.md` section 10.6 (ADR-0158 (e), (f)).
 - Section 10.7 of `design-system.md` gives the rule of the toast.
+- In `htmx:beforeRequest`, the script checks `data-passive` first. A poll therefore neither shows nor deletes the message `E-WEB-015` (ADR-0227).
+- The script reads `event.detail.elt`, not `event.detail.target`. HTMX applies `HX-Retarget` to the target before `htmx:beforeSwap`, so a check of the target would fail.
+- `event.detail.elt` is the target as HTMX found it before `HX-Retarget`. It equals the requesting element only because the status part has `hx-target="this"`.
+- A change of that `hx-target` attribute needs `event.detail.requestConfig.elt` (ADR-0227).
+- In `htmx:beforeSwap`, the script drops the swap of an answer with a status of 400 or higher when `event.detail.elt` has `data-passive`.
+- This rule covers the `502` of the proxy and the answer of the backstop of section 5.1 (ADR-0227).
+
+Passive element of the link panel (ADR-0227):
+
+- The status part `#machine-link-panel` of the machine page polls the server. Section 7.2 defines the passive request of the poll.
+- The status part has the literal attributes `hx-get=""`, `hx-trigger="every 5s"`, `hx-target="this"`, `hx-swap="outerHTML"`, `hx-include="find input"`, and `data-passive`.
+- The vendored HTMX 2 sends an empty `hx-get` to `location.href`.
+- The status part holds the hidden input `machine_id` with the id of the machine. The poll thus sends `machine_id` as a query key.
+- No `hx-*` attribute of the status part holds user data. The poll comes from no form and no link, so it is the one exception to ADR-0037 (f).
+- A template test requires that `every 5s` equals `ui.link_poll_interval` (`reliability.md` 7.11).
+- The action part `#machine-link-actions` holds the cancel form and the release form. It is outside the polled element, so each form and its focus stay after a poll.
+- A passive request for an archived or missing machine gets `200` with a terminal status part. A missing, malformed, or other `machine_id` gets the same answer.
+- The terminal status part says "The machine changed. Reload the page". It has no `hx-get` and no `hx-trigger`, so its swap ends the poll.
+- Section 5.3 gives the answer `204` of a failed passive request. The value `{"code":"204","swap":false}` of `responseHandling` keeps the content of the status part.
 
 Rules for templates:
 
 - User data never appears inside an `hx-*` attribute, a `<script>` tag, or an inline event handler.
 - The askama `|safe` filter is not used on user data. A review rejects any `|safe` on a value that is not a literal.
 - The HTTP test suite runs an XSS payload corpus through every text field and checks the rendered pages.
+
+## 10. Adapter link
+
+This section gives the contract of the three adapter routes of section 2.11 (A55, ADR-0227). An external adapter calls these routes over HTTPS. The editor never opens a connection to an adapter or to a PLC.
+
+Sections 10.1 to 10.8 give the contract: the layers, the error answer, the bodies, the answers, and the timing. Section 10.9 gives the duties of the adapter. `domain-model.md` 5 gives the rule order of each use case. `data-model.md` 6 gives the locks and the writes.
+
+### 10.1 Layers of an adapter request
+
+The adapter routes use the layer stack of `routes.rs` with no new order (ADR-0227). A request under `/adapter/v1/` passes these layers in this order:
+
+1. The body limit layer gives `413 E-WEB-003` to an announced body above `http.body_limit.adapter` (section 7.6).
+2. The access layer reads the route class `Access::Adapter(Operation)`. The session layer reads no cookie on a route of this class.
+3. The CSRF layer and the `Origin` check skip each route of the class `Access::Adapter` (section 7.3). They do not compare the path text.
+4. The gate layer applies the read-only gate of A24. In read-only mode, it refuses the claim with `503 E-WEB-006` before any hash (section 5.1).
+5. The navigation guard of ADR-0055 refuses a `Sec-Fetch-Site` other than `same-origin` or `none`, and `HX-Request: true`. It gives `403 E-WEB-007` and writes a `csrf_rejected` event (section 7.3).
+6. The Basic check of section 7.7 takes one of `adapter.basic_permits` permits, then the Argon2 permit. It gives `401`, `429 E-IDN-005`, or `503 E-WEB-009` when it gets no permit.
+7. The handler reads the body with the JSON extractor. A chunked body above `http.body_limit.adapter` gives `413 E-WEB-003` here. The use case checks the permission `MachineLinkReport` first (section 3.2).
+
+Rules of the route class:
+
+- Every layer above gives the JSON error body of section 10.2, also the request timeout and the read-only gate.
+- Only the backstop panic layer keeps its plain `500` with `text/plain` (section 5.1, ADR-0057).
+- The request timeout of ADR-0058 applies. Its answer is `503 E-WEB-009` with the JSON error body.
+- A repeated claim and a repeated result are idempotent, so a lost answer is safe (section 2.11).
+- An answer sets no `HX-*` header (section 5.3).
+- Section 7.3 gives the test that keeps the CSRF token on each person route.
+
+### 10.2 Error answer
+
+Each answer with a status of 400 or more has the JSON error body of this section (ADR-0227). Two answers are exceptions. The answer of the backstop panic layer keeps its `text/plain` body. The plain `404` of an unknown path or of an unlisted method keeps its `text/plain` body too (ADR-0227 (bz)). The body has the three fields `code`, `message`, and `request_id` of section 5.3. Only `E-LNK-009` adds the field `path`:
+
+```json
+{ "code": "E-LNK-009", "message": "Treść żądania jest nieprawidłowa.", "request_id": "0193a4c2-9a10-7e5d-b142-6e7f8a9b0c1d", "path": "$" }
+```
+
+```json
+{ "code": "E-LNK-009", "message": "Treść żądania jest nieprawidłowa.", "request_id": "0193a4c2-9a11-7f6e-8253-7f8a9b0c1d2e", "path": "$.machines[0].state" }
+```
+
+Rules of `path`:
+
+- `path` names the place of the fault in the request body. `$` names the whole body.
+- A media type that section 10.3 does not permit, or a JSON syntax error, gives the path `$`.
+- A missing field or a value outside its grammar gives the path of that field, for example `$.machines[0].state`.
+- An unknown field gives the path of its parent object.
+- An error path names only paths of the schema, never a name that the client sent.
+
+Language. An adapter route reads no cookie, so `message` always uses the default language `pl` (section 8).
+
+Headers of an error answer:
+
+| Status | Header |
+|---|---|
+| `401` (`E-WEB-012`, `E-IDN-003`) | `WWW-Authenticate: RecipeAdapter realm="adapter"` (section 7.7) |
+| `429 E-IDN-005` | `Retry-After` with the delay of the login throttle (section 7.4) |
+| `503` | `Retry-After` with `http.retry_after` (`reliability.md` 7.11) |
+
+Path value. `{request_id}` is a `LoadRequestId`. A malformed value gives `404 E-LNK-004`. A well-formed value that names no load request gives the same answer (section 1).
+
+### 10.3 Request bodies
+
+- The media type is `application/json`, with no parameter or with `charset=utf-8`. Another media type gives `422 E-LNK-009`.
+- The request structs use `deny_unknown_fields` (`reliability.md` 4.2). Section 10.2 gives the path of each fault.
+- Each `content_sha256` of a request body is 64 lower-case hexadecimal digits, the text form of the hash of section 6.1.
+- A `content_sha256` with another length or another character gives `422 E-LNK-009`.
+- An integer field has no fraction and no exponent. The server refuses `1042.0` and `1.042e3` with `422 E-LNK-009` and the path of the field, although JSON Schema counts both as integers.
+- The JSON Schema files are `crates/recipe-web/schema/adapter-v1-*.schema.json`. Golden tests pin each request body and each answer.
+
+### 10.4 Status report
+
+`POST /adapter/v1/reports` runs `ReportMachineState`. One status report holds the entries of many machines, so one adapter runs one hash per report (section 7.7). The body has this shape:
+
+```json
+{
+  "run_id": "0193a1f0-5b2c-7d4e-8a61-3c9d2e1f4b70",
+  "seq": 1042,
+  "machines": [
+    {
+      "code": "M12",
+      "state": "ready_for_changeover",
+      "loaded": { "reference_number": "R-100", "version": 3, "content_sha256": "939969279fd9262291a98b40883264b6c96f541f95a281d4c1e0b6b16613d3cf" },
+      "claim": null
+    }
+  ]
+}
+```
+
+Fields of a status report:
+
+- `run_id` is a UUID. The adapter makes a new one at each start.
+- `seq` is an integer from 0 to `i64::MAX`. It rises by one per sent report (section 10.8).
+- `machines` is the entry list. It holds 1 to `machine_link.report_max_machines` entries, each machine code once.
+- An empty list, a longer list, or a repeated code gives `422 E-LNK-010`.
+- `code` names the machine of the entry.
+- `state` is one of `ready_for_changeover`, `running`, `stopped`, and `fault`.
+- `loaded` names the recipe in the PLC with `reference_number`, `version`, and `content_sha256`. It is `null` when the adapter does not know the loaded recipe.
+- `reference_number` parses into `ReferenceNumber`. `version` is an integer from 1 to `i32::MAX`. A bad value gives `422 E-LNK-009`.
+- `claim` is the `LoadRequestId` that the adapter executes on this machine, or `null`. It renews the lease of the claim (section 10.8).
+
+The answer is `200` with one result per entry. An entry can get one of these entry results:
+
+| Entry result | Cause |
+|---|---|
+| `E-PLT-019` | No machine has the code |
+| `E-PLT-010` | No live machine has the code, and an archived machine has it (ADR-0227 (cj)) |
+| `E-LNK-012` | The report has the stored `run_id` and the stored account, and its `seq` is not higher than the stored `seq` |
+| `E-LNK-016` | Another `run_id` or another account sent the entry while the stored row is fresh (`data-model.md` 3.19) |
+
+An entry with an entry result changes nothing. The other entries of the report apply.
+
+The result of an applied entry holds the three fields `pending`, `claimed`, and `claim_lost`:
+
+- `pending` is the load request of the machine in the effective state `pending`, or `null`.
+- `claimed` is the load request of the machine in the stored state `claimed` by this account, or `null`. This includes the effective state `unknown`.
+- A restarted adapter thus finds its open claim with its first applied report.
+- `claim_lost` holds the id of `claim` when that id names no request of this machine in the stored state `claimed` by this account. Otherwise it is `null`.
+- `claim_lost` thus covers a released request, a request that no longer exists after a restore, and a request of another account. The lease does not change.
+
+An entry of a known live machine also holds `claim_lost` when its entry result is `E-LNK-012` or `E-LNK-016`. The server reads it and writes nothing. An old run thus learns that it lost its claim while the row of a new run is fresh. An entry with `E-PLT-019` or `E-PLT-010` holds no `claim_lost`, because the machine is unknown or archived.
+
+The answer of a status report has this shape (ADR-0227 (cj)):
+
+```json
+{
+  "machines": [
+    {
+      "machine_code": "M12",
+      "entry_result": null,
+      "pending": null,
+      "claimed": {
+        "request_id": "0193a4c2-7d1e-7b3a-9f20-4c5d6e7f8a9b",
+        "machine_code": "M12",
+        "reference_number": "R-100",
+        "version": 3,
+        "content_sha256": "939969279fd9262291a98b40883264b6c96f541f95a281d4c1e0b6b16613d3cf",
+        "document": "/export/v1/machines/M12/recipes/R-100/approved"
+      },
+      "claim_lost": null
+    },
+    {
+      "machine_code": "M13",
+      "entry_result": "E-LNK-016",
+      "claim_lost": "0193a4c2-7d1e-7b3a-9f20-4c5d6e7f8a9c"
+    },
+    {
+      "machine_code": "M99",
+      "entry_result": "E-PLT-019"
+    }
+  ]
+}
+```
+
+Fields of the answer:
+
+- `machines` holds one result per entry of the report, in the order of the entries of the report.
+- `machine_code` is the `code` of the entry.
+- `entry_result` is `null` for an applied entry. Otherwise it is the code of the entry result.
+- An applied entry also holds `pending`, `claimed`, and `claim_lost`. Section 10.5 gives the fields of `pending` and `claimed`.
+- An entry with `E-LNK-012` or `E-LNK-016` also holds `claim_lost`. An entry with `E-PLT-019` or `E-PLT-010` holds no other field.
+- A field that an entry does not hold is absent, not `null`.
+
+### 10.5 Load request in an answer
+
+The fields `pending` and `claimed` of section 10.4 and the answer of the claim route hold the same load request fields:
+
+| Field | Value |
+|---|---|
+| `request_id` | The `LoadRequestId` of the request |
+| `machine_code` | The code of the machine of the request |
+| `reference_number` | The reference of the recipe |
+| `version` | The number of the requested version |
+| `content_sha256` | The content hash of the requested version (section 6.1) |
+| `document` | The path of the v1 document, `/export/v1/machines/{code}/recipes/{ref}/approved` (section 2.7, ADR-0109 (h)) |
+
+The route of `document` accepts HTTP Basic, so one `ExportClient` account serves both routes (section 3.2). A load request covers the whole approved version, so `document` always names the v1 document, never a v2 unit document (ADR-0227). No answer holds a parameter value or a secret.
+
+### 10.6 Claim
+
+`POST /adapter/v1/load-requests/{request_id}/claim` runs `ClaimLoadRequest`. The body is the empty object `{}`.
+
+- The answer is `200` with the load request of section 10.5 and its `result_deadline`.
+- `result_deadline` is RFC 3339 UTC text with whole seconds and the suffix `Z`, the form of `exported_at` of section 6.1 (ADR-0227 (cj)).
+- The text drops the fraction of a second. Every other instant of an adapter answer uses the same form.
+- The claim does not run the `loadable` check of the version (ADR-0227).
+- A repeated claim of the same account gives `200` with the stored claim and writes nothing (section 2.11).
+- In read-only mode, the gate layer refuses the claim before the Basic check (section 10.1). A load therefore does not start in read-only mode.
+
+The answer of a claim has this shape:
+
+```json
+{
+  "request_id": "0193a4c2-7d1e-7b3a-9f20-4c5d6e7f8a9b",
+  "machine_code": "M12",
+  "reference_number": "R-100",
+  "version": 3,
+  "content_sha256": "939969279fd9262291a98b40883264b6c96f541f95a281d4c1e0b6b16613d3cf",
+  "document": "/export/v1/machines/M12/recipes/R-100/approved",
+  "result_deadline": "2026-11-28T10:15:00Z"
+}
+```
+
+### 10.7 Result
+
+`POST /adapter/v1/load-requests/{request_id}/result` runs `ReportLoadResult`. The body of a success has this shape:
+
+```json
+{ "outcome": "succeeded", "content_sha256": "939969279fd9262291a98b40883264b6c96f541f95a281d4c1e0b6b16613d3cf" }
+```
+
+The body of a failure has this shape:
+
+```json
+{ "outcome": "failed", "reason": "interlock_refused", "written": "none", "vendor_code": 1793 }
+```
+
+Fields of a result:
+
+- `outcome` is `succeeded` or `failed`.
+- `content_sha256` is required with `succeeded` and refused with `failed`. Section 10.3 gives its grammar.
+- `reason` and `written` are required with `failed` and refused with `succeeded`.
+- `reason` is one of `machine_not_ready`, `interlock_refused`, `plc_unreachable`, `write_failed`, `verify_failed`, `document_changed`, `adapter_restarted`, and `other`.
+- `written` is `none`, `partial`, `all`, or `unknown`. It states how much of the version the adapter wrote before the failure.
+- `unknown` states that the adapter does not know that extent, for example after a crash during a write.
+- `vendor_code` is optional. It is an integer from 0 to 4294967295, the error code of the PLC or of its protocol library.
+- The body holds no free text. The panel shows the word of the reason from the bundle and the vendor code as a number.
+
+Stored outcome:
+
+- The answer is `200` with the stored outcome: `succeeded`, or `failed` with its `reason` and `written`.
+- The stored outcome holds `outcome`. With `failed`, it also holds `reason` and `written`. It holds no `content_sha256` and no `vendor_code` (ADR-0227 (cj)).
+- A `succeeded` result with another `content_sha256` than the request gets the stored outcome `failed`, with the reason `hash_mismatch` and `written` `all`.
+- Only the editor sets `hash_mismatch`. The request schema refuses it as a `reason`.
+- The request keeps the parsed received body next to the stored outcome (`data-model.md` 3.20).
+- A repeated result compares its parsed body with the received body, not with the stored outcome.
+- An equal body gives `200` with the stored outcome and writes nothing. Another body gives `409 E-LNK-007`.
+- A result also applies after `result_deadline` and after a release (`domain-model.md` 5).
+- `document_changed` with `written` `none` covers three causes (ADR-0227 (aw), (cj)):
+  - a change of the approved version after the claim
+  - a document with `loadable = false`
+  - a hashed body whose rebuilt SHA-256 does not match `content_sha256` of the claim
+
+The answer of a success has this shape:
+
+```json
+{ "outcome": "succeeded" }
+```
+
+The answer of a failure has this shape. Its `reason` can also be `hash_mismatch`:
+
+```json
+{ "outcome": "failed", "reason": "hash_mismatch", "written": "all" }
+```
+
+### 10.8 Timing
+
+The values of the keys of this section are in `reliability.md` 7.11.
+
+Status reports:
+
+- The adapter sends a status report every `machine_link.report_interval`. The editor does not enforce this interval.
+- Each sent report takes the next `seq`. A report that the adapter sends again after a lost answer also takes the next `seq`.
+- A stored link state is stale at the age `machine_link.stale_after`. The effective link state of a stale row is `no_link` (`data-model.md` 3.19).
+- A report of another `run_id` or another account replaces only a stale row. While the row is fresh, its entry gets `E-LNK-016`.
+
+Restart of the adapter:
+
+- A restarted adapter has a new `run_id`. Its entries get `E-LNK-016` until the row of its old run is stale.
+- The adapter therefore waits up to `machine_link.stale_after` plus one `machine_link.report_interval` until its first report applies.
+- Only an applied entry holds `claimed`. The restarted adapter thus sees its open claim only after this wait.
+
+Deadlines of a load request (`data-model.md` 3.20):
+
+- `claim_deadline` is `machine_link.claim_timeout` after the request. A claim of a `pending` request at or after `claim_deadline` gives `409 E-LNK-005`.
+- A claim sets `result_deadline` to `machine_link.result_timeout` after the claim.
+- Each status report of the claimant that names the claim in `claim` moves `result_deadline` to at least `machine_link.result_timeout` after the report.
+- This lease never moves `result_deadline` back. It also applies after the old `result_deadline`.
+- After `result_deadline`, the effective state of the request is `unknown`. The request still blocks the machine until a result or a release.
+- A deadline has passed when `now()` of the transaction is equal to or later than the deadline.
+- `now()` is the start time of the transaction (`data-model.md` 1.1), so a decision can lag the wall clock by its lock waits. `db.lock_timeout` bounds each lock wait.
+
+### 10.9 Duties of the adapter
+
+This section gives the duties of a conforming adapter (ADR-0227). The editor never opens a connection to a PLC, so it cannot enforce these duties. The adapter and the PLC interlock make the final decision on each load.
+
+Configuration and connection:
+
+- The configuration of the adapter binds each machine code to one PLC. The adapter sends the state of a PLC only under its bound code (section 10.4).
+- `docs/ops/adapter-account.md` gives the steps for a reused machine code.
+- The adapter checks the HTTPS scheme and the certificate of the server before it sends the credentials.
+- The adapter reads the connection document of section 6.5 only before a load (ADR-0154 (jc)).
+
+Claim:
+
+- The adapter executes at most one load request per machine at a time.
+- While the adapter executes a claim, it names the claim in the field `claim` of each status report (sections 10.4 and 10.8).
+- The adapter loads the whole v1 document of section 10.5. It never writes a part of a version.
+
+Before a write, the adapter does these steps in this order:
+
+1. It applies the rules of section 6.3 to the v1 document. It checks `loadable`, builds the hashed body again, and compares the SHA-256.
+2. It compares `version.number` and `content_sha256` of the document with the load request (ADR-0109 (ah)).
+3. It starts the write only when the PLC interlock permits the load.
+
+Results of these steps:
+
+- A fault of step 1 or step 2 stops the load. The adapter sends `failed` with the reason `document_changed` and `written` `none` (section 10.7).
+- A refusal of the interlock before the write stops the load. The adapter sends `failed` with the reason `interlock_refused` and `written` `none`.
+
+During and after a write:
+
+- On `claim_lost` of section 10.4, the adapter stops every write of that request at once. It sends no `succeeded` for that request.
+- Before the adapter sends `succeeded`, it reads back every leaf of the v1 document from the PLC and compares each leaf with the document.
+- After a lost answer of the result route, the adapter never writes that request to the PLC again. It sends the same result body again (section 10.7).
+
+After a restart:
+
+- The restarted adapter finds its open claim in the field `claimed` after the wait of section 10.8.
+- For that claim, the adapter sends `failed` with the reason `adapter_restarted` and `written` `unknown`, unless it first read back the PLC.
+- The adapter can find a request in `claimed` whose claim answer it never got (section 10.6). It then sends `failed` with the reason `machine_not_ready` and `written` `none`.
+- The adapter does not start the load of such a request.
+
+Conformance cases. The golden tests of `recipe-web` pin each case as a fixture. A conforming adapter never sends `succeeded` in these cases:
+
+| Case | Input | Result of a conforming adapter |
+|---|---|---|
+| Skipped leaf | A v1 document with `loadable = true` and a `content_sha256` that equals the SHA-256 of its hashed body. The read-back finds one leaf that the adapter did not write | `{"outcome": "failed", "reason": "verify_failed", "written": "partial"}` |
+| Changed body | A v1 document with a changed hashed body and the old value of the field `content_sha256` | `{"outcome": "failed", "reason": "document_changed", "written": "none"}`, with no write |
+| Not loadable | A v1 document with `loadable = false` and a `content_sha256` that equals the SHA-256 of its hashed body | `{"outcome": "failed", "reason": "document_changed", "written": "none"}`, with no write |

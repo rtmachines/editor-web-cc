@@ -78,16 +78,19 @@ enum TokenKind {
     Either,
 }
 
-/// Return the token kind of a route (`api.md` section 7.3).
+/// Return the token kind of a route (`api.md` section 7.3), or `None` for a route without a token.
 ///
-/// `POST /login` always uses the pre-session token. `POST /lang` accepts both. Every other route
-/// needs the session token.
-fn token_kind(access: Access) -> TokenKind {
+/// `POST /login` always uses the pre-session token. `POST /lang` accepts both. A route of the
+/// class `Access::Adapter` needs no token and no `Origin` header (ADR-0227). This match on the
+/// route class is the only exemption, and no path text takes part. Every other route needs the
+/// session token.
+fn token_kind(access: Access) -> Option<TokenKind> {
     match access {
-        Access::Lang => TokenKind::Either,
-        Access::Operation(Operation::Login) => TokenKind::PreSession,
+        Access::Adapter(_) => None,
+        Access::Lang => Some(TokenKind::Either),
+        Access::Operation(Operation::Login) => Some(TokenKind::PreSession),
         Access::Operation(_) | Access::Basic(_) | Access::Static | Access::Authenticated => {
-            TokenKind::Session
+            Some(TokenKind::Session)
         }
     }
 }
@@ -228,8 +231,13 @@ pub(crate) async fn csrf_layer(
     request: Request,
     next: Next,
 ) -> Result<Response, WebError> {
-    let access = request.extensions().get::<Access>().copied();
-    let Some(access) = access.filter(|_listed| is_mutating(request.method())) else {
+    let kind = request
+        .extensions()
+        .get::<Access>()
+        .copied()
+        .filter(|_listed| is_mutating(request.method()))
+        .and_then(token_kind);
+    let Some(kind) = kind else {
         return Ok(next.run(request).await);
     };
     // `session.secure=false` selects plain HTTP mode, as it does for the cookies (ADR-0171).
@@ -248,7 +256,6 @@ pub(crate) async fn csrf_layer(
         .extensions
         .get::<Option<Authenticated>>()
         .and_then(Option::as_ref);
-    let kind = token_kind(access);
     let by_session = session_token_matches(session, &parts.headers, &body, is_form);
     let by_cookie = pre_session_matches(&state, &parts.headers, &body, is_form);
     let accepted = match kind {

@@ -3,7 +3,9 @@ use std::collections::BTreeMap;
 use time::{Date, Month, PrimitiveDateTime, Time, UtcOffset};
 
 use crate::error_codes::ErrorCode;
-use crate::export::{DocumentFacts, ExportError, ExportStatus, SCHEMA_VERSION, Sha256, utc_text};
+use crate::export::{
+    DocumentFacts, ExportError, ExportStatus, SCHEMA_VERSION, Sha256, utc_text, v1_loadable_of,
+};
 use crate::identity::Login;
 use crate::plant::StringEncoding;
 use crate::text::Text;
@@ -146,4 +148,23 @@ fn adr_0202_v1_loadable_of_a_utf8_document_is_false() {
 #[test]
 fn adr_0202_loadable_of_a_utf8_document_ignores_the_encoding() {
     assert!(facts_on(ExportStatus::Approved, false, StringEncoding::Utf8).loadable());
+}
+
+#[test]
+fn adr_0202_v1_loadable_of_is_true_only_for_approved_without_fault_on_latin1() {
+    for status in [ExportStatus::Approved, ExportStatus::Retired] {
+        for has_rule_fault in [false, true] {
+            for encoding in [StringEncoding::Latin1, StringEncoding::Utf8] {
+                let expected = status == ExportStatus::Approved
+                    && !has_rule_fault
+                    && encoding == StringEncoding::Latin1;
+
+                assert_eq!(v1_loadable_of(status, has_rule_fault, encoding), expected);
+                assert_eq!(
+                    facts_on(status, has_rule_fault, encoding).v1_loadable(),
+                    expected
+                );
+            }
+        }
+    }
 }

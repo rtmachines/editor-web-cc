@@ -17,6 +17,11 @@ mod disk;
 mod document_writer;
 mod draft;
 mod isolation;
+mod load_request;
+mod machine_link;
+#[cfg(test)]
+mod machine_link_ports_tests;
+mod machine_link_reads;
 mod maintenance;
 mod nonempty;
 #[cfg(test)]
@@ -64,6 +69,15 @@ pub use disk::{DiskFault, DiskSpace, FreeSpace};
 pub use document_writer::DocumentWriter;
 pub use draft::DraftRepository;
 pub use isolation::Isolation;
+pub use load_request::{
+    ClaimedLoad, InsertedLoad, LoadRequestRepository, LoadRequestRow, LoadResultBody,
+    NewLoadRequest, StoredOutcome,
+};
+pub use machine_link::{
+    EntryOutcome, EntryRefusal, EntryResult, LinkPolicy, LinkStateRow, LoadedRecipe,
+    MachineLinkStore, OpenRequest, StatusEntry, StatusReport,
+};
+pub use machine_link_reads::{LinkedRequest, LoadedLookup, MachineLinkReads, MachineLinkView};
 pub use maintenance::MaintenanceStore;
 pub use nonempty::NonEmpty;
 #[cfg(any(test, feature = "memory"))]

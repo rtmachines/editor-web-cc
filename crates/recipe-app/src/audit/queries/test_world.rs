@@ -17,6 +17,7 @@ use recipe_domain::audit::{
     AuditContext, AuditEntry, AuditTarget, DiffAction, RequestId, RowAction, RowChange, SessionRef,
 };
 use recipe_domain::identity::{Login, PasswordHash, Role};
+use recipe_domain::machine_link::LoadRequestId;
 use recipe_domain::plant::PlcPlatform;
 use recipe_domain::timestamp::Timestamp;
 use serde_json::json;
@@ -113,6 +114,19 @@ fn user_created() -> AuditEntry {
         RowAction::UserCreated,
         target,
         RowChange::Create { after },
+        context(1),
+    )
+}
+
+/// Return the entry `RecipeLoadRequested` of the load request `request` on the machine `M12`.
+pub(super) fn load_requested(request: u128) -> AuditEntry {
+    let target = AuditTarget::load_request(mid(M12), LoadRequestId::from(uuid(request)));
+    AuditEntry::row(
+        RowAction::RecipeLoadRequested,
+        target,
+        RowChange::Create {
+            after: json!({"id": uuid(request).to_string(), "state": "pending"}),
+        },
         context(1),
     )
 }

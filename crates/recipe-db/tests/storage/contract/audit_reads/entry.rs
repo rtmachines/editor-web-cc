@@ -3,18 +3,23 @@
 use std::num::NonZeroU64;
 
 use recipe_app::identity::new_request_id;
-use recipe_app::ports::{AuditEntryId, AuditFilter, AuditRow, AuditScope, EntityLabel};
+use recipe_app::ports::{
+    AuditEntityType, AuditEntryId, AuditFilter, AuditRow, AuditScope, EntityLabel,
+};
 use recipe_domain::audit::RequestId;
 use recipe_domain::audit::{
-    AuditAction, AuditContext, AuditEntry, AuditTarget, RowAction, RowChange, SessionRef,
+    AggregateType, AuditAction, AuditContext, AuditEntry, AuditTarget, RowAction, RowChange,
+    SessionRef,
 };
 use recipe_domain::identity::Login;
+use recipe_domain::machine_link::LoadRequestId;
+use recipe_domain::plant::MachineId;
 use recipe_domain::recipe::ReferenceNumber;
 use serde_json::json;
 
 use super::fixtures::{
-    WHOLE, address, delete_recipe, entry, entry_in, free_id, list, mapped_address, native_address,
-    of_aggregate, read_entry, recipe, traced_context, write,
+    WHOLE, address, context, delete_recipe, entry, entry_in, free_id, list, mapped_address,
+    native_address, of_aggregate, read_entry, recipe, traced_context, write,
 };
 use crate::contract::harness::Harness;
 use crate::contract::recipe_seed::{create_recipe, plant};
@@ -192,4 +197,56 @@ contract_case!(
     an_entry_from_a_mapped_address_shows_the_ipv4_address,
     memory_an_entry_from_a_mapped_address_shows_the_ipv4_address,
     postgres_an_entry_from_a_mapped_address_shows_the_ipv4_address
+);
+
+/// Write a `RecipeLoadClaimed` entry of the load request `0x63` of the machine `0x64`.
+async fn seed_load_claimed_entry(h: &dyn Harness) -> (serde_json::Value, serde_json::Value) {
+    let target = AuditTarget::load_request(
+        MachineId::from(free_id(0x64)),
+        LoadRequestId::from(free_id(0x63)),
+    );
+    let before = json!({ "state": "pending", "claimed_by": null });
+    let after = json!({ "state": "claimed", "claimed_by": "adapter" });
+    let claimed = AuditEntry::row(
+        RowAction::RecipeLoadClaimed,
+        target,
+        RowChange::Update {
+            before: before.clone(),
+            after: after.clone(),
+        },
+        context(None),
+    );
+    write(h, vec![claimed]).await;
+    (before, after)
+}
+
+async fn an_entry_of_a_load_request_reads_back_with_its_action_type_and_states(h: &dyn Harness) {
+    let (before, after) = seed_load_claimed_entry(h).await;
+    let rows = list(
+        h,
+        &of_aggregate(free_id(0x64)),
+        AuditScope::All,
+        None,
+        WHOLE,
+    )
+    .await
+    .rows;
+    assert_eq!(rows.len(), 1);
+
+    let record = read_entry(h, rows[0].id, AuditScope::All).await.unwrap();
+
+    assert_eq!(record.row, rows[0]);
+    assert_eq!(record.row.action, AuditAction::RecipeLoadClaimed);
+    assert_eq!(record.row.entity_type, AuditEntityType::LoadRequest);
+    assert_eq!(record.row.entity_id.as_uuid(), &free_id(0x63));
+    assert_eq!(record.row.aggregate_type, AggregateType::Machine);
+    assert_eq!(record.row.aggregate_id.as_uuid(), &free_id(0x64));
+    assert_eq!(record.before, Some(before));
+    assert_eq!(record.after, Some(after));
+}
+
+contract_case!(
+    an_entry_of_a_load_request_reads_back_with_its_action_type_and_states,
+    memory_an_entry_of_a_load_request_reads_back_with_its_action_type_and_states,
+    postgres_an_entry_of_a_load_request_reads_back_with_its_action_type_and_states
 );

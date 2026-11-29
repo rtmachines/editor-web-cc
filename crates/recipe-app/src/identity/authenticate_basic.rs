@@ -1,4 +1,4 @@
-//! The Basic check of the export routes (design D2, ADR-0109 (m)).
+//! The Basic check of the export routes and the adapter routes (design D2, D3, ADR-0109 (m)).
 
 use std::fmt;
 use std::net::{IpAddr, Ipv4Addr};
@@ -10,7 +10,7 @@ use recipe_domain::identity::{CredentialFailure, IdentityError, Password, TypedL
 use super::detached::{RefusalSender, record_security_event};
 use super::login::{check_password, login_failed};
 use super::throttle::{Gate, Requester, begin_attempt, throttled_event};
-use super::{HashPermit, IdentityContext};
+use super::{BasicPool, HashPermit, IdentityContext};
 use crate::auth::{CurrentUser, RequestMeta};
 use crate::error::AppError;
 use crate::ports::{AttemptId, BasicChange, BasicConfirmation, UserRow};
@@ -56,7 +56,7 @@ pub struct BasicPrincipal {
 ///
 /// The function solves one problem: an export route needs the account of a transfer client
 /// without a session, and the answer must not tell a caller which part of the credentials is
-/// wrong (A42). It takes the Basic permit, the Argon2 permit, and a slot of the detached tasks.
+/// wrong (A42). It takes the Basic permit of `pool`, the Argon2 permit, and a slot of the detached tasks.
 /// A detached task then runs T1 of `Login`, reads the user, checks the password in
 /// `spawn_blocking`, and writes the security event of a refusal (ADR-0172). An unknown or inactive user gets the dummy
 /// hash, so the hash work is the same in every case. A person account fails after the hash check.
@@ -80,13 +80,14 @@ pub struct BasicPrincipal {
 #[tracing::instrument(name = "authenticate_basic", skip_all)]
 pub async fn authenticate_basic(
     ctx: &IdentityContext,
+    pool: BasicPool,
     credentials: BasicCredentials,
     meta: &RequestMeta,
 ) -> Result<BasicPrincipal, AppError> {
     let BasicCredentials { login, password } = credentials;
     let client_ip = meta.client_ip().unwrap_or(UNKNOWN_CLIENT_IP);
     let requester = Requester::of(meta, client_ip);
-    let hash_permit = ctx.acquire_basic().await?;
+    let hash_permit = ctx.acquire_basic(pool).await?;
     let slot = ctx.detached().acquire().await?;
     let span = checked_span(ctx.clone(), requester.clone(), login, password, hash_permit);
     let sink = Arc::clone(&ctx.app.security);

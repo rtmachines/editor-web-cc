@@ -1,6 +1,6 @@
 # ADR-0061: Start order of serve
 
-Status: Accepted. Amended by ADR-0073 (a failed measurement of the free space in step 6 of the start). Amended by ADR-0080 (a `RUST_LOG` without a directive, the stderr text after the `ERROR` line). Amended by ADR-0089 (b) (step 6 makes the supervisor and runs the first run of `disk_check` through it). Amended by a note (item (j)).
+Status: Accepted. Amended by ADR-0073 (a failed measurement of the free space in step 6 of the start). Amended by ADR-0080 (a `RUST_LOG` without a directive, the stderr text after the `ERROR` line). Amended by ADR-0089 (b) (step 6 makes the supervisor and runs the first run of `disk_check` through it). Amended by a note (item (j)).. Amended by ADR-0227 (item (cd): `RecipeLoadSucceeded` and `RecipeLoadFailed` join the audit actions of read-only mode)
 Date: 2026-10-23
 Deciders: project owner
 

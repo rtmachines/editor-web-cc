@@ -168,7 +168,29 @@ fn script_tree_is_a_short_strict_iife_without_forbidden_words() {
 #[test]
 fn script_request_state_is_a_short_strict_iife_without_forbidden_words() {
     let source = std::str::from_utf8(REQUEST_STATE_BYTES).unwrap();
-    assert_eq!(script_problems(source, 40), Vec::<String>::new());
+    assert_eq!(script_problems(source, 45), Vec::<String>::new());
+}
+
+/// ADR-0227 (bi): the script keeps the status part of the link panel through a failed poll. It
+/// reads `event.detail.elt` and drops a swap of a status of 400 or higher for a passive element.
+#[test]
+fn static_scripts_request_state_drops_a_failed_swap_of_a_passive_element() {
+    let source = std::str::from_utf8(REQUEST_STATE_BYTES).unwrap();
+    assert!(source.contains("htmx:beforeSwap"), "no beforeSwap listener");
+    assert!(source.contains("data-passive"), "no data-passive check");
+    assert!(
+        source.contains("event.detail.elt"),
+        "does not read detail.elt"
+    );
+    assert!(
+        !source.contains("event.detail.target"),
+        "reads detail.target, which HX-Retarget changes"
+    );
+    assert!(
+        source.contains("shouldSwap = false"),
+        "does not drop the swap"
+    );
+    assert!(source.contains(">= 400"), "does not test the status");
 }
 
 #[test]
