@@ -171,7 +171,7 @@ RECIPE_VERSION=<previous tag> docker compose up -d --no-deps app
 ```
 
 6. Give the previous tag only to `app`. Every other service keeps the new tag. This includes the image `recipe-pgtools` of the newer schema (ADR-0083 (c)).
-7. Start no adapter before the previous `app` runs.
+7. Keep the adapters stopped while the previous `app` runs.
 8. If the count is not 0, do not roll back the image. Run `docker compose up -d app` to start the new release again.
 9. Fix the fault in a newer release.
 10. Start the adapters again only after `app` of a release with the adapter routes runs.
