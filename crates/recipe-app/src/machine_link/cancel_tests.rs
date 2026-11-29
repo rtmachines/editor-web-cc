@@ -14,7 +14,9 @@ use super::{CancelRecipeLoad, CancelRecipeLoadInput, CancelRecipeLoadOutput};
 use crate::auth::Operation;
 use crate::context::{AppContext, UseCase};
 use crate::error::{AppError, Missing};
-use crate::memory::fixtures::{Fixture, actor, instant, machine_on, meta, mid, user, uuid};
+use crate::memory::fixtures::{
+    Fixture, actor, instant, machine_on, meta, mid, reference, user, uuid,
+};
 use crate::memory::{JournalEntry, LockMode};
 use crate::ports::LoadRequestRow;
 
@@ -338,8 +340,10 @@ async fn cancel_recipe_load_result_holds_the_newer_active_request_of_a_repeated_
 
     assert_eq!(output.request.state, LoadRequestState::Cancelled);
     let active = output.active.unwrap();
-    assert_eq!(active.row, newer);
-    assert_eq!(active.state, EffectiveLoadRequestState::Pending);
+    assert_eq!(active.request.row, newer);
+    assert_eq!(active.request.state, EffectiveLoadRequestState::Pending);
+    assert_eq!(active.reference, reference("R1"));
+    assert_eq!(active.version_number, 1);
 }
 
 #[tokio::test]
@@ -359,8 +363,10 @@ async fn cancel_recipe_load_result_shows_a_claimed_request_past_its_result_deadl
         .unwrap();
 
     let active = output.active.unwrap();
-    assert_eq!(active.row, claimed);
-    assert_eq!(active.state, EffectiveLoadRequestState::Unknown);
+    assert_eq!(active.request.row, claimed);
+    assert_eq!(active.request.state, EffectiveLoadRequestState::Unknown);
+    assert_eq!(active.reference, reference("R1"));
+    assert_eq!(active.version_number, 1);
 }
 
 #[tokio::test]

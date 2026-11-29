@@ -8,6 +8,7 @@ use axum::http::StatusCode;
 use recipe_app::memory::Fault;
 use recipe_app::ports::LoadRequestRow;
 use recipe_domain::audit::AuditAction;
+use recipe_domain::identity::UserId;
 use recipe_domain::machine_link::{LoadRequestId, LoadRequestState};
 use uuid::Uuid;
 
@@ -73,6 +74,26 @@ fn assert_part_without_form(reply: &Reply) {
     assert!(reply.body.starts_with(PART_START), "{}", reply.body);
     assert!(reply.body.ends_with("</div>"), "{}", reply.body);
     assert!(!reply.body.contains("<form"), "{}", reply.body);
+    assert_clean_html(&reply.body);
+}
+
+/// Assert that `reply` is the action part with the one form `verb` that posts to `action`.
+///
+/// The button names the reference number and the version number of the request.
+fn assert_part_with_form(reply: &Reply, action: &str, verb: &str) {
+    assert_eq!(reply.status, StatusCode::OK, "{}", reply.body);
+    assert!(reply.body.starts_with(PART_START), "{}", reply.body);
+    assert_eq!(reply.body.matches("<form").count(), 1, "{}", reply.body);
+    assert!(
+        reply.body.contains(&format!("action=\"{action}\"")),
+        "{}",
+        reply.body
+    );
+    assert!(
+        reply.body.contains("the load of R-100 version 2"),
+        "{verb}: {}",
+        reply.body
+    );
     assert_clean_html(&reply.body);
 }
 
@@ -171,7 +192,8 @@ async fn link_actions_routes_repeated_cancel_gives_the_same_part_and_writes_noth
 }
 
 #[tokio::test]
-async fn link_actions_routes_cancel_of_an_old_request_with_a_newer_active_one_holds_no_form() {
+async fn link_actions_routes_cancel_of_an_old_request_with_a_newer_pending_one_holds_its_cancel_form()
+ {
     let world = world();
     let old = LoadRequestRow {
         ended_at: Some(at(-30)),
@@ -193,7 +215,7 @@ async fn link_actions_routes_cancel_of_an_old_request_with_a_newer_active_one_ho
     )
     .await;
 
-    assert_part_without_form(&reply);
+    assert_part_with_form(&reply, &route_of(PENDING_ID + 1, "cancel"), "cancel");
     assert!(audit_actions(&world).is_empty());
 }
 
@@ -305,6 +327,34 @@ async fn link_actions_routes_repeated_release_gives_the_same_part_and_writes_not
 
     assert_part_without_form(&again);
     assert_eq!(world.fixture.snapshot(), after_first);
+}
+
+#[tokio::test]
+async fn link_actions_routes_release_of_an_old_request_with_a_newer_unknown_one_holds_its_release_form()
+ {
+    let world = world();
+    let old = LoadRequestRow {
+        released_by: Some(UserId::from(Uuid::from_u128(1))),
+        released_at: Some(at(-30)),
+        ..request(PENDING_ID, LoadRequestState::Released)
+    };
+    let newer = LoadRequestRow {
+        id: LoadRequestId::from(Uuid::from_u128(UNKNOWN_ID)),
+        ..unknown_request()
+    };
+    world.fixture.store.seed_load_request(&old);
+    world.fixture.store.seed_load_request(&newer);
+
+    let reply = send(
+        &world,
+        &world.operator,
+        &route_of(PENDING_ID, "release"),
+        true,
+    )
+    .await;
+
+    assert_part_with_form(&reply, &route_of(UNKNOWN_ID, "release"), "release");
+    assert!(audit_actions(&world).is_empty());
 }
 
 #[tokio::test]

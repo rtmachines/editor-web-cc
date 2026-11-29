@@ -14,7 +14,9 @@ use super::{ReleaseRecipeLoad, ReleaseRecipeLoadInput, ReleaseRecipeLoadOutput};
 use crate::auth::Operation;
 use crate::context::{AppContext, UseCase};
 use crate::error::{AppError, Missing};
-use crate::memory::fixtures::{Fixture, actor, instant, machine_on, meta, mid, user, uuid};
+use crate::memory::fixtures::{
+    Fixture, actor, instant, machine_on, meta, mid, reference, user, uuid,
+};
 use crate::memory::{JournalEntry, LockMode};
 use crate::ports::LoadRequestRow;
 
@@ -275,8 +277,10 @@ async fn release_recipe_load_rule_2_gives_success_after_a_late_result_and_a_newe
     assert_eq!(output.request, late);
     assert_eq!(stored(&fixture, 9), late);
     let active = output.active.unwrap();
-    assert_eq!(active.row, newer);
-    assert_eq!(active.state, EffectiveLoadRequestState::Pending);
+    assert_eq!(active.request.row, newer);
+    assert_eq!(active.request.state, EffectiveLoadRequestState::Pending);
+    assert_eq!(active.reference, reference("R1"));
+    assert_eq!(active.version_number, 1);
     assert_eq!(
         audit_actions(&fixture),
         vec![AuditAction::RecipeLoadReleased]

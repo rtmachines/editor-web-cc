@@ -64,7 +64,7 @@ pub(crate) struct ActionForm {
 /// The type solves one problem: the machine page and the answers of the cancel and release routes
 /// show the same element, so one view model feeds one template. The part holds the cancel form, the
 /// release form, or no form, and it stays on the page without a form because the answers of its
-/// forms replace it.
+/// forms replace it. The answers build it from the active request that the command result names.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct LinkActions {
     pub(super) csrf_token: String,
@@ -131,19 +131,6 @@ impl LinkActions {
             csrf_token,
             cancel,
             release,
-        }
-    }
-
-    /// Build the action part that holds no form, for the answer of a cancel or a release.
-    ///
-    /// The command result names no reference number and no version number, and no read follows
-    /// the commit. So the answer shows no form, also when a newer request is active. The poll of
-    /// the status part asks for a reload when that request is `unknown`.
-    pub(crate) const fn without_forms(csrf_token: String) -> Self {
-        Self {
-            csrf_token,
-            cancel: None,
-            release: None,
         }
     }
 

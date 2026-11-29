@@ -9,7 +9,7 @@ use recipe_domain::machine_link::LoadRequestId;
 use recipe_domain::plant::{Machine, MachineCode, MachineId};
 use recipe_domain::timestamp::Timestamp;
 
-use super::get::EffectiveLoadRequest;
+use super::get::LinkRequest;
 use crate::context::AppContext;
 use crate::error::{AppError, Missing};
 use crate::ports::{Isolation, Locked, Transaction};
@@ -70,14 +70,17 @@ pub(super) fn request_not_found(id: LoadRequestId) -> AppError {
 
 /// Read the active request of the machine in the open transaction and give it its effective state.
 ///
+/// The read joins the recipe and the version, so the result names the reference number and the
+/// version number. It takes no lock, so the lock order of the command does not change (ADR-0015).
 /// A stored `pending` request after its claim deadline is `expired`, so it is not active.
 pub(super) async fn active_after(
     tx: &mut dyn Transaction,
     machine: MachineId,
     now: Timestamp,
-) -> Result<Option<EffectiveLoadRequest>, AppError> {
-    let row = tx.load_requests().active_request(machine).await?;
-    Ok(row
-        .map(|row| EffectiveLoadRequest::at(row, now))
-        .filter(|request| request.state.is_active()))
+) -> Result<Option<LinkRequest>, AppError> {
+    let view = tx.machine_link_reads().machine_link(machine).await?;
+    Ok(view
+        .active
+        .map(|linked| LinkRequest::at(linked, now))
+        .filter(|request| request.request.state.is_active()))
 }

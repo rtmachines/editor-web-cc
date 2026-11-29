@@ -6,7 +6,7 @@ use recipe_domain::machine_link::{
 };
 use recipe_domain::plant::MachineCode;
 
-use super::get::EffectiveLoadRequest;
+use super::get::LinkRequest;
 use super::person::{active_after, live_machine_id, request_not_found, require_live};
 use crate::auth::{CurrentUser, Operation, RequestMeta, authorize};
 use crate::context::{AppContext, UseCase, audit_context};
@@ -28,7 +28,8 @@ pub struct ReleaseRecipeLoadInput {
 /// The result of `ReleaseRecipeLoad` (design D10).
 ///
 /// The type solves one problem: the answer is a fresh action part, so it needs the active request
-/// of the machine after the change, read in the same transaction as the release.
+/// of the machine after the change with its reference number and version number, read in the
+/// same transaction as the release.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ReleaseRecipeLoadOutput {
     /// The request of the URL. It has `released_by` and `released_at`.
@@ -38,7 +39,7 @@ pub struct ReleaseRecipeLoadOutput {
     /// The request in the effective state `pending`, `claimed`, or `unknown` after the change.
     ///
     /// It is `None` after a first release. A repeated release can find a newer request.
-    pub active: Option<EffectiveLoadRequest>,
+    pub active: Option<LinkRequest>,
 }
 
 /// Releases a `claimed` request whose result deadline passed without a result.

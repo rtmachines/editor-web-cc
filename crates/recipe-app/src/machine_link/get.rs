@@ -74,6 +74,25 @@ pub struct LinkRequest {
     pub version_number: u32,
 }
 
+impl LinkRequest {
+    /// Pair a stored row and its version with its effective state at `now`.
+    ///
+    /// The commands that read the active request in their transaction use it, so the panel and the
+    /// commands build one `LinkRequest` the same way (design D6).
+    pub(super) fn at(linked: LinkedRequest, now: Timestamp) -> Self {
+        let LinkedRequest {
+            row,
+            reference,
+            version_number,
+        } = linked;
+        Self {
+            request: EffectiveLoadRequest::at(row, now),
+            reference,
+            version_number,
+        }
+    }
+}
+
 /// The status part of the link panel of one machine (design D10).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct MachineLinkStatus {
@@ -151,11 +170,11 @@ impl GetMachineLink {
         };
         let active = view
             .active
-            .map(|linked| with_state(linked, now))
+            .map(|linked| LinkRequest::at(linked, now))
             .filter(|request| request.request.state.is_active());
         let last_finished = view
             .last_finished
-            .map(|linked| with_state(linked, now))
+            .map(|linked| LinkRequest::at(linked, now))
             .map(|request| {
                 if request.request.state.is_finished() {
                     Ok(request)
@@ -174,20 +193,6 @@ impl GetMachineLink {
             active,
             last_finished,
         })
-    }
-}
-
-/// Pair a stored row with its effective state at `now`.
-fn with_state(linked: LinkedRequest, now: Timestamp) -> LinkRequest {
-    let LinkedRequest {
-        row,
-        reference,
-        version_number,
-    } = linked;
-    LinkRequest {
-        request: EffectiveLoadRequest::at(row, now),
-        reference,
-        version_number,
     }
 }
 
