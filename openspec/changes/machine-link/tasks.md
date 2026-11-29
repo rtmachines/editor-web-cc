@@ -257,7 +257,7 @@ Marks: `[opus]` is new normative text (Opus). `[sonnet]` is a Sonnet task. `[mec
 
 ## 5. Adapters (recipe-db)
 
-- [ ] 5.1 (recipe-db) [sonnet] Implement `MachineLinkStore::record` in one short transaction with the lock order of D7.
+- [x] 5.1 (recipe-db) [sonnet] Implement `MachineLinkStore::record` in one short transaction with the lock order of D7.
   - The report sorts its entries by machine id once. It locks each `machine` `FOR SHARE`, runs each upsert, then each lease update, each step in that order.
   - Red test: two reports in reverse order run on two connections. A barrier holds the first report between its two upserts. Both reports end without a deadlock.
   - Check: `cargo test -p recipe-db --all-features --locked machine_link_store_locks`.
