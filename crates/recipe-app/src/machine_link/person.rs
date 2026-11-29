@@ -38,6 +38,18 @@ pub(super) fn require_live(
         .ok_or_else(|| machine_not_found(code))
 }
 
+/// Return the locked machine, or `NotFound` when it vanished after an unlocked read.
+///
+/// The commands read the machine id before the transaction, so the locked read can find no row.
+pub(super) fn require_machine(
+    locked: Option<Locked<Machine>>,
+    id: MachineId,
+) -> Result<Machine, AppError> {
+    locked.map(|locked| locked.state).ok_or(AppError::NotFound {
+        entity: Missing::MachineId(id),
+    })
+}
+
 /// Return `E-WEB-005` for a machine code of the URL that names no live machine.
 pub(super) fn machine_not_found(code: MachineCode) -> AppError {
     AppError::NotFound {

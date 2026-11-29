@@ -16,6 +16,7 @@ use recipe_domain::plant::{Machine, MachineId, PlantError};
 use recipe_domain::recipe::{RecipeVersionId, ReferenceNumber, VersionState};
 use recipe_domain::timestamp::Timestamp;
 
+use super::person::require_machine;
 use super::request_check::{Loadability, RequestCheck, VersionCheck, check_loadable, resolve};
 use crate::auth::{CurrentUser, Operation, RequestMeta, authorize};
 use crate::context::{AppContext, UseCase, audit_context};
@@ -283,13 +284,6 @@ impl RequestRecipeLoad {
             InsertedLoad::Existing(row) => Ok(known_id(row, version.machine, version.version)?),
         }
     }
-}
-
-/// Return the locked machine, or `NotFound` when it vanished after the pre-check.
-fn require_machine(locked: Option<Locked<Machine>>, id: MachineId) -> Result<Machine, AppError> {
-    locked.map(|locked| locked.state).ok_or(AppError::NotFound {
-        entity: Missing::MachineId(id),
-    })
 }
 
 /// Apply rule 5: the link state must be fresh and `ready_for_changeover`.

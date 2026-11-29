@@ -6,13 +6,14 @@ use recipe_domain::audit::{AuditEntry, AuditTarget, RowAction, RowChange};
 use recipe_domain::machine_link::{
     EffectiveLoadRequestState, LinkError, LoadRequestId, LoadRequestState,
 };
-use recipe_domain::plant::{Machine, MachineId, PlantError};
+use recipe_domain::plant::PlantError;
 use recipe_domain::recipe::VersionState;
 use recipe_domain::timestamp::Timestamp;
 
+use super::person::require_machine;
 use crate::auth::{CurrentUser, Operation, RequestMeta, authorize};
 use crate::context::{AppContext, UseCase, audit_context};
-use crate::error::{AppError, Missing, StorageError};
+use crate::error::{AppError, StorageError};
 use crate::ports::{Isolation, LinkPolicy, LoadRequestRow, Locked, NonEmpty};
 
 /// The request of `ClaimLoadRequest`.
@@ -145,13 +146,6 @@ impl ClaimLoadRequest {
         self.ctx.uow.commit(tx, NonEmpty::new(entry)).await?;
         Ok(claimed)
     }
-}
-
-/// Return the locked machine, or `NotFound` when it vanished after the unlocked read.
-fn require_machine(locked: Option<Locked<Machine>>, id: MachineId) -> Result<Machine, AppError> {
-    locked.map(|locked| locked.state).ok_or(AppError::NotFound {
-        entity: Missing::MachineId(id),
-    })
 }
 
 /// Return `instant + span`. The result stops at the largest instant on overflow.
