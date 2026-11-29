@@ -473,7 +473,7 @@ Marks: `[opus]` is new normative text (Opus). `[sonnet]` is a Sonnet task. `[mec
 
 ## 9. Wiring and browser tests
 
-- [ ] 9.1 (recipe-server) [sonnet] Wire the new store, the use cases, the passive session method, and the two permit pools.
+- [x] 9.1 (recipe-server) [sonnet] Wire the new store, the use cases, the passive session method, and the two permit pools.
   - Red test: a startup test holds an export check and an adapter check inside their hashes, after each got its Argon2 permit. Two UI logins then get their permits, and a third login waits.
   - Check: `cargo test -p recipe-server --all-features --locked wiring`.
 - [x] 9.2 (e2e) [sonnet] Add the load flow to `e2e/tests/machine-link.spec.ts`.

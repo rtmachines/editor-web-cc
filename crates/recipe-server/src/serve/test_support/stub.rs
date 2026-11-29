@@ -671,6 +671,7 @@ impl Host for StubHost {
             security_events: Arc::new(self.store.sink()),
             sessions: Arc::new(self.store.clone()),
             login_attempts: Arc::new(self.store.clone()),
+            machine_link: Arc::new(self.store.clone()),
             maintenance: Arc::new(LoggedMaintenance {
                 inner: self.maintenance.clone(),
                 log: self.log.clone(),
