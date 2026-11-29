@@ -491,7 +491,7 @@ Read requests do not use `row_version`. An `Approved` version is immutable, but 
 | Database trigger (`E-PLT-030..038`, `E-RCP-030..037`, `E-LNK-030..037`) | `409` for a state rule, `422` for a shape rule, as `reliability.md` section 1.2 gives | `error.html`. The event log gets an `ERROR` line, because the domain check should have fired first |
 | No permission (`E-WEB-002`) | `403` | `error.html` with the operation name |
 | CSRF token missing or wrong (`E-WEB-007`) | `403` | `error.html` |
-| No session, expired session (`E-WEB-004`) | `401` | `HX-Redirect: /login` for HTMX, `303` to `/login` otherwise. `E-WEB-004` is the only code with `HX-Redirect` |
+| No session, expired session (`E-WEB-004`) | `401` | `HX-Redirect: /login` for HTMX, `303` to `/login` otherwise. Only two answers have `HX-Redirect`: this one and the answer of `E-IDN-007` to a passive request (section 5.3, ADR-0228) |
 | Basic credentials missing or malformed (`E-WEB-012`) | `401` | JSON body of section 5.3 with the header `WWW-Authenticate` (section 7.7). Only the four transfer routes and the three adapter routes return it. An adapter route sends the JSON error body of section 10 |
 | Wrong credentials (`E-IDN-003`) | `401` | `field-errors.html` on the login form. No redirect. On a transfer route: the JSON body of section 5.3 with the header `WWW-Authenticate`. On an adapter route: the JSON error body of section 10 with that header |
 | Wrong current password (`E-IDN-008`) | `422` | `field-errors.html` on the password form |
@@ -532,6 +532,8 @@ The same code appears in the structured log of the request. A user can report th
 - The adapter routes under `/adapter/v1/` return the JSON error body of section 10. The answer has no `HX-*` header, also for a request with `HX-Request: true` (ADR-0227). These routes read no cookie, so `message` uses `pl` (section 8).
 - A passive request of section 7.2 is an exception to the first rule. When it fails in the error layer, it gets `204`, so the status part keeps its content and its render time (ADR-0227).
 - A panic that the inner panic layer catches also gives `204` to a passive request (`reliability.md` 2.4 rule 3). `E-WEB-004` keeps `HX-Redirect: /login` for a passive request.
+- `E-IDN-007` gives `204` with `HX-Redirect: /me/password` to a passive request. The vendored HTMX 2 reads that header before the status, so the browser loads the password form (ADR-0228).
+- That answer has no body, no `Location` header, and no other `HX-*` header. It has no `Set-Cookie` header, because the session stays valid (ADR-0228).
 - The answer of the backstop of section 5.1 is the one exception to these rules (ADR-0057 (e)).
 
 ### 5.4 Success answer after a failed read
@@ -882,7 +884,7 @@ The values of this section are in `reliability.md` section 7.11.
 - Hash: Argon2id, `m = 19 MiB`, `t = 2`, `p = 1`. The hash is never logged.
 - Password policy: 12 to 128 characters, no composition rule, and not present in the local breached-password list shipped with the image. Assumption A23.
 - One-time password: `CreateUser` and `ResetPassword` generate a random password that meets the policy. The page shows it once. The command sets `must_change_password`, except for an `ExportClient` account (section 7.7). No request field carries a password for another user.
-- `must_change_password`: a session of a user with the flag can open only `GET /me/password`, `POST /me/password`, `POST /logout`, and `POST /lang`. Every other route returns `303` to `/me/password`. `GET /static/*` is outside this gate, because it needs no session (section 2.1). `GET /login` and `POST /login` are also outside this gate, because they do not authenticate the session cookie (requirement `NoSession`), so the gate sees no session. `POST /login` reads the cookie only to delete that session row (section 7.3). A user with the flag can log in again, for example as a different user (ADR-0134).
+- `must_change_password`: a session of a user with the flag can open only `GET /me/password`, `POST /me/password`, `POST /logout`, and `POST /lang`. Every other route returns `303` to `/me/password`. A passive request of section 7.2 gets the answer of section 5.3 instead (ADR-0228). `GET /static/*` is outside this gate, because it needs no session (section 2.1). `GET /login` and `POST /login` are also outside this gate, because they do not authenticate the session cookie (requirement `NoSession`), so the gate sees no session. `POST /login` reads the cookie only to delete that session row (section 7.3). A user with the flag can log in again, for example as a different user (ADR-0134).
 
 ### 7.5 Account state
 
