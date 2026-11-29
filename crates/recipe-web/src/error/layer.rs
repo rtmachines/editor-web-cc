@@ -63,7 +63,8 @@ fn passive_answer(error: &WebError, ctx: &ErrorContext<'_>) -> Response {
 /// the inner panic layer caught gets the same answer as `WebError::Internal`.
 ///
 /// A passive request, the poll of the link panel, is the one exception (`passive_answer`). It gets
-/// `204`, or `204` with `HX-Redirect` for `E-WEB-004` and `E-IDN-007` (ADR-0228).
+/// `204`. `E-WEB-004` keeps its `401` with `HX-Redirect: /login`, and `E-IDN-007` gets `204` with
+/// `HX-Redirect: /me/password` (ADR-0228).
 pub(crate) async fn render_errors(
     State((state, routes)): State<(WebState, Arc<AccessTable>)>,
     request: Request,
