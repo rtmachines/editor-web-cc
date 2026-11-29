@@ -75,4 +75,6 @@ pub(crate) async fn gates(
 }
 
 #[cfg(test)]
+mod link_read_only_tests;
+#[cfg(test)]
 mod tests;

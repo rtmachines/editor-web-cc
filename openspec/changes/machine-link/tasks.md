@@ -407,7 +407,7 @@ Marks: `[opus]` is new normative text (Opus). `[sonnet]` is a Sonnet task. `[mec
   - Red test: a result hash of 63 digits or with `G` gives `422` with `$.content_sha256` and stores nothing. A trigger code `E-LNK-035` gives `422`.
   - Red test: the XSS payload corpus in an extra field gives `422` with no echo in the answer and the log.
   - Check: `cargo test -p recipe-web --all-features --locked adapter_result`.
-- [ ] 7.9 (recipe-web) [sonnet] Add the read-only rules of D9 to the gate layer.
+- [x] 7.9 (recipe-web) [sonnet] Add the read-only rules of D9 to the gate layer.
   - Red test: in read-only mode, a claim gives `503 E-WEB-006` as JSON, and the hash counter of the Basic check stays at 0.
   - Red test: the three person commands give `503 E-WEB-006`. The report with its lease and the result apply.
   - Check: `cargo test -p recipe-web --all-features --locked gates`.
