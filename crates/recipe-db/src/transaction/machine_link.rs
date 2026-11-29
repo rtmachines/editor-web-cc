@@ -1,9 +1,10 @@
 //! Adapters of the load request ports (tasks 3.1 and 5.4 to 5.9 of `machine-link`).
 //!
-//! The methods of tasks 5.4 to 5.6 live in `requests`. The other methods return a storage error until the
-//! task that its doc line names writes the SQL.
+//! The methods of tasks 5.4 to 5.6 live in `requests`. The method of task 5.7 lives in `results`.
+//! The other methods return a storage error until the task that its doc line names writes the SQL.
 
 mod requests;
+mod results;
 mod rows;
 
 use std::time::Duration;
@@ -114,14 +115,13 @@ impl LoadRequestRepository for PgTransaction {
         requests::release(&mut self.tx, id, by).await
     }
 
-    /// Placeholder until task 5.7.
     async fn record_result(
         &mut self,
-        _id: LoadRequestId,
-        _received: &LoadResultBody,
-        _stored: &StoredOutcome,
+        id: LoadRequestId,
+        received: &LoadResultBody,
+        stored: &StoredOutcome,
     ) -> Result<RowImage, StorageError> {
-        Err(not_written("5.7"))
+        results::record(&mut self.tx, id, received, stored).await
     }
 }
 

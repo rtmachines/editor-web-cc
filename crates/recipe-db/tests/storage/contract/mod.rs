@@ -33,6 +33,7 @@ mod images;
 mod load_request_claim;
 mod load_request_person;
 mod load_request_request;
+mod load_request_result;
 mod locks;
 mod machine;
 mod machine_encoding;

@@ -285,7 +285,7 @@ Marks: `[opus]` is new normative text (Opus). `[sonnet]` is a Sonnet task. `[mec
   - Red test: the operation fails at its audit insert and leaves no partial write. A claim waits for a parallel `RetireVersion` and then sees the new state.
   - Red test: a claim that starts 0.5 seconds before the claim deadline and waits on a lock until 0.5 seconds after it stores `claimed`. The wait stays below `db.lock_timeout`.
   - Check: `cargo test -p recipe-db --all-features --locked load_request_store_claim`.
-- [ ] 5.7 (recipe-db) [sonnet] Implement the store of `ReportLoadResult`, with the lock of D7 and the received body of D6.
+- [x] 5.7 (recipe-db) [sonnet] Implement the store of `ReportLoadResult`, with the lock of D7 and the received body of D6.
   - Red test: the operation fails at its audit insert and leaves no partial write. The row keeps the parsed received body next to the stored outcome.
   - Red test: a result does not wait for a held `machine` lock, because it takes none.
   - Check: `cargo test -p recipe-db --all-features --locked load_request_store_result`.
