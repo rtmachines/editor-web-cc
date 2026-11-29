@@ -136,6 +136,7 @@ async fn request_recipe_load_checks_the_permission_before_any_read() {
     assert!(matches!(result, Err(AppError::Forbidden { .. })));
     assert_eq!(fixture.store.journal().len(), own_lines);
     assert!(rows(&fixture).is_empty());
+    assert!(audit_actions(&fixture).is_empty());
 }
 
 #[tokio::test]
