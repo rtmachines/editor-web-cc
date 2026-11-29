@@ -411,7 +411,7 @@ Marks: `[opus]` is new normative text (Opus). `[sonnet]` is a Sonnet task. `[mec
   - Red test: in read-only mode, a claim gives `503 E-WEB-006` as JSON, and the hash counter of the Basic check stays at 0.
   - Red test: the three person commands give `503 E-WEB-006`. The report with its lease and the result apply.
   - Check: `cargo test -p recipe-web --all-features --locked gates`.
-- [ ] 7.10 (recipe-web) [sonnet] Wire the in-memory adapters of the link into `examples/dev_server.rs`, with one seeded machine and an adapter account.
+- [x] 7.10 (recipe-web) [sonnet] Wire the in-memory adapters of the link into `examples/dev_server.rs`, with one seeded machine and an adapter account.
   - Red test: the dev server test finds the seeded machine `M12` and the adapter account `plc-m12` in the in-memory stores. It fails before the seed exists.
   - Check: `cargo test -p recipe-web --all-features --locked dev_server`.
 - [ ] 7.11 (recipe-web) [sonnet] Add the passive request of D10 to the session layer, with the passive method of the session port.
