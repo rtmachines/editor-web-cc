@@ -38,6 +38,8 @@ pub(super) const DANGER: &str = "<details class=\"danger\">";
 /// The page may hold one form: the compare form, which uses `GET`. It must not hold an HTMX
 /// attribute that sends a mutating request. The check also catches a form without `method`.
 pub(super) fn assert_no_action_form(main: &str) {
+    let main = without_load_form(main);
+    let main = main.as_str();
     assert!(main.matches("<form").count() <= 1, "{main}");
     if let Some((_before, rest)) = main.split_once("<form") {
         let tag = rest.split('>').next().unwrap();
@@ -54,6 +56,20 @@ pub(super) fn assert_no_action_form(main: &str) {
     for attribute in ["hx-post", "hx-put", "hx-patch", "hx-delete"] {
         assert!(!main.contains(attribute), "{attribute}: {main}");
     }
+}
+
+/// Return `main` without the load form of task 7.16.
+///
+/// The load form is the one action that a role without the approve, retire, and discard
+/// permissions can hold on an approved version. Its own tests check it (`load_form_tests`).
+fn without_load_form(main: &str) -> String {
+    let Some((before, rest)) = main.split_once("<div id=\"version-load\"><form") else {
+        return main.to_owned();
+    };
+    let after = rest
+        .split_once("</form></div>")
+        .map_or("", |(_form, tail)| tail);
+    format!("{before}{after}")
 }
 
 /// Return the markup of the form that starts with `tag`, up to `</form>`.

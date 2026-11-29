@@ -147,6 +147,10 @@ pub(crate) fn sweep_pages() -> Vec<(&'static str, String)> {
             "/recipes/R-100/versions/3".to_owned(),
         ),
         (
+            "/recipes/{ref}/versions/{n}",
+            "/recipes/R-100/versions/2".to_owned(),
+        ),
+        (
             "/recipes/{ref}/versions/{n}/approve",
             "/recipes/R-100/versions/3/approve".to_owned(),
         ),

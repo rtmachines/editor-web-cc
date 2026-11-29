@@ -110,7 +110,12 @@ const UNLABELLED_TYPES: [&str; 5] = ["hidden", "submit", "button", "reset", "ima
 /// The attributes whose value is a URL, for the count of the URL test.
 const URL_ATTRIBUTES: [&str; 2] = ["href", "action"];
 /// The `hx-target` literals that the swept pages hold.
-const TARGETS: [&str; 3] = ["#content", "#parameter-form", "#recipe-name"];
+const TARGETS: [&str; 4] = [
+    "#content",
+    "#parameter-form",
+    "#recipe-name",
+    "#version-load",
+];
 /// The `hx-*` literals that the swept pages hold.
 ///
 /// `assert_literal` of the recipe sweep decides which literal is valid. The sweep also asserts that

@@ -437,7 +437,7 @@ Marks: `[opus]` is new normative text (Opus). `[sonnet]` is a Sonnet task. `[mec
   - Red test: a browser case sends a poll answer `502` with `HX-Retarget: #error-panel`, as the proxy does. The status part, `#error-panel`, and `#toast` do not change.
   - Red test: a browser case aborts a poll with a network error. The page shows no `E-WEB-015`. Both cases fail before the change.
   - Check: `cargo test -p recipe-web --all-features --locked static_scripts` and `cd e2e && npm ci && npm test -- request-state-passive`.
-- [ ] 7.16 (recipe-web) [sonnet] Add the load form of the version page with the field `load_request_id` (D10).
+- [x] 7.16 (recipe-web) [sonnet] Add the load form of the version page with the field `load_request_id` (D10).
   - Red test: the form only on a loadable `Approved` version of a live machine. No form on an archived machine and on a version with `loadable = false`. A `Utf8` machine gets the notice.
   - Red test: a template test requires `hx-sync`, no `hx-disabled-elt`, `hx-target="#version-load"`, and `hx-swap="outerHTML"`.
   - Check: `cargo test -p recipe-web --all-features --locked load_form`.

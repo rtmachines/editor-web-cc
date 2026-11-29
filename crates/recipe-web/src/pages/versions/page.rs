@@ -20,6 +20,7 @@ use recipe_domain::recipe::{ParameterKey, ReferenceNumber, VersionState};
 use serde::Deserialize;
 
 use super::actions::{VersionActions, version_actions};
+use super::load_form::{LoadPart, load_part};
 use super::outdated::{OutdatedList, version_list};
 use super::parameter_table::ParameterTable;
 use super::path_version;
@@ -84,6 +85,8 @@ struct VersionPage<'a> {
     /// True after the last page. The page then holds no `#parameter-rows` for the form to target.
     after_end: bool,
     actions: VersionActions,
+    /// The load form or the notice of a `Utf8` machine, or `None` (ADR-0227 (bj)).
+    load: Option<LoadPart>,
 }
 
 /// Return the address of the form of a new parameter, or `None` when the page shows no link.
@@ -187,6 +190,7 @@ impl<'a> VersionPage<'a> {
             after_end,
             add_href: add_href(request, view, &base, list)?,
             actions: version_actions(t, request, view)?,
+            load: load_part(t, request, view)?,
             layout,
         })
     }

@@ -22,6 +22,7 @@ mod actions;
 mod compare;
 mod form;
 mod list;
+mod load_form;
 mod outdated;
 pub(crate) mod page;
 pub(crate) mod parameter_table;
@@ -164,6 +165,8 @@ mod large_tests;
 mod layout_tests;
 #[cfg(test)]
 mod list_tests;
+#[cfg(test)]
+mod load_form_tests;
 #[cfg(test)]
 mod outdated_tests;
 #[cfg(test)]
