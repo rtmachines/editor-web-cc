@@ -30,7 +30,7 @@ const ROLES: [Role; 4] = [
 /// One row per operation of `api.md` section 3.3, in the order of `Operation::ALL`.
 ///
 /// The columns are Administrator, ProcessEngineer, Operator, and ExportClient.
-const MATRIX: [(Operation, [Access; 4]); 75] = [
+const MATRIX: [(Operation, [Access; 4]); 76] = [
     (Operation::CreateMachine, [Allowed, Allowed, Denied, Denied]),
     (Operation::RenameMachine, [Allowed, Allowed, Denied, Denied]),
     (
@@ -196,6 +196,10 @@ const MATRIX: [(Operation, [Access; 4]); 75] = [
         Operation::GetMachineLink,
         [Allowed, Allowed, Allowed, Denied],
     ),
+    (
+        Operation::ReportMachineState,
+        [Allowed, Denied, Denied, Allowed],
+    ),
 ];
 
 /// The purposes of the form queries and the permission of each one, copied from ADR-0046 (c).
@@ -320,12 +324,13 @@ const STOPPED_IN_READ_ONLY: [Operation; 33] = [
 ];
 
 /// The commands that still run in read-only mode.
-const RUNS_IN_READ_ONLY: [Operation; 5] = [
+const RUNS_IN_READ_ONLY: [Operation; 6] = [
     Operation::Login,
     Operation::Logout,
     Operation::ExportApprovedVersion,
     Operation::ExportVersionByNumber,
     Operation::ExportPlcConnection,
+    Operation::ReportMachineState,
 ];
 
 /// Return true when `result` and the number of events match the expected access.

@@ -10,6 +10,7 @@ use recipe_domain::audit::RequestId;
 use recipe_domain::error_codes::ErrorCode;
 use recipe_domain::export::ExportError;
 use recipe_domain::identity::IdentityError;
+use recipe_domain::machine_link::LinkError;
 use recipe_domain::plant::LeafPath;
 use recipe_domain::recipe::{ParameterTag, RecipeError};
 
@@ -165,6 +166,7 @@ fn app_args(args: &mut FluentArgs<'static>, error: &AppError, ctx: &ErrorContext
             args.set("stage", task_stage_text(bundles, ctx.lang, *stage));
         }
         AppError::Identity(identity) => identity_args(args, identity, ctx),
+        AppError::Link(link) => link_args(args, link),
         AppError::Export(export) => export_args(args, export),
         AppError::Plant(plant) => plant_args(args, plant, bundles, ctx.lang),
         AppError::ConcurrentEdit {
@@ -181,6 +183,18 @@ fn app_args(args: &mut FluentArgs<'static>, error: &AppError, ctx: &ErrorContext
                 args.set(name, arg.text(bundles, ctx.lang));
             }
         }
+        _other => {}
+    }
+}
+
+/// Add the arguments of an error of the Machine Link context.
+///
+/// The placeholder `{machine}` of `reliability.md` section 1.2 gets the code of the machine.
+fn link_args(args: &mut FluentArgs<'static>, error: &LinkError) {
+    match error {
+        LinkError::NoFreshReport { machine }
+        | LinkError::MachineNotReady { machine }
+        | LinkError::LoadRequestActive { machine } => args.set("machine", machine.to_string()),
         _other => {}
     }
 }

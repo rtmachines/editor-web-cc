@@ -14,6 +14,11 @@ use recipe_domain::timestamp::Timestamp;
 
 use crate::error::StorageError;
 
+/// Default of `machine_link.stale_after` in seconds (`reliability.md` section 7.11).
+const DEFAULT_STALE_AFTER_SECONDS: u64 = 30;
+/// Default of `machine_link.result_timeout` in seconds (`reliability.md` section 7.11).
+const DEFAULT_RESULT_TIMEOUT_SECONDS: u64 = 120;
+
 /// The two settings that `MachineLinkStore::record` applies (`reliability.md` section 7.11).
 ///
 /// The type solves one problem: the run rule needs `machine_link.stale_after` and the lease needs
@@ -24,6 +29,16 @@ pub struct LinkPolicy {
     pub stale_after: Duration,
     /// The time that a lease adds to `now()` (`machine_link.result_timeout`).
     pub result_timeout: Duration,
+}
+
+impl Default for LinkPolicy {
+    /// Return the values of `reliability.md` section 7.11.
+    fn default() -> Self {
+        Self {
+            stale_after: Duration::from_secs(DEFAULT_STALE_AFTER_SECONDS),
+            result_timeout: Duration::from_secs(DEFAULT_RESULT_TIMEOUT_SECONDS),
+        }
+    }
 }
 
 /// The recipe that an adapter reports as loaded on a machine.

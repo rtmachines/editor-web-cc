@@ -318,7 +318,7 @@ Marks: `[opus]` is new normative text (Opus). `[sonnet]` is a Sonnet task. `[mec
 - [x] 6.2 (recipe-app) [sonnet] Implement the query `GetMachineLink` with `RecipeView` as its first statement and the effective states of D5 and D6.
   - Red test: a role without `RecipeView` gets `Forbidden` before a read. A row exactly `stale_after` old gives `no_link`. A `claimed` request after its deadline gives `unknown`.
   - Check: `cargo test -p recipe-app --all-features --locked get_machine_link`.
-- [ ] 6.3 (recipe-app) [sonnet] Implement `ReportMachineState` with the entry results of D4.
+- [x] 6.3 (recipe-app) [sonnet] Implement `ReportMachineState` with the entry results of D4.
   - Red test: permission first, an unknown code, an archived machine, a stale `seq`, a second run, and the fields `pending`, `claimed`, and `claim_lost`.
   - Red test: an old process names a `released` request after a new claim. Its entry gets `claim_lost`, and the new claim keeps its deadline.
   - Red test: an old run names a `released` request while the row of the new run is fresh. Its entry gets `E-LNK-016` and `claim_lost`, and the stored row does not change. An entry with `E-LNK-012` also holds `claim_lost`. An entry with `E-PLT-010` holds none.

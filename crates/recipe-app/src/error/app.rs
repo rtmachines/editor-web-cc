@@ -8,6 +8,7 @@ use std::fmt;
 use recipe_domain::error_codes::ErrorCode;
 use recipe_domain::export::ExportError;
 use recipe_domain::identity::IdentityError;
+use recipe_domain::machine_link::LinkError;
 use recipe_domain::plant::{MachineCode, PlantError, PlantErrors};
 use recipe_domain::recipe::{DraftError, RecipeError, RecipeErrors, ReferenceNumber};
 
@@ -104,6 +105,9 @@ pub enum AppError {
     /// An error of the Identity and Access context.
     #[error(transparent)]
     Identity(#[from] IdentityError),
+    /// An error of the Machine Link context.
+    #[error(transparent)]
+    Link(#[from] LinkError),
     /// The role does not permit the operation (`E-WEB-002`).
     #[error("Your role does not permit the operation {operation}.")]
     Forbidden {
@@ -199,6 +203,7 @@ impl AppError {
             Self::Recipes(errors) => errors.code(),
             Self::Export(error) => error.code(),
             Self::Identity(error) => error.code(),
+            Self::Link(error) => error.code(),
             Self::Forbidden { .. } => ErrorCode::WEB_002,
             Self::Unauthenticated => ErrorCode::WEB_004,
             Self::NotFound { .. } => ErrorCode::WEB_005,
