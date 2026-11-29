@@ -5,7 +5,7 @@
 //! and on `Database` with the same assertions. The cases in `postgres_only` check the row locks,
 //! the audit rollback, and the races, and run on `Database` only.
 
-mod fixtures;
+pub(super) mod fixtures;
 mod postgres_only;
 
 use recipe_app::error::StorageError;

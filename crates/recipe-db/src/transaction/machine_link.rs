@@ -1,6 +1,6 @@
 //! Adapters of the load request ports (tasks 3.1 and 5.4 to 5.9 of `machine-link`).
 //!
-//! The methods of task 5.4 live in `requests`. The other methods return a storage error until the
+//! The methods of tasks 5.4 and 5.5 live in `requests`. The other methods return a storage error until the
 //! task that its doc line names writes the SQL.
 
 mod requests;
@@ -64,12 +64,11 @@ impl LoadRequestRepository for PgTransaction {
         requests::lock_active(&mut self.tx, machine).await
     }
 
-    /// Placeholder until task 5.5.
     async fn lock_request(
         &mut self,
-        _id: LoadRequestId,
+        id: LoadRequestId,
     ) -> Result<Option<Locked<LoadRequestRow>>, StorageError> {
-        Err(not_written("5.5"))
+        requests::lock_one(&mut self.tx, id).await
     }
 
     /// Placeholder until task 5.6.
@@ -80,12 +79,11 @@ impl LoadRequestRepository for PgTransaction {
         Err(not_written("5.6"))
     }
 
-    /// Placeholder until task 5.5.
     async fn active_request(
         &mut self,
-        _machine: MachineId,
+        machine: MachineId,
     ) -> Result<Option<LoadRequestRow>, StorageError> {
-        Err(not_written("5.5"))
+        requests::active(&mut self.tx, machine).await
     }
 
     async fn insert_request(&mut self, new: &NewLoadRequest) -> Result<InsertedLoad, StorageError> {
@@ -96,9 +94,8 @@ impl LoadRequestRepository for PgTransaction {
         requests::expire(&mut self.tx, id).await
     }
 
-    /// Placeholder until task 5.5.
-    async fn cancel_request(&mut self, _id: LoadRequestId) -> Result<RowImage, StorageError> {
-        Err(not_written("5.5"))
+    async fn cancel_request(&mut self, id: LoadRequestId) -> Result<RowImage, StorageError> {
+        requests::cancel(&mut self.tx, id).await
     }
 
     /// Placeholder until task 5.6.
@@ -111,13 +108,12 @@ impl LoadRequestRepository for PgTransaction {
         Err(not_written("5.6"))
     }
 
-    /// Placeholder until task 5.5.
     async fn release_request(
         &mut self,
-        _id: LoadRequestId,
-        _by: UserId,
+        id: LoadRequestId,
+        by: UserId,
     ) -> Result<RowImage, StorageError> {
-        Err(not_written("5.5"))
+        requests::release(&mut self.tx, id, by).await
     }
 
     /// Placeholder until task 5.7.

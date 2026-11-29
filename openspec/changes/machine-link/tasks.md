@@ -277,7 +277,7 @@ Marks: `[opus]` is new normative text (Opus). `[sonnet]` is a Sonnet task. `[mec
   - Red test: the operation fails at its audit insert and leaves no partial write (`reliability.md` §6).
   - Red test: two parallel inserts with one id for one machine give one row. For two machines, they give one row, `E-LNK-018`, and one `RecipeLoadRequested` entry.
   - Check: `cargo test -p recipe-db --all-features --locked load_request_store_request`.
-- [ ] 5.5 (recipe-db) [sonnet] Implement the store of `CancelRecipeLoad` and `ReleaseRecipeLoad`, with the locks of D7 and the columns `released_at` and `released_by`.
+- [x] 5.5 (recipe-db) [sonnet] Implement the store of `CancelRecipeLoad` and `ReleaseRecipeLoad`, with the locks of D7 and the columns `released_at` and `released_by`.
   - Red test: each operation fails at its audit insert and leaves no partial write. A cancel and a claim on two connections change the row once.
   - Red test: a late result after a release keeps `released_at` and `released_by`.
   - Check: `cargo test -p recipe-db --all-features --locked load_request_store_person`.

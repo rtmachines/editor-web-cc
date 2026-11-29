@@ -1,4 +1,4 @@
-//! The statements of the load request store (task 5.4, `data-model.md` sections 3.20 and 6, design D7).
+//! The statements of the load request store (tasks 5.4 and 5.5, `data-model.md` sections 3.20 and 6, design D7).
 //!
 //! Each statement runs on the connection of the open transaction. A row image comes from
 //! `to_jsonb` of the row, so it holds every column, as `data-model.md` section 10 says.
@@ -44,6 +44,20 @@ const LOCK_ACTIVE: &str = concat!(
      WHERE machine_id = $1 AND state IN ('pending', 'claimed') FOR UPDATE"
 );
 
+/// One request by id, locked `FOR UPDATE`, in any stored state.
+const LOCK_REQUEST: &str = concat!(
+    "SELECT ",
+    columns!(),
+    ", to_jsonb(r) AS image FROM load_request r WHERE id = $1 FOR UPDATE"
+);
+
+/// The request of a machine in the stored state `pending` or `claimed`, without a lock.
+const ACTIVE: &str = concat!(
+    "SELECT ",
+    columns!(),
+    " FROM load_request WHERE machine_id = $1 AND state IN ('pending', 'claimed')"
+);
+
 /// The insert of a new request. The time of the transaction gives `requested_at`, and
 /// `claim_deadline` adds `claim_timeout` in whole microseconds. A known `id` inserts nothing.
 const INSERT: &str = concat!(
@@ -58,6 +72,16 @@ const INSERT: &str = concat!(
 /// The move of a request to `expired`. The trigger `load_request_transition` checks the old state.
 const EXPIRE: &str = "\
 UPDATE load_request SET state = 'expired', ended_at = now() WHERE id = $1 \
+RETURNING to_jsonb(load_request)";
+
+/// The move of a request to `cancelled`. The trigger `load_request_transition` checks the old state.
+const CANCEL: &str = "\
+UPDATE load_request SET state = 'cancelled', ended_at = now() WHERE id = $1 \
+RETURNING to_jsonb(load_request)";
+
+/// The move of a request to `released`. The time of the transaction gives `released_at`.
+const RELEASE: &str = "\
+UPDATE load_request SET state = 'released', released_by = $2, released_at = now() WHERE id = $1 \
 RETURNING to_jsonb(load_request)";
 
 /// A request by id, without a lock.
@@ -146,6 +170,18 @@ pub(super) async fn lock_recipe_key_share(
     Ok(found.is_some())
 }
 
+/// Build the locked request of a statement that returns the row and its image.
+fn locked(record: Option<ImageRecord>) -> Result<Option<Locked<LoadRequestRow>>, StorageError> {
+    record
+        .map(|found| {
+            Ok(Locked {
+                state: found.record.into_row()?,
+                before: RowImage::new(found.image),
+            })
+        })
+        .transpose()
+}
+
 /// Take `load_request FOR UPDATE` for the active request of a machine.
 pub(super) async fn lock_active(
     connection: &mut PgConnection,
@@ -156,13 +192,33 @@ pub(super) async fn lock_active(
         .fetch_optional(connection)
         .await
         .map_err(map_error)?;
-    record
-        .map(|found| {
-            Ok(Locked {
-                state: found.record.into_row()?,
-                before: RowImage::new(found.image),
-            })
-        })
+    locked(record)
+}
+
+/// Take `load_request FOR UPDATE` for one request in any stored state.
+pub(super) async fn lock_one(
+    connection: &mut PgConnection,
+    id: LoadRequestId,
+) -> Result<Option<Locked<LoadRequestRow>>, StorageError> {
+    let record = sqlx::query_as::<_, ImageRecord>(LOCK_REQUEST)
+        .bind(*id.as_uuid())
+        .fetch_optional(connection)
+        .await
+        .map_err(map_error)?;
+    locked(record)
+}
+
+/// Read the active request of a machine without a lock.
+pub(super) async fn active(
+    connection: &mut PgConnection,
+    machine: MachineId,
+) -> Result<Option<LoadRequestRow>, StorageError> {
+    sqlx::query_as::<_, RequestRecord>(ACTIVE)
+        .bind(*machine.as_uuid())
+        .fetch_optional(connection)
+        .await
+        .map_err(map_error)?
+        .map(RequestRecord::into_row)
         .transpose()
 }
 
@@ -216,8 +272,35 @@ pub(super) async fn expire(
     connection: &mut PgConnection,
     id: LoadRequestId,
 ) -> Result<RowImage, StorageError> {
-    let image: Option<Value> = sqlx::query_scalar(EXPIRE)
+    image_of(sqlx::query_scalar(EXPIRE).bind(*id.as_uuid()), connection).await
+}
+
+/// Move a request to `cancelled` and set `ended_at`.
+pub(super) async fn cancel(
+    connection: &mut PgConnection,
+    id: LoadRequestId,
+) -> Result<RowImage, StorageError> {
+    image_of(sqlx::query_scalar(CANCEL).bind(*id.as_uuid()), connection).await
+}
+
+/// Move a request to `released` and set `released_by` and `released_at`.
+pub(super) async fn release(
+    connection: &mut PgConnection,
+    id: LoadRequestId,
+    by: UserId,
+) -> Result<RowImage, StorageError> {
+    let statement = sqlx::query_scalar(RELEASE)
         .bind(*id.as_uuid())
+        .bind(*by.as_uuid());
+    image_of(statement, connection).await
+}
+
+/// Run an `UPDATE ... RETURNING to_jsonb(...)` and return the image after the change.
+async fn image_of(
+    statement: sqlx::query::QueryScalar<'_, sqlx::Postgres, Value, sqlx::postgres::PgArguments>,
+    connection: &mut PgConnection,
+) -> Result<RowImage, StorageError> {
+    let image = statement
         .fetch_optional(connection)
         .await
         .map_err(map_error)?;
@@ -241,6 +324,8 @@ mod tests {
         ] {
             assert!(BY_ID.contains(column), "{column}");
             assert!(LOCK_ACTIVE.contains(column), "{column}");
+            assert!(LOCK_REQUEST.contains(column), "{column}");
+            assert!(ACTIVE.contains(column), "{column}");
             assert!(INSERT.contains(column), "{column}");
         }
     }
