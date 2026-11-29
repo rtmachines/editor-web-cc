@@ -519,7 +519,7 @@ pub(super) fn session_redirect(shown: ErrorCode, htmx: bool, secure: bool) -> Op
 ///
 /// The function solves one problem: the poll of the link panel must not stop its updates without a
 /// reason, and `303` does not reach the client of an HTMX request. The answer is `204` with
-/// `HX-Redirect: /me/password` and no body, so HTMX loads the password form (ADR-0228 (a) to (c)).
+/// `HX-Redirect: /me/password` and no body, so HTMX loads the password form (ADR-0228 (a) and (b)).
 pub(super) fn password_redirect() -> Response {
     let mut response = StatusCode::NO_CONTENT.into_response();
     response
