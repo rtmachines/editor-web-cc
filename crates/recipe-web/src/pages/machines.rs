@@ -188,6 +188,8 @@ mod link_actions_part_tests;
 #[cfg(test)]
 mod link_actions_routes_tests;
 #[cfg(test)]
+mod link_panel_badge_tests;
+#[cfg(test)]
 mod list_tests;
 #[cfg(test)]
 mod machine_connection_tests;

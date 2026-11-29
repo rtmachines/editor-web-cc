@@ -15,6 +15,7 @@
  * Diff: .badge-diff-limit .badge-diff-changed .badge-diff-added .badge-diff-removed .diff-summary .diff-section .diff-limits .diff-value .diff-none
  * Formatted JSON and cursor pager: .json .pager-end
  * Multi-line text: .text-lines
+ * Machine link: .badge-link-state-ready-for-changeover .badge-link-state-running .badge-load-state-succeeded .badge-link-loaded-approved .badge-link-state-no-link .badge-link-state-stopped .badge-load-state-cancelled .badge-load-state-expired .badge-load-state-released .badge-load-state-unknown .badge-link-loaded-other .badge-link-loaded-unknown .badge-link-state-fault .badge-load-state-failed .badge-load-state-pending .badge-load-state-claimed
  */
 
 /* Table, empty state */
@@ -151,6 +152,53 @@ tbody tr:hover {
   background: var(--color-success-bg);
   color: var(--color-success-fg);
   border-color: var(--color-success-edge);
+}
+
+/*
+ * Machine link (design-system.md 9 and 10.15). Each state of the link panel has the class of its word
+ * key. The class uses the three tokens of the row of its state, so a state shows a color, an icon,
+ * and a word together.
+ */
+
+.badge-link-state-ready-for-changeover,
+.badge-link-state-running,
+.badge-load-state-succeeded,
+.badge-link-loaded-approved {
+  background: var(--color-success-bg);
+  color: var(--color-success-fg);
+  border-color: var(--color-success-edge);
+}
+
+.badge-link-state-no-link,
+.badge-link-state-stopped,
+.badge-load-state-cancelled,
+.badge-load-state-expired,
+.badge-load-state-released {
+  background: var(--color-retired-bg);
+  color: var(--color-retired-fg);
+  border-color: var(--color-retired-edge);
+}
+
+.badge-load-state-unknown,
+.badge-link-loaded-other,
+.badge-link-loaded-unknown {
+  background: var(--color-warning-bg);
+  color: var(--color-warning-fg);
+  border-color: var(--color-warning-edge);
+}
+
+.badge-link-state-fault,
+.badge-load-state-failed {
+  background: var(--color-error-bg);
+  color: var(--color-error-fg);
+  border-color: var(--color-error-edge);
+}
+
+.badge-load-state-pending,
+.badge-load-state-claimed {
+  background: var(--color-info-bg);
+  color: var(--color-info-fg);
+  border-color: var(--color-info-edge);
 }
 
 /* Alert, field lines, toast */
