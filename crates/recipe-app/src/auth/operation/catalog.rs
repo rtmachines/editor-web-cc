@@ -223,8 +223,8 @@ operation_catalog! {
     GetPlcConnectionForm => { name: "GetPlcConnectionForm", command: false, requires: Requirement::Permission(Permission::MachineManage) },
     /// Query `GetMachineLink`.
     GetMachineLink => { name: "GetMachineLink", command: false, requires: Requirement::Permission(Permission::RecipeView) },
-    /// Adapter report `ReportMachineState`. It writes no audit entry and runs in read-only mode.
-    ReportMachineState => { name: "ReportMachineState", command: true, requires: Requirement::Permission(Permission::MachineLinkReport) },
+    /// Adapter report `ReportMachineState`. It is not a command (ADR-0227 (w)). It writes no audit entry.
+    ReportMachineState => { name: "ReportMachineState", command: false, requires: Requirement::Permission(Permission::MachineLinkReport) },
     /// Command `RequestRecipeLoad`.
     RequestRecipeLoad => { name: "RequestRecipeLoad", command: true, requires: Requirement::Permission(Permission::RecipeLoadRequest) },
     /// Command `CancelRecipeLoad`.
