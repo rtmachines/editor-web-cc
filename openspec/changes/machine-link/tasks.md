@@ -418,7 +418,7 @@ Marks: `[opus]` is new normative text (Opus). `[sonnet]` is a Sonnet task. `[mec
   - Red test: with a test clock, a session with only passive requests ends after `session.idle_timeout` and gets `HX-Redirect: /login`. A request that is not passive renews the session.
   - Red test: a form `POST` and a `GET` of another route with both headers renew the session.
   - Check: `cargo test -p recipe-web --all-features --locked passive_request`.
-- [ ] 7.12 (recipe-web) [sonnet] Add the status part of the link panel to the machine page.
+- [x] 7.12 (recipe-web) [sonnet] Add the status part of the link panel to the machine page.
   - Red test: the panel states of the `web-ui` delta, no state by color alone, and the hidden input `machine_id`.
   - Red test: a template test requires a literal in each `hx-*` attribute and `every 5s` equal to `ui.link_poll_interval`. An archived machine page has no panel.
   - Check: `cargo test -p recipe-web --all-features --locked machine_link_panel`.

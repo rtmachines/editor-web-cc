@@ -20,6 +20,7 @@ mod connection_save;
 mod data_block_commands;
 mod data_block_form;
 mod form;
+mod link_panel;
 mod list;
 mod page;
 mod string_encoding_commands;
@@ -166,6 +167,8 @@ mod list_tests;
 mod machine_connection_tests;
 #[cfg(test)]
 mod machine_data_block_tests;
+#[cfg(test)]
+mod machine_link_panel_tests;
 #[cfg(test)]
 mod machine_string_encoding_tests;
 #[cfg(test)]

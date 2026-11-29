@@ -1,0 +1,188 @@
+//! The status part of the link panel of the machine page (design D10, ADR-0227 (be) and (bf),
+//! `design-system.md` sections 9 and 10.15).
+//!
+//! The module solves one problem: the template of the status part must show each state as a badge
+//! with an icon and a word, and it must not build a text key or choose a color. The view model here
+//! maps each state to its word key, its icon, and its badge class with an exhaustive `match`. The
+//! template only prints the result, so no state shows by color alone.
+
+use recipe_app::machine_link::{EffectiveLoadRequest, LoadedComparison, MachineLinkStatus};
+use recipe_app::ports::LoadedRecipe;
+use recipe_domain::machine_link::{EffectiveLinkState, EffectiveLoadRequestState, MachineState};
+use recipe_domain::plant::MachineId;
+
+use crate::pages::render::instant;
+use crate::pages::texts::Texts;
+
+/// The look of one state: the tokens of its row in `design-system.md` section 9.
+///
+/// The type solves one problem: the badge classes of this sheet are named after the first state
+/// that used them. A tone names the tokens, and `class` maps the tone to the badge class that sets
+/// exactly those three tokens.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Tone {
+    /// `--color-success-*`.
+    Success,
+    /// `--color-retired-*`.
+    Retired,
+    /// `--color-warning-*`.
+    Warning,
+    /// `--color-error-*`.
+    Error,
+    /// `--color-info-*`.
+    Info,
+}
+
+impl Tone {
+    /// Return the class of the badge that uses the three tokens of the tone.
+    const fn class(self) -> &'static str {
+        match self {
+            Self::Success => "badge-active",
+            Self::Retired => "badge-retired",
+            Self::Warning => "badge-outdated",
+            Self::Error => "badge-diff-limit",
+            Self::Info => "badge-diff-changed",
+        }
+    }
+}
+
+/// One state of the panel as a badge: the class, the icon, and the word.
+///
+/// The type solves one problem: a state never shows by color alone, so the class, the icon, and
+/// the word always travel together.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct StateBadge {
+    pub(super) class: &'static str,
+    pub(super) icon: &'static str,
+    pub(super) word: String,
+}
+
+impl StateBadge {
+    /// Build the badge of a row of `design-system.md` section 9.
+    fn new(t: Texts<'_>, (key, icon, tone): (&'static str, &'static str, Tone)) -> Self {
+        Self {
+            class: tone.class(),
+            icon,
+            word: t.get(key),
+        }
+    }
+}
+
+/// Return the row of the effective link state in section 9: the word key, the icon, and the tone.
+const fn link_state_row(state: EffectiveLinkState) -> (&'static str, &'static str, Tone) {
+    match state {
+        EffectiveLinkState::NoLink => ("link-state-no-link", "user-inactive", Tone::Retired),
+        EffectiveLinkState::Reported(MachineState::ReadyForChangeover) => (
+            "link-state-ready-for-changeover",
+            "alert-success",
+            Tone::Success,
+        ),
+        EffectiveLinkState::Reported(MachineState::Running) => {
+            ("link-state-running", "status-approved", Tone::Success)
+        }
+        EffectiveLinkState::Reported(MachineState::Stopped) => {
+            ("link-state-stopped", "diff-limit", Tone::Retired)
+        }
+        EffectiveLinkState::Reported(MachineState::Fault) => {
+            ("link-state-fault", "alert-error", Tone::Error)
+        }
+    }
+}
+
+/// Return the row of the effective request state in section 9.
+const fn request_state_row(state: EffectiveLoadRequestState) -> (&'static str, &'static str, Tone) {
+    match state {
+        EffectiveLoadRequestState::Pending => ("load-state-pending", "alert-info", Tone::Info),
+        EffectiveLoadRequestState::Claimed => ("load-state-claimed", "alert-info", Tone::Info),
+        EffectiveLoadRequestState::Unknown => {
+            ("load-state-unknown", "alert-warning", Tone::Warning)
+        }
+        EffectiveLoadRequestState::Succeeded => {
+            ("load-state-succeeded", "alert-success", Tone::Success)
+        }
+        EffectiveLoadRequestState::Failed => ("load-state-failed", "alert-error", Tone::Error),
+        EffectiveLoadRequestState::Cancelled => {
+            ("load-state-cancelled", "user-inactive", Tone::Retired)
+        }
+        EffectiveLoadRequestState::Expired => {
+            ("load-state-expired", "user-inactive", Tone::Retired)
+        }
+        EffectiveLoadRequestState::Released => {
+            ("load-state-released", "user-inactive", Tone::Retired)
+        }
+    }
+}
+
+/// Return the row of the comparison of the loaded recipe in section 9.
+const fn loaded_row(comparison: LoadedComparison) -> (&'static str, &'static str, Tone) {
+    match comparison {
+        LoadedComparison::ApprovedVersion => {
+            ("link-loaded-approved", "status-approved", Tone::Success)
+        }
+        LoadedComparison::OtherVersion => ("link-loaded-other", "alert-warning", Tone::Warning),
+        LoadedComparison::UnknownRecipe => ("link-loaded-unknown", "alert-warning", Tone::Warning),
+    }
+}
+
+/// The loaded recipe that the adapter reports, with the badge of its comparison.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct LoadedView {
+    pub(super) reference: String,
+    pub(super) version: String,
+    pub(super) comparison: StateBadge,
+}
+
+/// The status part `#machine-link-panel` of one live machine.
+///
+/// The type solves one problem: the machine page and the answer to a poll show the same element,
+/// so one view model feeds one template. The type holds only text, so the template needs no
+/// bundle lookup and no state rule.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct LinkPanel {
+    pub(super) machine_id: String,
+    pub(super) state: StateBadge,
+    pub(super) last_report: Option<String>,
+    pub(super) loaded: Option<LoadedView>,
+    pub(super) active: Option<StateBadge>,
+    pub(super) last_finished: Option<StateBadge>,
+    pub(super) rendered_at: String,
+}
+
+impl LinkPanel {
+    /// Build the status part of `machine` from the snapshot of `GetMachineLink`.
+    pub(crate) fn new(t: Texts<'_>, machine: MachineId, status: &MachineLinkStatus) -> Self {
+        let loaded = status.loaded.and_then(|comparison| {
+            let recipe = status.link.as_ref().and_then(|link| link.loaded.as_ref())?;
+            Some(loaded_view(t, recipe, comparison))
+        });
+        Self {
+            machine_id: machine.to_string(),
+            state: StateBadge::new(t, link_state_row(status.state)),
+            last_report: status.link.as_ref().map(|link| instant(&link.received_at)),
+            loaded,
+            active: status
+                .active
+                .as_ref()
+                .map(|request| request_badge(t, request)),
+            last_finished: status
+                .last_finished
+                .as_ref()
+                .map(|request| request_badge(t, request)),
+            rendered_at: instant(&status.read_at),
+        }
+    }
+}
+
+/// Build the badge of the effective state of a load request.
+fn request_badge(t: Texts<'_>, request: &EffectiveLoadRequest) -> StateBadge {
+    StateBadge::new(t, request_state_row(request.state))
+}
+
+/// Build the view of the loaded recipe of the last report.
+fn loaded_view(t: Texts<'_>, recipe: &LoadedRecipe, comparison: LoadedComparison) -> LoadedView {
+    LoadedView {
+        reference: recipe.reference.to_string(),
+        version: recipe.version.to_string(),
+        comparison: StateBadge::new(t, loaded_row(comparison)),
+    }
+}

@@ -10,13 +10,16 @@ use axum::extract::rejection::{PathRejection, QueryRejection};
 use axum::extract::{Path, Query, State};
 use axum::response::{IntoResponse, Response};
 use recipe_app::auth::Operation;
+use recipe_app::machine_link::{GetMachineLink, GetMachineLinkInput};
 use recipe_app::plant::{GetMachine, GetMachineInput, MachineConnection, MachineRef, MachineView};
+use recipe_app::ports::LinkPolicy;
 use recipe_domain::plant::{Machine, PlcConnection};
 use serde::Deserialize;
 
 use super::commands::RenameForm;
 use super::connection::mode_key;
 use super::data_block_form::DataBlockForm;
+use super::link_panel::LinkPanel;
 use super::string_encoding_form::StringEncodingForm;
 use super::tree::{Scope, UnitTree};
 use super::{platform_text, query_values};
@@ -125,15 +128,22 @@ struct MachinePage<'a> {
     /// The encoding form. It is shown only for a live `CodesysIec` or `TwinCat3` machine without a
     /// version row, when `PageRequest::may_run` permits `SetMachineStringEncoding` (ADR-0202).
     string_encoding_form: StringEncodingForm,
+    /// The status part of the link panel. It is `Some` only for a live machine (ADR-0227 (be)).
+    link: Option<LinkPanel>,
 }
 
 impl<'a> MachinePage<'a> {
-    /// Build the page from the machine and the confirmed archive message.
+    /// Build the page from the machine, the confirmed archive message, and the link panel.
     ///
     /// # Errors
     ///
     /// Returns `E-WEB-004` when the request has no session.
-    fn new(t: Texts<'a>, request: &PageRequest, view: &MachineView) -> Result<Self, WebError> {
+    fn new(
+        t: Texts<'a>,
+        request: &PageRequest,
+        view: &MachineView,
+        link: Option<LinkPanel>,
+    ) -> Result<Self, WebError> {
         let machine = &view.machine;
         let code = machine.code();
         let live = machine.is_live();
@@ -184,6 +194,7 @@ impl<'a> MachinePage<'a> {
             data_block_form,
             string_encoding: machine.string_encoding().to_string(),
             string_encoding_form,
+            link,
         })
     }
 }
@@ -238,8 +249,34 @@ async fn show(
         .execute(request.auth()?.user(), &request.meta(), input)
         .await?;
     let t = Texts::new(state.bundles(), request.lang());
-    let page = MachinePage::new(t, request, &view)?;
+    let link = link_panel(state, request, t, &view.machine).await?;
+    let page = MachinePage::new(t, request, &view, link)?;
     Ok(render(&page, request.request_id())?.into_response())
+}
+
+/// Run `GetMachineLink` and build the status part of the link panel.
+///
+/// The page of an archived machine has no panel, so the query does not run for it (ADR-0227 (be)).
+/// The link settings are the constants of `reliability.md` section 7.11 (design D11).
+async fn link_panel(
+    state: &WebState,
+    request: &PageRequest,
+    t: Texts<'_>,
+    machine: &Machine,
+) -> Result<Option<LinkPanel>, WebError> {
+    if !machine.is_live() {
+        return Ok(None);
+    }
+    let status = GetMachineLink::new(state.identity().app().clone(), LinkPolicy::default())
+        .execute(
+            request.auth()?.user(),
+            &request.meta(),
+            GetMachineLinkInput {
+                machine: machine.id(),
+            },
+        )
+        .await?;
+    Ok(Some(LinkPanel::new(t, machine.id(), &status)))
 }
 
 /// `GET /machines/{code}`: show the live machine with this code.

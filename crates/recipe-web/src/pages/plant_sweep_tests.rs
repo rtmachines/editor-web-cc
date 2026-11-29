@@ -20,8 +20,12 @@ const HX_HEADERS: &str = "hx-headers";
 ///
 /// A name or a value that is not in the list fails the test. The test also fails when a literal of
 /// the list appears in no answer, so the list cannot go stale.
-const HX_LITERALS: [(&str, &[&str]); 7] = [
+const HX_LITERALS: [(&str, &[&str]); 10] = [
     ("hx-boost", &["true"]),
+    // The poll of the status part of the link panel (ADR-0227 (bf)).
+    ("hx-get", &[""]),
+    ("hx-trigger", &["every 5s"]),
+    ("hx-include", &["find input"]),
     (
         "hx-target",
         &[
@@ -32,9 +36,10 @@ const HX_LITERALS: [(&str, &[&str]); 7] = [
             "#machine-db-number",
             "#unit-name",
             "#connection-status",
+            "this",
         ],
     ),
-    ("hx-swap", &["innerHTML"]),
+    ("hx-swap", &["innerHTML", "outerHTML"]),
     ("hx-push-url", &["true", "false"]),
     ("hx-sync", &["closest form:drop"]),
     ("hx-swap-oob", &["true", "innerHTML"]),

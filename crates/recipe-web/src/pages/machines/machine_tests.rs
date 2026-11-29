@@ -19,8 +19,14 @@ const ARCHIVE_TAG: &str = "<form method=\"post\" action=\"/machines/M7/archive\"
 const ADD_MAIN_UNIT: &str = "<a class=\"target-link\" href=\"/machines/M7/units/new\" hx-boost=\"true\" hx-target=\"#unit-form\" hx-swap=\"innerHTML\" hx-push-url=\"false\">Add a main unit</a>";
 
 /// The `hx-*` attributes that the machine page may write. Each value is a literal.
-const ALLOWED_HX: [(&str, &str); 9] = [
+const ALLOWED_HX: [(&str, &str); 14] = [
     ("hx-boost", "true"),
+    // The poll of the status part of the link panel (ADR-0227 (bf)).
+    ("hx-get", ""),
+    ("hx-trigger", "every 5s"),
+    ("hx-target", "this"),
+    ("hx-swap", "outerHTML"),
+    ("hx-include", "find input"),
     ("hx-target", "#machine-name"),
     ("hx-target", "#machine-db-number"),
     ("hx-target", "#content"),
@@ -223,7 +229,10 @@ async fn machines_page_of_a_live_machine_by_identifier_is_the_live_page() {
     let reply = world.get_en(&world.engineer, &path).await;
     assert_eq!(reply.status, StatusCode::OK, "{}", reply.body);
     let main = main_of(&reply.body);
-    assert!(!main.contains("badge"), "{main}");
+    // The status part of the link panel has badges. The rest of the page has none.
+    let (head, rest) = main.split_once("<div id=\"machine-link-panel\"").unwrap();
+    let (_panel, tail) = rest.split_once("</div>").unwrap();
+    assert!(!format!("{head}{tail}").contains("badge"), "{main}");
     assert!(
         main.contains(RENAME_TAG) && main.contains(ARCHIVE_TAG),
         "{main}"
@@ -465,16 +474,15 @@ async fn machines_page_in_read_only_mode_has_no_rename_archive_or_add_control() 
         let reply = world.get_en(session, "/machines/M7").await;
         assert_eq!(reply.status, StatusCode::OK, "{}", reply.body);
         let main = main_of(&reply.body);
-        for forbidden in [
-            "<form",
-            "<details",
-            "<input",
-            "/units/new",
-            "/rename",
-            "/archive",
-        ] {
+        for forbidden in ["<form", "<details", "/units/new", "/rename", "/archive"] {
             assert!(!main.contains(forbidden), "{forbidden}: {main}");
         }
+        // The only input is the hidden `machine_id` of the status part of the link panel.
+        let inputs = main.matches("<input").count();
+        let panel_inputs = main
+            .matches("<input type=\"hidden\" name=\"machine_id\"")
+            .count();
+        assert_eq!(inputs, panel_inputs, "{main}");
         assert!(
             main.contains("<span id=\"machine-name\">Press line</span>"),
             "{main}"
