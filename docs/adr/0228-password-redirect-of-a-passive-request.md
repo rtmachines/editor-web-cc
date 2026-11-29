@@ -26,7 +26,7 @@ A poll can carry such a session in one case. `ResetPassword` deletes the session
 
 A `303` does not work for a poll. The browser follows the redirect inside the request, so HTMX gets the answer of `GET /me/password`. HTMX would then swap that page into the status part.
 
-The project owner decided on 2026-11-29 that a poll of a session with `must_change_password` gets the answer of `E-WEB-004`, with the target `/me/password`. The answer carries `HX-Redirect: /me/password`. Every other failure of a passive request keeps `204`.
+The project owner decided on 2026-11-29 that a poll of a session with `must_change_password` gets an `HX-Redirect` like `E-WEB-004`, with the target `/me/password`. The answer carries `HX-Redirect: /me/password`. Every other failure of a passive request keeps `204`.
 
 ## Decision drivers
 
