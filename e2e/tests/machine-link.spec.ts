@@ -410,7 +410,6 @@ const NONE_TEXT = /None/;
 const CLAIM_TIMEOUT_WAIT_MS = 75_000;
 /** `machine_link.result_timeout` (reliability.md 7.11) is 120 s. The dev server follows the wall clock. */
 const RESULT_TIMEOUT_WAIT_MS = 150_000;
-const RESULT_POLL_MS = 5_000;
 /** The time of the whole release case: a seed, a stale wait, and the result timeout. */
 const RELEASE_CASE_TIMEOUT_MS = 420_000;
 /** The fake time that lets HTMX settle a swap after an answer arrived. It is shorter than one poll. */
@@ -436,6 +435,7 @@ function disclosureSummary(page: Page, suffix: string): Locator {
 
 /** Everything that one cancel or release case needs, with the sessions of the other persons. */
 interface LoadSetup {
+  readonly reference: string;
   readonly versionPath: string;
   readonly close: () => Promise<void>;
 }
@@ -448,6 +448,7 @@ async function prepareApprovedRecipe(browser: Browser, baseURL: string): Promise
   try {
     const versionPath = await seedApprovedRecipe(engineer.context, administrator.context, reference);
     return {
+      reference,
       versionPath,
       close: async () => {
         await engineer.context.close();
@@ -461,9 +462,23 @@ async function prepareApprovedRecipe(browser: Browser, baseURL: string): Promise
   }
 }
 
-/** Waits until the machine page shows no active request. An earlier case can leave a pending request. */
-async function awaitNoActiveRequest(page: Page): Promise<void> {
+/**
+ * Waits until the machine page shows no active request. An aborted earlier run can leave a request.
+ * A pending request is cancelled and an unknown request is released first, so the case starts clean.
+ * A claimed request still needs the wait, because it becomes unknown only after the result deadline.
+ */
+async function awaitNoActiveRequest(page: Page, context: BrowserContext): Promise<void> {
   await page.goto(`/machines/${LINKED_MACHINE}`);
+  for (const suffix of [CANCEL_SUFFIX, RELEASE_SUFFIX]) {
+    const leftover = actionForm(page, suffix);
+    if ((await leftover.count()) > 0) {
+      const action = await leftover.getAttribute('action');
+      if (action) {
+        await postForm(context, action, {});
+      }
+      await page.goto(`/machines/${LINKED_MACHINE}`);
+    }
+  }
   await expect(
     definitionOf(page, 'Active load request'),
     'an earlier case left no active request on the machine',
@@ -524,7 +539,7 @@ test.describe('cancel and release of the link panel', () => {
     const setup = await prepareApprovedRecipe(browser, baseURL);
     try {
       await signIn(context, page, REQUESTER);
-      await awaitNoActiveRequest(page);
+      await awaitNoActiveRequest(page, context);
       const requestId = await askForLoad(page, client, setup.versionPath);
 
       // Step 1: the machine page holds the cancel form of the pending request.
@@ -551,10 +566,11 @@ test.describe('cancel and release of the link panel', () => {
       for (const round of [1, 2]) {
         const poll = await firePoll(page);
         expect(poll.status, `poll ${round} answers 200`).toBe(POLL_OK);
-        await expect(definitionOf(page, 'Last finished load request'), `poll ${round} shows the cancel`).toContainText(
-          CANCELLED_TEXT,
-          { timeout: SWAP_WAIT_MS },
-        );
+        const finished = definitionOf(page, 'Last finished load request');
+        await expect(finished, `poll ${round} shows the cancel`).toContainText(CANCELLED_TEXT, {
+          timeout: SWAP_WAIT_MS,
+        });
+        await expect(finished, `poll ${round} names the cancelled request`).toContainText(setup.reference);
         await expect(definitionOf(page, 'Active load request')).toContainText(NONE_TEXT);
         await expect(page.locator(PANEL)).toHaveAttribute('hx-trigger', `every ${POLL_INTERVAL_MS / 1000}s`);
         expect(new URL(page.url()).pathname, `the address stays after poll ${round}`).toBe(`/machines/${LINKED_MACHINE}`);
@@ -580,7 +596,7 @@ test.describe('cancel and release of the link panel', () => {
     let cancelAction: string | null = null;
     try {
       await signIn(context, page, REQUESTER);
-      await awaitNoActiveRequest(page);
+      await awaitNoActiveRequest(page, context);
       await askForLoad(page, client, setup.versionPath);
       await openWithStoppedClock(page, LINKED_MACHINE);
 
@@ -622,7 +638,7 @@ test.describe('cancel and release of the link panel', () => {
     const setup = await prepareApprovedRecipe(browser, baseURL);
     try {
       await signIn(context, page, REQUESTER);
-      await awaitNoActiveRequest(page);
+      await awaitNoActiveRequest(page, context);
 
       // Step 1: the request is claimed and the client sends no result.
       const requestId = await askForLoad(page, client, setup.versionPath);
@@ -631,18 +647,16 @@ test.describe('cancel and release of the link panel', () => {
       await client.claim(requestId);
 
       // Step 2: the result deadline passes. The server clock follows the wall clock, so the test waits for it.
-      await expect
-        .poll(
-          async () => UNKNOWN_TEXT.test(await (await context.request.get(`/machines/${LINKED_MACHINE}`)).text()),
-          {
-            timeout: RESULT_TIMEOUT_WAIT_MS,
-            intervals: [RESULT_POLL_MS],
-            message: 'the machine page shows the unknown result after the result deadline',
-          },
-        )
-        .toBe(true);
+      // The panel polls itself with the real clock, so the status part shows the unknown result.
       await page.goto(`/machines/${LINKED_MACHINE}`);
-      await expect(definitionOf(page, 'Active load request'), 'the panel shows unknown').toContainText(UNKNOWN_TEXT);
+      const active = definitionOf(page, 'Active load request');
+      await expect(active, 'the panel shows unknown after the result deadline').toContainText(UNKNOWN_TEXT, {
+        timeout: RESULT_TIMEOUT_WAIT_MS,
+      });
+      await expect(active, 'the panel names the unknown request').toContainText(setup.reference);
+      // The action part does not poll, so a new load shows the release form.
+      await page.goto(`/machines/${LINKED_MACHINE}`);
+      await expect(definitionOf(page, 'Active load request'), 'the page shows unknown').toContainText(UNKNOWN_TEXT);
 
       // Step 3: the action part holds the release form, and the person releases the request.
       const releaseForm = actionForm(page, RELEASE_SUFFIX);
@@ -655,10 +669,11 @@ test.describe('cancel and release of the link panel', () => {
       await expect(actionForm(page, RELEASE_SUFFIX), 'the fresh action part holds no release form').toHaveCount(0, {
         timeout: SWAP_WAIT_MS,
       });
-      await expect(definitionOf(page, 'Last finished load request'), 'the panel shows released').toContainText(
-        RELEASED_TEXT,
-        { timeout: POLL_INTERVAL_MS + SWAP_WAIT_MS },
-      );
+      const finished = definitionOf(page, 'Last finished load request');
+      await expect(finished, 'the panel shows released').toContainText(RELEASED_TEXT, {
+        timeout: POLL_INTERVAL_MS + SWAP_WAIT_MS,
+      });
+      await expect(finished, 'the panel names the released request').toContainText(setup.reference);
       await expect(definitionOf(page, 'Active load request')).toContainText(NONE_TEXT);
       expect(new URL(page.url()).pathname, 'the address stays').toBe(`/machines/${LINKED_MACHINE}`);
     } finally {
