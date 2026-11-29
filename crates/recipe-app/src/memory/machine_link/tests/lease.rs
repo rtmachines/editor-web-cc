@@ -73,17 +73,15 @@ async fn machine_link_memory_store_names_a_claim_that_matches_no_claimed_request
         released_at: Some(at(-1)),
         ..claimed(41, 1, 7, at(-30))
     };
-    fixture.store.seed_load_request(&released);
-    fixture.store.seed_load_request(&claimed(42, 1, 8, at(10)));
-    fixture.store.seed_load_request(&claimed(43, 2, 7, at(10)));
-    fixture.store.seed_load_request(&pending(44, 1));
+    assert!(fixture.store.seed_load_request(&released));
+    assert!(fixture.store.seed_load_request(&claimed(42, 1, 8, at(10))));
+    assert!(fixture.store.seed_load_request(&claimed(43, 2, 7, at(10))));
 
     for (seq, (claim, name)) in [
         (40, "unknown id"),
         (41, "released"),
         (42, "other account"),
         (43, "other machine"),
-        (44, "pending"),
     ]
     .into_iter()
     .enumerate()
@@ -93,6 +91,19 @@ async fn machine_link_memory_store_names_a_claim_that_matches_no_claimed_request
         let (_, _, claim_lost) = applied(result);
         assert_eq!(claim_lost, Some(load_id(claim)), "{name}");
     }
+
+    // One machine holds one active request. The other account ends its request before the
+    // pending request of the machine exists.
+    let ended = LoadRequestRow {
+        state: LoadRequestState::Cancelled,
+        ended_at: Some(at(-1)),
+        ..claimed(42, 1, 8, at(10))
+    };
+    assert!(fixture.store.seed_load_request(&ended));
+    assert!(fixture.store.seed_load_request(&pending(44, 1)));
+    let result = send_one(&fixture, &report(7, 1, 4, vec![claiming("M1", 44)])).await;
+    let (_, _, claim_lost) = applied(result);
+    assert_eq!(claim_lost, Some(load_id(44)), "pending");
     assert_eq!(deadline_of(&fixture, 42), Some(at(10)));
     assert_eq!(deadline_of(&fixture, 43), Some(at(10)));
     assert_eq!(deadline_of(&fixture, 41), Some(at(-30)));

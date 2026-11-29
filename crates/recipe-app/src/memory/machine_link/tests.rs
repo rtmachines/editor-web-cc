@@ -6,6 +6,7 @@ mod request_reads;
 mod request_writes;
 mod requests;
 mod rules;
+mod seed;
 
 use std::time::Duration;
 

@@ -401,37 +401,35 @@ async fn link_actions_routes_unknown_request_id_gives_404_e_web_005() {
 
 #[tokio::test]
 async fn link_actions_routes_request_of_another_machine_gives_404_and_changes_nothing() {
-    let world = world();
-    let pending = LoadRequestRow {
-        machine: recipe_domain::plant::MachineId::from(M12_ID),
-        ..pending_request()
-    };
-    let unknown = LoadRequestRow {
-        machine: recipe_domain::plant::MachineId::from(M12_ID),
-        ..unknown_request()
-    };
-    world.fixture.store.seed_load_request(&pending);
-    world.fixture.store.seed_load_request(&unknown);
-    let before = world.fixture.snapshot();
+    // One machine holds one active request, so each request gets its own world.
+    let other = recipe_domain::plant::MachineId::from(M12_ID);
+    let cases = [
+        (
+            LoadRequestRow {
+                machine: other,
+                ..pending_request()
+            },
+            route_of(PENDING_ID, "cancel"),
+        ),
+        (
+            LoadRequestRow {
+                machine: other,
+                ..unknown_request()
+            },
+            route_of(UNKNOWN_ID, "release"),
+        ),
+    ];
 
-    let cancel = send(
-        &world,
-        &world.operator,
-        &route_of(PENDING_ID, "cancel"),
-        true,
-    )
-    .await;
-    let release = send(
-        &world,
-        &world.operator,
-        &route_of(UNKNOWN_ID, "release"),
-        true,
-    )
-    .await;
+    for (row, path) in &cases {
+        let world = world();
+        assert!(world.fixture.store.seed_load_request(row));
+        let before = world.fixture.snapshot();
 
-    assert_htmx_error(&cancel, StatusCode::NOT_FOUND, "E-WEB-005");
-    assert_htmx_error(&release, StatusCode::NOT_FOUND, "E-WEB-005");
-    assert_eq!(world.fixture.snapshot(), before);
+        let reply = send(&world, &world.operator, path, true).await;
+
+        assert_htmx_error(&reply, StatusCode::NOT_FOUND, "E-WEB-005");
+        assert_eq!(world.fixture.snapshot(), before, "{path}");
+    }
 }
 
 #[tokio::test]
@@ -466,25 +464,26 @@ async fn link_actions_routes_unknown_form_field_gives_422_e_web_008() {
 
 #[tokio::test]
 async fn link_actions_routes_read_only_mode_gives_503_e_web_006_and_writes_nothing() {
-    let world = world();
-    world.fixture.store.seed_load_request(&pending_request());
-    world.fixture.store.seed_load_request(&unknown_request());
-    world.fixture.state.read_only().set(true);
-    let before = world.fixture.snapshot();
-    let routes = [
-        route_of(PENDING_ID, "cancel"),
-        route_of(UNKNOWN_ID, "release"),
+    // One machine holds one active request, so each request gets its own world.
+    let cases = [
+        (pending_request(), route_of(PENDING_ID, "cancel")),
+        (unknown_request(), route_of(UNKNOWN_ID, "release")),
     ];
 
-    for path in &routes {
+    for (row, path) in &cases {
+        let world = world();
+        assert!(world.fixture.store.seed_load_request(row));
+        world.fixture.state.read_only().set(true);
+        let before = world.fixture.snapshot();
+
         for htmx in [false, true] {
             let reply = send(&world, &world.operator, path, htmx).await;
             assert_error(&reply, StatusCode::SERVICE_UNAVAILABLE, "E-WEB-006", path);
             assert_refusal_headers(&reply, htmx, path);
         }
-    }
 
-    assert_eq!(world.fixture.snapshot(), before);
+        assert_eq!(world.fixture.snapshot(), before, "{path}");
+    }
 }
 
 #[tokio::test]
