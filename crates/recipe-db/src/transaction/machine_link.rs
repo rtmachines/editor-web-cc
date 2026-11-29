@@ -1,6 +1,6 @@
 //! Adapters of the load request ports (tasks 3.1 and 5.4 to 5.9 of `machine-link`).
 //!
-//! The methods of tasks 5.4 and 5.5 live in `requests`. The other methods return a storage error until the
+//! The methods of tasks 5.4 to 5.6 live in `requests`. The other methods return a storage error until the
 //! task that its doc line names writes the SQL.
 
 mod requests;
@@ -71,12 +71,11 @@ impl LoadRequestRepository for PgTransaction {
         requests::lock_one(&mut self.tx, id).await
     }
 
-    /// Placeholder until task 5.6.
     async fn request_machine(
         &mut self,
-        _id: LoadRequestId,
+        id: LoadRequestId,
     ) -> Result<Option<MachineId>, StorageError> {
-        Err(not_written("5.6"))
+        requests::request_machine(&mut self.tx, id).await
     }
 
     async fn active_request(
@@ -98,14 +97,13 @@ impl LoadRequestRepository for PgTransaction {
         requests::cancel(&mut self.tx, id).await
     }
 
-    /// Placeholder until task 5.6.
     async fn claim_request(
         &mut self,
-        _id: LoadRequestId,
-        _by: UserId,
-        _result_timeout: Duration,
+        id: LoadRequestId,
+        by: UserId,
+        result_timeout: Duration,
     ) -> Result<RowImage, StorageError> {
-        Err(not_written("5.6"))
+        requests::claim(&mut self.tx, id, by, result_timeout).await
     }
 
     async fn release_request(

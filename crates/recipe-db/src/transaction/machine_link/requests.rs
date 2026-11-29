@@ -1,7 +1,9 @@
-//! The statements of the load request store (tasks 5.4 and 5.5, `data-model.md` sections 3.20 and 6, design D7).
+//! The statements of the load request store (tasks 5.4 to 5.6, `data-model.md` sections 3.20 and 6, design D7).
 //!
 //! Each statement runs on the connection of the open transaction. A row image comes from
 //! `to_jsonb` of the row, so it holds every column, as `data-model.md` section 10 says.
+
+use std::time::Duration;
 
 use recipe_app::error::StorageError;
 use recipe_app::ports::{
@@ -83,6 +85,17 @@ RETURNING to_jsonb(load_request)";
 const RELEASE: &str = "\
 UPDATE load_request SET state = 'released', released_by = $2, released_at = now() WHERE id = $1 \
 RETURNING to_jsonb(load_request)";
+
+/// The move of a request to `claimed`. The time of the transaction gives `claimed_at`, and
+/// `result_deadline` adds `result_timeout` in whole microseconds.
+const CLAIM: &str = "\
+UPDATE load_request \
+SET state = 'claimed', claimed_by = $2, claimed_at = now(), \
+    result_deadline = now() + $3 * interval '1 microsecond' \
+WHERE id = $1 RETURNING to_jsonb(load_request)";
+
+/// The machine of a request, without a lock. The identity columns never change (I26).
+const REQUEST_MACHINE: &str = "SELECT machine_id FROM load_request WHERE id = $1";
 
 /// A request by id, without a lock.
 const BY_ID: &str = concat!("SELECT ", columns!(), " FROM load_request WHERE id = $1");
@@ -283,6 +296,34 @@ pub(super) async fn cancel(
     image_of(sqlx::query_scalar(CANCEL).bind(*id.as_uuid()), connection).await
 }
 
+/// Move a request to `claimed` by `by` and set `claimed_at` and `result_deadline`.
+pub(super) async fn claim(
+    connection: &mut PgConnection,
+    id: LoadRequestId,
+    by: UserId,
+    result_timeout: Duration,
+) -> Result<RowImage, StorageError> {
+    let timeout = micros(TABLE, result_timeout)?;
+    let statement = sqlx::query_scalar(CLAIM)
+        .bind(*id.as_uuid())
+        .bind(*by.as_uuid())
+        .bind(timeout);
+    image_of(statement, connection).await
+}
+
+/// Read `machine_id` of a request without a lock.
+pub(super) async fn request_machine(
+    connection: &mut PgConnection,
+    id: LoadRequestId,
+) -> Result<Option<MachineId>, StorageError> {
+    let machine: Option<Uuid> = sqlx::query_scalar(REQUEST_MACHINE)
+        .bind(*id.as_uuid())
+        .fetch_optional(connection)
+        .await
+        .map_err(map_error)?;
+    Ok(machine.map(MachineId::from))
+}
+
 /// Move a request to `released` and set `released_by` and `released_at`.
 pub(super) async fn release(
     connection: &mut PgConnection,
@@ -309,8 +350,6 @@ async fn image_of(
 
 #[cfg(test)]
 mod tests {
-    use std::time::Duration;
-
     use super::*;
 
     /// A statement that selects the request columns names each of them once.
