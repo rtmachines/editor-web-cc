@@ -8,11 +8,12 @@ use recipe_domain::machine_link::LinkError;
 use recipe_domain::plant::{Machine, MachineId};
 use recipe_domain::recipe::{Recipe, RecipeId, RecipeVersionId, ReferenceNumber, VersionState};
 
+use super::get::EffectiveLoadRequest;
 use super::request::RequestRecipeLoadInput;
 use crate::context::AppContext;
 use crate::error::{AppError, Missing};
 use crate::export::{BodyRows, read_rows};
-use crate::ports::{Isolation, LoadRequestRow};
+use crate::ports::Isolation;
 
 /// The result of the `loadable` check for the version of a new request.
 ///
@@ -66,16 +67,17 @@ impl VersionCheck {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum RequestCheck {
     /// The id is known and names the same machine, recipe, and version. Rule 1 answers with the
-    /// stored request. The stage took no permit and ran no check.
-    Stored(Box<LoadRequestRow>),
+    /// stored request and its effective state at `now()` of the read. The stage took no permit and
+    /// ran no check.
+    Stored(Box<EffectiveLoadRequest>),
     /// The id is new. The transaction of the command applies rules 3 to 7 with this result.
     New(VersionCheck),
 }
 
 /// What the first read found.
 pub(super) struct Resolved {
-    /// The stored request of the id, if any.
-    pub(super) stored: Option<LoadRequestRow>,
+    /// The stored request of the id with its effective state at `now()` of the read, if any.
+    pub(super) stored: Option<EffectiveLoadRequest>,
     /// The version of the URL.
     pub(super) target: Target,
     /// The state of the version at the read.
@@ -110,10 +112,17 @@ pub(super) async fn resolve(
     input: &RequestRecipeLoadInput,
 ) -> Result<Resolved, AppError> {
     let mut tx = ctx.uow.begin(Isolation::ReadOnly).await?;
-    let stored = tx
+    let stored = match tx
         .machine_link_reads()
         .load_request(input.request_id)
-        .await?;
+        .await?
+    {
+        Some(row) => {
+            let now = tx.load_requests().transaction_time().await?;
+            Some(EffectiveLoadRequest::at(row, now))
+        }
+        None => None,
+    };
     let found = tx.recipes().recipe_by_reference(&input.reference).await?;
     let (state, target) = match locate(input, found) {
         Ok(located) => located,

@@ -4,15 +4,15 @@
 //! The route runs `RequestRecipeLoad`. A success answers with the element `#version-load`: the
 //! fragment of the request and a fresh load form with a new `load_request_id`. A request without
 //! HTMX gets `303` to the machine page. A known `load_request_id` gives the stored request, so a
-//! second press of an old form names the state of the first request and stores nothing.
+//! second press of an old form names the effective state of the first request and stores nothing.
 
 use axum::extract::rejection::{FormRejection, PathRejection};
 use axum::extract::{Form, Path, State};
 use axum::response::{IntoResponse, Response};
 use recipe_app::machine_link::{RequestPolicy, RequestRecipeLoad, RequestRecipeLoadInput};
-use recipe_app::ports::{LinkPolicy, LoadRequestRow};
+use recipe_app::ports::LinkPolicy;
 use recipe_app::recipe::{GetRecipe, GetRecipeInput};
-use recipe_domain::machine_link::{LoadRequestId, LoadRequestState};
+use recipe_domain::machine_link::{EffectiveLoadRequestState, LoadRequestId};
 use recipe_domain::plant::MachineCode;
 use recipe_domain::recipe::ReferenceNumber;
 use serde::Deserialize;
@@ -20,6 +20,7 @@ use serde::Deserialize;
 use super::load_form::{LoadForm, LoadPart, RequestedLoad};
 use super::path_version;
 use crate::error::{FieldReason, WebError};
+use crate::pages::machines::link_panel::{StateBadge, request_state_badge};
 use crate::pages::render::{render, see_other_path};
 use crate::pages::request::PageRequest;
 use crate::pages::saved_notice::saved_notice;
@@ -65,39 +66,23 @@ struct LoadAnswer<'a> {
     load: LoadPart,
 }
 
-/// Return the look of the stored state `state`: the word key, the icon, and the badge class.
+/// Build the fragment of the request in the effective state `state` for the machine `code`.
 ///
 /// The function solves one problem: the answer names the state of the request with a word, an
-/// icon, and a badge, never by color alone (`design-system.md` sections 9 and 10.15). The rows
-/// follow the rows of the link panel. The route has no clock, so the state is the stored state.
-const fn state_row(state: LoadRequestState) -> (&'static str, &'static str, &'static str) {
-    const INFO: &str = "badge-diff-changed";
-    const SUCCESS: &str = "badge-active";
-    const ERROR: &str = "badge-diff-limit";
-    const RETIRED: &str = "badge-retired";
-    match state {
-        LoadRequestState::Pending => ("load-state-pending", "alert-info", INFO),
-        LoadRequestState::Claimed => ("load-state-claimed", "alert-info", INFO),
-        LoadRequestState::Succeeded => ("load-state-succeeded", "alert-success", SUCCESS),
-        LoadRequestState::Failed => ("load-state-failed", "alert-error", ERROR),
-        LoadRequestState::Cancelled => ("load-state-cancelled", "user-inactive", RETIRED),
-        LoadRequestState::Expired => ("load-state-expired", "user-inactive", RETIRED),
-        LoadRequestState::Released => ("load-state-released", "user-inactive", RETIRED),
-    }
-}
-
-/// Build the fragment of `row` for the machine `code`.
+/// icon, and a badge, never by color alone (`design-system.md` sections 9 and 10.15). The badge
+/// comes from the link panel, so both show a state in the same way. The state is the effective
+/// state that `RequestRecipeLoad` computed at the time of its transaction.
 fn requested_load(
     t: Texts<'_>,
-    row: &LoadRequestRow,
+    state: EffectiveLoadRequestState,
     (reference, number): (&ReferenceNumber, u32),
     code: MachineCode,
 ) -> RequestedLoad {
-    let (key, icon, class) = state_row(row.state);
+    let StateBadge { class, icon, word } = request_state_badge(t, state);
     RequestedLoad {
         class,
         icon,
-        word: t.get(key),
+        word,
         reference: reference.to_string(),
         version: number.to_string(),
         machine_href: format!("/machines/{code}"),
@@ -150,7 +135,7 @@ pub(crate) async fn load(
         request_id: fields.request_id()?,
     };
     let code = machine_code_of(&state, &request, &reference).await;
-    let row = RequestRecipeLoad::new(
+    let stored = RequestRecipeLoad::new(
         state.identity().app().clone(),
         LinkPolicy::default(),
         RequestPolicy::default(),
@@ -161,7 +146,7 @@ pub(crate) async fn load(
     let code = match code {
         Ok(code) => code,
         Err(fault) => {
-            let href = format!("/machines/by-id/{}", row.machine);
+            let href = format!("/machines/by-id/{}", stored.row.machine);
             return saved_notice(
                 request.is_htmx(),
                 request.request_id(),
@@ -177,7 +162,7 @@ pub(crate) async fn load(
     }
     let target = (&reference, number);
     let mut form = LoadForm::fresh(t, &request, target, code)?;
-    form.requested = Some(Box::new(requested_load(t, &row, target, code)));
+    form.requested = Some(Box::new(requested_load(t, stored.state, target, code)));
     let answer = LoadAnswer {
         t,
         load: LoadPart::Form(form),

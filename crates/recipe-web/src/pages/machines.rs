@@ -20,7 +20,7 @@ mod connection_save;
 mod data_block_commands;
 mod data_block_form;
 mod form;
-mod link_panel;
+pub(crate) mod link_panel;
 mod link_poll;
 mod list;
 mod page;

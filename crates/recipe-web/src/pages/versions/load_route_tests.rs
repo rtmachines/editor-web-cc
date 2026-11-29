@@ -323,6 +323,57 @@ async fn load_route_known_id_of_a_succeeded_request_names_succeeded() {
 }
 
 #[tokio::test]
+async fn load_route_known_pending_request_past_its_claim_deadline_names_expired() {
+    let world = ready_world().await;
+    world
+        .fixture
+        .store
+        .seed_load_request(&known_request(FIRST_ID, LoadRequestState::Pending));
+    let before = world.fixture.snapshot();
+
+    let reply = send(&world, &world.operator, FIRST_ID, true).await;
+
+    assert_eq!(reply.status, StatusCode::OK, "{}", reply.body);
+    assert!(
+        reply.body.contains("<span>Expired</span>"),
+        "{}",
+        reply.body
+    );
+    assert!(
+        !reply.body.contains("<span>Pending</span>"),
+        "{}",
+        reply.body
+    );
+    assert_eq!(world.fixture.snapshot(), before);
+}
+
+#[tokio::test]
+async fn load_route_known_claimed_request_past_its_result_deadline_names_unknown_result() {
+    let world = ready_world().await;
+    let claimed = LoadRequestRow {
+        claimed_by: Some(UserId::from(Uuid::from_u128(ADAPTER_NUMBER))),
+        claimed_at: Some(at(-480)),
+        result_deadline: Some(at(-60)),
+        ..known_request(FIRST_ID, LoadRequestState::Claimed)
+    };
+    world.fixture.store.seed_load_request(&claimed);
+
+    let reply = send(&world, &world.operator, FIRST_ID, true).await;
+
+    assert_eq!(reply.status, StatusCode::OK, "{}", reply.body);
+    assert!(
+        reply.body.contains("<span>Unknown result</span>"),
+        "{}",
+        reply.body
+    );
+    assert!(
+        !reply.body.contains("<span>Claimed</span>"),
+        "{}",
+        reply.body
+    );
+}
+
+#[tokio::test]
 async fn load_route_retry_of_a_lost_answer_stores_no_second_request() {
     let world = ready_world().await;
     let first = send(&world, &world.operator, FIRST_ID, true).await;

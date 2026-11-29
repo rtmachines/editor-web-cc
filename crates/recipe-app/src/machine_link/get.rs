@@ -48,6 +48,17 @@ pub struct EffectiveLoadRequest {
     pub state: EffectiveLoadRequestState,
 }
 
+impl EffectiveLoadRequest {
+    /// Pair a stored row with its effective state at `now`.
+    ///
+    /// The function is the one place where a use case derives the effective state of a row, so the
+    /// panel and the commands cannot disagree (design D6).
+    pub(super) fn at(row: LoadRequestRow, now: Timestamp) -> Self {
+        let state = row.times().effective_state(now);
+        Self { row, state }
+    }
+}
+
 /// A request of the link panel: its effective state and the version that it loads.
 ///
 /// The type solves one problem: the panel shows the reference number and the version number of a
@@ -173,9 +184,8 @@ fn with_state(linked: LinkedRequest, now: Timestamp) -> LinkRequest {
         reference,
         version_number,
     } = linked;
-    let state = row.times().effective_state(now);
     LinkRequest {
-        request: EffectiveLoadRequest { row, state },
+        request: EffectiveLoadRequest::at(row, now),
         reference,
         version_number,
     }

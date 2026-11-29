@@ -16,14 +16,14 @@ use recipe_domain::plant::{Machine, MachineId, PlantError};
 use recipe_domain::recipe::{RecipeVersionId, ReferenceNumber, VersionState};
 use recipe_domain::timestamp::Timestamp;
 
+use super::get::EffectiveLoadRequest;
 use super::person::require_machine;
 use super::request_check::{Loadability, RequestCheck, VersionCheck, check_loadable, resolve};
 use crate::auth::{CurrentUser, Operation, RequestMeta, authorize};
 use crate::context::{AppContext, UseCase, audit_context};
 use crate::error::{AppError, Missing, StorageError};
 use crate::ports::{
-    InsertedLoad, Isolation, LinkPolicy, LinkStateRow, LoadRequestRow, Locked, NewLoadRequest,
-    NonEmpty,
+    InsertedLoad, Isolation, LinkPolicy, LinkStateRow, Locked, NewLoadRequest, NonEmpty,
 };
 
 /// Default of `machine_link.claim_timeout` in seconds (`reliability.md` section 7.11).
@@ -89,7 +89,8 @@ impl RequestRecipeLoad {
     /// Run the stage before the transaction.
     ///
     /// After the permission check, a short `ReadOnly` read finds the `load_request_id`. A known id
-    /// gives rule 1 or rule 2 at once, with no permit and no check. For a new id, the stage runs
+    /// gives rule 1 or rule 2 at once, with no permit and no check. Rule 1 gives the effective
+    /// state of the stored request at `now()` of this read. For a new id, the stage runs
     /// the `loadable` check of an `Approved` version under a permit of `export.permits` and opens
     /// no transaction that takes a lock.
     ///
@@ -140,6 +141,8 @@ impl RequestRecipeLoad {
     /// the write transaction takes the locks of D7 and applies rules 3 to 7. The first rule that
     /// matches gives the answer, and rules 1 and 2 run again after the `machine` lock, so a
     /// parallel retry sees the first commit. The effective states use `now()` of the transaction.
+    /// The answer carries the effective state of the request at that time, so a retry of a stored
+    /// request past its deadline names `expired` or `unknown` and not the stored state.
     ///
     /// Orchestrator decision: when the pre-check found the version not `Approved` but the version
     /// is `Approved` under the lock, the command has no `loadable` result. It answers `E-LNK-014`
@@ -166,9 +169,9 @@ impl RequestRecipeLoad {
         user: &CurrentUser,
         meta: &RequestMeta,
         input: RequestRecipeLoadInput,
-    ) -> Result<LoadRequestRow, AppError> {
+    ) -> Result<EffectiveLoadRequest, AppError> {
         let version = match self.check(user, meta, input.clone()).await? {
-            RequestCheck::Stored(row) => return Ok(*row),
+            RequestCheck::Stored(request) => return Ok(*request),
             RequestCheck::New(version) => version,
         };
         self.write(user, meta, &input, &version).await
@@ -181,7 +184,7 @@ impl RequestRecipeLoad {
         meta: &RequestMeta,
         input: &RequestRecipeLoadInput,
         version: &VersionCheck,
-    ) -> Result<LoadRequestRow, AppError> {
+    ) -> Result<EffectiveLoadRequest, AppError> {
         let mut tx = self.ctx.uow.begin(Isolation::ReadCommitted).await?;
         let machine = require_machine(
             tx.plant()
@@ -189,15 +192,16 @@ impl RequestRecipeLoad {
                 .await?,
             version.machine,
         )?;
+        let now = tx.load_requests().transaction_time().await?;
         // Rule 1 and rule 2 run again after the lock: a parallel retry has then committed.
         if let Some(row) = tx
             .machine_link_reads()
             .load_request(input.request_id)
             .await?
         {
-            return Ok(known_id(row, version.machine, version.version)?);
+            let known = EffectiveLoadRequest::at(row, now);
+            return Ok(known_id(known, version.machine, version.version)?);
         }
-        let now = tx.load_requests().transaction_time().await?;
         // Rule 3: an archived machine, or a version that is not `Approved`.
         if !machine.is_live() {
             return Err(PlantError::MachineArchived {
@@ -278,10 +282,13 @@ impl RequestRecipeLoad {
                 );
                 let entries = NonEmpty::with_last(entries, requested);
                 self.ctx.uow.commit(tx, entries).await?;
-                Ok(row)
+                Ok(EffectiveLoadRequest::at(row, now))
             }
             // The id belongs to a parallel request. The drop of `tx` rolls back the expiry.
-            InsertedLoad::Existing(row) => Ok(known_id(row, version.machine, version.version)?),
+            InsertedLoad::Existing(row) => {
+                let known = EffectiveLoadRequest::at(row, now);
+                Ok(known_id(known, version.machine, version.version)?)
+            }
         }
     }
 }
@@ -310,12 +317,12 @@ fn require_ready(
 /// The version fixes the recipe, and the recipe fixes the machine. The function still compares the
 /// machine, because the stored row names it.
 fn known_id(
-    row: LoadRequestRow,
+    request: EffectiveLoadRequest,
     machine: MachineId,
     version: RecipeVersionId,
-) -> Result<LoadRequestRow, LinkError> {
-    if row.version == version && row.machine == machine {
-        Ok(row)
+) -> Result<EffectiveLoadRequest, LinkError> {
+    if request.row.version == version && request.row.machine == machine {
+        Ok(request)
     } else {
         Err(LinkError::LoadRequestIdInUse)
     }

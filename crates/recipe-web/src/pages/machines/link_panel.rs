@@ -52,9 +52,9 @@ impl Tone {
 /// the word always travel together.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct StateBadge {
-    pub(super) class: &'static str,
-    pub(super) icon: &'static str,
-    pub(super) word: String,
+    pub(crate) class: &'static str,
+    pub(crate) icon: &'static str,
+    pub(crate) word: String,
 }
 
 impl StateBadge {
@@ -111,6 +111,14 @@ const fn request_state_row(state: EffectiveLoadRequestState) -> (&'static str, &
             ("load-state-released", "user-inactive", Tone::Retired)
         }
     }
+}
+
+/// Build the badge of an effective request state.
+///
+/// The function solves one problem: the link panel and the answer of the load route must show the
+/// same state with the same word, icon, and class, so both call this one function.
+pub(crate) fn request_state_badge(t: Texts<'_>, state: EffectiveLoadRequestState) -> StateBadge {
+    StateBadge::new(t, request_state_row(state))
 }
 
 /// Return the row of the comparison of the loaded recipe in section 9.
@@ -187,7 +195,7 @@ impl LinkPanel {
 /// Build the view of a load request from its effective state and its version.
 fn request_badge(t: Texts<'_>, request: &LinkRequest) -> RequestView {
     RequestView {
-        state: StateBadge::new(t, request_state_row(request.request.state)),
+        state: request_state_badge(t, request.request.state),
         reference: request.reference.to_string(),
         version: request.version_number.to_string(),
     }

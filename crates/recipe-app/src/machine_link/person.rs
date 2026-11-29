@@ -78,9 +78,6 @@ pub(super) async fn active_after(
 ) -> Result<Option<EffectiveLoadRequest>, AppError> {
     let row = tx.load_requests().active_request(machine).await?;
     Ok(row
-        .map(|row| EffectiveLoadRequest {
-            state: row.times().effective_state(now),
-            row,
-        })
+        .map(|row| EffectiveLoadRequest::at(row, now))
         .filter(|request| request.state.is_active()))
 }

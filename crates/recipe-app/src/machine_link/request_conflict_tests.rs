@@ -10,14 +10,16 @@ use async_trait::async_trait;
 use recipe_domain::audit::AuditEntry;
 use recipe_domain::error_codes::ErrorCode;
 use recipe_domain::identity::Role;
-use recipe_domain::machine_link::{LoadRequestId, LoadRequestState, MachineState};
+use recipe_domain::machine_link::{
+    EffectiveLoadRequestState, LoadRequestId, LoadRequestState, MachineState,
+};
 
 use super::request_rules_tests::{advance, report_state, rows, run};
-use super::request_tests::{input, pending, world};
+use super::request_tests::{input, pending, use_case, world};
 use crate::context::AppContext;
 use crate::error::StorageError;
 use crate::memory::MemoryStore;
-use crate::memory::fixtures::Fixture;
+use crate::memory::fixtures::{Fixture, actor, meta};
 use crate::ports::{
     AttemptRepository, AuditReads, AuditWritten, DiffReads, DraftRepository, Isolation,
     LoadRequestRepository, LoadRequestRow, MachineLinkReads, MachineLinkView, NonEmpty,
@@ -204,5 +206,21 @@ async fn request_recipe_load_insert_conflict_gives_rule_2_and_rolls_back_the_exp
         .find(|row| row.id == pending(8, 101).id)
         .unwrap();
     assert_eq!(overdue.state, LoadRequestState::Pending);
+    assert!(fixture.store.audit_entries().is_empty());
+}
+
+#[tokio::test]
+async fn request_recipe_load_insert_conflict_names_the_effective_state_of_the_rival() {
+    let fixture = overdue_world().await;
+    let rival = pending(9, 101);
+    let context = conflicting_context(&fixture, rival.clone());
+
+    let answer = use_case(context)
+        .execute(&actor(Role::Operator), &meta(), input(1, 9))
+        .await
+        .unwrap();
+
+    assert_eq!(answer.row, rival);
+    assert_eq!(answer.state, EffectiveLoadRequestState::Expired);
     assert!(fixture.store.audit_entries().is_empty());
 }

@@ -5,7 +5,7 @@ use std::time::Duration;
 use recipe_domain::error_codes::ErrorCode;
 use recipe_domain::export::Sha256;
 use recipe_domain::identity::Role;
-use recipe_domain::machine_link::{LoadRequestId, LoadRequestState};
+use recipe_domain::machine_link::{EffectiveLoadRequestState, LoadRequestId, LoadRequestState};
 use recipe_domain::plant::PlcPlatform;
 use recipe_domain::recipe::VersionState;
 use time::Duration as TimeDuration;
@@ -227,7 +227,13 @@ async fn request_recipe_load_check_gives_the_stored_request_of_a_known_id_withou
     .expect("a known id waited for a permit")
     .unwrap();
 
-    assert_eq!(answer, RequestCheck::Stored(Box::new(stored)));
+    let effective = match answer {
+        RequestCheck::Stored(effective) => Some(effective),
+        RequestCheck::New(_) => None,
+    }
+    .expect("a known id must give the stored request");
+    assert_eq!(effective.row, stored);
+    assert_eq!(effective.state, EffectiveLoadRequestState::Pending);
     assert_eq!(context.export_gate.available(), 0);
     assert_eq!(
         journal_since(&fixture, own_lines),
