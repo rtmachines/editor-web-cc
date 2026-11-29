@@ -59,7 +59,9 @@ struct ClaimAnswer {
 /// `404 E-LNK-004` (`api.md` section 10.2), and axum answers a bad path with its own plain text.
 /// The value must be the canonical text of a UUID: lower case and with hyphens. The error holds
 /// no text of the path.
-fn path_request_id(path: Result<Path<String>, PathRejection>) -> Result<LoadRequestId, WebError> {
+pub(super) fn path_request_id(
+    path: Result<Path<String>, PathRejection>,
+) -> Result<LoadRequestId, WebError> {
     let not_found = || WebError::App(LinkError::LoadRequestNotFound.into());
     let Path(text) = path.map_err(|_rejection| not_found())?;
     LoadRequestId::parse(&text)

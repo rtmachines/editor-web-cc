@@ -275,6 +275,10 @@ fn expected_routes() -> Vec<(String, &'static str)> {
         "POST".to_owned(),
         "/adapter/v1/load-requests/{request_id}/claim",
     ));
+    routes.push((
+        "POST".to_owned(),
+        "/adapter/v1/load-requests/{request_id}/result",
+    ));
     routes.push(("GET".to_owned(), "/static/htmx.min.js"));
     routes.push(("GET".to_owned(), "/static/app.css"));
     routes.push(("GET".to_owned(), "/static/components.css"));

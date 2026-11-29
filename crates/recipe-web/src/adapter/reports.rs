@@ -40,7 +40,7 @@ const VERSION_MAX: i128 = 2_147_483_647;
 /// The message of a value outside its grammar. The path of the fault names the field, so the
 /// message holds nothing that the client sent. It starts with neither of the two serde prefixes
 /// that `adapter_json_body` reads.
-const BAD_VALUE: &str = "a value outside its grammar";
+pub(super) const BAD_VALUE: &str = "a value outside its grammar";
 
 /// Return the row of the report route.
 pub(super) fn rows() -> Vec<RouteEntry> {
@@ -91,7 +91,7 @@ struct LoadedBody {
 }
 
 /// Read a text and parse it into a value object. A refusal is a data fault of the field.
-fn parsed_text<'de, D, T, E>(
+pub(super) fn parsed_text<'de, D, T, E>(
     deserializer: D,
     parse: impl FnOnce(&str) -> Result<T, E>,
 ) -> Result<T, D::Error>
@@ -133,7 +133,7 @@ fn run_id<'de, D: Deserializer<'de>>(deserializer: D) -> Result<AdapterRunId, D:
 ///
 /// The type `Number` refuses a text with a data fault, so the path of the fault names the field.
 /// A number with a fraction or an exponent is no integer and is a value outside its grammar.
-fn integer<'de, D: Deserializer<'de>>(deserializer: D) -> Result<i128, D::Error> {
+pub(super) fn integer<'de, D: Deserializer<'de>>(deserializer: D) -> Result<i128, D::Error> {
     let number = serde_json::Number::deserialize(deserializer)?;
     number
         .to_string()
@@ -160,7 +160,9 @@ fn reference_number<'de, D: Deserializer<'de>>(
     parsed_text(deserializer, ReferenceNumber::parse)
 }
 
-fn content_sha256<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Sha256, D::Error> {
+pub(super) fn content_sha256<'de, D: Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Sha256, D::Error> {
     parsed_text(deserializer, Sha256::parse)
 }
 

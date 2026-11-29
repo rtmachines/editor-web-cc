@@ -402,7 +402,7 @@ Marks: `[opus]` is new normative text (Opus). `[sonnet]` is a Sonnet task. `[mec
   - Red test: each status of the claim rules of D7 and D12 as JSON. A malformed and an unknown `{request_id}` give `404 E-LNK-004`.
   - Red test: the XSS payload corpus and a synthetic secret in an extra field give `422` with no echo in the answer and the log.
   - Check: `cargo test -p recipe-web --all-features --locked adapter_claim`.
-- [ ] 7.8 (recipe-web) [sonnet] Add the result route `POST /adapter/v1/load-requests/{request_id}/result` and its error answers.
+- [x] 7.8 (recipe-web) [sonnet] Add the result route `POST /adapter/v1/load-requests/{request_id}/result` and its error answers.
   - Red test: each status of the result rules of D7, D8, and D12 as JSON. A malformed and an unknown `{request_id}` give `404 E-LNK-004`.
   - Red test: a result hash of 63 digits or with `G` gives `422` with `$.content_sha256` and stores nothing. A trigger code `E-LNK-035` gives `422`.
   - Red test: the XSS payload corpus in an extra field gives `422` with no echo in the answer and the log.

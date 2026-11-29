@@ -19,6 +19,7 @@ use base64::engine::general_purpose::STANDARD;
 use recipe_app::auth::Operation;
 use recipe_app::error::{AppError, StorageError};
 use recipe_domain::audit::RequestId;
+use recipe_domain::error_codes::ErrorCode;
 use recipe_domain::identity::{IdentityError, Role};
 use recipe_domain::machine_link::LinkError;
 use uuid::Uuid;
@@ -82,6 +83,13 @@ fn error_for(case: &str) -> WebError {
         "bad-body-field" => WebError::App(
             LinkError::BadBody {
                 path: "$.machines[0].state".into(),
+            }
+            .into(),
+        ),
+        "result-shape" => WebError::App(
+            StorageError::Constraint {
+                code: ErrorCode::LNK_035,
+                message: "The result does not fit the state of the load request.".to_owned(),
             }
             .into(),
         ),
@@ -556,4 +564,19 @@ async fn explode_in_layer(
         return std::hint::black_box(None::<axum::response::Response>).expect(PANIC_TEXT);
     }
     next.run(request).await
+}
+
+#[tokio::test]
+async fn adapter_errors_trigger_e_lnk_035_of_a_result_gives_422_without_path() {
+    let fixture = fixture();
+
+    let reply = raised(&fixture, "result-shape", &[]).await;
+
+    let body = assert_json(
+        &reply,
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "E-LNK-035",
+        "result-shape",
+    );
+    assert!(body.get("path").is_none(), "{}", reply.body);
 }

@@ -1,4 +1,4 @@
-//! The three adapter routes under `/adapter/v1/` (design D4, ADR-0227, `api.md` section 10).
+//! The adapter routes under `/adapter/v1/` (design D4, ADR-0227, `api.md` section 10).
 
 mod claim;
 #[cfg(test)]
@@ -6,6 +6,9 @@ mod claim_tests;
 mod reports;
 #[cfg(test)]
 mod reports_tests;
+mod result;
+#[cfg(test)]
+mod result_tests;
 
 use crate::routes::RouteEntry;
 
@@ -13,5 +16,6 @@ use crate::routes::RouteEntry;
 pub(crate) fn rows() -> Vec<RouteEntry> {
     let mut rows = reports::rows();
     rows.extend(claim::rows());
+    rows.extend(result::rows());
     rows
 }
