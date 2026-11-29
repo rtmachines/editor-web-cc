@@ -12,14 +12,13 @@ use tracing::Span;
 
 use crate::cookies::{request_cookie, session_cookie_name};
 use crate::error::WebError;
+use crate::pages::machines::link_panel::LINK_PANEL_ID;
 use crate::pipeline::HX_REQUEST;
 use crate::routes::Access;
 use crate::state::WebState;
 
 /// The header that names the element which receives the answer.
 const HX_TARGET: &str = "hx-target";
-/// The `id` of the status part of the link panel. Its poll sets it as `HX-Target`.
-const PASSIVE_TARGET: &str = "machine-link-panel";
 
 /// What a route needs from the session cookie.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -65,7 +64,7 @@ pub(crate) fn is_passive(access: Access, request: &Request) -> bool {
     request.method() == Method::GET
         && matches!(access, Access::Operation(Operation::GetMachine))
         && has_header(HX_REQUEST, "true")
-        && has_header(HX_TARGET, PASSIVE_TARGET)
+        && has_header(HX_TARGET, LINK_PANEL_ID)
 }
 
 /// Add the span fields of a session to the span of the request.

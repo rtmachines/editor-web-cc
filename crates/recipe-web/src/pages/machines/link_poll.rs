@@ -14,7 +14,7 @@ use recipe_app::error::AppError;
 use recipe_app::plant::{GetMachine, GetMachineInput, MachineRef};
 use recipe_domain::plant::MachineId;
 
-use super::link_panel::LinkPanel;
+use super::link_panel::{LINK_PANEL_ID, LinkPanel};
 use super::page::link_panel;
 use crate::error::WebError;
 use crate::pages::path_values::machine_id;
@@ -22,9 +22,6 @@ use crate::pages::render::render;
 use crate::pages::request::PageRequest;
 use crate::pages::texts::Texts;
 use crate::state::WebState;
-
-/// The `HX-Target` of the poll: the `id` of the status part (`api.md` section 7.2).
-const POLL_TARGET: &str = "machine-link-panel";
 
 /// The status part of one live machine as the answer to a poll.
 ///
@@ -53,7 +50,7 @@ struct TerminalPart {
 /// The caller is a handler of `GET /machines/{code}` or `GET /machines/by-id/{uuid}`, so the
 /// method and the route are known.
 pub(super) fn is_poll(request: &PageRequest) -> bool {
-    request.is_htmx() && request.hx_target() == Some(POLL_TARGET)
+    request.is_htmx() && request.hx_target() == Some(LINK_PANEL_ID)
 }
 
 /// The pairs of the query string, in the order of the request.

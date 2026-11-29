@@ -167,6 +167,12 @@ pub(crate) struct RequestView {
     pub(super) failure: Option<FailureView>,
 }
 
+/// The `id` of the status part of the link panel.
+///
+/// The poll of the panel sets it as `HX-Target`. The session layer and the poll handler read it
+/// from here, so the text exists once (`api.md` section 7.2).
+pub(crate) const LINK_PANEL_ID: &str = "machine-link-panel";
+
 /// The status part `#machine-link-panel` of one live machine.
 ///
 /// The type solves one problem: the machine page and the answer to a poll show the same element,
