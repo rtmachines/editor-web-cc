@@ -5,7 +5,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use recipe_app::identity::IdentityContext;
-use recipe_app::ports::{CredentialCipher, ReadOnlySwitch, SecurityEventSink};
+use recipe_app::ports::{CredentialCipher, MachineLinkStore, ReadOnlySwitch, SecurityEventSink};
 use recipe_domain::identity::KeyRing;
 use tokio::sync::Semaphore;
 
@@ -57,6 +57,7 @@ pub struct WebState {
     csrf_keys: Arc<KeyRing>,
     security: Arc<dyn SecurityEventSink>,
     credential_cipher: Option<Arc<dyn CredentialCipher>>,
+    machine_link_store: Option<Arc<dyn MachineLinkStore>>,
     value_body_permits: Arc<Semaphore>,
 }
 
@@ -90,6 +91,7 @@ impl WebState {
             csrf_keys: Arc::new(csrf_keys),
             security,
             credential_cipher: None,
+            machine_link_store: None,
             value_body_permits,
         })
     }
@@ -111,6 +113,26 @@ impl WebState {
     #[must_use]
     pub fn credential_cipher(&self) -> Option<Arc<dyn CredentialCipher>> {
         self.credential_cipher.clone()
+    }
+
+    /// Return the state with the store that applies the status reports of the adapters
+    /// (ADR-0227).
+    ///
+    /// The method solves one problem: the store is the fifth write port and `AppContext::new`
+    /// does not carry it, so `recipe-server` hands it over after `new`. A state without a store
+    /// refuses the report route with `E-WEB-010` and writes nothing.
+    #[must_use]
+    pub fn with_machine_link_store(self, store: Arc<dyn MachineLinkStore>) -> Self {
+        Self {
+            machine_link_store: Some(store),
+            ..self
+        }
+    }
+
+    /// Return the store of the link state, or `None` when the server did not hand one over.
+    #[must_use]
+    pub(crate) fn machine_link_store(&self) -> Option<Arc<dyn MachineLinkStore>> {
+        self.machine_link_store.clone()
     }
 
     /// Return the keys that sign the pre-session CSRF cookie.

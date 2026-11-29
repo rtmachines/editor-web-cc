@@ -352,14 +352,18 @@ fn build_state(
     let identity = IdentityContext::new(
         app,
         Arc::new(store.clone()),
-        Arc::new(store),
+        Arc::new(store.clone()),
         gate,
         fresh_key_ring()?,
         settings,
     );
     // The fake cipher keeps the PLC passwords in memory, so a save of a connection works (ADR-0154).
     WebState::new(identity, dev_web_settings()?, fresh_key_ring()?)
-        .map(|state| state.with_credential_cipher(Arc::new(MemoryCredentialCipher::default())))
+        .map(|state| {
+            state
+                .with_credential_cipher(Arc::new(MemoryCredentialCipher::default()))
+                .with_machine_link_store(Arc::new(store))
+        })
         .map_err(|reason| DevServerError::Web { reason })
 }
 

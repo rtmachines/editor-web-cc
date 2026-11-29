@@ -65,6 +65,8 @@ const PLC_HOST_TEXT: Cover =
 const PLC_FREE_TEXT: Cover =
     Cover::Corpus("connection_xss_address_and_login_are_stored_and_shown_escaped_on_both_pages");
 const PLC_SECRET: Cover = Cover::NoText(Kind::Secret);
+const ADAPTER_REPORT_FIELDS: Cover =
+    Cover::Corpus("adapter_reports_xss_corpus_in_each_field_gives_422_without_echo");
 
 /// Each field of each `Deserialize` struct of `src/`, with the test or the reason that covers it.
 pub(super) const TABLE: &[Entry] = &[
@@ -512,5 +514,65 @@ pub(super) const TABLE: &[Entry] = &[
         "VersionQuery",
         "page",
         RECIPE_GETS,
+    ),
+    (
+        "adapter/reports.rs",
+        "ReportBody",
+        "run_id",
+        ADAPTER_REPORT_FIELDS,
+    ),
+    (
+        "adapter/reports.rs",
+        "ReportBody",
+        "seq",
+        ADAPTER_REPORT_FIELDS,
+    ),
+    (
+        "adapter/reports.rs",
+        "ReportBody",
+        "machines",
+        ADAPTER_REPORT_FIELDS,
+    ),
+    (
+        "adapter/reports.rs",
+        "EntryBody",
+        "code",
+        ADAPTER_REPORT_FIELDS,
+    ),
+    (
+        "adapter/reports.rs",
+        "EntryBody",
+        "state",
+        ADAPTER_REPORT_FIELDS,
+    ),
+    (
+        "adapter/reports.rs",
+        "EntryBody",
+        "loaded",
+        ADAPTER_REPORT_FIELDS,
+    ),
+    (
+        "adapter/reports.rs",
+        "EntryBody",
+        "claim",
+        ADAPTER_REPORT_FIELDS,
+    ),
+    (
+        "adapter/reports.rs",
+        "LoadedBody",
+        "reference_number",
+        ADAPTER_REPORT_FIELDS,
+    ),
+    (
+        "adapter/reports.rs",
+        "LoadedBody",
+        "version",
+        ADAPTER_REPORT_FIELDS,
+    ),
+    (
+        "adapter/reports.rs",
+        "LoadedBody",
+        "content_sha256",
+        ADAPTER_REPORT_FIELDS,
     ),
 ];

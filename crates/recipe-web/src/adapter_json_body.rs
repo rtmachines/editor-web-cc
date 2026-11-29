@@ -8,14 +8,6 @@
 //! with `charset=utf-8`. It reads at most `http.body_limit.adapter` bytes, so a chunked body above
 //! the limit gives `413 E-WEB-003` here. The body limit layer refuses an announced size earlier.
 
-#![cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "tasks 7.6 to 7.8 add the handlers that use the extractor"
-    )
-)]
-
 use axum::body::{Body, to_bytes};
 use axum::extract::{FromRef, FromRequest, Request};
 use axum::http::HeaderMap;

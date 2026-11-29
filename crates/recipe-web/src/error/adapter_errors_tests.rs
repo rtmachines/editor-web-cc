@@ -13,7 +13,6 @@ use axum::body::Body;
 use axum::extract::Path;
 use axum::extract::connect_info::MockConnectInfo;
 use axum::http::{Method, StatusCode};
-use axum::middleware::from_fn_with_state;
 use axum::routing::{MethodRouter, get, post};
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
@@ -25,7 +24,6 @@ use recipe_domain::machine_link::LinkError;
 use uuid::Uuid;
 
 use super::WebError;
-use crate::export_guard::export_guard;
 use crate::routes::{Access, RouteEntry, assemble};
 use crate::settings::WebSettings;
 use crate::state::WebState;
@@ -127,7 +125,7 @@ fn adapter_row(
 }
 
 /// The probes of the tests.
-fn rows(state: &WebState) -> Vec<RouteEntry> {
+fn rows() -> Vec<RouteEntry> {
     vec![
         adapter_row(
             "/adapter/v1/raise/{case}",
@@ -149,12 +147,12 @@ fn rows(state: &WebState) -> Vec<RouteEntry> {
             Operation::ClaimLoadRequest,
             post(reached),
         ),
-        // `assemble` puts the guard of ADR-0055 only on an export path. Task 7.6 wires it on the
-        // adapter rows, so the probe carries it. It then runs inside the Basic check.
+        // `assemble` puts the guard of ADR-0055 on each adapter row (task 7.6). It runs outside
+        // the Basic check, so an HTMX request never reaches the check or the handler.
         adapter_row(
             "/adapter/v1/guarded",
             Operation::ReportMachineState,
-            post(reached).layer(from_fn_with_state(state.clone(), export_guard)),
+            post(reached),
         ),
         // An adapter route outside the path prefix. The class decides the answer.
         adapter_row(
@@ -173,8 +171,7 @@ fn rows(state: &WebState) -> Vec<RouteEntry> {
 }
 
 fn router_of(fixture: &Fixture) -> Router {
-    assemble(fixture.state.clone(), rows(&fixture.state), Router::new())
-        .layer(MockConnectInfo(PEER))
+    assemble(fixture.state.clone(), rows(), Router::new()).layer(MockConnectInfo(PEER))
 }
 
 fn fixture() -> Fixture {
@@ -250,9 +247,9 @@ async fn adapter_errors_the_handler_answers_json_also_for_an_htmx_request() {
     let plain = raised(&fixture, "pool", &[]).await;
     let htmx = raised(&fixture, "pool", &[HTMX]).await;
 
-    for reply in [&plain, &htmx] {
-        assert_json(reply, StatusCode::SERVICE_UNAVAILABLE, "E-DB-004", "pool");
-    }
+    assert_json(&plain, StatusCode::SERVICE_UNAVAILABLE, "E-DB-004", "pool");
+    // The guard of ADR-0055 refuses the HTMX request before the handler (task 7.6).
+    assert_json(&htmx, StatusCode::FORBIDDEN, "E-WEB-007", "pool htmx");
 }
 
 #[tokio::test]
@@ -264,7 +261,7 @@ async fn adapter_errors_the_basic_check_answers_json_with_the_adapter_challenge(
         .body(Body::empty())
         .unwrap();
 
-    let missing = call(&router, anonymous("/adapter/v1/claim", &[HTMX])).await;
+    let missing = call(&router, anonymous("/adapter/v1/claim", &[])).await;
     let wrong = call(&router, wrong).await;
 
     for (reply, code) in [(&missing, "E-WEB-012"), (&wrong, "E-IDN-003")] {
@@ -355,7 +352,7 @@ async fn adapter_errors_a_panic_in_the_handler_answers_json_without_detail() {
 
     let reply = call(
         &router_of(&fixture),
-        authorized(Method::POST, "/adapter/v1/panic", &[ENGLISH, HTMX]),
+        authorized(Method::POST, "/adapter/v1/panic", &[ENGLISH]),
     )
     .await;
 

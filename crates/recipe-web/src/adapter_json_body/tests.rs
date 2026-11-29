@@ -69,7 +69,11 @@ async fn claim_probe(AdapterJson(_claim): AdapterJson<Claim>) -> &'static str {
 }
 
 fn rows() -> Vec<RouteEntry> {
-    let mut rows = table();
+    // The real report row has the same path as its probe, so the probe replaces it (task 7.6).
+    let mut rows: Vec<RouteEntry> = table()
+        .into_iter()
+        .filter(|row| row.path != REPORTS)
+        .collect();
     rows.push(RouteEntry {
         method: Method::POST,
         path: REPORTS,

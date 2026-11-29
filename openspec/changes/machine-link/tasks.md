@@ -393,7 +393,7 @@ Marks: `[opus]` is new normative text (Opus). `[sonnet]` is a Sonnet task. `[mec
   - Red test: each result body passes the result schema and equals the expected result of `api.md` §10 for its case. The hash of `recipe-domain` shows that the changed body does not match its hash field.
   - Red test: a copy of each fixture with the result `succeeded` fails the test.
   - Check: `cargo test -p recipe-web --all-features --locked adapter_conformance`.
-- [ ] 7.6 (recipe-web) [sonnet] Add `POST /adapter/v1/reports` with the guard of ADR-0055 and the Basic check of the adapter pool.
+- [x] 7.6 (recipe-web) [sonnet] Add `POST /adapter/v1/reports` with the guard of ADR-0055 and the Basic check of the adapter pool.
   - Red test: no header, a cross-site request, `HX-Request: true` with `HX-Target: machine-link-panel`, a person account, and a valid report of two machines with one hash.
   - Red test: an empty list, a repeated code, and a list above `machine_link.report_max_machines` give `422 E-LNK-010` and store nothing.
   - Red test: an `ExportClient` export still works, and a report during a held export permit applies.

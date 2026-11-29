@@ -15,6 +15,7 @@ use axum::routing::{MethodRouter, get, post};
 use recipe_app::auth::Operation;
 use tracing::Span;
 
+use crate::adapter;
 use crate::basic_auth::{adapter_basic_layer, basic_layer};
 use crate::client::client_address;
 use crate::csrf::csrf_layer;
@@ -124,6 +125,7 @@ pub(crate) fn table() -> Vec<RouteEntry> {
     rows.extend(pages::security_events::rows());
     rows.extend(pages::export::rows());
     rows.extend(pages::export_api::rows());
+    rows.extend(adapter::rows());
     rows
 }
 
@@ -380,7 +382,9 @@ pub(crate) fn assemble(
                 .layer(from_fn_with_state(state.clone(), adapter_basic_layer)),
             _ => entry.handler,
         };
-        let handler = if is_export_path(entry.path) {
+        // The guard of an adapter row follows the route class, never the text of the path.
+        let needs_guard = is_export_path(entry.path) || matches!(entry.access, Access::Adapter(_));
+        let handler = if needs_guard {
             handler.layer(from_fn_with_state(state.clone(), export_guard))
         } else {
             handler
