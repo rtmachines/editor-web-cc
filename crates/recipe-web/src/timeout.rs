@@ -7,13 +7,14 @@
 
 use std::error::Error;
 
+use axum::body::{Body, Bytes, to_bytes};
 use axum::extract::{Request, State};
 use axum::middleware::Next;
 use axum::response::Response;
 use recipe_app::error::{AppError, TimeoutStage};
 use tower_http::timeout::{RequestBodyDeadlineLayer, TimeoutError};
 
-use crate::error::WebError;
+use crate::error::{ByteLimit, WebError};
 use crate::export_path::is_export_path;
 use crate::settings::WebSettings;
 use crate::state::WebState;
@@ -69,6 +70,25 @@ pub(crate) fn is_body_timeout(error: &(dyn Error + 'static)) -> bool {
         current = error.source();
     }
     false
+}
+
+/// Read a request body up to `limit` bytes.
+///
+/// The function solves one problem: the CSRF check and the JSON extractor of the adapter routes
+/// must give the same answer for a body that they cannot read. A body above the limit gives
+/// `E-WEB-003`. A body that breaks off before its end gives the same answer, because the client
+/// cannot read an answer anyway. A body that misses its deadline gives `E-WEB-009`
+/// (ADR-0058 (j)).
+pub(crate) async fn buffer_body(body: Body, limit: usize) -> Result<Bytes, WebError> {
+    to_bytes(body, limit).await.map_err(|error| {
+        if is_body_timeout(&error) {
+            timed_out()
+        } else {
+            WebError::PayloadTooLarge {
+                limit: ByteLimit::from(limit),
+            }
+        }
+    })
 }
 
 #[cfg(test)]

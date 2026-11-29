@@ -5,7 +5,7 @@
 //! runs for every route in the table. It first checks the origin, then the token. A failed check
 //! writes the security event `csrf_rejected` and gives `403 E-WEB-007`.
 
-use axum::body::{Body, Bytes, to_bytes};
+use axum::body::Body;
 use axum::extract::{Request, State};
 use axum::http::header::{CONTENT_TYPE, HOST, ORIGIN, USER_AGENT};
 use axum::http::{HeaderMap, Method};
@@ -19,12 +19,12 @@ use subtle::ConstantTimeEq as _;
 
 use crate::client::ClientAddr;
 use crate::cookies::{csrf_cookie_name, request_cookie};
-use crate::error::{ByteLimit, WebError};
+use crate::error::WebError;
 use crate::limits::request_limit;
 use crate::pipeline::request_id_of;
 use crate::routes::Access;
 use crate::state::WebState;
-use crate::timeout::{is_body_timeout, timed_out};
+use crate::timeout::buffer_body;
 
 mod form;
 mod pre_session;
@@ -127,23 +127,6 @@ fn origin_matches(headers: &HeaderMap, plain_http: bool) -> bool {
     // `Sec-Fetch-Site` to a plain HTTP host that is not a loopback address. Another host, port, or
     // scheme still fails here.
     plain_http && origin.strip_prefix(PLAIN_ORIGIN_PREFIX) == Some(host)
-}
-
-/// Read a request body up to `limit` bytes.
-///
-/// A body above the limit gives `E-WEB-003`. A body that breaks off before its end gives the same
-/// answer, because the client cannot read an answer anyway. A body that misses its deadline gives
-/// `E-WEB-009` (ADR-0058 (j)).
-async fn buffer_body(body: Body, limit: usize) -> Result<Bytes, WebError> {
-    to_bytes(body, limit).await.map_err(|error| {
-        if is_body_timeout(&error) {
-            timed_out()
-        } else {
-            WebError::PayloadTooLarge {
-                limit: ByteLimit::from(limit),
-            }
-        }
-    })
 }
 
 /// Return the value of the header `X-CSRF-Token`. A value that is not text counts as empty.

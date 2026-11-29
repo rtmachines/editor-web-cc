@@ -8,7 +8,6 @@
 //! with `charset=utf-8`. It reads at most `http.body_limit.adapter` bytes, so a chunked body above
 //! the limit gives `413 E-WEB-003` here. The body limit layer refuses an announced size earlier.
 
-use axum::body::{Body, to_bytes};
 use axum::extract::{FromRef, FromRequest, Request};
 use axum::http::HeaderMap;
 use axum::http::header::CONTENT_TYPE;
@@ -21,9 +20,9 @@ use serde_path_to_error::Segment;
 use std::fmt;
 use std::marker::PhantomData;
 
-use crate::error::{ByteLimit, WebError};
+use crate::error::WebError;
 use crate::state::WebState;
-use crate::timeout::{is_body_timeout, timed_out};
+use crate::timeout::buffer_body;
 
 /// The path of a fault that lies in the body as a whole: the root.
 const ROOT: &str = "$";
@@ -54,7 +53,7 @@ where
         if !has_json_media_type(&parts.headers) {
             return Err(bad_body(ROOT.to_owned()));
         }
-        let bytes = read_body(body, limit).await?;
+        let bytes = buffer_body(body, limit).await?;
         parse(&bytes).map(Self)
     }
 }
@@ -91,21 +90,6 @@ impl<'de, T: Deserialize<'de>> Visitor<'de> for ObjectVisitor<T> {
 /// Return the error `E-LNK-009` with the path of the fault.
 fn bad_body(path: String) -> WebError {
     WebError::App(LinkError::BadBody { path }.into())
-}
-
-/// Read a request body up to `limit` bytes.
-///
-/// A body above the limit gives `E-WEB-003`. A body that breaks off before its end gives the same
-/// answer, as on the person routes. A body that misses its deadline gives `E-WEB-009`
-/// (ADR-0058 (j)).
-async fn read_body(body: Body, limit: usize) -> Result<Vec<u8>, WebError> {
-    match to_bytes(body, limit).await {
-        Ok(bytes) => Ok(bytes.to_vec()),
-        Err(error) if is_body_timeout(&error) => Err(timed_out()),
-        Err(_too_large) => Err(WebError::PayloadTooLarge {
-            limit: ByteLimit::from(limit),
-        }),
-    }
 }
 
 /// Tell whether the headers name the media type of a JSON body.
