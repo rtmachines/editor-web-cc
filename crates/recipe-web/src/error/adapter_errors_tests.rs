@@ -58,6 +58,11 @@ const POOL_PL: &str = "Brak wolnego połączenia z bazą danych. Spróbuj ponown
 const OTHER_PL: &str = "Wystąpił nieoczekiwany błąd bazy danych. Skontaktuj się z administratorem.";
 /// The polish sentence of `E-WEB-010`.
 const INTERNAL_PL: &str = "Wystąpił błąd wewnętrzny. Skontaktuj się z administratorem.";
+/// The polish sentence of `E-LNK-009` (`api.md` section 10.2).
+const BAD_BODY_PL: &str = "Treść żądania jest nieprawidłowa.";
+/// The polish sentence of `E-LNK-035`.
+const RESULT_SHAPE_PL: &str =
+    "Wynik lub czas zakończenia żądania wgrania nie pasuje do jego stanu.";
 /// The polish sentence of `E-IDN-005` with the delay of the case `throttled`.
 const THROTTLED_PL: &str =
     "Zbyt wiele nieudanych prób logowania z tego adresu. Spróbuj ponownie za 12 s.";
@@ -440,6 +445,34 @@ async fn adapter_errors_message_is_polish_also_with_the_english_cookie() {
             assert_eq!(body["message"], sentence, "{case}");
         }
     }
+}
+
+#[tokio::test]
+async fn adapter_errors_e_lnk_009_has_the_polish_text_of_the_api_also_with_the_english_cookie() {
+    let fixture = fixture();
+
+    for case in ["bad-body-root", "bad-body-field"] {
+        for headers in [&[][..], &[ENGLISH][..]] {
+            let reply = raised(&fixture, case, headers).await;
+            let body = assert_json(&reply, StatusCode::UNPROCESSABLE_ENTITY, "E-LNK-009", case);
+            assert_eq!(body["message"], BAD_BODY_PL, "{case}");
+        }
+    }
+}
+
+#[tokio::test]
+async fn adapter_errors_a_trigger_code_of_a_result_has_a_polish_text() {
+    let fixture = fixture();
+
+    let reply = raised(&fixture, "result-shape", &[ENGLISH]).await;
+
+    let body = assert_json(
+        &reply,
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "E-LNK-035",
+        "result-shape",
+    );
+    assert_eq!(body["message"], RESULT_SHAPE_PL);
 }
 
 #[tokio::test]

@@ -21,7 +21,7 @@
 {% if let Some(item) = panel.active %}<dd>{{ badge(item.state) }} <span class="data">{{ item.reference }}</span> <span>{{ t.get("link-version-label") }}</span> <span class="data">{{ item.version }}</span></dd>
 {% else %}<dd><span class="diff-none">{{ t.get("link-request-none") }}</span></dd>
 {% endif %}<dt>{{ t.get("link-field-last-finished") }}</dt>
-{% if let Some(item) = panel.last_finished %}<dd>{{ badge(item.state) }} <span class="data">{{ item.reference }}</span> <span>{{ t.get("link-version-label") }}</span> <span class="data">{{ item.version }}</span></dd>
+{% if let Some(item) = panel.last_finished %}<dd>{{ badge(item.state) }} <span class="data">{{ item.reference }}</span> <span>{{ t.get("link-version-label") }}</span> <span class="data">{{ item.version }}</span>{% if let Some(failure) = item.failure %} <span>{{ t.get("link-failure-label-reason") }}</span> <span>{{ failure.reason }}</span> <span>{{ t.get("link-failure-label-written") }}</span> <span>{{ failure.written }}</span>{% if let Some(code) = failure.vendor_code %} <span>{{ t.get("link-failure-label-vendor-code") }}</span> <span class="data">{{ code }}</span>{% endif %}{% endif %}</dd>
 {% else %}<dd><span class="diff-none">{{ t.get("link-request-none") }}</span></dd>
 {% endif %}<dt>{{ t.get("link-field-rendered") }}</dt>
 <dd class="data">{{ panel.rendered_at }}</dd>

@@ -860,3 +860,46 @@ load-cancel-button = Anuluj wgranie { $reference } wersja { $version }
 load-release-summary = Zwolnij żądanie
 load-release-instruction = Sprawdź maszynę przed zwolnieniem. Adapter mógł zapisać część receptury w sterowniku PLC.
 load-release-button = Zwolnij wgranie { $reference } wersja { $version }
+
+# Niepowodzenie żądania wgrania (task 7.20)
+link-failure-label-reason = Przyczyna:
+link-failure-label-written = Zapisano w PLC:
+link-failure-label-vendor-code = Kod producenta:
+link-reason-machine-not-ready = Maszyna nie była gotowa
+link-reason-interlock-refused = Blokada maszyny odrzuciła wgranie
+link-reason-plc-unreachable = Sterownik PLC był nieosiągalny
+link-reason-write-failed = Zapis do sterownika PLC nie powiódł się
+link-reason-verify-failed = Sprawdzenie zapisanych wartości nie powiodło się
+link-reason-document-changed = Dokument receptury zmienił się
+link-reason-adapter-restarted = Adapter uruchomił się ponownie w trakcie wgrywania
+link-reason-hash-mismatch = Skrót w wyniku różni się od skrótu żądania
+link-reason-other = Inna przyczyna
+link-written-none = Nic
+link-written-partial = Część wersji
+link-written-all = Cała wersja
+link-written-unknown = Nieznane
+
+# Błędy połączenia z maszyną (task 7.20)
+error-E-LNK-001 = Maszyna { $machine } nie ma aktualnego raportu stanu. Poczekaj, aż adapter wyśle raport.
+error-E-LNK-002 = Maszyna { $machine } nie zgłasza gotowości do przezbrojenia. Poczekaj, aż maszyna będzie gotowa.
+error-E-LNK-003 = Maszyna { $machine } ma aktywne żądanie wgrania. Poczekaj, aż żądanie się zakończy.
+error-E-LNK-004 = Żądanie wgrania nie istnieje.
+error-E-LNK-005 = Termin przejęcia żądania wgrania minął.
+error-E-LNK-006 = Żądanie wgrania nie oczekuje.
+error-E-LNK-007 = Żądanie wgrania ma już inny wynik.
+error-E-LNK-008 = Żądanie wgrania nie ma przejęcia, więc nie może dostać wyniku.
+error-E-LNK-009 = Treść żądania jest nieprawidłowa.
+error-E-LNK-010 = Raport nie ma żadnego wpisu, ma za dużo wpisów albo ma dwa razy ten sam kod maszyny.
+error-E-LNK-013 = Inne konto przejęło żądanie wgrania, więc to konto nie może wysłać jego wyniku.
+error-E-LNK-014 = Wersja nie jest zatwierdzona.
+error-E-LNK-015 = Wersji nie można wgrać.
+error-E-LNK-017 = Żądanie wgrania nie ma nieznanego wyniku.
+error-E-LNK-018 = Identyfikator żądania wgrania należy do innego żądania.
+error-E-LNK-030 = Żądanie wgrania nie może przejść do tego stanu.
+error-E-LNK-031 = Nowe żądanie wgrania musi oczekiwać i nie może mieć przejęcia, wyniku ani zwolnienia.
+error-E-LNK-032 = Wersja nie istnieje albo należy do receptury innej maszyny.
+error-E-LNK-033 = Tożsamość żądania wgrania nie może się zmienić.
+error-E-LNK-034 = Przejęcie, termin wyniku lub zwolnienie żądania wgrania nie pasuje do jego stanu.
+error-E-LNK-035 = Wynik lub czas zakończenia żądania wgrania nie pasuje do jego stanu.
+error-E-LNK-036 = Termin wyniku żądania wgrania nie może zmienić się w ten sposób.
+error-E-LNK-037 = Przejęcie lub zwolnienie żądania wgrania nie może się zmienić po ustawieniu.

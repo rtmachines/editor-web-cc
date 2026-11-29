@@ -6,12 +6,14 @@
 
 use axum::http::StatusCode;
 use recipe_app::ports::{
-    LinkPolicy, LoadRequestRow, LoadedRecipe, MachineLinkStore as _, StatusEntry, StatusReport,
+    LinkPolicy, LoadRequestRow, LoadResultBody, LoadedRecipe, MachineLinkStore as _, StatusEntry,
+    StatusReport, StoredOutcome,
 };
 use recipe_domain::export::Sha256;
 use recipe_domain::identity::UserId;
 use recipe_domain::machine_link::{
-    AdapterRunId, LoadRequestId, LoadRequestState, MachineState, ReportSeq,
+    AdapterRunId, LoadFailureReason, LoadRequestId, LoadRequestState, MachineState, ReportSeq,
+    VendorCode, WrittenExtent,
 };
 use recipe_domain::plant::{MachineCode, MachineId};
 use recipe_domain::recipe::{RecipeVersionId, ReferenceNumber};
@@ -389,6 +391,167 @@ async fn machine_link_panel_shows_a_claimed_request_before_its_result_deadline_w
         !panel.contains(&text(Lang::En, "load-state-unknown")),
         "{panel}"
     );
+}
+
+// --- Spec "Failure reason without free text" ------------------------------------------------------
+
+/// Return a request of `M7` that failed 200 seconds ago.
+///
+/// The adapter sent `reason`, `written`, and `vendor_code`. The editor stored the same outcome.
+fn failed_request(
+    reason: LoadFailureReason,
+    written: WrittenExtent,
+    vendor_code: Option<u32>,
+) -> LoadRequestRow {
+    LoadRequestRow {
+        received: Some(LoadResultBody::Failed {
+            reason,
+            written,
+            vendor_code: vendor_code.map(|code| VendorCode::parse(i128::from(code)).unwrap()),
+        }),
+        outcome: Some(StoredOutcome::Failed { reason, written }),
+        ..LoadRequestRow {
+            claimed_by: Some(UserId::from(Uuid::from_u128(ADAPTER_NUMBER))),
+            claimed_at: Some(at(-400)),
+            result_deadline: Some(at(-100)),
+            reported_at: Some(at(-200)),
+            ..request(9, LoadRequestState::Failed)
+        }
+    }
+}
+
+/// Return the key of the word of a reason, for example `link-reason-interlock-refused`.
+fn reason_key(reason: LoadFailureReason) -> String {
+    format!("link-reason-{}", reason.as_str().replace('_', "-"))
+}
+
+/// Return the key of the word of a `written` value, for example `link-written-none`.
+fn written_key(written: WrittenExtent) -> String {
+    format!("link-written-{}", written.as_str())
+}
+
+/// Return the last finished item of the panel of `M7` after `row` is stored.
+async fn last_finished_of(row: &LoadRequestRow, lang: Lang) -> String {
+    let world = world();
+    world.fixture.store.seed_load_request(row);
+    let panel = panel_of_m7(&world, lang).await;
+    item_of(&panel, lang, "link-field-last-finished").to_owned()
+}
+
+#[tokio::test]
+async fn machine_link_panel_shows_the_reason_the_written_extent_and_the_vendor_code_of_a_failure() {
+    let row = failed_request(
+        LoadFailureReason::InterlockRefused,
+        WrittenExtent::None,
+        Some(1793),
+    );
+    for lang in [Lang::En, Lang::Pl] {
+        let item = last_finished_of(&row, lang).await;
+        assert!(
+            item.contains(&text(lang, "link-reason-interlock-refused")),
+            "{item}"
+        );
+        assert!(item.contains(&text(lang, "link-written-none")), "{item}");
+        for label in [
+            "link-failure-label-reason",
+            "link-failure-label-written",
+            "link-failure-label-vendor-code",
+        ] {
+            assert!(item.contains(&text(lang, label)), "{label}: {item}");
+        }
+        assert!(item.contains("<span class=\"data\">1793</span>"), "{item}");
+    }
+}
+
+#[tokio::test]
+async fn machine_link_panel_shows_the_word_unknown_for_an_unknown_extent_and_no_vendor_code() {
+    let row = failed_request(
+        LoadFailureReason::AdapterRestarted,
+        WrittenExtent::Unknown,
+        None,
+    );
+    for lang in [Lang::En, Lang::Pl] {
+        let item = last_finished_of(&row, lang).await;
+        assert!(
+            item.contains(&text(lang, "link-reason-adapter-restarted")),
+            "{item}"
+        );
+        assert!(item.contains(&text(lang, "link-written-unknown")), "{item}");
+        assert!(
+            !item.contains(&text(lang, "link-failure-label-vendor-code")),
+            "{item}"
+        );
+        assert_eq!(item.matches("<span class=\"data\">").count(), 2, "{item}");
+    }
+}
+
+#[tokio::test]
+async fn machine_link_panel_shows_the_hash_mismatch_that_only_the_editor_sets() {
+    let row = LoadRequestRow {
+        received: Some(LoadResultBody::Succeeded {
+            content_sha256: other_hash(),
+        }),
+        outcome: Some(StoredOutcome::Failed {
+            reason: LoadFailureReason::HashMismatch,
+            written: WrittenExtent::All,
+        }),
+        ..failed_request(LoadFailureReason::Other, WrittenExtent::All, None)
+    };
+    let item = last_finished_of(&row, Lang::En).await;
+    assert!(
+        item.contains(&text(Lang::En, "link-reason-hash-mismatch")),
+        "{item}"
+    );
+    assert!(item.contains(&text(Lang::En, "link-written-all")), "{item}");
+    assert!(
+        !item.contains(&text(Lang::En, "link-failure-label-vendor-code")),
+        "{item}"
+    );
+}
+
+#[tokio::test]
+async fn machine_link_panel_shows_a_word_of_the_bundle_for_each_reason_and_each_written_value() {
+    let reasons = [
+        "machine_not_ready",
+        "interlock_refused",
+        "plc_unreachable",
+        "write_failed",
+        "verify_failed",
+        "document_changed",
+        "adapter_restarted",
+        "hash_mismatch",
+        "other",
+    ];
+    let extents = ["none", "partial", "all", "unknown"];
+    for (reason, written) in reasons.iter().zip(extents.iter().cycle()) {
+        let reason = LoadFailureReason::from_stored(reason).unwrap();
+        let written = WrittenExtent::parse(written).unwrap();
+        let item = last_finished_of(&failed_request(reason, written, None), Lang::Pl).await;
+        for key in [reason_key(reason), written_key(written)] {
+            let word = text(Lang::Pl, &key);
+            assert_ne!(word, key, "{key} is missing");
+            assert!(item.contains(&word), "{key}: {item}");
+        }
+    }
+}
+
+#[tokio::test]
+async fn machine_link_panel_shows_no_failure_line_for_a_request_that_did_not_fail() {
+    for row in [succeeded_request(), request(7, LoadRequestState::Cancelled)] {
+        let row = LoadRequestRow {
+            ended_at: Some(at(-200)),
+            ..row
+        };
+        let item = last_finished_of(&row, Lang::En).await;
+        assert!(
+            !item.contains(&text(Lang::En, "link-failure-label-reason")),
+            "{item}"
+        );
+        assert!(
+            !item.contains(&text(Lang::En, "link-failure-label-written")),
+            "{item}"
+        );
+    }
 }
 
 // --- Spec "Refresh of the link panel": literal attributes and the hidden input ------------------

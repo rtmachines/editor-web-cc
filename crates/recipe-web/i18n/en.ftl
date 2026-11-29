@@ -860,3 +860,46 @@ load-cancel-button = Cancel the load of { $reference } version { $version }
 load-release-summary = Release the request
 load-release-instruction = Check the machine before the release. The adapter may have written a part of the recipe to the PLC.
 load-release-button = Release the load of { $reference } version { $version }
+
+# Failure of a load request (task 7.20)
+link-failure-label-reason = Reason:
+link-failure-label-written = Written to the PLC:
+link-failure-label-vendor-code = Vendor code:
+link-reason-machine-not-ready = The machine was not ready
+link-reason-interlock-refused = An interlock refused the load
+link-reason-plc-unreachable = The PLC was not reachable
+link-reason-write-failed = A write to the PLC failed
+link-reason-verify-failed = The check of the written values failed
+link-reason-document-changed = The recipe document changed
+link-reason-adapter-restarted = The adapter restarted during the load
+link-reason-hash-mismatch = The hash of the result differs from the hash of the request
+link-reason-other = Other reason
+link-written-none = Nothing
+link-written-partial = Part of the version
+link-written-all = The whole version
+link-written-unknown = Unknown
+
+# Errors of the machine link (task 7.20)
+error-E-LNK-001 = Machine { $machine } has no fresh status report. Wait until the adapter sends a report.
+error-E-LNK-002 = Machine { $machine } does not report ready for changeover. Wait until the machine is ready.
+error-E-LNK-003 = Machine { $machine } has an active load request. Wait until the request ends.
+error-E-LNK-004 = The load request does not exist.
+error-E-LNK-005 = The claim deadline of the load request passed.
+error-E-LNK-006 = The load request is not pending.
+error-E-LNK-007 = The load request already has a different result.
+error-E-LNK-008 = The load request has no claim, so it cannot get a result.
+error-E-LNK-009 = The request body is not valid.
+error-E-LNK-010 = The report has no entry, too many entries, or a machine code twice.
+error-E-LNK-013 = Another account claimed the load request, so this account cannot send its result.
+error-E-LNK-014 = The version is not approved.
+error-E-LNK-015 = The version is not loadable.
+error-E-LNK-017 = The load request has no unknown result.
+error-E-LNK-018 = The load request id names another request.
+error-E-LNK-030 = A load request cannot change to this state.
+error-E-LNK-031 = A new load request must be pending and must have no claim, result, or release.
+error-E-LNK-032 = The version does not exist or belongs to a recipe of another machine.
+error-E-LNK-033 = The identity of a load request cannot change.
+error-E-LNK-034 = The claim, the result deadline, or the release of the load request does not fit its state.
+error-E-LNK-035 = The result or the end time of the load request does not fit its state.
+error-E-LNK-036 = The result deadline of a load request cannot change in this way.
+error-E-LNK-037 = The claim or the release of a load request cannot change after it is set.

@@ -19,9 +19,11 @@ use uuid::Uuid;
 
 use super::export_notice_tests::CURRENT_DATE_END;
 use super::parameter_table_value_tests::{DATE_PAGE, EARLIER_DATE_COUNT, seed_date_world};
+use crate::i18n::Lang;
 use crate::pages::test_helpers::assert_clean_html;
 use crate::test_support::plant::{POLISH, World, main_of, world};
 use crate::test_support::recipes::utf8_world::{APPROVED_REFERENCE, utf8_approved_world};
+use crate::test_support::text;
 
 /// The start of the wrapper of the load part.
 const WRAPPER: &str = "<div id=\"version-load\">";
@@ -244,6 +246,32 @@ async fn load_form_in_read_only_mode_shows_neither_form_nor_notice() {
 
     assert_eq!(reply.status, StatusCode::OK, "{}", reply.body);
     assert_no_load_part(main_of(&reply.body));
+}
+
+#[tokio::test]
+async fn read_only_version_page_shows_no_load_form_no_link_form_and_no_hint_to_reload_the_page() {
+    let world = approved_world(CURRENT_DATE_END);
+    let open = world.get_en(&world.operator, DATE_PAGE).await;
+    assert!(main_of(&open.body).contains(FORM_START), "{}", open.body);
+    world.fixture.state.read_only().set(true);
+
+    let reply = world.get_en(&world.operator, DATE_PAGE).await;
+
+    assert_eq!(reply.status, StatusCode::OK, "{}", reply.body);
+    let main = main_of(&reply.body);
+    assert_no_load_part(main);
+    for needle in [
+        "/load-requests/",
+        "/cancel\"",
+        "/release\"",
+        "load_request_id",
+    ] {
+        assert!(!main.contains(needle), "{needle}: {main}");
+    }
+    assert!(
+        !main.contains(&text(Lang::En, "link-panel-reload-hint")),
+        "{main}"
+    );
 }
 
 #[tokio::test]

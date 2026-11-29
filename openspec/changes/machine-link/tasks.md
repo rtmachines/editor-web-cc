@@ -457,7 +457,7 @@ Marks: `[opus]` is new normative text (Opus). `[sonnet]` is a Sonnet task. `[mec
   - Check: `cargo test -p recipe-web --all-features --locked link_actions_routes`.
   - Check: `cd e2e && npm ci && npm test -- machine-link`, with `E2E_PASSWORD` exported. Every case of the spec passes.
   - Green run (2026-11-29): `npx playwright test tests/machine-link.spec.ts tests/page-sweep.spec.ts` gives 258 passed. All six cases of `machine-link.spec.ts` pass, with the three cases of task 9.3.
-- [ ] 7.20 (recipe-web) [sonnet] Add the texts to the bundles `pl` and `en`, with the words of each reason and of each `written` value. Add the read-only rules of the three forms.
+- [x] 7.20 (recipe-web) [sonnet] Add the texts to the bundles `pl` and `en`, with the words of each reason and of each `written` value. Add the read-only rules of the three forms.
   - Red test: the bundle key test, and the panel test of a failed request with a vendor code and with `written` `unknown`.
   - Red test: the read-only page test shows no form and no hint to reload the page.
   - Check: `cargo test -p recipe-web --all-features --locked i18n` and `cargo test -p recipe-web --all-features --locked read_only`.

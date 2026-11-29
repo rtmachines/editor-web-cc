@@ -322,6 +322,43 @@ async fn link_actions_part_in_read_only_mode_holds_no_form() {
     }
 }
 
+#[tokio::test]
+async fn read_only_machine_page_shows_no_cancel_form_no_release_form_and_no_hint_to_reload_the_page()
+ {
+    for (row, verb) in [
+        (pending_request(), "cancel"),
+        (unknown_request(), "release"),
+    ] {
+        let world = world();
+        world.fixture.store.seed_load_request(&row);
+        let open = world.get_en(&world.operator, "/machines/M7").await;
+        assert!(
+            main_of(&open.body).contains(&format!("/{verb}\"")),
+            "{}",
+            open.body
+        );
+        world.fixture.state.read_only().set(true);
+
+        let reply = world.get_en(&world.operator, "/machines/M7").await;
+
+        assert_eq!(reply.status, StatusCode::OK, "{}", reply.body);
+        let main = main_of(&reply.body);
+        for needle in [
+            "/load-requests/",
+            "/cancel\"",
+            "/release\"",
+            "danger-notice",
+        ] {
+            assert!(!main.contains(needle), "{needle}: {main}");
+        }
+        assert!(
+            !main.contains(&text(Lang::En, "link-panel-reload-hint")),
+            "{main}"
+        );
+        assert!(!actions_in(main).contains("<form"), "{main}");
+    }
+}
+
 /// Return the bundles that the unit tests of the builder read.
 fn bundles() -> Bundles {
     Bundles::load().unwrap()

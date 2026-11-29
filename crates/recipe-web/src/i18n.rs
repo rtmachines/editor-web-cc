@@ -262,3 +262,6 @@ mod data_safety_texts_tests;
 
 #[cfg(test)]
 mod connection_texts_tests;
+
+#[cfg(test)]
+mod link_texts_tests;

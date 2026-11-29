@@ -7,8 +7,10 @@
 //! template only prints the result, so no state shows by color alone.
 
 use recipe_app::machine_link::{LinkRequest, LoadedComparison, MachineLinkStatus};
-use recipe_app::ports::LoadedRecipe;
-use recipe_domain::machine_link::{EffectiveLinkState, EffectiveLoadRequestState, MachineState};
+use recipe_app::ports::{LoadResultBody, LoadedRecipe, StoredOutcome};
+use recipe_domain::machine_link::{
+    EffectiveLinkState, EffectiveLoadRequestState, LoadFailureReason, MachineState, WrittenExtent,
+};
 use recipe_domain::plant::MachineId;
 
 use crate::pages::render::instant;
@@ -140,6 +142,18 @@ pub(crate) struct LoadedView {
     pub(super) comparison: StateBadge,
 }
 
+/// The failure line of a failed load request: two words and an optional number.
+///
+/// The type solves one problem: the body of a result holds no free text (R38, A55), so the panel
+/// shows the reason and the extent as words of the bundle and the vendor code as a number.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct FailureView {
+    pub(super) reason: String,
+    pub(super) written: String,
+    /// The error code of the PLC or of its protocol library. The page shows it in `--font-mono`.
+    pub(super) vendor_code: Option<String>,
+}
+
 /// A load request of the panel: the badge of its state, the reference number, and the version number.
 ///
 /// The type solves one problem: `design-system.md` section 10.15 names a request by its state, its
@@ -149,6 +163,8 @@ pub(crate) struct RequestView {
     pub(super) state: StateBadge,
     pub(super) reference: String,
     pub(super) version: String,
+    /// The reason, the extent, and the vendor code. Only a `Failed` request has them.
+    pub(super) failure: Option<FailureView>,
 }
 
 /// The status part `#machine-link-panel` of one live machine.
@@ -202,12 +218,64 @@ impl LinkPanel {
     }
 }
 
+/// Return the key of the word of a failure reason.
+///
+/// The `match` is exhaustive, so a new reason does not compile before it gets a word.
+const fn reason_key(reason: LoadFailureReason) -> &'static str {
+    match reason {
+        LoadFailureReason::MachineNotReady => "link-reason-machine-not-ready",
+        LoadFailureReason::InterlockRefused => "link-reason-interlock-refused",
+        LoadFailureReason::PlcUnreachable => "link-reason-plc-unreachable",
+        LoadFailureReason::WriteFailed => "link-reason-write-failed",
+        LoadFailureReason::VerifyFailed => "link-reason-verify-failed",
+        LoadFailureReason::DocumentChanged => "link-reason-document-changed",
+        LoadFailureReason::AdapterRestarted => "link-reason-adapter-restarted",
+        LoadFailureReason::HashMismatch => "link-reason-hash-mismatch",
+        LoadFailureReason::Other => "link-reason-other",
+    }
+}
+
+/// Return the key of the word of a `written` value.
+const fn written_key(written: WrittenExtent) -> &'static str {
+    match written {
+        WrittenExtent::None => "link-written-none",
+        WrittenExtent::Partial => "link-written-partial",
+        WrittenExtent::All => "link-written-all",
+        WrittenExtent::Unknown => "link-written-unknown",
+    }
+}
+
+/// Build the failure line of a request that the stored state `Failed` ends.
+///
+/// The function solves one problem: the reason and the extent come from the stored outcome, which
+/// the editor may set (`hash_mismatch`), and the vendor code comes from the received body, which
+/// the stored outcome does not hold (ADR-0227 (cj)). A request in another state gets no line.
+fn failure_of(t: Texts<'_>, request: &LinkRequest) -> Option<FailureView> {
+    if request.request.state != EffectiveLoadRequestState::Failed {
+        return None;
+    }
+    let row = &request.request.row;
+    let Some(StoredOutcome::Failed { reason, written }) = row.outcome else {
+        return None;
+    };
+    let vendor_code = match row.received {
+        Some(LoadResultBody::Failed { vendor_code, .. }) => vendor_code,
+        _other => None,
+    };
+    Some(FailureView {
+        reason: t.get(reason_key(reason)),
+        written: t.get(written_key(written)),
+        vendor_code: vendor_code.map(|code| code.to_string()),
+    })
+}
+
 /// Build the view of a load request from its effective state and its version.
 fn request_badge(t: Texts<'_>, request: &LinkRequest) -> RequestView {
     RequestView {
         state: request_state_badge(t, request.request.state),
         reference: request.reference.to_string(),
         version: request.version_number.to_string(),
+        failure: failure_of(t, request),
     }
 }
 
