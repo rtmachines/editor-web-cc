@@ -298,7 +298,7 @@ Marks: `[opus]` is new normative text (Opus). `[sonnet]` is a Sonnet task. `[mec
   - Red test: the read gives the row, the active request, the last finished request of D6, and the approved hash of the loaded recipe.
   - Red test: a late result of an older request after a newer active request gives both requests. Two finished requests and one lazy expiry give the expiry as the last one.
   - Check: `cargo test -p recipe-db --all-features --locked machine_link_read`.
-- [ ] 5.10 (recipe-db) [sonnet] Implement the passive method of the session store with the statement of `data-model.md` §3.6.
+- [x] 5.10 (recipe-db) [sonnet] Implement the passive method of the session store with the statement of `data-model.md` §3.6.
   - Red test: a passive check of a valid session changes neither `last_seen_at` nor `expires_at`.
   - Red test: an expired session, an old epoch, and an inactive account give the same refusal as the normal statement.
   - Check: `cargo test -p recipe-db --all-features --locked session_passive`.

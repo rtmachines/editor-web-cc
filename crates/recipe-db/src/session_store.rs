@@ -11,7 +11,6 @@ use uuid::Uuid;
 
 use crate::error::{corrupt, map_error};
 use crate::interval::micros;
-use crate::transaction::machine_link::not_written;
 
 /// The table name of the defects.
 const TABLE: &str = "session";
@@ -30,7 +29,21 @@ WHERE s.id = $1 AND u.id = s.user_id AND s.expires_at > now() \
 RETURNING s.id, s.user_id, u.login, u.role, u.must_change_password, s.epoch, s.csrf_token, \
     s.created_at, s.last_seen_at, s.expires_at";
 
-/// The columns of the statement. The type has no `Debug`, because it holds two secrets.
+/// Check the session without a write (`data-model.md` 3.6, ADR-0227).
+///
+/// The conditions and the columns equal those of `AUTHENTICATE`, so a refusal is the same. The
+/// row lock waits for a concurrent `DELETE` of the session and not for the `UPDATE` of
+/// `AUTHENTICATE`, which changes no key column.
+const AUTHENTICATE_PASSIVE: &str = "\
+SELECT s.id, s.user_id, u.login, u.role, u.must_change_password, s.epoch, s.csrf_token, \
+    s.created_at, s.last_seen_at, s.expires_at \
+FROM session s JOIN app_user u ON u.id = s.user_id \
+WHERE s.id = $1 AND s.expires_at > now() \
+    AND s.created_at > now() - $2 * interval '1 microsecond' \
+    AND u.is_active AND s.epoch = u.session_epoch \
+FOR KEY SHARE OF s";
+
+/// The columns of the statements. The type has no `Debug`, because it holds two secrets.
 #[derive(sqlx::FromRow)]
 struct SessionRecord {
     id: String,
@@ -97,12 +110,17 @@ impl SessionStore for PgSessionStore {
         record.map(SessionRow::try_from).transpose()
     }
 
-    /// Placeholder until task 5.10.
     async fn authenticate_passive(
         &self,
-        _id: &SessionId,
-        _limits: &SessionLimits,
+        id: &SessionId,
+        limits: &SessionLimits,
     ) -> Result<Option<SessionRow>, StorageError> {
-        Err(not_written("5.10"))
+        let record = sqlx::query_as::<_, SessionRecord>(AUTHENTICATE_PASSIVE)
+            .bind(id.as_str())
+            .bind(micros(TABLE, limits.absolute_timeout)?)
+            .fetch_optional(&self.pool)
+            .await
+            .map_err(map_error)?;
+        record.map(SessionRow::try_from).transpose()
     }
 }
