@@ -819,6 +819,7 @@ connection-password-none = The system stores no password. Enter the password tha
 connection-saved = The connection of machine { $code } is saved.
 connection-password-reenter = Type the password again. The form does not keep the password after a refusal.
 link-panel-heading = Machine link
+link-panel-machine-changed = The machine changed. Reload the page.
 link-state-no-link = No link
 link-state-ready-for-changeover = Ready for changeover
 link-state-running = Running

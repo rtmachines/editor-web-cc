@@ -422,11 +422,12 @@ Marks: `[opus]` is new normative text (Opus). `[sonnet]` is a Sonnet task. `[mec
   - Red test: the panel states of the `web-ui` delta, no state by color alone, and the hidden input `machine_id`.
   - Red test: a template test requires a literal in each `hx-*` attribute and `every 5s` equal to `ui.link_poll_interval`. An archived machine page has no panel.
   - Check: `cargo test -p recipe-web --all-features --locked machine_link_panel`.
-- [ ] 7.13 (recipe-web) [sonnet] Add the `HX-Target` branch of D10 to `GET /machines/{code}` and `GET /machines/by-id/{uuid}`.
+- [x] 7.13 (recipe-web) [sonnet] Add the `HX-Target` branch of D10 to `GET /machines/{code}` and `GET /machines/by-id/{uuid}`.
   - Red test: each route with a live machine and its `machine_id` gives the status part.
   - Red test: on each route, an archived machine, a missing machine, and a missing, malformed, or other `machine_id` give `200` with the terminal status part. It has no `hx-get` and no `hx-trigger`.
   - Check: `cargo test -p recipe-web --all-features --locked machine_link_poll`.
   - Check: `cd e2e && npm ci && npm test -- machine-link`, with `E2E_PASSWORD` exported. The cases of task 9.4 pass.
+  - Green run (2026-11-29): `npx playwright test tests/machine-link.spec.ts` gives 2 passed, the two cases of task 9.4.
 - [ ] 7.14 (recipe-web) [sonnet] Give a failed passive request the answer `204`.
   - Red test: a poll during a database outage and a poll with a handler panic each give `204`. `E-WEB-004` keeps `HX-Redirect: /login`.
   - Check: `cargo test -p recipe-web --all-features --locked passive_error`.

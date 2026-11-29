@@ -1,0 +1,4 @@
+{% import "components/alert.html" as alerts -%}
+{#- The terminal status part of the link panel (design D10, ADR-0227 (bf), design-system.md 10.15). The struct that renders this file has the field text. -#}
+{#- The element keeps the id of the status part, so its swap replaces that part. It has no hx-get, no hx-trigger, no input, and no role, so the swap ends the poll. -#}
+<div id="machine-link-panel">{{ alerts::notice("warning", text) }}</div>

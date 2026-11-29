@@ -819,6 +819,7 @@ connection-password-none = System nie przechowuje hasła. Wpisz hasło, którego
 connection-saved = Połączenie maszyny { $code } zostało zapisane.
 connection-password-reenter = Wpisz hasło ponownie. Formularz nie przechowuje hasła po odrzuceniu.
 link-panel-heading = Połączenie z maszyną
+link-panel-machine-changed = Maszyna się zmieniła. Odśwież stronę.
 link-state-no-link = Brak połączenia
 link-state-ready-for-changeover = Gotowa do przezbrojenia
 link-state-running = Pracuje

@@ -21,6 +21,7 @@ mod data_block_commands;
 mod data_block_form;
 mod form;
 mod link_panel;
+mod link_poll;
 mod list;
 mod page;
 mod string_encoding_commands;
@@ -169,6 +170,8 @@ mod machine_connection_tests;
 mod machine_data_block_tests;
 #[cfg(test)]
 mod machine_link_panel_tests;
+#[cfg(test)]
+mod machine_link_poll_tests;
 #[cfg(test)]
 mod machine_string_encoding_tests;
 #[cfg(test)]

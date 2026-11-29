@@ -20,6 +20,7 @@ use super::commands::RenameForm;
 use super::connection::mode_key;
 use super::data_block_form::DataBlockForm;
 use super::link_panel::LinkPanel;
+use super::link_poll::{QueryPairs, answer, is_poll, shown_machine};
 use super::string_encoding_form::StringEncodingForm;
 use super::tree::{Scope, UnitTree};
 use super::{platform_text, query_values};
@@ -32,6 +33,9 @@ use crate::pages::texts::Texts;
 use crate::state::WebState;
 
 /// The query string of `GET /machines/{code}`. A key other than `archived` gives `422 E-WEB-008`.
+///
+/// The poll of the status part also sends `machine_id`. The poll does not read this struct, so
+/// the key stays an unknown key for every other request (`link_poll`).
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct CodeQuery {
@@ -258,7 +262,7 @@ async fn show(
 ///
 /// The page of an archived machine has no panel, so the query does not run for it (ADR-0227 (be)).
 /// The link settings are the constants of `reliability.md` section 7.11 (design D11).
-async fn link_panel(
+pub(super) async fn link_panel(
     state: &WebState,
     request: &PageRequest,
     t: Texts<'_>,
@@ -283,13 +287,21 @@ async fn link_panel(
 ///
 /// The optional `archived` is the path of a unit that the last archive archived. The page shows
 /// the success message only when the machine holds that unit archived.
+///
+/// A poll of the status part (`is_poll`) gets only the status part or the terminal status part.
+/// It reads the key `machine_id` from the pairs of the query and ignores `archived`.
 pub(crate) async fn by_code(
     State(state): State<WebState>,
     path: Result<Path<String>, PathRejection>,
     query: Result<Query<CodeQuery>, QueryRejection>,
+    pairs: QueryPairs,
     request: PageRequest,
 ) -> Result<Response, WebError> {
     let code = path_code(path)?;
+    if is_poll(&request) {
+        let shown = shown_machine(pairs);
+        return answer(&state, &request, MachineRef::Code(code), shown).await;
+    }
     let query = query_values(query)?;
     let archived = query.archived.as_deref().map(unit_path).transpose()?;
     let input = GetMachineInput {
@@ -300,12 +312,20 @@ pub(crate) async fn by_code(
 }
 
 /// `GET /machines/by-id/{uuid}`: show a live or an archived machine by its identifier.
+///
+/// A poll of the status part gets only the status part or the terminal status part, as on
+/// `GET /machines/{code}`.
 pub(crate) async fn by_id(
     State(state): State<WebState>,
     path: Result<Path<String>, PathRejection>,
+    pairs: QueryPairs,
     request: PageRequest,
 ) -> Result<Response, WebError> {
     let id = path_machine_id(path)?;
+    if is_poll(&request) {
+        let shown = shown_machine(pairs);
+        return answer(&state, &request, MachineRef::Id(id), shown).await;
+    }
     let input = GetMachineInput {
         machine: MachineRef::Id(id),
         archived: None,
