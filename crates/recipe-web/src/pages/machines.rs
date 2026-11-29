@@ -20,6 +20,7 @@ mod connection_save;
 mod data_block_commands;
 mod data_block_form;
 mod form;
+mod link_actions;
 pub(crate) mod link_panel;
 mod link_poll;
 mod list;
@@ -162,6 +163,8 @@ mod data_block_commands_tests;
 mod form_encoding_tests;
 #[cfg(test)]
 mod form_tests;
+#[cfg(test)]
+mod link_actions_part_tests;
 #[cfg(test)]
 mod list_tests;
 #[cfg(test)]

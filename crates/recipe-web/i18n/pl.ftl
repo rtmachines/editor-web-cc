@@ -851,3 +851,12 @@ link-field-rendered = Panel odświeżono
 link-report-none = Brak raportu
 link-request-none = Brak
 link-version-label = wersja
+
+# Link panel actions (task 7.18)
+link-panel-reload-hint = Wynik wgrania jest nieznany. Odśwież stronę, aby zobaczyć formularz zwolnienia.
+load-cancel-summary = Anuluj wgranie
+load-cancel-notice = Anulowanie kończy żądanie wgrania. System nie cofa anulowania.
+load-cancel-button = Anuluj wgranie { $reference } wersja { $version }
+load-release-summary = Zwolnij żądanie
+load-release-instruction = Sprawdź maszynę przed zwolnieniem. Adapter mógł zapisać część receptury w sterowniku PLC.
+load-release-button = Zwolnij wgranie { $reference } wersja { $version }

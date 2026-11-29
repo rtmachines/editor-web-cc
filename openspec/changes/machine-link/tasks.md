@@ -447,7 +447,7 @@ Marks: `[opus]` is new normative text (Opus). `[sonnet]` is a Sonnet task. `[mec
   - Check: `cargo test -p recipe-web --all-features --locked load_route`.
   - Check: `cd e2e && npm ci && npm test -- machine-link`, with `E2E_PASSWORD` exported. The cases of tasks 9.4 and 9.2 pass.
   - Green run (2026-11-29): `npx playwright test tests/machine-link.spec.ts` gives 3 passed, the load flow of task 9.2 and the two cases of task 9.4.
-- [ ] 7.18 (recipe-web) [sonnet] Add the action part with the cancel and release forms to the machine page.
+- [x] 7.18 (recipe-web) [sonnet] Add the action part with the cancel and release forms to the machine page.
   - Red test: a template test requires `hx-push-url="false"`, `hx-target`, `hx-swap`, `hx-sync`, and no `hx-disabled-elt` on both forms.
   - Red test: a person without the permission sees no form. An old action part has no release form. Outside read-only mode, a poll that shows `unknown` then shows the hint to reload the page.
   - Check: `cargo test -p recipe-web --all-features --locked link_actions_part`.

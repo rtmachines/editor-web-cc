@@ -10,7 +10,7 @@ use axum::extract::rejection::{PathRejection, QueryRejection};
 use axum::extract::{Path, Query, State};
 use axum::response::{IntoResponse, Response};
 use recipe_app::auth::Operation;
-use recipe_app::machine_link::{GetMachineLink, GetMachineLinkInput};
+use recipe_app::machine_link::{GetMachineLink, GetMachineLinkInput, MachineLinkStatus};
 use recipe_app::plant::{GetMachine, GetMachineInput, MachineConnection, MachineRef, MachineView};
 use recipe_app::ports::LinkPolicy;
 use recipe_domain::plant::{Machine, PlcConnection};
@@ -19,6 +19,7 @@ use serde::Deserialize;
 use super::commands::RenameForm;
 use super::connection::mode_key;
 use super::data_block_form::DataBlockForm;
+use super::link_actions::{ActionRights, LinkActions, needs_reload_hint};
 use super::link_panel::LinkPanel;
 use super::link_poll::{QueryPairs, answer, is_poll, shown_machine};
 use super::string_encoding_form::StringEncodingForm;
@@ -134,6 +135,8 @@ struct MachinePage<'a> {
     string_encoding_form: StringEncodingForm,
     /// The status part of the link panel. It is `Some` only for a live machine (ADR-0227 (be)).
     link: Option<LinkPanel>,
+    /// The action part of the link panel. It is `Some` exactly when `link` is `Some`.
+    link_actions: Option<LinkActions>,
 }
 
 impl<'a> MachinePage<'a> {
@@ -146,8 +149,12 @@ impl<'a> MachinePage<'a> {
         t: Texts<'a>,
         request: &PageRequest,
         view: &MachineView,
-        link: Option<LinkPanel>,
+        link: Option<LinkParts>,
     ) -> Result<Self, WebError> {
+        let (link, link_actions) = match link {
+            Some(parts) => (Some(parts.panel), Some(parts.actions)),
+            None => (None, None),
+        };
         let machine = &view.machine;
         let code = machine.code();
         let live = machine.is_live();
@@ -199,6 +206,7 @@ impl<'a> MachinePage<'a> {
             string_encoding: machine.string_encoding().to_string(),
             string_encoding_form,
             link,
+            link_actions,
         })
     }
 }
@@ -253,21 +261,29 @@ async fn show(
         .execute(request.auth()?.user(), &request.meta(), input)
         .await?;
     let t = Texts::new(state.bundles(), request.lang());
-    let link = link_panel(state, request, t, &view.machine).await?;
+    let link = link_parts(state, request, t, &view.machine).await?;
     let page = MachinePage::new(t, request, &view, link)?;
     Ok(render(&page, request.request_id())?.into_response())
 }
 
-/// Run `GetMachineLink` and build the status part of the link panel.
+/// The two parts of the link panel of a live machine on a full page.
+///
+/// The type solves one problem: the page renders the status part and the action part from one
+/// snapshot of `GetMachineLink`, so the two parts cannot disagree about the active request.
+struct LinkParts {
+    panel: LinkPanel,
+    actions: LinkActions,
+}
+
+/// Run `GetMachineLink` for a live `machine`.
 ///
 /// The page of an archived machine has no panel, so the query does not run for it (ADR-0227 (be)).
 /// The link settings are the constants of `reliability.md` section 7.11 (design D11).
-pub(super) async fn link_panel(
+async fn link_status(
     state: &WebState,
     request: &PageRequest,
-    t: Texts<'_>,
     machine: &Machine,
-) -> Result<Option<LinkPanel>, WebError> {
+) -> Result<Option<MachineLinkStatus>, WebError> {
     if !machine.is_live() {
         return Ok(None);
     }
@@ -280,7 +296,57 @@ pub(super) async fn link_panel(
             },
         )
         .await?;
-    Ok(Some(LinkPanel::new(t, machine.id(), &status)))
+    Ok(Some(status))
+}
+
+/// Build the status part and the action part of the link panel of `machine`.
+///
+/// The action part holds the release form for an effective `unknown` request, so the status part
+/// of the same page needs no hint to reload the page (ADR-0227 (bl)).
+async fn link_parts(
+    state: &WebState,
+    request: &PageRequest,
+    t: Texts<'_>,
+    machine: &Machine,
+) -> Result<Option<LinkParts>, WebError> {
+    let Some(status) = link_status(state, request, machine).await? else {
+        return Ok(None);
+    };
+    let rights = ActionRights::of(request)?;
+    let actions = LinkActions::new(
+        t,
+        machine.code(),
+        request.csrf_token(),
+        status.active.as_ref(),
+        rights,
+    );
+    let hint = needs_reload_hint(
+        status.active.as_ref(),
+        rights.release,
+        actions.has_release_form(),
+    );
+    let panel = LinkPanel::new(t, machine.id(), &status, hint);
+    Ok(Some(LinkParts { panel, actions }))
+}
+
+/// Build the status part alone, as the answer to a poll.
+///
+/// The answer of a poll holds no action part, so the page that polls keeps the action part that it
+/// rendered. When the status part shows an `unknown` request, that action part can be older than
+/// the request and hold no release form, so the status part asks for a reload when the person may
+/// release the request (design D10).
+pub(super) async fn link_panel(
+    state: &WebState,
+    request: &PageRequest,
+    t: Texts<'_>,
+    machine: &Machine,
+) -> Result<Option<LinkPanel>, WebError> {
+    let Some(status) = link_status(state, request, machine).await? else {
+        return Ok(None);
+    };
+    let may_release = ActionRights::of(request)?.release;
+    let hint = needs_reload_hint(status.active.as_ref(), may_release, false);
+    Ok(Some(LinkPanel::new(t, machine.id(), &status, hint)))
 }
 
 /// `GET /machines/{code}`: show the live machine with this code.

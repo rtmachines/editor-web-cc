@@ -165,11 +165,20 @@ pub(crate) struct LinkPanel {
     pub(super) active: Option<RequestView>,
     pub(super) last_finished: Option<RequestView>,
     pub(super) rendered_at: String,
+    /// The text that asks the person to reload the page, or `None` when the part needs no hint.
+    pub(super) reload_hint: Option<String>,
 }
 
 impl LinkPanel {
     /// Build the status part of `machine` from the snapshot of `GetMachineLink`.
-    pub(crate) fn new(t: Texts<'_>, machine: MachineId, status: &MachineLinkStatus) -> Self {
+    ///
+    /// With `reload_hint`, the part also asks the person to reload the page (`link_actions`).
+    pub(crate) fn new(
+        t: Texts<'_>,
+        machine: MachineId,
+        status: &MachineLinkStatus,
+        reload_hint: bool,
+    ) -> Self {
         let loaded = status.loaded.and_then(|comparison| {
             let recipe = status.link.as_ref().and_then(|link| link.loaded.as_ref())?;
             Some(loaded_view(t, recipe, comparison))
@@ -188,6 +197,7 @@ impl LinkPanel {
                 .as_ref()
                 .map(|request| request_badge(t, request)),
             rendered_at: instant(&status.read_at),
+            reload_hint: reload_hint.then(|| t.get("link-panel-reload-hint")),
         }
     }
 }

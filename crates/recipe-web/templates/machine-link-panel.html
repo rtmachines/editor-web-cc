@@ -1,4 +1,5 @@
 {% import "components/icons.html" as icons -%}
+{% import "components/alert.html" as alerts -%}
 {#- The status part of the link panel (design D10, ADR-0227 (bf), design-system.md 10.15). The struct that includes this file has the fields t and panel. -#}
 {#- The attributes hx-get, hx-trigger, hx-target, hx-swap, hx-include, and data-passive are literals. The empty hx-get makes HTMX poll location.href. The hidden input machine_id is the only place of the machine identifier. -#}
 {#- The element has no role and no aria-live, so a screen reader does not read it again at each poll. -#}
@@ -25,4 +26,5 @@
 {% endif %}<dt>{{ t.get("link-field-rendered") }}</dt>
 <dd class="data">{{ panel.rendered_at }}</dd>
 </dl>
-</div>
+{% if let Some(hint) = panel.reload_hint %}{{ alerts::notice("info", hint) }}
+{% endif %}</div>

@@ -851,3 +851,12 @@ link-field-rendered = Panel rendered at
 link-report-none = No report yet
 link-request-none = None
 link-version-label = version
+
+# Link panel actions (task 7.18)
+link-panel-reload-hint = The result of the load is unknown. Reload the page to show the release form.
+load-cancel-summary = Cancel the load
+load-cancel-notice = The cancel ends the load request. The system cannot undo the cancel.
+load-cancel-button = Cancel the load of { $reference } version { $version }
+load-release-summary = Release the request
+load-release-instruction = Check the machine before the release. The adapter may have written a part of the recipe to the PLC.
+load-release-button = Release the load of { $reference } version { $version }

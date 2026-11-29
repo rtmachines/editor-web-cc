@@ -34,7 +34,7 @@ const POLL_SECONDS_ROW: &str = "| `ui.link_poll_interval` |";
 const REGISTRY: &str = include_str!("../../../../../docs/architecture/reliability.md");
 
 /// Return the instant `seconds` after the start of the clock. A negative value is before it.
-fn at(seconds: i64) -> Timestamp {
+pub(super) fn at(seconds: i64) -> Timestamp {
     let start = NOW_SECONDS.checked_add(seconds).unwrap();
     Timestamp::from(OffsetDateTime::from_unix_timestamp(start).unwrap())
 }
@@ -77,7 +77,7 @@ async fn report(world: &World, state: MachineState, loaded: Option<(&str, u32, S
 }
 
 /// Return a request of `M7` in the stored state `state` with the id number `number`.
-fn request(number: u128, state: LoadRequestState) -> LoadRequestRow {
+pub(super) fn request(number: u128, state: LoadRequestState) -> LoadRequestRow {
     LoadRequestRow {
         id: LoadRequestId::from(Uuid::from_u128(number)),
         machine: MachineId::from(M7_ID),
@@ -100,7 +100,7 @@ fn request(number: u128, state: LoadRequestState) -> LoadRequestRow {
 }
 
 /// Return a request that the adapter claimed and whose result deadline has passed.
-fn unknown_request() -> LoadRequestRow {
+pub(super) fn unknown_request() -> LoadRequestRow {
     LoadRequestRow {
         claimed_by: Some(UserId::from(Uuid::from_u128(ADAPTER_NUMBER))),
         claimed_at: Some(at(-400)),
