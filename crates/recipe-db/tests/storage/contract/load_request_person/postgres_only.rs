@@ -2,10 +2,12 @@
 //!
 //! The audit rollback cases install a test trigger on `audit_log`. The race case holds the cancel
 //! open and proves with `pg_stat_activity` that the second session waits for it. The claim of task
-//! 5.6 starts with `lock_request`, so the second session runs that lock.
+//! 5.6 starts with `lock_request`, so the second session runs that lock and then `claim_request`.
+
+use std::time::Duration;
 
 use recipe_app::error::AppError;
-use recipe_app::ports::{Isolation, NonEmpty, RowImage};
+use recipe_app::ports::{Isolation, LoadResultBody, NonEmpty, RowImage, StoredOutcome};
 use recipe_domain::audit::{
     AuditContext, AuditEntry, AuditTarget, RequestId, RowAction, RowChange,
 };
@@ -14,8 +16,9 @@ use recipe_domain::plant::MachineId;
 use sqlx::PgConnection;
 use uuid::Uuid;
 
-use super::fixtures::{Claimer, claimed_request, pending_request};
-use crate::contract::harness::{Harness, begin};
+use super::fixtures::{claimed_request, pending_request};
+use super::is_transition_refused;
+use crate::contract::harness::{Harness, begin, commit, fixture_hash};
 use crate::contract::load_request_request::fixtures::read;
 use crate::contract::locks::{LOCK_NOT_AVAILABLE, try_row_lock};
 use crate::contract::postgres_harness::PgHarness;
@@ -27,12 +30,8 @@ use crate::support::{Role, hold, probe};
 const STATE_OF: &str = "SELECT state FROM load_request WHERE id = $1";
 /// Counts the audit rows of an action.
 const ENTRIES: &str = "SELECT count(*) FROM audit_log WHERE action = $1";
-/// The late result of a released request, stored as the first result with the hash of the version.
-const LATE_RESULT: &str = "\
-UPDATE load_request \
-SET state = 'succeeded', reported_at = now(), received_outcome = 'succeeded', \
-    received_sha256 = content_sha256 \
-WHERE id = $1";
+/// The result timeout of the claim of the race case, in seconds.
+const RESULT_TIMEOUT_SECONDS: u64 = 600;
 /// The lock modes that a probe tries.
 const MODES: [&str; 4] = ["UPDATE", "NO KEY UPDATE", "SHARE", "KEY SHARE"];
 
@@ -155,7 +154,7 @@ async fn postgres_only_load_request_store_person_a_failed_audit_insert_keeps_a_p
 #[tokio::test]
 async fn postgres_only_load_request_store_person_a_failed_audit_insert_keeps_a_claimed_request() {
     let h = PgHarness::create().await;
-    let (world, claimed) = claimed_request(&h, Claimer::Sql(&h), 1).await;
+    let (world, claimed) = claimed_request(&h, 1).await;
     probe::install(&h.database, "audit_log", "BEFORE", "INSERT", FAULT).await;
     let mut admin = h.database.connect(Role::Superuser).await;
     let mut tx = begin(&h).await;
@@ -208,10 +207,15 @@ async fn postgres_only_load_request_store_person_a_cancel_and_a_claim_change_the
         .unwrap();
     let uow = h.unit_of_work();
     let id = stored.id;
+    let user = h.user();
     let claim = tokio::spawn(async move {
         let mut tx = uow.begin(Isolation::ReadCommitted).await.unwrap();
         let seen = tx.load_requests().lock_request(id).await;
-        (tx, seen)
+        let claimed = tx
+            .load_requests()
+            .claim_request(id, user, Duration::from_secs(RESULT_TIMEOUT_SECONDS))
+            .await;
+        (tx, seen, claimed)
     });
     hold::wait_until_app_session_waits(&mut admin).await;
 
@@ -223,11 +227,12 @@ async fn postgres_only_load_request_store_person_a_cancel_and_a_claim_change_the
         (&locked.before, after),
     );
     h.unit_of_work().commit(cancel, entry).await.unwrap();
-    let (_claim_tx, seen) = hold::bounded(claim).await.unwrap();
+    let (_claim_tx, seen, claimed) = hold::bounded(claim).await.unwrap();
 
     let seen = seen.unwrap().expect("the request exists");
     assert_eq!(seen.state.state, LoadRequestState::Cancelled);
     assert_eq!(seen.state.claimed_by, None);
+    assert!(is_transition_refused(&claimed.unwrap_err()));
     assert_eq!(state_of(&mut admin, stored.id).await, "cancelled");
     assert_eq!(entries(&mut admin, "RecipeLoadCancelled").await, 1);
     let row = read(&h, stored.id).await.expect("the row stays");
@@ -238,24 +243,27 @@ async fn postgres_only_load_request_store_person_a_cancel_and_a_claim_change_the
 #[tokio::test]
 async fn postgres_only_load_request_store_person_a_late_result_after_a_release_keeps_the_release() {
     let h = PgHarness::create().await;
-    let (world, claimed) = claimed_request(&h, Claimer::Sql(&h), 1).await;
+    let (world, claimed) = claimed_request(&h, 1).await;
     let mut tx = begin(&h).await;
     tx.load_requests().lock_request(claimed.id).await.unwrap();
     tx.load_requests()
         .release_request(claimed.id, h.user())
         .await
         .unwrap();
-    crate::contract::harness::commit(&h, tx, world.machine).await;
+    commit(&h, tx, world.machine).await;
     let released = read(&h, claimed.id).await.expect("the row stays");
-    let mut session = h.database.connect(Role::App).await;
+    let mut tx = begin(&h).await;
+    tx.load_requests().lock_request(claimed.id).await.unwrap();
+    let body = LoadResultBody::Succeeded {
+        content_sha256: fixture_hash(),
+    };
 
-    let changed = sqlx::query(LATE_RESULT)
-        .bind(*claimed.id.as_uuid())
-        .execute(&mut session)
+    tx.load_requests()
+        .record_result(claimed.id, &body, &StoredOutcome::Succeeded)
         .await
         .unwrap();
+    commit(&h, tx, world.machine).await;
 
-    assert_eq!(changed.rows_affected(), 1);
     let row = read(&h, claimed.id).await.expect("the row stays");
     assert_eq!(released.state, LoadRequestState::Released);
     assert_eq!(row.state, LoadRequestState::Succeeded);
@@ -263,4 +271,5 @@ async fn postgres_only_load_request_store_person_a_late_result_after_a_release_k
     assert_eq!(row.released_by, released.released_by);
     assert_eq!(row.released_at, released.released_at);
     assert!(row.released_at.is_some());
+    assert!(row.reported_at.is_some());
 }

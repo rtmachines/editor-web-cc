@@ -17,26 +17,7 @@ use uuid::Uuid;
 use super::harness::{Harness, begin, commit};
 use super::images::{assert_shape, field, text};
 use super::load_request_request::fixtures::{pending_shape, read, request_id};
-use fixtures::{Claimer, claimed_request, pending_request};
-
-/// Write the tests `$memory` and `$postgres` for a case that needs a `claimed` request.
-///
-/// The memory test claims through the port. The postgres test claims with one statement (task 5.6).
-macro_rules! claimed_case {
-    ($case:ident, $memory:ident, $postgres:ident) => {
-        #[tokio::test]
-        async fn $memory() {
-            let harness = $crate::contract::MemoryHarness::create().await;
-            $case(&harness, Claimer::Port).await;
-        }
-
-        #[tokio::test]
-        async fn $postgres() {
-            let harness = $crate::contract::PgHarness::create().await;
-            $case(&harness, Claimer::Sql(&harness)).await;
-        }
-    };
-}
+use fixtures::{claimed_request, pending_request};
 
 fn is_transition_refused(error: &StorageError) -> bool {
     matches!(error, StorageError::Constraint { code, .. } if *code == ErrorCode::LNK_030)
@@ -100,8 +81,8 @@ contract_case!(
     load_request_store_person_active_request_gives_the_row_postgres
 );
 
-async fn active_request_gives_a_claimed_row(h: &dyn Harness, claimer: Claimer<'_>) {
-    let (world, claimed) = claimed_request(h, claimer, 1).await;
+async fn active_request_gives_a_claimed_row(h: &dyn Harness) {
+    let (world, claimed) = claimed_request(h, 1).await;
     let mut tx = begin(h).await;
 
     let active = tx.load_requests().active_request(world.machine).await;
@@ -110,7 +91,7 @@ async fn active_request_gives_a_claimed_row(h: &dyn Harness, claimer: Claimer<'_
     assert_eq!(active.unwrap(), Some(claimed));
 }
 
-claimed_case!(
+contract_case!(
     active_request_gives_a_claimed_row,
     load_request_store_person_active_request_gives_a_claimed_row_memory,
     load_request_store_person_active_request_gives_a_claimed_row_postgres
@@ -165,8 +146,8 @@ contract_case!(
     load_request_store_person_cancel_twice_gives_e_lnk_030_postgres
 );
 
-async fn cancel_of_a_claimed_request_gives_e_lnk_030(h: &dyn Harness, claimer: Claimer<'_>) {
-    let (_, claimed) = claimed_request(h, claimer, 1).await;
+async fn cancel_of_a_claimed_request_gives_e_lnk_030(h: &dyn Harness) {
+    let (_, claimed) = claimed_request(h, 1).await;
     let mut tx = begin(h).await;
 
     let error = tx
@@ -179,17 +160,14 @@ async fn cancel_of_a_claimed_request_gives_e_lnk_030(h: &dyn Harness, claimer: C
     assert_eq!(read(h, claimed.id).await, Some(claimed));
 }
 
-claimed_case!(
+contract_case!(
     cancel_of_a_claimed_request_gives_e_lnk_030,
     load_request_store_person_cancel_claimed_gives_e_lnk_030_memory,
     load_request_store_person_cancel_claimed_gives_e_lnk_030_postgres
 );
 
-async fn release_request_sets_the_state_and_the_release_columns(
-    h: &dyn Harness,
-    claimer: Claimer<'_>,
-) {
-    let (world, claimed) = claimed_request(h, claimer, 1).await;
+async fn release_request_sets_the_state_and_the_release_columns(h: &dyn Harness) {
+    let (world, claimed) = claimed_request(h, 1).await;
     let mut tx = begin(h).await;
     tx.load_requests().lock_request(claimed.id).await.unwrap();
     let now = tx.load_requests().transaction_time().await.unwrap();
@@ -216,7 +194,7 @@ async fn release_request_sets_the_state_and_the_release_columns(
     assert_eq!(row.result_deadline, claimed.result_deadline);
 }
 
-claimed_case!(
+contract_case!(
     release_request_sets_the_state_and_the_release_columns,
     load_request_store_person_release_sets_state_and_release_columns_memory,
     load_request_store_person_release_sets_state_and_release_columns_postgres
@@ -242,8 +220,8 @@ contract_case!(
     load_request_store_person_release_pending_gives_e_lnk_030_postgres
 );
 
-async fn release_of_a_released_request_gives_e_lnk_030(h: &dyn Harness, claimer: Claimer<'_>) {
-    let (world, claimed) = claimed_request(h, claimer, 1).await;
+async fn release_of_a_released_request_gives_e_lnk_030(h: &dyn Harness) {
+    let (world, claimed) = claimed_request(h, 1).await;
     let mut tx = begin(h).await;
     tx.load_requests()
         .release_request(claimed.id, h.user())
@@ -263,7 +241,7 @@ async fn release_of_a_released_request_gives_e_lnk_030(h: &dyn Harness, claimer:
     assert_eq!(read(h, claimed.id).await, Some(released));
 }
 
-claimed_case!(
+contract_case!(
     release_of_a_released_request_gives_e_lnk_030,
     load_request_store_person_release_twice_gives_e_lnk_030_memory,
     load_request_store_person_release_twice_gives_e_lnk_030_postgres
