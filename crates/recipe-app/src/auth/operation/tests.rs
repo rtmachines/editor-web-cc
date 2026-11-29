@@ -45,8 +45,8 @@ const COMMAND_NAMES: [&str; 37] = [
     "ExportPlcConnection",
 ];
 
-/// The 35 queries of `domain-model.md` section 5.5.
-const QUERY_NAMES: [&str; 35] = [
+/// The 36 queries of `domain-model.md` section 5.5.
+const QUERY_NAMES: [&str; 36] = [
     "ListMachines",
     "GetMachine",
     "GetUnitTree",
@@ -82,13 +82,14 @@ const QUERY_NAMES: [&str; 35] = [
     "GetLoginForm",
     "GetOwnPasswordForm",
     "GetPlcConnectionForm",
+    "GetMachineLink",
 ];
 
 /// One row per variant: variant, requirement, use case name, command flag.
 type Row = (Operation, Requirement, &'static str, bool);
 
 /// The pinned facts of every operation, in the order of `Operation::ALL`.
-const TABLE: [Row; 74] = [
+const TABLE: [Row; 75] = [
     (
         Operation::CreateMachine,
         Requirement::Permission(Permission::MachineManage),
@@ -528,6 +529,12 @@ const TABLE: [Row; 74] = [
         "GetPlcConnectionForm",
         false,
     ),
+    (
+        Operation::GetMachineLink,
+        Requirement::Permission(Permission::RecipeView),
+        "GetMachineLink",
+        false,
+    ),
 ];
 
 #[test]
@@ -551,17 +558,17 @@ fn table_pins_requirement_name_and_command_flag_of_every_operation() {
 }
 
 #[test]
-fn catalog_has_74_distinct_operations() {
+fn catalog_has_75_distinct_operations() {
     let distinct: BTreeSet<Operation> = Operation::ALL.iter().copied().collect();
-    assert_eq!(Operation::ALL.len(), 74);
-    assert_eq!(distinct.len(), 74);
+    assert_eq!(Operation::ALL.len(), 75);
+    assert_eq!(distinct.len(), 75);
 }
 
 #[test]
 fn names_equal_the_commands_and_queries_of_the_domain_model() {
     let expected: BTreeSet<&str> = COMMAND_NAMES.iter().chain(&QUERY_NAMES).copied().collect();
     let actual: BTreeSet<&str> = Operation::ALL.iter().map(|op| op.name()).collect();
-    assert_eq!(expected.len(), 72);
+    assert_eq!(expected.len(), 73);
     assert_eq!(actual, expected);
 }
 
@@ -666,7 +673,7 @@ fn read_only_mode_runs_every_query_and_five_commands() {
         Operation::ExportPlcConnection,
     ];
     let expected: BTreeSet<Operation> = queries.chain(commands).collect();
-    assert_eq!(allowed.len(), 41);
+    assert_eq!(allowed.len(), 42);
     assert_eq!(allowed, expected);
 }
 

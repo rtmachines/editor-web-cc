@@ -315,7 +315,7 @@ Marks: `[opus]` is new normative text (Opus). `[sonnet]` is a Sonnet task. `[mec
   - Red test: after the barrier opens, each pool gives its permit back.
   - Check: `cargo test -p recipe-app --all-features --locked basic_permit`.
   - Check: the `ste-lint.py` command of `CLAUDE.md` gives 0 hard violations.
-- [ ] 6.2 (recipe-app) [sonnet] Implement the query `GetMachineLink` with `RecipeView` as its first statement and the effective states of D5 and D6.
+- [x] 6.2 (recipe-app) [sonnet] Implement the query `GetMachineLink` with `RecipeView` as its first statement and the effective states of D5 and D6.
   - Red test: a role without `RecipeView` gets `Forbidden` before a read. A row exactly `stale_after` old gives `no_link`. A `claimed` request after its deadline gives `unknown`.
   - Check: `cargo test -p recipe-app --all-features --locked get_machine_link`.
 - [ ] 6.3 (recipe-app) [sonnet] Implement `ReportMachineState` with the entry results of D4.

@@ -30,7 +30,7 @@ const ROLES: [Role; 4] = [
 /// One row per operation of `api.md` section 3.3, in the order of `Operation::ALL`.
 ///
 /// The columns are Administrator, ProcessEngineer, Operator, and ExportClient.
-const MATRIX: [(Operation, [Access; 4]); 74] = [
+const MATRIX: [(Operation, [Access; 4]); 75] = [
     (Operation::CreateMachine, [Allowed, Allowed, Denied, Denied]),
     (Operation::RenameMachine, [Allowed, Allowed, Denied, Denied]),
     (
@@ -191,6 +191,10 @@ const MATRIX: [(Operation, [Access; 4]); 74] = [
     (
         Operation::GetPlcConnectionForm,
         [Allowed, Allowed, Denied, Denied],
+    ),
+    (
+        Operation::GetMachineLink,
+        [Allowed, Allowed, Allowed, Denied],
     ),
 ];
 
