@@ -10,7 +10,7 @@ The server SHALL return `401 E-WEB-004` when a session expires or does not exist
 - **AND** the response sets `HX-Redirect` to `/login`
 
 ### Requirement: Failed poll of the link panel
-A passive request that fails SHALL get `204`, except for `E-WEB-004` and `E-IDN-007`. A passive request that fails with `E-IDN-007` SHALL get `204` with `HX-Redirect: /me/password` and no `Set-Cookie` header. The page SHALL drop the swap of an error answer to a passive request. The status part SHALL then keep its content (R21, R31, R39).
+A failed passive request SHALL get `204` with no body and no `HX-*` header, except for `E-WEB-004` and `E-IDN-007`. `E-WEB-004` keeps its answer with `HX-Redirect: /login`. `E-IDN-007` gets `204` with `HX-Redirect: /me/password`, no body, no `Set-Cookie` header, and no other `HX-*` header. The page SHALL drop the swap of an error answer to a passive request. The status part SHALL then keep its content (R21, R31, R39, A55).
 
 #### Scenario: Failed poll
 - **GIVEN** the machine page of `M12` with a status part rendered at 10:00:05
@@ -28,7 +28,7 @@ A passive request that fails SHALL get `204`, except for `E-WEB-004` and `E-IDN-
 - **GIVEN** the machine page of `M12` in a browser whose session cookie names a session of `mhoffman` with `must_change_password` set to true
 - **WHEN** the status part sends its next poll
 - **THEN** the server returns `204` with the header `HX-Redirect: /me/password`
-- **AND** the answer has no body, no `Location` header, and no `Set-Cookie` header
+- **AND** the answer has no body, no `Location` header, no `Set-Cookie` header, and no other `HX-*` header
 
 #### Scenario: Browser after a password redirect of a poll
 - **GIVEN** the machine page of `M12` and a poll answer `204` with the header `HX-Redirect: /me/password`
