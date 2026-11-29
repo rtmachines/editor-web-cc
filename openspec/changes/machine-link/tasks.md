@@ -354,7 +354,7 @@ Marks: `[opus]` is new normative text (Opus). `[sonnet]` is a Sonnet task. `[mec
   - Red test: `hash_mismatch` stores `failed` and `written` `all`. Its entry holds the full `claimed` row and the received hash.
   - Red test: a repeated result, a different second result, two different wrong hashes, and `written` `unknown`.
   - Check: `cargo test -p recipe-app --all-features --locked report_load_result`.
-- [ ] 6.10 (recipe-app) [sonnet] Extend `ArchiveMachine` with the active request rule of D7.
+- [x] 6.10 (recipe-app) [sonnet] Extend `ArchiveMachine` with the active request rule of D7.
   - Red test: a `claimed` or `unknown` request gives `E-LNK-003`. A live `pending` request gives `RecipeLoadCancelled` and `MachineArchived` in one commit, with the actor of the archive. An overdue `pending` request gives `RecipeLoadExpired` and `MachineArchived` in one commit.
   - Check: `cargo test -p recipe-app --all-features --locked archive_machine`.
 - [ ] 6.11 (recipe-app, docs/architecture) [sonnet] Write the matrix rows of the new use cases into `api.md` §3.3 first. Then add the rows of the generated permission matrix test and the `runs_in_read_only` row of each new use case (D9).
