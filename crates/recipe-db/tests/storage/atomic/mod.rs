@@ -4,6 +4,7 @@
 //! the harness creates makes one statement of the command fail. The failed command leaves no row
 //! and does not move the head of the audit chain.
 
+mod archive_machine_link;
 mod draft;
 mod export;
 mod identity;

@@ -289,7 +289,7 @@ Marks: `[opus]` is new normative text (Opus). `[sonnet]` is a Sonnet task. `[mec
   - Red test: the operation fails at its audit insert and leaves no partial write. The row keeps the parsed received body next to the stored outcome.
   - Red test: a result does not wait for a held `machine` lock, because it takes none.
   - Check: `cargo test -p recipe-db --all-features --locked load_request_store_result`.
-- [ ] 5.8 (recipe-db) [sonnet] Extend the store of `ArchiveMachine` with the `load_request` lock and the expiry of D7.
+- [x] 5.8 (recipe-db) [sonnet] Extend the store of `ArchiveMachine` with the `load_request` lock and the expiry of D7.
   - Red test: an archive with a `claimed` or `unknown` request gives `E-LNK-003` and changes nothing.
   - Red test: a live `pending` request gives `cancelled` with `RecipeLoadCancelled` and `MachineArchived` in one commit. An overdue one gives `expired` with `RecipeLoadExpired` and `MachineArchived`.
   - Red test: a failed audit insert, with a live and with an overdue `pending` request, leaves the machine live and the request `pending`.
