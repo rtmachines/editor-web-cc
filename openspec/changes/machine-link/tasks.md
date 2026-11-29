@@ -503,7 +503,7 @@ Marks: `[opus]` is new normative text (Opus). `[sonnet]` is a Sonnet task. `[mec
   - Check: `cargo clippy --workspace --all-targets --all-features --locked -- -D warnings`, `cargo test --workspace --all-features --locked`, `cargo fmt --all --check`, `cargo deny check`, and `cargo llvm-cov --workspace` with the gate of 80 % per crate.
   - Check: the `ste-lint.py` command of `CLAUDE.md` and `openspec validate machine-link --strict`.
   - Check: `cd e2e && npm ci && npm test`, with `E2E_PASSWORD` exported.
-- [ ] 10.2 (docs/adr) [mechanical] Set the status of the new ADR to "Accepted" after the code review.
+- [x] 10.2 (docs/adr) [mechanical] Set the status of the new ADR to "Accepted" after the code review.
   - Red test: none, because the task writes no code.
   - Check: `grep -c '^Status: Accepted' docs/adr/0227-adapter-link.md` gives 1.
 

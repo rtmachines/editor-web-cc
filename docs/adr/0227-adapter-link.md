@@ -1,6 +1,6 @@
 # ADR-0227: Adapter link of the machines
 
-Status: Proposed
+Status: Accepted
 Date: 2026-11-28
 Deciders: project owner
 
