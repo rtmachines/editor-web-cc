@@ -10,6 +10,7 @@ mod cancel_tests;
 mod get;
 #[cfg(test)]
 mod get_tests;
+mod person;
 mod release;
 #[cfg(test)]
 mod release_tests;
