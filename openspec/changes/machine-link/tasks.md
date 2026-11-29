@@ -265,7 +265,7 @@ Marks: `[opus]` is new normative text (Opus). `[sonnet]` is a Sonnet task. `[mec
   - Red test: the runs `A/50`, then `B/0` within `stale_after`, give `E-LNK-016`. `A/50`, then `B/0` on a row 30 seconds old, then `A/51` keep the row of `B`.
   - Red test: a report that waits on the lock of a later report does not move `received_at` back.
   - Check: `cargo test -p recipe-db --all-features --locked machine_link_store_rules`.
-- [ ] 5.3 (recipe-db) [sonnet] Add the lease and `claim_lost` of D4 and D6 to `MachineLinkStore::record`.
+- [x] 5.3 (recipe-db) [sonnet] Add the lease and `claim_lost` of D4 and D6 to `MachineLinkStore::record`.
   - Red test: a report that started before a parallel lease and gets the lock after it applies, and the `result_deadline` does not move back.
   - Red test: a `claim` of a `released` request, of a missing id, and of another account gives `claim_lost` and no lease.
   - Red test: an entry that gets `E-LNK-012` or `E-LNK-016` still gives `claim_lost` and writes no row.

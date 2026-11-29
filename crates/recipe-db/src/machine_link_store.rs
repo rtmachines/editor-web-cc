@@ -1,28 +1,38 @@
-//! `MachineLinkStore` on PostgreSQL: the status report of the adapter (tasks 5.1 and 5.2 of
-//! `machine-link`, ADR-0227, design D5 and D7, `data-model.md` sections 3.19 and 6).
+//! `MachineLinkStore` on PostgreSQL: the status report of the adapter (tasks 5.1 to 5.3 of
+//! `machine-link`, ADR-0227, design D4 to D7, `data-model.md` sections 3.19, 3.20, and 6).
 //!
 //! The report runs in its own short transaction, like `LoginAttemptStore`. It writes no audit
 //! entry. The steps run in this order, each in the order of the machine ids:
 //!
 //! 1. Resolve the codes and lock each live `machine` `FOR SHARE`.
 //! 2. Upsert each row of `machine_link_state`. The run rule can refuse the write.
-//! 3. Update each lease (task 5.3 adds the step).
+//! 3. Update each lease. An entry that the run rule refused only reads its `claim_lost`.
+//! 4. Read `pending` and `claimed` of each applied entry.
 
 use std::collections::HashMap;
 
 use async_trait::async_trait;
 use recipe_app::error::StorageError;
 use recipe_app::ports::{
-    EntryOutcome, EntryRefusal, EntryResult, LinkPolicy, MachineLinkStore, StatusEntry,
-    StatusReport,
+    EntryOutcome, EntryRefusal, EntryResult, LinkPolicy, MachineLinkStore, OpenRequest,
+    StatusEntry, StatusReport,
 };
+use recipe_domain::export::Sha256;
+use recipe_domain::identity::UserId;
+use recipe_domain::machine_link::LoadRequestId;
+use recipe_domain::recipe::ReferenceNumber;
+use recipe_domain::timestamp::Timestamp;
 use sqlx::{PgConnection, PgPool};
+use time::OffsetDateTime;
 use uuid::Uuid;
 
 use crate::error::{corrupt, map_error};
 
-/// The table name of the defects.
+/// The table name of the defects of a link state row.
 const TABLE: &str = "machine_link_state";
+
+/// The table name of the defects of a load request row.
+const REQUEST_TABLE: &str = "load_request";
 
 /// Statement 1: the live machines of the report, locked `FOR SHARE` in the order of their ids.
 ///
@@ -64,6 +74,50 @@ RETURNING stored.machine_id";
 /// report changes the row between the two statements.
 const SAME_RUN: &str = "\
 SELECT run_id = $2 AND reported_by = $3 FROM machine_link_state WHERE machine_id = $1";
+
+/// Statement 5: the lease of one claimed request (design D4, ADR-0227 (ag)).
+///
+/// `$4` is `result_timeout` in seconds. The `UPDATE` locks the row, and `GREATEST` keeps the later
+/// deadline. A report that took its `now()` before a parallel lease and got the lock after it
+/// therefore never moves the deadline back. A request that is not `claimed` by this account on
+/// this machine gives no row, so the lock waits for a parallel release or result and then
+/// re-reads the state. The lease also applies after the old `result_deadline`.
+const LEASE_REQUEST: &str = "\
+UPDATE load_request \
+SET result_deadline = GREATEST(result_deadline, now() + make_interval(secs => $4)) \
+WHERE id = $1 AND machine_id = $2 AND state = 'claimed' AND claimed_by = $3 \
+RETURNING id";
+
+/// Statement 6: tell whether a request is `claimed` by this account on this machine.
+///
+/// A refused entry reads the answer and writes nothing (ADR-0227 (u)).
+const HOLDS_CLAIM: &str = "\
+SELECT EXISTS (SELECT 1 FROM load_request \
+               WHERE id = $1 AND machine_id = $2 AND state = 'claimed' AND claimed_by = $3)";
+
+/// Write the statement that reads the request of a machine for an answer (ADR-0227 (t)).
+///
+/// The reference and the number come from the version of the request. The unique index
+/// `load_request_machine_id_active_unique` allows one `pending` or `claimed` request per machine.
+macro_rules! open_request {
+    ($condition:literal) => {
+        concat!(
+            "SELECT l.id, r.reference_number, v.number, l.content_sha256, l.result_deadline \
+             FROM load_request l \
+             JOIN recipe_version v ON v.id = l.recipe_version_id \
+             JOIN recipe r ON r.id = v.recipe_id \
+             WHERE l.machine_id = $1 AND ",
+            $condition,
+            " ORDER BY l.requested_at, l.id LIMIT 1"
+        )
+    };
+}
+
+/// Statement 7: the request in the effective state `pending`, which is before its `claim_deadline`.
+const PENDING_REQUEST: &str = open_request!("l.state = 'pending' AND now() < l.claim_deadline");
+
+/// Statement 8: the request in the stored state `claimed` by `$2`. This includes `unknown`.
+const CLAIMED_REQUEST: &str = open_request!("l.state = 'claimed' AND l.claimed_by = $2");
 
 /// The columns of statement 1.
 #[derive(sqlx::FromRow)]
@@ -174,15 +228,83 @@ async fn upsert(
     }))
 }
 
-/// Build the outcome of an applied entry.
-///
-/// Task 5.3 reads `pending` and `claimed` and decides `claim_lost`. Task 5.1 has no lease.
-const fn applied() -> EntryResult {
-    EntryResult::Applied {
-        pending: None,
-        claimed: None,
-        claim_lost: None,
+/// The columns of statements 7 and 8.
+#[derive(sqlx::FromRow)]
+struct OpenRecord {
+    id: Uuid,
+    reference_number: String,
+    number: i32,
+    content_sha256: String,
+    result_deadline: Option<OffsetDateTime>,
+}
+
+impl OpenRecord {
+    /// Build the request of the answer. The code of the machine comes from the entry.
+    fn into_open(self, entry: &StatusEntry) -> Result<OpenRequest, StorageError> {
+        Ok(OpenRequest {
+            id: LoadRequestId::from(self.id),
+            machine: entry.machine,
+            reference: ReferenceNumber::parse(&self.reference_number)
+                .map_err(|error| corrupt(REQUEST_TABLE, error))?,
+            version: u32::try_from(self.number).map_err(|error| corrupt(REQUEST_TABLE, error))?,
+            content_sha256: Sha256::parse(&self.content_sha256)
+                .map_err(|error| corrupt(REQUEST_TABLE, error))?,
+            result_deadline: self.result_deadline.map(Timestamp::from),
+        })
     }
+}
+
+/// Step 3: run the lease of one entry that names a `claim`. Return `true` for `claim_lost`.
+///
+/// An applied entry runs the lease and lost the claim when no row changes. A refused entry
+/// writes nothing and lost the claim when no such request exists.
+async fn lease(
+    conn: &mut PgConnection,
+    (machine, account): (Uuid, UserId),
+    (claim, refused, policy): (LoadRequestId, bool, &LinkPolicy),
+) -> Result<bool, StorageError> {
+    if refused {
+        let held: bool = sqlx::query_scalar(HOLDS_CLAIM)
+            .bind(*claim.as_uuid())
+            .bind(machine)
+            .bind(*account.as_uuid())
+            .fetch_one(conn)
+            .await
+            .map_err(map_error)?;
+        return Ok(!held);
+    }
+    let leased = sqlx::query(LEASE_REQUEST)
+        .bind(*claim.as_uuid())
+        .bind(machine)
+        .bind(*account.as_uuid())
+        .bind(policy.result_timeout.as_secs_f64())
+        .fetch_optional(conn)
+        .await
+        .map_err(map_error)?;
+    Ok(leased.is_none())
+}
+
+/// Step 4: read `pending` and `claimed` of one applied entry, after its lease.
+async fn open_requests(
+    conn: &mut PgConnection,
+    (machine, account): (Uuid, UserId),
+    entry: &StatusEntry,
+) -> Result<(Option<OpenRequest>, Option<OpenRequest>), StorageError> {
+    let pending = sqlx::query_as::<_, OpenRecord>(PENDING_REQUEST)
+        .bind(machine)
+        .fetch_optional(&mut *conn)
+        .await
+        .map_err(map_error)?;
+    let claimed = sqlx::query_as::<_, OpenRecord>(CLAIMED_REQUEST)
+        .bind(machine)
+        .bind(*account.as_uuid())
+        .fetch_optional(conn)
+        .await
+        .map_err(map_error)?;
+    Ok((
+        pending.map(|record| record.into_open(entry)).transpose()?,
+        claimed.map(|record| record.into_open(entry)).transpose()?,
+    ))
 }
 
 /// Build the refusal of an entry without a live machine.
@@ -194,12 +316,60 @@ fn missing_machine(code: &str, archived: &[String]) -> EntryRefusal {
     }
 }
 
-/// Build the outcome of a refused entry. Task 5.3 sets `claim_lost` for the run rule.
-const fn refused(reason: EntryRefusal) -> EntryResult {
-    EntryResult::Refused {
-        reason,
-        claim_lost: None,
+/// Run steps 2 to 4 for the live machines, each step in the order of the machine ids.
+///
+/// The result of each live entry is keyed by its code.
+async fn run_steps<'v>(
+    conn: &mut PgConnection,
+    live: &[LiveMachine],
+    by_code: &HashMap<&'v str, &'v LinkValues<'_>>,
+    (report, policy): (&StatusReport, &LinkPolicy),
+) -> Result<HashMap<&'v str, EntryResult>, StorageError> {
+    let mut refusals: HashMap<&str, EntryRefusal> = HashMap::new();
+    for machine in live {
+        if let Some(values) = by_code.get(machine.code.as_str())
+            && let Some(reason) = upsert(conn, machine.id, report, (values, policy)).await?
+        {
+            refusals.insert(values.code.as_str(), reason);
+        }
     }
+    let mut lost: HashMap<&str, LoadRequestId> = HashMap::new();
+    for machine in live {
+        if let Some(values) = by_code.get(machine.code.as_str())
+            && let Some(claim) = values.entry.claim
+        {
+            let refused = refusals.contains_key(values.code.as_str());
+            let place = (machine.id, report.account);
+            if lease(conn, place, (claim, refused, policy)).await? {
+                lost.insert(values.code.as_str(), claim);
+            }
+        }
+    }
+    let mut results = HashMap::new();
+    for machine in live {
+        let Some(values) = by_code.get(machine.code.as_str()) else {
+            continue;
+        };
+        let code = values.code.as_str();
+        let claim_lost = lost.get(code).copied();
+        let result = match refusals.get(code) {
+            Some(reason) => EntryResult::Refused {
+                reason: *reason,
+                claim_lost,
+            },
+            None => {
+                let place = (machine.id, report.account);
+                let (pending, claimed) = open_requests(conn, place, values.entry).await?;
+                EntryResult::Applied {
+                    pending,
+                    claimed,
+                    claim_lost,
+                }
+            }
+        };
+        results.insert(code, result);
+    }
+    Ok(results)
 }
 
 #[async_trait]
@@ -226,25 +396,18 @@ impl MachineLinkStore for PgMachineLinkStore {
             .map_err(map_error)?;
         let live = lock_machines(&mut tx, &codes).await?;
         let archived = archived_codes(&mut tx, &codes).await?;
-        let mut refusals: HashMap<&str, EntryRefusal> = HashMap::new();
-        for machine in &live {
-            if let Some(entry) = by_code.get(machine.code.as_str())
-                && let Some(reason) = upsert(&mut tx, machine.id, report, (entry, policy)).await?
-            {
-                refusals.insert(entry.code.as_str(), reason);
-            }
-        }
+        let mut live_results = run_steps(&mut tx, &live, &by_code, (report, policy)).await?;
         tx.commit().await.map_err(map_error)?;
-        let live_codes: Vec<&str> = live.iter().map(|machine| machine.code.as_str()).collect();
         Ok(values
             .iter()
             .map(|value| EntryOutcome {
                 machine: value.entry.machine,
-                result: match refusals.get(value.code.as_str()) {
-                    Some(reason) => refused(*reason),
-                    None if live_codes.contains(&value.code.as_str()) => applied(),
-                    None => refused(missing_machine(&value.code, &archived)),
-                },
+                result: live_results.remove(value.code.as_str()).unwrap_or_else(|| {
+                    EntryResult::Refused {
+                        reason: missing_machine(&value.code, &archived),
+                        claim_lost: None,
+                    }
+                }),
             })
             .collect())
     }
