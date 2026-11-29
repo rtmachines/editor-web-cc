@@ -11,6 +11,9 @@ mod cancel_tests;
 mod claim;
 #[cfg(test)]
 mod claim_tests;
+mod fresh_id;
+#[cfg(test)]
+mod fresh_id_tests;
 mod get;
 #[cfg(test)]
 mod get_tests;
@@ -35,6 +38,7 @@ mod result_tests;
 
 pub use cancel::{CancelRecipeLoad, CancelRecipeLoadInput, CancelRecipeLoadOutput};
 pub use claim::{ClaimLoadRequest, ClaimLoadRequestInput};
+pub use fresh_id::new_load_request_id;
 pub use get::{
     EffectiveLoadRequest, GetMachineLink, GetMachineLinkInput, LinkRequest, LoadedComparison,
     MachineLinkStatus,
