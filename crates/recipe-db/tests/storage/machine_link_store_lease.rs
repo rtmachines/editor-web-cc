@@ -2,15 +2,15 @@
 //! `machine-link`, design D4 and D6, ADR-0227 items (t), (u), and (ag), `data-model.md` sections
 //! 3.20 and 6).
 //!
-//! The memory adapter of task 3.2 follows the same rules. The tests here prove that the SQL
-//! statements give the same entry results. The claim store of task 5.6 runs in parallel, so a
+//! The memory adapter of task 3.2 follows the same rules. The cases that both adapters must
+//! answer alike are in `contract/machine_link_record`. The tests here keep the cases that need a
+//! lock wait, a rollback, or a second account. The claim store of task 5.6 runs in parallel, so a
 //! test moves a seeded request to `claimed` with one `UPDATE` as `recipe_app`.
 
 use recipe_app::ports::{
     EntryOutcome, EntryRefusal, EntryResult, LinkPolicy, MachineLinkStore, OpenRequest,
     StatusEntry, StatusReport,
 };
-use recipe_domain::export::Sha256;
 use recipe_domain::machine_link::{AdapterRunId, LoadRequestId, MachineState, ReportSeq};
 use recipe_domain::plant::MachineCode;
 use time::OffsetDateTime;
@@ -25,18 +25,8 @@ use crate::support::{Role, gate};
 const HASH: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 /// A claim with a deadline 10 seconds ahead. The default lease adds 120 seconds.
 const CLAIM_OPEN: &str = "claimed_at = now(), result_deadline = now() + interval '10 seconds'";
-/// A claim whose deadline is 3 minutes in the past.
-const CLAIM_PAST: &str = "claimed_at = now() - interval '300 seconds', \
-                          result_deadline = now() - interval '180 seconds'";
-/// A claim whose deadline is one hour ahead.
-const CLAIM_LONG: &str = "claimed_at = now(), result_deadline = now() + interval '3600 seconds'";
-/// The least move of a deadline that 10 seconds ahead and the default lease of 120 seconds give.
-const MIN_MOVE_SECONDS: i64 = 90;
-
 /// Read the deadline of a request.
 const DEADLINE: &str = "SELECT result_deadline FROM load_request WHERE id = $1";
-/// Read the stored state of a request.
-const STATE: &str = "SELECT state FROM load_request WHERE id = $1";
 /// Count the rows of `machine_link_state`.
 const LINK_ROWS: &str = "SELECT count(*) FROM machine_link_state";
 
@@ -110,14 +100,6 @@ fn claimed(result: &EntryResult) -> Option<&OpenRequest> {
     }
 }
 
-/// The `pending` request of an applied result.
-fn pending(result: &EntryResult) -> Option<&OpenRequest> {
-    match result {
-        EntryResult::Applied { pending, .. } => pending.as_ref(),
-        EntryResult::Refused { .. } => None,
-    }
-}
-
 /// Insert an approved version of a new recipe for `machine` and a `pending` request of it.
 ///
 /// `claim_deadline` is an SQL expression that the test names, never input.
@@ -173,61 +155,6 @@ async fn deadline(app: &mut App, id: Uuid) -> OffsetDateTime {
         .fetch_one(app.admin())
         .await
         .unwrap()
-}
-
-/// Assert that the lease moved the deadline forward by about `result_timeout`.
-fn assert_leased(before: OffsetDateTime, after: OffsetDateTime) {
-    let floor = before
-        .checked_add(time::Duration::seconds(MIN_MOVE_SECONDS))
-        .unwrap();
-    assert!(after > floor, "the deadline moved from {before} to {after}");
-}
-
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn machine_link_store_lease_a_claim_moves_the_deadline_forward() {
-    let mut app = App::create().await;
-    let machine = app.seed_machine(TWIN_CAT, &[]).await;
-    let id = seed_claimed(&mut app, &machine, CLAIM_OPEN).await;
-    let before = deadline(&mut app, id).await;
-
-    let result = send_one(&app, (run(), 1), entry(machine.code, Some(id))).await;
-
-    let after = deadline(&mut app, id).await;
-    assert_leased(before, after);
-    assert_eq!(claim_lost(&result), None);
-    let held = claimed(&result).expect("the entry reads its claimed request");
-    assert_eq!(held.id, LoadRequestId::from(id));
-    assert_eq!(
-        held.result_deadline.map(|time| *time.as_offset_date_time()),
-        Some(after)
-    );
-}
-
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn machine_link_store_lease_a_claim_after_the_old_deadline_applies() {
-    let mut app = App::create().await;
-    let machine = app.seed_machine(TWIN_CAT, &[]).await;
-    let id = seed_claimed(&mut app, &machine, CLAIM_PAST).await;
-    let before = deadline(&mut app, id).await;
-
-    let result = send_one(&app, (run(), 1), entry(machine.code, Some(id))).await;
-
-    assert_leased(before, deadline(&mut app, id).await);
-    assert_eq!(claim_lost(&result), None);
-}
-
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn machine_link_store_lease_a_later_deadline_stays() {
-    let mut app = App::create().await;
-    let machine = app.seed_machine(TWIN_CAT, &[]).await;
-    let id = seed_claimed(&mut app, &machine, CLAIM_LONG).await;
-    let before = deadline(&mut app, id).await;
-
-    let result = send_one(&app, (run(), 1), entry(machine.code, Some(id))).await;
-
-    assert_eq!(deadline(&mut app, id).await, before);
-    assert_eq!(claim_lost(&result), None);
-    assert!(claimed(&result).is_some());
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -291,40 +218,6 @@ async fn assert_claim_lost(app: &mut App, machine: &Seeded, claim: Uuid, watched
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn machine_link_store_lease_a_released_request_gives_claim_lost_and_no_lease() {
-    let mut app = App::create().await;
-    let machine = app.seed_machine(TWIN_CAT, &[]).await;
-    let id = seed_claimed(&mut app, &machine, CLAIM_PAST).await;
-    let user = *app.user.user().as_uuid();
-    sqlx::query(
-        "UPDATE load_request SET state = 'released', released_by = $2, released_at = now() \
-         WHERE id = $1",
-    )
-    .bind(id)
-    .bind(user)
-    .execute(app.migrator())
-    .await
-    .unwrap();
-
-    assert_claim_lost(&mut app, &machine, id, Some(id)).await;
-
-    let state: String = sqlx::query_scalar(STATE)
-        .bind(id)
-        .fetch_one(app.admin())
-        .await
-        .unwrap();
-    assert_eq!(state, "released");
-}
-
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn machine_link_store_lease_a_missing_id_gives_claim_lost() {
-    let mut app = App::create().await;
-    let machine = app.seed_machine(TWIN_CAT, &[]).await;
-
-    assert_claim_lost(&mut app, &machine, Uuid::new_v4(), None).await;
-}
-
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn machine_link_store_lease_a_request_of_another_account_gives_claim_lost_and_no_lease() {
     let mut app = App::create().await;
     let machine = app.seed_machine(TWIN_CAT, &[]).await;
@@ -338,126 +231,6 @@ async fn machine_link_store_lease_a_request_of_another_account_gives_claim_lost_
     assert!(
         claimed(&result).is_none(),
         "the claim of another account is not in `claimed`"
-    );
-}
-
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn machine_link_store_lease_a_request_of_another_machine_gives_claim_lost_and_no_lease() {
-    let mut app = App::create().await;
-    let first = app.seed_machine(TWIN_CAT, &[]).await;
-    let second = app.seed_machine(TWIN_CAT, &[]).await;
-    let id = seed_claimed(&mut app, &second, CLAIM_OPEN).await;
-
-    assert_claim_lost(&mut app, &first, id, Some(id)).await;
-}
-
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn machine_link_store_lease_a_refused_entry_still_reports_claim_lost_and_writes_no_row() {
-    let mut app = App::create().await;
-    let machine = app.seed_machine(TWIN_CAT, &[]).await;
-    let released = seed_claimed(&mut app, &machine, CLAIM_PAST).await;
-    sqlx::query(
-        "UPDATE load_request SET state = 'released', released_by = claimed_by, \
-         released_at = now() WHERE id = $1",
-    )
-    .bind(released)
-    .execute(app.migrator())
-    .await
-    .unwrap();
-    let (run_a, run_b) = (run(), run());
-    send_one(&app, (run_a, 5), entry(machine.code, None)).await;
-    let rows_before: i64 = sqlx::query_scalar(LINK_ROWS)
-        .fetch_one(app.admin())
-        .await
-        .unwrap();
-
-    let stale = send_one(&app, (run_a, 5), entry(machine.code, Some(released))).await;
-    let other = send_one(&app, (run_b, 0), entry(machine.code, Some(released))).await;
-
-    assert_eq!(refusal(&stale), Some(EntryRefusal::StaleSeq));
-    assert_eq!(refusal(&other), Some(EntryRefusal::OtherRun));
-    assert_eq!(claim_lost(&stale), Some(LoadRequestId::from(released)));
-    assert_eq!(claim_lost(&other), Some(LoadRequestId::from(released)));
-    let rows_after: i64 = sqlx::query_scalar(LINK_ROWS)
-        .fetch_one(app.admin())
-        .await
-        .unwrap();
-    assert_eq!(rows_after, rows_before);
-}
-
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn machine_link_store_lease_a_refused_entry_with_a_valid_claim_writes_no_lease() {
-    let mut app = App::create().await;
-    let machine = app.seed_machine(TWIN_CAT, &[]).await;
-    let id = seed_claimed(&mut app, &machine, CLAIM_OPEN).await;
-    let run_a = run();
-    send_one(&app, (run_a, 5), entry(machine.code, None)).await;
-    let before = deadline(&mut app, id).await;
-
-    let stale = send_one(&app, (run_a, 5), entry(machine.code, Some(id))).await;
-    let other = send_one(&app, (run(), 0), entry(machine.code, Some(id))).await;
-
-    assert_eq!(refusal(&stale), Some(EntryRefusal::StaleSeq));
-    assert_eq!(refusal(&other), Some(EntryRefusal::OtherRun));
-    assert_eq!(claim_lost(&stale), None);
-    assert_eq!(claim_lost(&other), None);
-    assert_eq!(deadline(&mut app, id).await, before);
-}
-
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn machine_link_store_lease_an_unknown_machine_holds_no_claim_lost() {
-    let app = App::create().await;
-    let unknown = MachineCode::parse("M9999999").unwrap();
-
-    let result = send_one(&app, (run(), 1), entry(unknown, Some(Uuid::new_v4()))).await;
-
-    assert_eq!(refusal(&result), Some(EntryRefusal::UnknownMachine));
-    assert_eq!(claim_lost(&result), None);
-}
-
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn machine_link_store_lease_an_applied_entry_reads_pending_and_claimed() {
-    let mut app = App::create().await;
-    let idle = app.seed_machine(TWIN_CAT, &[]).await;
-    let waiting = app.seed_machine(TWIN_CAT, &[]).await;
-    let held = app.seed_machine(TWIN_CAT, &[]).await;
-    let overdue = app.seed_machine(TWIN_CAT, &[]).await;
-    let pending_id = seed_pending(&mut app, &waiting, "now() + interval '60 seconds'").await;
-    let claimed_id = seed_claimed(&mut app, &held, CLAIM_PAST).await;
-    seed_pending(&mut app, &overdue, "now() - interval '1 second'").await;
-    let reference: String = sqlx::query_scalar(
-        "SELECT r.reference_number FROM load_request l \
-         JOIN recipe_version v ON v.id = l.recipe_version_id \
-         JOIN recipe r ON r.id = v.recipe_id WHERE l.id = $1",
-    )
-    .bind(pending_id)
-    .fetch_one(app.admin())
-    .await
-    .unwrap();
-    let entries = [&idle, &waiting, &held, &overdue]
-        .iter()
-        .map(|machine| entry(machine.code, None))
-        .collect();
-
-    let outcomes = send(&app, &report(&app, (run(), 1), entries)).await;
-
-    let results: Vec<&EntryResult> = outcomes.iter().map(|outcome| &outcome.result).collect();
-    assert!(pending(results[0]).is_none() && claimed(results[0]).is_none());
-    let open = pending(results[1]).expect("a live pending request");
-    assert_eq!(open.id, LoadRequestId::from(pending_id));
-    assert_eq!(open.machine, waiting.code);
-    assert_eq!(open.reference.as_str(), reference);
-    assert_eq!(open.version, 1);
-    assert_eq!(open.content_sha256, Sha256::parse(HASH).unwrap());
-    assert_eq!(open.result_deadline, None);
-    assert!(claimed(results[1]).is_none());
-    let unknown = claimed(results[2]).expect("the claim with an overdue deadline");
-    assert_eq!(unknown.id, LoadRequestId::from(claimed_id));
-    assert!(unknown.result_deadline.is_some());
-    assert!(pending(results[2]).is_none());
-    assert!(
-        pending(results[3]).is_none(),
-        "an overdue pending request is expired"
     );
 }
 

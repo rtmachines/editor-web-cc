@@ -2,8 +2,9 @@
 //! PostgreSQL (task 5.2 of `machine-link`, design D5, ADR-0227 item (cj), `data-model.md`
 //! sections 3.19 and 6).
 //!
-//! The memory adapter of task 3.2 follows the same rules. The tests here prove that the SQL
-//! statement gives the same entry results.
+//! The memory adapter of task 3.2 follows the same rules. The cases that both adapters must
+//! answer alike are in `contract/machine_link_record`. The tests here keep the cases that need the
+//! clock or a lock wait of PostgreSQL.
 
 use std::sync::Arc;
 
@@ -95,32 +96,6 @@ async fn received_at(app: &mut App, machine: &Seeded) -> OffsetDateTime {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn machine_link_store_rules_another_run_within_stale_after_is_refused_as_other_run() {
-    let mut app = App::create().await;
-    let machine = app.seed_machine(TWIN_CAT, &[]).await;
-    let run_a = AdapterRunId::from(Uuid::new_v4());
-    let run_b = AdapterRunId::from(Uuid::new_v4());
-
-    let first = send(
-        &app,
-        &report(&app, (run_a, 50), machine.code, MachineState::Running),
-    )
-    .await;
-    let second = send(
-        &app,
-        &report(&app, (run_b, 0), machine.code, MachineState::Stopped),
-    )
-    .await;
-
-    assert_eq!(reason(&first), None);
-    assert_eq!(reason(&second), Some(EntryRefusal::OtherRun));
-    assert_eq!(
-        stored(&mut app, &machine).await,
-        (*run_a.as_uuid(), 50, "running".to_owned())
-    );
-}
-
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn machine_link_store_rules_a_stale_row_gives_way_to_another_run_and_keeps_it() {
     let mut app = App::create().await;
     let machine = app.seed_machine(TWIN_CAT, &[]).await;
@@ -182,83 +157,6 @@ async fn machine_link_store_rules_a_row_just_inside_stale_after_stays_fresh() {
     .await;
 
     assert_eq!(reason(&result), Some(EntryRefusal::OtherRun));
-}
-
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn machine_link_store_rules_the_same_run_needs_a_higher_seq() {
-    let mut app = App::create().await;
-    let machine = app.seed_machine(TWIN_CAT, &[]).await;
-    let run = AdapterRunId::from(Uuid::new_v4());
-    send(
-        &app,
-        &report(&app, (run, 5), machine.code, MachineState::Running),
-    )
-    .await;
-    let before = received_at(&mut app, &machine).await;
-
-    let same = send(
-        &app,
-        &report(&app, (run, 5), machine.code, MachineState::Stopped),
-    )
-    .await;
-    let lower = send(
-        &app,
-        &report(&app, (run, 4), machine.code, MachineState::Fault),
-    )
-    .await;
-    let higher = send(
-        &app,
-        &report(&app, (run, 6), machine.code, MachineState::Stopped),
-    )
-    .await;
-
-    assert_eq!(reason(&same), Some(EntryRefusal::StaleSeq));
-    assert_eq!(reason(&lower), Some(EntryRefusal::StaleSeq));
-    assert_eq!(reason(&higher), None);
-    assert_eq!(
-        stored(&mut app, &machine).await,
-        (*run.as_uuid(), 6, "stopped".to_owned())
-    );
-    assert!(received_at(&mut app, &machine).await >= before);
-}
-
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn machine_link_store_rules_a_refused_entry_changes_nothing_and_the_others_apply() {
-    let mut app = App::create().await;
-    let first = app.seed_machine(TWIN_CAT, &[]).await;
-    let second = app.seed_machine(TWIN_CAT, &[]).await;
-    let run_a = AdapterRunId::from(Uuid::new_v4());
-    let run_b = AdapterRunId::from(Uuid::new_v4());
-    send(
-        &app,
-        &report(&app, (run_a, 9), first.code, MachineState::Running),
-    )
-    .await;
-    let before = received_at(&mut app, &first).await;
-    let mut both = report(&app, (run_b, 0), first.code, MachineState::Stopped);
-    both.entries.push(StatusEntry {
-        machine: second.code,
-        state: MachineState::Fault,
-        loaded: None,
-        claim: None,
-    });
-
-    let outcomes = store(&app)
-        .record(&both, &LinkPolicy::default())
-        .await
-        .unwrap();
-
-    let reasons: Vec<Option<EntryRefusal>> = outcomes.iter().map(|o| reason(&o.result)).collect();
-    assert_eq!(reasons, [Some(EntryRefusal::OtherRun), None]);
-    assert_eq!(
-        stored(&mut app, &first).await,
-        (*run_a.as_uuid(), 9, "running".to_owned())
-    );
-    assert_eq!(received_at(&mut app, &first).await, before);
-    assert_eq!(
-        stored(&mut app, &second).await,
-        (*run_b.as_uuid(), 0, "fault".to_owned())
-    );
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

@@ -39,6 +39,7 @@ mod machine;
 mod machine_encoding;
 mod machine_export;
 mod machine_link_read;
+mod machine_link_record;
 mod machine_list;
 mod memory_harness;
 mod plc_connection;

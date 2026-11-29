@@ -115,7 +115,7 @@ async fn succeed(h: &dyn Harness, world: &World, id: LoadRequestId) -> LoadReque
 }
 
 /// Move the claimed request `id` to `released` by the harness user.
-async fn release(h: &dyn Harness, world: &World, id: LoadRequestId) -> LoadRequestRow {
+pub(super) async fn release(h: &dyn Harness, world: &World, id: LoadRequestId) -> LoadRequestRow {
     let mut tx = begin(h).await;
     tx.load_requests().lock_request(id).await.unwrap();
     tx.load_requests()
