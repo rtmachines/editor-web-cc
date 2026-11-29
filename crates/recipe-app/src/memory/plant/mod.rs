@@ -180,6 +180,13 @@ impl PlantRepository for MemoryTransaction {
         self.state().try_machine(id).map_err(corrupt)
     }
 
+    async fn machine_code_by_id(
+        &mut self,
+        id: MachineId,
+    ) -> Result<Option<MachineCode>, StorageError> {
+        Ok(self.state().machines.get(&id).map(|row| row.code))
+    }
+
     async fn list_machines(
         &mut self,
         filter: &MachineFilter,

@@ -100,9 +100,15 @@ fn audit_actions(fixture: &Fixture) -> Vec<AuditAction> {
         .collect()
 }
 
+/// Store the adapter account, because the claim writes it into the foreign key `claimed_by`.
+fn seed_adapter(fixture: &Fixture) {
+    fixture.seed_operator(5, "exporter");
+}
+
 /// A world with a `pending` request 9 of M1 for the approved version 101.
 fn pending_world() -> (Fixture, LoadRequestRow) {
     let fixture = world();
+    seed_adapter(&fixture);
     let row = pending(9, 101);
     fixture.store.seed_load_request(&row);
     (fixture, row)
@@ -366,6 +372,7 @@ async fn claim_load_request_rule_1_comes_before_rule_4() {
 #[tokio::test(start_paused = true)]
 async fn claim_load_request_gives_claimed_for_loadable_false_and_takes_no_export_permit() {
     let fixture = Fixture::new();
+    seed_adapter(&fixture);
     let machine = utf8_machine(1, "M1");
     fixture.store.seed_machine(&machine);
     let recipe = recipe_with((1, 1), "R1", &[(101, VersionState::Approved)]);

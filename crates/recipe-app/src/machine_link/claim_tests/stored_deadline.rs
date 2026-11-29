@@ -11,7 +11,6 @@ use recipe_domain::audit::AuditEntry;
 use recipe_domain::identity::UserId;
 use recipe_domain::machine_link::LoadRequestId;
 use recipe_domain::plant::MachineId;
-use recipe_domain::recipe::RecipeId;
 use recipe_domain::timestamp::Timestamp;
 
 use super::{ADAPTER, advance, at, input, open, pending_world, run, stored};
@@ -129,13 +128,6 @@ impl LoadRequestRepository for LongerDeadlineTransaction {
         machine: MachineId,
     ) -> Result<Option<LinkStateRow>, StorageError> {
         self.inner.load_requests().link_state(machine).await
-    }
-
-    async fn lock_recipe_key_share(&mut self, recipe: RecipeId) -> Result<bool, StorageError> {
-        self.inner
-            .load_requests()
-            .lock_recipe_key_share(recipe)
-            .await
     }
 
     async fn lock_active_request(

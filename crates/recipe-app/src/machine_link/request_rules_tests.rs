@@ -36,7 +36,7 @@ pub(super) async fn run(
     use_case(context)
         .execute(&actor(role), &meta(), input)
         .await
-        .map(|request| request.row)
+        .map(|request| request.request.row)
 }
 
 /// Store a status report of M1 at the current time of the clock.
@@ -61,6 +61,8 @@ pub(super) async fn report_state(fixture: &Fixture, state: MachineState) {
 
 async fn ready_world() -> Fixture {
     let fixture = world();
+    // The adapter checks the foreign key `load_request.requested_by`, so the requester must exist.
+    fixture.seed_actors();
     report_state(&fixture, MachineState::ReadyForChangeover).await;
     fixture
 }
@@ -136,6 +138,7 @@ async fn request_recipe_load_checks_the_permission_before_any_read() {
     assert!(matches!(result, Err(AppError::Forbidden { .. })));
     assert_eq!(fixture.store.journal().len(), own_lines);
     assert!(rows(&fixture).is_empty());
+    assert!(audit_actions(&fixture).is_empty());
 }
 
 #[tokio::test]
@@ -222,8 +225,8 @@ async fn request_recipe_load_rule_1_names_expired_for_a_pending_request_past_its
         .await
         .unwrap();
 
-    assert_eq!(answer.state, EffectiveLoadRequestState::Expired);
-    assert_eq!(answer.row, stored);
+    assert_eq!(answer.request.state, EffectiveLoadRequestState::Expired);
+    assert_eq!(answer.request.row, stored);
     assert_eq!(rows(&fixture), vec![stored]);
     assert!(fixture.store.audit_entries().is_empty());
 }
@@ -239,7 +242,7 @@ async fn request_recipe_load_rule_1_names_pending_for_a_pending_request_before_i
         .await
         .unwrap();
 
-    assert_eq!(answer.state, EffectiveLoadRequestState::Pending);
+    assert_eq!(answer.request.state, EffectiveLoadRequestState::Pending);
 }
 
 #[tokio::test]
@@ -258,9 +261,34 @@ async fn request_recipe_load_rule_1_names_unknown_for_a_claimed_request_past_its
         .await
         .unwrap();
 
-    assert_eq!(before.state, EffectiveLoadRequestState::Claimed);
-    assert_eq!(after.state, EffectiveLoadRequestState::Unknown);
-    assert_eq!(after.row.state, LoadRequestState::Claimed);
+    assert_eq!(before.request.state, EffectiveLoadRequestState::Claimed);
+    assert_eq!(after.request.state, EffectiveLoadRequestState::Unknown);
+    assert_eq!(after.request.row.state, LoadRequestState::Claimed);
+}
+
+#[tokio::test]
+async fn request_recipe_load_answer_of_a_new_request_names_the_code_of_the_machine() {
+    let fixture = ready_world().await;
+
+    let answer = use_case(fixture.context())
+        .execute(&actor(Role::Operator), &meta(), input(1, 9))
+        .await
+        .unwrap();
+
+    assert_eq!(answer.machine, MachineCode::parse("M1").unwrap());
+}
+
+#[tokio::test]
+async fn request_recipe_load_answer_of_a_known_id_names_the_code_of_the_machine() {
+    let fixture = world();
+    fixture.store.seed_load_request(&pending(9, 101));
+
+    let answer = use_case(fixture.context())
+        .execute(&actor(Role::Operator), &meta(), input(1, 9))
+        .await
+        .unwrap();
+
+    assert_eq!(answer.machine, MachineCode::parse("M1").unwrap());
 }
 
 #[tokio::test]
@@ -272,8 +300,8 @@ async fn request_recipe_load_gives_pending_for_a_new_request() {
         .await
         .unwrap();
 
-    assert_eq!(answer.state, EffectiveLoadRequestState::Pending);
-    assert_eq!(rows(&fixture), vec![answer.row]);
+    assert_eq!(answer.request.state, EffectiveLoadRequestState::Pending);
+    assert_eq!(rows(&fixture), vec![answer.request.row]);
 }
 
 #[tokio::test]
@@ -454,6 +482,7 @@ async fn request_recipe_load_rule_6_gives_lnk_003_for_a_request_with_an_unknown_
 #[tokio::test]
 async fn request_recipe_load_rule_6_expires_an_overdue_request_before_the_new_one() {
     let fixture = world();
+    fixture.seed_actors();
     fixture.store.seed_load_request(&pending(8, 101));
     advance(&fixture, 60);
     report_state(&fixture, MachineState::ReadyForChangeover).await;
@@ -492,6 +521,7 @@ async fn request_recipe_load_rule_6_expires_an_overdue_request_before_the_new_on
 #[tokio::test]
 async fn request_recipe_load_takes_the_active_request_lock_after_the_version_lock() {
     let fixture = world();
+    fixture.seed_actors();
     fixture.store.seed_load_request(&pending(8, 101));
     advance(&fixture, 60);
     report_state(&fixture, MachineState::ReadyForChangeover).await;
@@ -525,7 +555,7 @@ async fn request_recipe_load_uses_the_claim_timeout_of_its_policy() {
         .await
         .unwrap();
 
-    assert_eq!(row.row.claim_deadline, at(5));
+    assert_eq!(row.request.row.claim_deadline, at(5));
 }
 
 #[test]

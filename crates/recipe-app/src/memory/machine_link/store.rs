@@ -45,6 +45,8 @@ struct Slot<'a> {
 struct Tables {
     links: std::collections::BTreeMap<MachineId, LinkStateRow>,
     requests: std::collections::HashMap<LoadRequestId, LoadRequestRow>,
+    /// The requests that a lease updated. The trigger `load_request_set_updated_at` moves their `updated_at`.
+    leased: Vec<LoadRequestId>,
 }
 
 /// Return `instant + span`. The result stops at the largest instant on overflow.
@@ -124,8 +126,11 @@ fn upsert(
 }
 
 /// Run the lease of an applied entry, or read `claim_lost` of a refused entry.
+///
+/// The lease is an `UPDATE` in PostgreSQL, also when the later deadline stays. So every applied
+/// lease counts as a write of the row.
 fn lease(
-    requests: &mut std::collections::HashMap<LoadRequestId, LoadRequestRow>,
+    tables: &mut Tables,
     machine: MachineId,
     slot: &mut Slot<'_>,
     (report, now, policy): (&StatusReport, Timestamp, &LinkPolicy),
@@ -133,7 +138,8 @@ fn lease(
     let Some(claim) = slot.entry.claim else {
         return;
     };
-    let named = requests
+    let named = tables
+        .requests
         .get_mut(&claim)
         .filter(|row| holds_claim(row, machine, report.account));
     match named {
@@ -141,6 +147,7 @@ fn lease(
         Some(row) if slot.refusal.is_none() => {
             let leased = after(now, policy.result_timeout);
             row.result_deadline = Some(row.result_deadline.map_or(leased, |old| old.max(leased)));
+            tables.leased.push(claim);
         }
         Some(_) => {}
     }
@@ -255,6 +262,7 @@ fn record(
     let mut tables = Tables {
         links: state.link_states.clone(),
         requests: state.load_requests.clone(),
+        leased: Vec::new(),
     };
     let context = (report, now, policy);
     let mut live: Vec<(MachineId, &mut Slot<'_>)> = slots
@@ -270,7 +278,7 @@ fn record(
         upsert(&mut tables.links, *id, slot, context);
     }
     for (id, slot) in &mut live {
-        lease(&mut tables.requests, *id, slot, context);
+        lease(&mut tables, *id, slot, context);
     }
     let outcomes = slots
         .iter()
@@ -278,6 +286,9 @@ fn record(
         .collect::<Result<Vec<_>, StorageError>>()?;
     state.link_states = tables.links;
     state.load_requests = tables.requests;
+    for id in tables.leased {
+        state.load_request_updated.insert(id, now);
+    }
     Ok(outcomes)
 }
 

@@ -140,7 +140,7 @@ async fn postgres_only_load_request_store_request_recipe_lock_is_for_key_share()
     let mut session = h.database.connect(Role::Migrator).await;
     let mut tx = begin(&h).await;
 
-    tx.load_requests()
+    tx.recipes()
         .lock_recipe_key_share(world.recipe)
         .await
         .unwrap();

@@ -41,6 +41,10 @@ impl RecipeRepository for PgTransaction {
         recipe_rows::lock(&mut self.tx, id).await
     }
 
+    async fn lock_recipe_key_share(&mut self, recipe: RecipeId) -> Result<bool, StorageError> {
+        recipe_rows::lock_key_share(&mut self.tx, recipe).await
+    }
+
     async fn lock_recipes_of_machine(
         &mut self,
         machine: MachineId,

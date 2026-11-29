@@ -18,7 +18,6 @@ use recipe_domain::machine_link::{
     EffectiveLoadRequestState, LoadRequestId, LoadRequestState, MachineState,
 };
 use recipe_domain::plant::MachineId;
-use recipe_domain::recipe::RecipeId;
 use recipe_domain::timestamp::Timestamp;
 
 use super::request_rules_tests::{advance, report_state, rows, run};
@@ -165,13 +164,6 @@ impl LoadRequestRepository for BlindTransaction {
         machine: MachineId,
     ) -> Result<Option<LinkStateRow>, StorageError> {
         self.inner.load_requests().link_state(machine).await
-    }
-
-    async fn lock_recipe_key_share(&mut self, recipe: RecipeId) -> Result<bool, StorageError> {
-        self.inner
-            .load_requests()
-            .lock_recipe_key_share(recipe)
-            .await
     }
 
     async fn lock_active_request(
@@ -333,7 +325,7 @@ async fn request_recipe_load_insert_conflict_names_the_effective_state_of_the_ri
         .await
         .unwrap();
 
-    assert_eq!(answer.row, rival);
-    assert_eq!(answer.state, EffectiveLoadRequestState::Expired);
+    assert_eq!(answer.request.row, rival);
+    assert_eq!(answer.request.state, EffectiveLoadRequestState::Expired);
     assert!(fixture.store.audit_entries().is_empty());
 }

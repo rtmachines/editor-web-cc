@@ -12,7 +12,9 @@ use axum::http::{Method, StatusCode};
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use jsonschema::Validator;
-use recipe_app::ports::{LoadRequestRow, LoadResultBody, StoredOutcome};
+use recipe_app::ports::{
+    Isolation, LoadRequestRow, LoadResultBody, StoredOutcome, Transaction as _,
+};
 use recipe_domain::audit::SecurityEventKind;
 use recipe_domain::error_codes::ErrorCode;
 use recipe_domain::export::Sha256;
@@ -323,6 +325,48 @@ async fn adapter_result_succeeded_with_another_hash_gives_failed_hash_mismatch()
         answer,
         json!({ "outcome": "failed", "reason": "hash_mismatch", "written": "all" })
     );
+}
+
+/// The claimed request of this account with an `ended_at` that no claimed request has.
+///
+/// The use case builds a stored outcome that fits its body, so no body gives `E-LNK-035`. A row
+/// that breaks the rule of the trigger `load_request_transition` makes the memory trigger refuse
+/// the write, like the contract case of `recipe-db` (`load_request_result`).
+fn claim_with_end_time(number: u128) -> LoadRequestRow {
+    LoadRequestRow {
+        ended_at: Some(at(-10)),
+        ..own_claim(number)
+    }
+}
+
+/// Read the stored request `number` through the port, like the contract cases of `recipe-db`.
+async fn stored_request(fixture: &Fixture, number: u128) -> Option<LoadRequestRow> {
+    let mut tx = fixture.store.begin_memory(Isolation::ReadOnly).unwrap();
+    tx.machine_link_reads()
+        .load_request(LoadRequestId::from(Uuid::from_u128(number)))
+        .await
+        .unwrap()
+}
+
+#[tokio::test]
+async fn adapter_result_a_row_that_breaks_the_result_rule_gives_422_e_lnk_035_and_writes_nothing() {
+    let fixture = fixture();
+    let row = claim_with_end_time(REQUEST);
+    seed(&fixture, &row);
+    let router = router_of(&fixture);
+
+    let reply = as_adapter(&router, &path_of(REQUEST), &succeeded_body(ZERO_HASH)).await;
+
+    assert_json_error(&reply, StatusCode::UNPROCESSABLE_ENTITY, ErrorCode::LNK_035);
+    let body = parsed(&reply);
+    assert!(body.get("path").is_none(), "{}", reply.body);
+    assert_eq!(
+        body["message"], "Wynik lub czas zakończenia żądania wgrania nie pasuje do jego stanu.",
+        "{}",
+        reply.body
+    );
+    assert_eq!(stored_request(&fixture, REQUEST).await, Some(row));
+    assert_eq!(audit_count(&fixture), 0);
 }
 
 #[tokio::test]

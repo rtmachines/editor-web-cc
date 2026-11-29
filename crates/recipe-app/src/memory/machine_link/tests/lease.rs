@@ -2,11 +2,13 @@
 
 use recipe_domain::machine_link::LoadRequestState;
 
+use super::requests::text_of;
 use super::{
     EntryRefusal, RESULT_TIMEOUT, applied, at, claimed, claiming, deadline_of, entry, load_id,
     pending, refusal, report, send, send_one, world,
 };
-use crate::ports::LoadRequestRow;
+use crate::memory::fixtures::Fixture;
+use crate::ports::{Isolation, LoadRequestRepository as _, LoadRequestRow};
 
 /// The deadline that a lease at the start of the test writes.
 fn leased() -> recipe_domain::timestamp::Timestamp {
@@ -141,4 +143,50 @@ async fn machine_link_memory_store_gives_no_claim_lost_for_an_unknown_machine() 
         refusal(&result),
         (crate::ports::EntryRefusal::UnknownMachine, None)
     );
+}
+
+/// The `updated_at` of the audit image of the stored request `id`, as a lock reads it.
+async fn updated_at_of(fixture: &Fixture, id: u128) -> serde_json::Value {
+    let mut tx = fixture
+        .store
+        .begin_memory(Isolation::ReadCommitted)
+        .unwrap();
+    let locked = tx.lock_request(load_id(id)).await.unwrap().unwrap();
+    locked.before.as_value()["updated_at"].clone()
+}
+
+#[tokio::test]
+async fn machine_link_memory_store_a_lease_moves_updated_at_like_the_update_trigger() {
+    // The lease of PostgreSQL is an UPDATE, so `load_request_set_updated_at` writes `now()`.
+    // This holds also when `GREATEST` keeps the later deadline.
+    for (deadline, name) in [(at(10), "extended"), (at(500), "kept")] {
+        let fixture = world();
+        fixture
+            .store
+            .seed_load_request(&claimed(40, 1, 7, deadline));
+        assert_eq!(updated_at_of(&fixture, 40).await, text_of(-10), "{name}");
+        fixture.clock.advance(time::Duration::seconds(30));
+
+        send_one(&fixture, &report(7, 1, 0, vec![claiming("M1", 40)])).await;
+
+        assert_eq!(updated_at_of(&fixture, 40).await, text_of(30), "{name}");
+    }
+}
+
+#[tokio::test]
+async fn machine_link_memory_store_writes_no_updated_at_without_a_lease() {
+    let fixture = world();
+    fixture.store.seed_load_request(&claimed(40, 1, 7, at(10)));
+    fixture.store.seed_load_request(&claimed(41, 2, 8, at(10)));
+    send_one(&fixture, &report(7, 1, 5, vec![entry("M1")])).await;
+    fixture.clock.advance(time::Duration::seconds(30));
+
+    // No claim, a stale number, another run, and a claim of another account lease nothing.
+    send_one(&fixture, &report(7, 1, 6, vec![entry("M1")])).await;
+    send_one(&fixture, &report(7, 1, 5, vec![claiming("M1", 40)])).await;
+    send_one(&fixture, &report(7, 2, 0, vec![claiming("M1", 40)])).await;
+    send_one(&fixture, &report(7, 3, 0, vec![claiming("M2", 41)])).await;
+
+    assert_eq!(updated_at_of(&fixture, 40).await, text_of(-10));
+    assert_eq!(updated_at_of(&fixture, 41).await, text_of(-10));
 }

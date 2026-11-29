@@ -11,14 +11,17 @@ use recipe_domain::error_codes::ErrorCode;
 use recipe_domain::identity::UserId;
 use recipe_domain::machine_link::{LoadRequestId, LoadRequestState};
 use recipe_domain::plant::MachineId;
-use recipe_domain::recipe::RecipeId;
 use recipe_domain::timestamp::Timestamp;
 
 use super::image::request_image;
 use super::reads::linked;
 use super::store::after;
-use crate::error::StorageError;
-use crate::memory::rows::{duplicate, missing_row};
+use super::triggers::check_transition;
+use crate::error::{
+    LOAD_REQUEST_CLAIMED_BY_FKEY, LOAD_REQUEST_MACHINE_ID_ACTIVE_UNIQUE,
+    LOAD_REQUEST_RELEASED_BY_FKEY, LOAD_REQUEST_REQUESTED_BY_FKEY, StorageError,
+};
+use crate::memory::rows::{duplicate, missing_reference, missing_row};
 use crate::memory::{LockMode, MemoryState, MemoryTransaction};
 use crate::ports::{
     ClaimedLoad, InsertedLoad, LinkStateRow, LinkedRequest, LoadRequestRepository, LoadRequestRow,
@@ -27,18 +30,6 @@ use crate::ports::{
 
 /// The table name that the journal records for a request lock.
 const REQUEST_TABLE: &str = "load_request";
-/// The table name that the journal records for a recipe lock.
-const RECIPE_TABLE: &str = "recipe";
-/// The partial unique index of `data-model.md` section 3.20: one active request per machine.
-const ACTIVE_UNIQUE: &str = "load_request_machine_id_active_unique";
-
-/// The trigger error of a state change outside the transition table (`E-LNK-030`).
-fn transition_refused() -> StorageError {
-    StorageError::Constraint {
-        code: ErrorCode::LNK_030,
-        message: "A load request cannot change to this state.".to_owned(),
-    }
-}
 
 /// The trigger error of a version that is missing or belongs to another machine (`E-LNK-032`).
 fn version_refused() -> StorageError {
@@ -83,10 +74,36 @@ fn locked(tx: &MemoryTransaction, found: Option<LoadRequestRow>) -> Option<Locke
     })
 }
 
+/// Check the foreign keys `claimed_by` and `released_by` of a changed row.
+///
+/// PostgreSQL checks a key of an `UPDATE` only when its column changes, and only after the
+/// trigger `load_request_transition`. So the caller runs this check after `check_transition`.
+fn check_person_keys(
+    state: &MemoryState,
+    old: &LoadRequestRow,
+    new: &LoadRequestRow,
+) -> Result<(), StorageError> {
+    let keys = [
+        (old.claimed_by, new.claimed_by, LOAD_REQUEST_CLAIMED_BY_FKEY),
+        (
+            old.released_by,
+            new.released_by,
+            LOAD_REQUEST_RELEASED_BY_FKEY,
+        ),
+    ];
+    for (before, after, constraint) in keys {
+        if after.is_some_and(|user| before != after && !state.users.contains_key(&user)) {
+            return Err(missing_reference(constraint));
+        }
+    }
+    Ok(())
+}
+
 /// Change the stored row of `id` to `next` and return the image after the change.
 ///
-/// The method follows the transition table of ADR-0227 and sets `updated_at`, as the trigger of
-/// PostgreSQL does. `change` sets the other columns.
+/// The method runs the checks of the trigger `load_request_transition` on the changed row and sets
+/// `updated_at`, as the trigger `load_request_set_updated_at` does. `change` sets the other columns.
+/// A refused change leaves the stored row as it is.
 fn change(
     tx: &mut MemoryTransaction,
     id: LoadRequestId,
@@ -105,16 +122,16 @@ fn changed(
 ) -> Result<ClaimedLoad, StorageError> {
     let now = tx.now();
     let state = tx.state_for_write()?;
-    let row = state
+    let old = state
         .load_requests
-        .get_mut(&id)
+        .get(&id)
         .ok_or_else(|| missing_row(REQUEST_TABLE))?;
-    if !row.state.can_move_to(next) {
-        return Err(transition_refused());
-    }
+    let mut row = old.clone();
     row.state = next;
-    change(row);
-    let row = row.clone();
+    change(&mut row);
+    check_transition(old, &row)?;
+    check_person_keys(state, old, &row)?;
+    state.load_requests.insert(id, row.clone());
     state.load_request_updated.insert(id, now);
     let after = request_image(state, &row);
     Ok(ClaimedLoad { row, after })
@@ -141,16 +158,6 @@ impl LoadRequestRepository for MemoryTransaction {
         machine: MachineId,
     ) -> Result<Option<LinkStateRow>, StorageError> {
         Ok(self.state().link_states.get(&machine).cloned())
-    }
-
-    async fn lock_recipe_key_share(&mut self, recipe: RecipeId) -> Result<bool, StorageError> {
-        self.refuse_row_lock_for_update()?;
-        self.refresh_after_lock()?;
-        let exists = self.state().recipes.contains_key(&recipe);
-        if exists {
-            self.lock(RECIPE_TABLE, LockMode::ForKeyShare, &recipe.to_string());
-        }
-        Ok(exists)
     }
 
     async fn lock_active_request(
@@ -210,7 +217,11 @@ impl LoadRequestRepository for MemoryTransaction {
             return Ok(InsertedLoad::Existing(stored.clone()));
         }
         if active_of(state, new.machine).is_some() {
-            return Err(duplicate(ACTIVE_UNIQUE));
+            return Err(duplicate(LOAD_REQUEST_MACHINE_ID_ACTIVE_UNIQUE));
+        }
+        // PostgreSQL checks the foreign key after the statement, so the unique index comes first.
+        if !state.users.contains_key(&new.requested_by) {
+            return Err(missing_reference(LOAD_REQUEST_REQUESTED_BY_FKEY));
         }
         let now = self.now();
         let row = LoadRequestRow {

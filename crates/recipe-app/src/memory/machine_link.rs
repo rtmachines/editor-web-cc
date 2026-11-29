@@ -10,3 +10,4 @@ mod seed;
 mod store;
 #[cfg(test)]
 mod tests;
+mod triggers;

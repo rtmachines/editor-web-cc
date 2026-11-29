@@ -119,6 +119,9 @@ fn canonical(value: &Value) -> String {
     }
 }
 
+// The test computes the hash independently of `HashedBody`.
+// A conforming adapter computes the hash with its own code.
+// A defect in `HashedBody` makes this test fail.
 /// Rebuild the hashed body from a v1 document like a consumer (`api.md` section 6.3) and return
 /// its hash.
 fn rebuilt_hash(document: &Value) -> Sha256 {

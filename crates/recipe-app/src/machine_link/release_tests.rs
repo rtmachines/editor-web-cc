@@ -99,6 +99,8 @@ fn with_state(id: u128, state: LoadRequestState) -> LoadRequestRow {
 /// A `claimed` request of M1 whose result deadline is reached, with the clock set to `now`.
 fn unknown_world(now: i64) -> (Fixture, LoadRequestRow) {
     let fixture = world();
+    // The release writes its actor into the foreign key `released_by`.
+    fixture.seed_actors();
     let claimed = with_state(9, LoadRequestState::Claimed);
     fixture.store.seed_load_request(&claimed);
     advance(&fixture, now);

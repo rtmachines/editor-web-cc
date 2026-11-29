@@ -88,6 +88,15 @@ pub trait PlantRepository: Send {
     /// Read a machine, live or archived, without a lock (`/machines/by-id/{uuid}`).
     async fn machine_by_id(&mut self, id: MachineId) -> Result<Option<Machine>, StorageError>;
 
+    /// Read only the code of a machine, live or archived, without a lock (`RequestRecipeLoad`).
+    ///
+    /// The method solves one problem: a caller that needs the code of a machine must not read the
+    /// whole unit tree with `machine_by_id`. A missing machine gives `None`.
+    async fn machine_code_by_id(
+        &mut self,
+        id: MachineId,
+    ) -> Result<Option<MachineCode>, StorageError>;
+
     /// Read one page of the machines without a lock (`/machines`).
     ///
     /// A row matches when `filter.text` is `None`, or when the code or the name contains the text

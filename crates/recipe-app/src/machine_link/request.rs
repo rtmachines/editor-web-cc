@@ -18,7 +18,9 @@ use recipe_domain::timestamp::Timestamp;
 
 use super::get::EffectiveLoadRequest;
 use super::person::require_machine;
-use super::request_check::{Loadability, RequestCheck, VersionCheck, check_loadable, resolve};
+use super::request_check::{
+    LoadRequestAnswer, Loadability, RequestCheck, VersionCheck, check_loadable, resolve,
+};
 use crate::auth::{CurrentUser, Operation, RequestMeta, authorize};
 use crate::context::{AppContext, UseCase, audit_context};
 use crate::error::{AppError, Missing, StorageError};
@@ -116,11 +118,11 @@ impl RequestRecipeLoad {
         let resolved = resolve(&self.ctx, &input).await?;
         let target = resolved.target;
         if let Some(row) = resolved.stored {
-            return Ok(RequestCheck::Stored(Box::new(known_id(
-                row,
-                target.machine,
-                target.version,
-            )?)));
+            let request = known_id(row, target.machine, target.version)?;
+            return Ok(RequestCheck::Stored(Box::new(LoadRequestAnswer {
+                request,
+                machine: resolved.code,
+            })));
         }
         let loadability = match resolved.machine {
             Some(machine) if resolved.state == VersionState::Approved => {
@@ -170,7 +172,7 @@ impl RequestRecipeLoad {
         user: &CurrentUser,
         meta: &RequestMeta,
         input: RequestRecipeLoadInput,
-    ) -> Result<EffectiveLoadRequest, AppError> {
+    ) -> Result<LoadRequestAnswer, AppError> {
         let version = match self.check(user, meta, input.clone()).await? {
             RequestCheck::Stored(request) => return Ok(*request),
             RequestCheck::New(version) => version,
@@ -185,7 +187,7 @@ impl RequestRecipeLoad {
         meta: &RequestMeta,
         input: &RequestRecipeLoadInput,
         version: &VersionCheck,
-    ) -> Result<EffectiveLoadRequest, AppError> {
+    ) -> Result<LoadRequestAnswer, AppError> {
         let mut tx = self.ctx.uow.begin(Isolation::ReadCommitted).await?;
         let machine = require_machine(
             tx.plant()
@@ -201,14 +203,21 @@ impl RequestRecipeLoad {
             .await?
         {
             let known = EffectiveLoadRequest::at(row, now);
-            return Ok(known_id(known, version.machine, version.version)?);
+            return Ok(LoadRequestAnswer {
+                request: known_id(known, version.machine, version.version)?,
+                machine: machine.code(),
+            });
         }
         let shared = self
             .require_requestable(tx.as_mut(), input, version, &machine, now)
             .await?;
         let entries = expire_overdue(tx.as_mut(), user, meta, &machine, now).await?;
         let new = self.new_request(user, input, version, &shared)?;
-        self.insert_new(tx, &new, entries, now, user, meta).await
+        let request = self.insert_new(tx, &new, entries, now, user, meta).await?;
+        Ok(LoadRequestAnswer {
+            request,
+            machine: machine.code(),
+        })
     }
 
     /// Apply rules 3 to 5 under the locks and return the locked version.
@@ -227,11 +236,7 @@ impl RequestRecipeLoad {
             }
             .into());
         }
-        if !tx
-            .load_requests()
-            .lock_recipe_key_share(version.recipe)
-            .await?
-        {
+        if !tx.recipes().lock_recipe_key_share(version.recipe).await? {
             return Err(AppError::NotFound {
                 entity: Missing::Recipe(input.reference.clone()),
             });

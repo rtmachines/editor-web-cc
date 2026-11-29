@@ -10,6 +10,7 @@ use std::time::Duration;
 
 use axum::http::StatusCode;
 use recipe_app::blocking::{AppSettings, Blocking, ExportSettings};
+use recipe_app::memory::{Fault, FaultPoint};
 use recipe_app::ports::{
     LinkPolicy, LoadRequestRow, MachineLinkStore as _, StatusEntry, StatusReport,
 };
@@ -178,6 +179,67 @@ async fn load_route_success_answers_the_fragment_with_pending_and_a_fresh_form()
     assert_ne!(fresh, Uuid::from_u128(FIRST_ID).to_string());
     assert_eq!(audit_actions(&world), [AuditAction::RecipeLoadRequested]);
     assert_clean_html(&reply.body);
+}
+
+/// A fault at the first `Begin` stops the command before it writes. The route answers with the
+/// normal error fragment and stores no request. The retry with the same id then succeeds.
+#[tokio::test]
+async fn load_route_with_a_database_fault_at_the_first_begin_stores_no_request() {
+    let world = ready_world().await;
+    let before = world.fixture.snapshot();
+    world
+        .fixture
+        .store
+        .fail_next(FaultPoint::Begin, Fault::Unavailable, 1);
+
+    let reply = send(&world, &world.operator, FIRST_ID, true).await;
+
+    assert!(reply.status.is_server_error(), "{}", reply.status);
+    assert!(reply.body.contains("E-DB-"), "{}", reply.body);
+    assert_eq!(reply.header("hx-retarget"), "#error-panel");
+    assert!(!reply.body.contains(WRAPPER), "{}", reply.body);
+    assert!(audit_actions(&world).is_empty());
+    assert_eq!(world.fixture.snapshot(), before);
+    let retry = send(&world, &world.operator, FIRST_ID, true).await;
+    assert_eq!(retry.status, StatusCode::OK, "{}", retry.body);
+    assert!(
+        retry.body.contains("<span>Pending</span>"),
+        "{}",
+        retry.body
+    );
+    assert_eq!(audit_actions(&world), [AuditAction::RecipeLoadRequested]);
+}
+
+/// A request without HTMX gets the plain error answer for the same fault, with no `Location`.
+#[tokio::test]
+async fn load_route_with_a_database_fault_at_the_first_begin_without_htmx_stores_no_request() {
+    let world = ready_world().await;
+    let before = world.fixture.snapshot();
+    world
+        .fixture
+        .store
+        .fail_next(FaultPoint::Begin, Fault::Unavailable, 1);
+
+    let reply = send(&world, &world.operator, FIRST_ID, false).await;
+
+    assert!(reply.status.is_server_error(), "{}", reply.status);
+    assert_eq!(reply.header("location"), "");
+    assert!(audit_actions(&world).is_empty());
+    assert_eq!(world.fixture.snapshot(), before);
+}
+
+/// A retry of a lost answer finds the stored request and names its machine from the same command.
+#[tokio::test]
+async fn load_route_retry_of_a_lost_answer_names_the_machine_of_the_stored_request() {
+    let world = ready_world().await;
+    let first = send(&world, &world.operator, FIRST_ID, true).await;
+    assert_eq!(first.status, StatusCode::OK, "{}", first.body);
+
+    let retry = send(&world, &world.operator, FIRST_ID, true).await;
+
+    let link = format!("<a class=\"target-link\" href=\"{MACHINE_HREF}\">Machine page M30</a>");
+    assert!(retry.body.contains(&link), "{}", retry.body);
+    assert!(retry.body.contains(FORM_START), "{}", retry.body);
 }
 
 #[tokio::test]

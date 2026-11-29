@@ -6,7 +6,7 @@
 //! fragment of its request before a fresh form.
 
 use recipe_app::auth::Operation;
-use recipe_app::identity::new_request_id;
+use recipe_app::machine_link::new_load_request_id;
 use recipe_app::recipe::VersionView;
 use recipe_domain::export::{ExportStatus, v1_loadable_of};
 use recipe_domain::machine_link::LoadRequestId;
@@ -71,7 +71,7 @@ impl LoadForm {
         Ok(Self {
             action: format!("/recipes/{reference}/versions/{number}/load"),
             csrf_token: request.csrf_token(),
-            load_request_id: LoadRequestId::from(*new_request_id()?.as_uuid()),
+            load_request_id: new_load_request_id()?,
             button: t.with_arg("version-load-button", "machine", code),
             requested: None,
         })

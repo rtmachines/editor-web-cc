@@ -236,6 +236,23 @@ async fn machine_by_id_reads_live_and_archived_machines(h: &dyn Harness) {
     assert!(missing.is_none());
 }
 
+async fn machine_code_by_id_reads_live_and_archived_machines(h: &dyn Harness) {
+    let live = machine(90, "M90");
+    let archived = machine(91, "M91");
+    insert(h, &live).await;
+    insert(h, &archived).await;
+    archive(h, archived.id()).await;
+    let mut tx = begin(h).await;
+
+    let live_code = tx.plant().machine_code_by_id(live.id()).await.unwrap();
+    let archived_code = tx.plant().machine_code_by_id(archived.id()).await.unwrap();
+    let missing = tx.plant().machine_code_by_id(machine_id(99)).await.unwrap();
+
+    assert_eq!(live_code, Some(code("M90")));
+    assert_eq!(archived_code, Some(code("M91")));
+    assert!(missing.is_none());
+}
+
 async fn rename_machine_gives_the_image_after_the_change(h: &dyn Harness) {
     let built = machine(17, "M17");
     insert(h, &built).await;
@@ -379,6 +396,11 @@ contract_case!(
     machine_by_id_reads_live_and_archived_machines,
     machine_by_id_reads_live_and_archived_machines_memory,
     machine_by_id_reads_live_and_archived_machines_postgres
+);
+contract_case!(
+    machine_code_by_id_reads_live_and_archived_machines,
+    machine_code_by_id_reads_live_and_archived_machines_memory,
+    machine_code_by_id_reads_live_and_archived_machines_postgres
 );
 contract_case!(
     rename_machine_gives_the_image_after_the_change,
