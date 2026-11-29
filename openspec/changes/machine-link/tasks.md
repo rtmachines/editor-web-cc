@@ -388,7 +388,7 @@ Marks: `[opus]` is new normative text (Opus). `[sonnet]` is a Sonnet task. `[mec
   - Red test: each example passes its schema. The result schema refuses `hash_mismatch` and a hash of 63 digits. It accepts `written` `unknown`.
   - Red test: the `document` path of each answer example is the Basic route `/export/v1/machines/{code}/recipes/{ref}/approved` of `api.md` §2.7.
   - Check: `cargo test -p recipe-web --all-features --locked adapter_schema`.
-- [ ] 7.5 (recipe-web) [sonnet] Add the three conformance fixtures of `api.md` §10 to the golden tests.
+- [x] 7.5 (recipe-web) [sonnet] Add the three conformance fixtures of `api.md` §10 to the golden tests.
   - Each fixture holds a v1 document, the evidence of the case, and the expected result body of a conforming adapter. The cases are a skipped leaf with its read-back, a changed body with the old hash field, and `loadable = false`.
   - Red test: each result body passes the result schema and equals the expected result of `api.md` §10 for its case. The hash of `recipe-domain` shows that the changed body does not match its hash field.
   - Red test: a copy of each fixture with the result `succeeded` fails the test.
