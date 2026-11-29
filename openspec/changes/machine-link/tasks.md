@@ -369,7 +369,7 @@ Marks: `[opus]` is new normative text (Opus). `[sonnet]` is a Sonnet task. `[mec
 
 ## 7. HTTP and UI (recipe-web)
 
-- [ ] 7.1 (recipe-web) [sonnet] Add the route class `Access::Adapter(Operation)` and the CSRF and `Origin` exemption by that class (D4).
+- [x] 7.1 (recipe-web) [sonnet] Add the route class `Access::Adapter(Operation)` and the CSRF and `Origin` exemption by that class (D4).
   - Red test: a test lists every route. Each person route without a token gives `403 E-WEB-007`. `POST /adapter/v1x/reports` is not exempt.
   - Red test: `POST /adapter/v1/../users/mhoffman/deactivate` and its encoded forms (`%2e%2e`, `%2F`) reach no handler.
   - Check: `cargo test -p recipe-web --all-features --locked adapter_access`.

@@ -63,21 +63,44 @@ fn basic_meta(extensions: &Extensions, headers: &HeaderMap) -> Result<RequestMet
     ))
 }
 
-/// Check the `Authorization: Basic` header and store the `BasicPrincipal` as a request extension.
+/// Check the `Authorization: Basic` header with the permits of `pool` and store the
+/// `BasicPrincipal` as a request extension.
+async fn check_basic(
+    state: &WebState,
+    mut request: Request,
+    next: Next,
+    pool: BasicPool,
+) -> Result<Response, WebError> {
+    let meta = basic_meta(request.extensions(), request.headers())?;
+    let credentials = parse_basic(request.headers())?;
+    let principal = authenticate_basic(state.identity(), pool, credentials, &meta).await?;
+    request.extensions_mut().insert(principal);
+    Ok(next.run(request).await)
+}
+
+/// Check the `Authorization: Basic` header of an export route and store the `BasicPrincipal`.
 ///
 /// The layer wraps the handler of each row with `Access::Basic`, inside the navigation guard
 /// (ADR-0109 (p)). A bad header gives `E-WEB-012`. The use case gives the other faults.
 pub(crate) async fn basic_layer(
     State(state): State<WebState>,
-    mut request: Request,
+    request: Request,
     next: Next,
 ) -> Result<Response, WebError> {
-    let meta = basic_meta(request.extensions(), request.headers())?;
-    let credentials = parse_basic(request.headers())?;
-    let principal =
-        authenticate_basic(state.identity(), BasicPool::Export, credentials, &meta).await?;
-    request.extensions_mut().insert(principal);
-    Ok(next.run(request).await)
+    check_basic(&state, request, next, BasicPool::Export).await
+}
+
+/// Check the `Authorization: Basic` header of an adapter route and store the `BasicPrincipal`.
+///
+/// The layer wraps the handler of each row with `Access::Adapter` and takes the permits of
+/// `BasicPool::Adapter`, so a flood of adapter checks cannot use the permits of the export routes
+/// (ADR-0227 (i)).
+pub(crate) async fn adapter_basic_layer(
+    State(state): State<WebState>,
+    request: Request,
+    next: Next,
+) -> Result<Response, WebError> {
+    check_basic(&state, request, next, BasicPool::Adapter).await
 }
 
 impl<S: Send + Sync> FromRequestParts<S> for BasicUser {

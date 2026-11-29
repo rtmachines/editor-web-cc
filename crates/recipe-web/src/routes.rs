@@ -15,7 +15,7 @@ use axum::routing::{MethodRouter, get, post};
 use recipe_app::auth::Operation;
 use tracing::Span;
 
-use crate::basic_auth::basic_layer;
+use crate::basic_auth::{adapter_basic_layer, basic_layer};
 use crate::client::client_address;
 use crate::csrf::csrf_layer;
 use crate::error::{WebError, render_errors};
@@ -45,6 +45,13 @@ pub enum Access {
     /// It ignores the session cookie and has no CSRF token. The layer `basic_layer` checks the
     /// header, and the handler reads the account through the extractor `BasicUser`.
     Basic(Operation),
+    /// The route runs this operation for an adapter account with HTTP Basic (ADR-0227). It is the
+    /// one class that needs no CSRF token and no `Origin` header. It ignores the session cookie.
+    /// The layer `adapter_basic_layer` checks the header with the pool `BasicPool::Adapter`.
+    ///
+    /// The type of the route decides the exemption, never the text of its path. A path that only
+    /// begins like `/adapter/v1/` is not an adapter route.
+    Adapter(Operation),
     /// The route serves a static file. It has no operation and needs no session.
     Static,
     /// `POST /lang`. The route has no use case. It works without a session and in read-only mode.
@@ -348,12 +355,15 @@ pub(crate) fn assemble(
         access.insert(entry.path, entry.method, entry.access);
         // The Basic check wraps the handler, and the guard of ADR-0055 wraps the check, so the
         // order is guard, Basic check, handler (ADR-0109 (p)). The router layers below wrap both.
-        let handler = if matches!(entry.access, Access::Basic(_)) {
-            entry
+        let handler = match entry.access {
+            Access::Basic(_) => entry
                 .handler
-                .layer(from_fn_with_state(state.clone(), basic_layer))
-        } else {
-            entry.handler
+                .layer(from_fn_with_state(state.clone(), basic_layer)),
+            // The class skips the CSRF layer, so the Basic check is its only authentication.
+            Access::Adapter(_) => entry
+                .handler
+                .layer(from_fn_with_state(state.clone(), adapter_basic_layer)),
+            _ => entry.handler,
         };
         let handler = if is_export_path(entry.path) {
             handler.layer(from_fn_with_state(state.clone(), export_guard))
@@ -392,6 +402,8 @@ pub fn router(state: WebState) -> Router {
     assemble(state, table(), Router::new())
 }
 
+#[cfg(test)]
+mod adapter_access_tests;
 #[cfg(test)]
 mod approval_access_tests;
 #[cfg(test)]
