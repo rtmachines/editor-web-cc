@@ -423,6 +423,7 @@ Legend: ✓ allowed, ✗ denied, (c) allowed with the condition in the last colu
 | Cancel a load request before its claim deadline (`CancelRecipeLoad`) | `RecipeLoadRequest` | ✓ | ✓ | ✓ | ✗ | A55. ADR-0227 |
 | Release a load request with an unknown result (`ReleaseRecipeLoad`) | `RecipeLoadRequest` | ✓ | ✓ | ✓ | ✗ | A55. ADR-0227 |
 | Claim a load request for an adapter (`ClaimLoadRequest`) | `MachineLinkReport` | ✓ | ✗ | ✗ | ✓ | A55. ADR-0227. Over HTTP, only an `ExportClient` account reaches the route (section 7.7) |
+| Send the result of a load request for an adapter (`ReportLoadResult`) | `MachineLinkReport` | ✓ | ✗ | ✗ | ✓ | A55. ADR-0227. Over HTTP, only an `ExportClient` account reaches the route (section 7.7) |
 | Export a `Retired` version by number (`ExportVersion`) | `VersionExportHistory` | ✓ | ✓ | ✗ | ✗ | ADR-0019 |
 | Create recipe (`CreateRecipe`). Form query `GetRecipeForm` with the purpose `CreateRecipe` | `RecipeCreate` | ✓ | ✓ | ✗ | ✗ | R25 |
 | Rename recipe (`RenameRecipe`). Form query `GetRecipeForm` with the purpose `RenameRecipe` | `RecipeEdit` | ✓ | ✓ | ✗ | ✗ | R25, ADR-0046 |

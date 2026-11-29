@@ -349,7 +349,7 @@ Marks: `[opus]` is new normative text (Opus). `[sonnet]` is a Sonnet task. `[mec
   - Red test: a version with `loadable = false` gets `claimed`, and the journal shows no export permit (decision 11).
   - Red test: a repeated claim after the deadline gives `200` and no audit entry.
   - Check: `cargo test -p recipe-app --all-features --locked claim_load_request`.
-- [ ] 6.9 (recipe-app) [sonnet] Implement `ReportLoadResult` with the rules of D7 and D8.
+- [x] 6.9 (recipe-app) [sonnet] Implement `ReportLoadResult` with the rules of D7 and D8.
   - Red test: another account, a never claimed request, a late result after a release, and a late result on an archived machine.
   - Red test: `hash_mismatch` stores `failed` and `written` `all`. Its entry holds the full `claimed` row and the received hash.
   - Red test: a repeated result, a different second result, two different wrong hashes, and `written` `unknown`.
