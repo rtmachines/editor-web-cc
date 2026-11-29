@@ -13,8 +13,9 @@ use std::time::Duration;
 use async_trait::async_trait;
 use recipe_app::error::StorageError;
 use recipe_app::ports::{
-    InsertedLoad, LinkStateRow, LoadRequestRepository, LoadRequestRow, LoadResultBody, Locked,
-    MachineLinkReads, MachineLinkView, NewLoadRequest, RowImage, StoredOutcome,
+    InsertedLoad, LinkStateRow, LinkedRequest, LoadRequestRepository, LoadRequestRow,
+    LoadResultBody, Locked, MachineLinkReads, MachineLinkView, NewLoadRequest, RowImage,
+    StoredOutcome,
 };
 use recipe_domain::identity::UserId;
 use recipe_domain::machine_link::LoadRequestId;
@@ -63,18 +64,11 @@ impl LoadRequestRepository for PgTransaction {
         requests::lock_machine_one(&mut self.tx, machine, id).await
     }
 
-    async fn request_machine(
-        &mut self,
-        id: LoadRequestId,
-    ) -> Result<Option<MachineId>, StorageError> {
-        requests::request_machine(&mut self.tx, id).await
-    }
-
     async fn active_request(
         &mut self,
         machine: MachineId,
-    ) -> Result<Option<LoadRequestRow>, StorageError> {
-        requests::active(&mut self.tx, machine).await
+    ) -> Result<Option<LinkedRequest>, StorageError> {
+        reads::active_request(&mut self.tx, machine).await
     }
 
     async fn insert_request(&mut self, new: &NewLoadRequest) -> Result<InsertedLoad, StorageError> {

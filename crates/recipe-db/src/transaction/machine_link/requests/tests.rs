@@ -1,4 +1,4 @@
-use super::{ACTIVE, BY_ID, Duration, INSERT, LOCK_ACTIVE, LOCK_REQUEST, TABLE, micros};
+use super::{BY_ID, Duration, INSERT, LOCK_ACTIVE, LOCK_REQUEST, TABLE, micros};
 
 /// A statement that selects the request columns names each of them once.
 #[test]
@@ -12,7 +12,6 @@ fn the_statements_name_every_column_of_a_request() {
         assert!(BY_ID.contains(column), "{column}");
         assert!(LOCK_ACTIVE.contains(column), "{column}");
         assert!(LOCK_REQUEST.contains(column), "{column}");
-        assert!(ACTIVE.contains(column), "{column}");
         assert!(INSERT.contains(column), "{column}");
     }
 }

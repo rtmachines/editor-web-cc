@@ -62,13 +62,6 @@ const LOCK_MACHINE_REQUEST: &str = concat!(
     ", to_jsonb(r) AS image FROM load_request r WHERE id = $1 AND machine_id = $2 FOR UPDATE"
 );
 
-/// The request of a machine in the stored state `pending` or `claimed`, without a lock.
-const ACTIVE: &str = concat!(
-    "SELECT ",
-    columns!(),
-    " FROM load_request WHERE machine_id = $1 AND state IN ('pending', 'claimed')"
-);
-
 /// The insert of a new request. The time of the transaction gives `requested_at`, and
 /// `claim_deadline` adds `claim_timeout` in whole microseconds. A known `id` inserts nothing.
 const INSERT: &str = concat!(
@@ -102,9 +95,6 @@ UPDATE load_request \
 SET state = 'claimed', claimed_by = $2, claimed_at = now(), \
     result_deadline = now() + $3 * interval '1 microsecond' \
 WHERE id = $1 RETURNING to_jsonb(load_request)";
-
-/// The machine of a request, without a lock. The identity columns never change (I26).
-const REQUEST_MACHINE: &str = "SELECT machine_id FROM load_request WHERE id = $1";
 
 /// A request by id, without a lock.
 const BY_ID: &str = concat!("SELECT ", columns!(), " FROM load_request WHERE id = $1");
@@ -245,20 +235,6 @@ pub(super) async fn lock_machine_one(
     locked(record)
 }
 
-/// Read the active request of a machine without a lock.
-pub(super) async fn active(
-    connection: &mut PgConnection,
-    machine: MachineId,
-) -> Result<Option<LoadRequestRow>, StorageError> {
-    sqlx::query_as::<_, RequestRecord>(ACTIVE)
-        .bind(*machine.as_uuid())
-        .fetch_optional(connection)
-        .await
-        .map_err(map_error)?
-        .map(RequestRecord::into_row)
-        .transpose()
-}
-
 /// Read a request by id without a lock.
 pub(super) async fn by_id(
     connection: &mut PgConnection,
@@ -333,19 +309,6 @@ pub(super) async fn claim(
         .bind(*by.as_uuid())
         .bind(timeout);
     image_of(statement, connection).await
-}
-
-/// Read `machine_id` of a request without a lock.
-pub(super) async fn request_machine(
-    connection: &mut PgConnection,
-    id: LoadRequestId,
-) -> Result<Option<MachineId>, StorageError> {
-    let machine: Option<Uuid> = sqlx::query_scalar(REQUEST_MACHINE)
-        .bind(*id.as_uuid())
-        .fetch_optional(connection)
-        .await
-        .map_err(map_error)?;
-    Ok(machine.map(MachineId::from))
 }
 
 /// Move a request to `released` and set `released_by` and `released_at`.

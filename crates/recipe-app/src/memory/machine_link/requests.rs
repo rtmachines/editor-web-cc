@@ -15,13 +15,14 @@ use recipe_domain::recipe::RecipeId;
 use recipe_domain::timestamp::Timestamp;
 
 use super::image::request_image;
+use super::reads::linked;
 use super::store::after;
 use crate::error::StorageError;
 use crate::memory::rows::{duplicate, missing_row};
 use crate::memory::{LockMode, MemoryState, MemoryTransaction};
 use crate::ports::{
-    InsertedLoad, LinkStateRow, LoadRequestRepository, LoadRequestRow, LoadResultBody, Locked,
-    NewLoadRequest, RowImage, StoredOutcome,
+    InsertedLoad, LinkStateRow, LinkedRequest, LoadRequestRepository, LoadRequestRow,
+    LoadResultBody, Locked, NewLoadRequest, RowImage, StoredOutcome,
 };
 
 /// The table name that the journal records for a request lock.
@@ -177,18 +178,14 @@ impl LoadRequestRepository for MemoryTransaction {
         Ok(locked(self, found))
     }
 
-    async fn request_machine(
-        &mut self,
-        id: LoadRequestId,
-    ) -> Result<Option<MachineId>, StorageError> {
-        Ok(self.state().load_requests.get(&id).map(|row| row.machine))
-    }
-
     async fn active_request(
         &mut self,
         machine: MachineId,
-    ) -> Result<Option<LoadRequestRow>, StorageError> {
-        Ok(active_of(self.state(), machine).cloned())
+    ) -> Result<Option<LinkedRequest>, StorageError> {
+        let state = self.state();
+        active_of(state, machine)
+            .map(|row| linked(state, row))
+            .transpose()
     }
 
     async fn insert_request(&mut self, new: &NewLoadRequest) -> Result<InsertedLoad, StorageError> {

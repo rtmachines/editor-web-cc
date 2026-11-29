@@ -70,17 +70,17 @@ pub(super) fn request_not_found(id: LoadRequestId) -> AppError {
 
 /// Read the active request of the machine in the open transaction and give it its effective state.
 ///
-/// The read joins the recipe and the version, so the result names the reference number and the
-/// version number. It takes no lock, so the lock order of the command does not change (ADR-0015).
+/// The read gives only the request in the stored state `pending` or `claimed` with its reference
+/// number and version number. It does not read the link state or the history of the machine. It
+/// takes no lock, so the lock order of the command does not change (ADR-0015).
 /// A stored `pending` request after its claim deadline is `expired`, so it is not active.
 pub(super) async fn active_after(
     tx: &mut dyn Transaction,
     machine: MachineId,
     now: Timestamp,
 ) -> Result<Option<LinkRequest>, AppError> {
-    let view = tx.machine_link_reads().machine_link(machine).await?;
-    Ok(view
-        .active
+    let active = tx.load_requests().active_request(machine).await?;
+    Ok(active
         .map(|linked| LinkRequest::at(linked, now))
         .filter(|request| request.request.state.is_active()))
 }

@@ -19,12 +19,14 @@ use super::requests::{LinkRecord, link_row};
 use super::rows::{RequestRecord, prefixed_columns};
 use crate::error::{corrupt, map_error};
 
-/// The finish time of a request at `now()` (`domain-model.md` section 2.5). It is `NULL` for an
-/// active request, also for a `pending` request before its `claim_deadline`.
-macro_rules! finished_at {
+/// The finish time of a request in a stored final state (`domain-model.md` section 2.5).
+///
+/// It uses stored columns only, so the index `load_request_machine_id_finished_at_idx` holds it
+/// (`data-model.md` section 3.20). The text must equal the index expression, or the planner cannot
+/// use the index. It is `NULL` for the stored states `pending` and `claimed`.
+macro_rules! stored_finished_at {
     () => {
         "CASE r.state \
-             WHEN 'pending' THEN CASE WHEN now() >= r.claim_deadline THEN r.claim_deadline END \
              WHEN 'succeeded' THEN r.reported_at \
              WHEN 'failed' THEN r.reported_at \
              WHEN 'cancelled' THEN r.ended_at \
@@ -39,6 +41,11 @@ macro_rules! finished_at {
 /// - `l` is the link state, and `a` is the request in the stored state `pending` or `claimed`.
 /// - `f` is the last finished request. The order is the latest finish time, then the later
 ///   `requested_at`, then the higher `id`. A `pending` request past its deadline counts as finished.
+///   Two candidates give `f`, so the read never scans the history of the machine. The first is the
+///   latest request in a stored final state, from the partial index
+///   `load_request_machine_id_finished_at_idx`. The second is the `pending` request past its
+///   deadline. It is the only `pending` request of the machine, because the partial unique index
+///   allows one request in the stored state `pending` or `claimed`.
 /// - `av` and `ar` are the version and the recipe of `a`. `fv` and `fr` are those of `f`. They give
 ///   the reference number and the version number of each request, so the read stays one statement.
 /// - `k` is the recipe of the machine with the reference that the link reports as loaded, with the
@@ -61,13 +68,23 @@ const MACHINE_LINK: &str = concat!(
      LEFT JOIN recipe_version av ON av.id = a.recipe_version_id \
      LEFT JOIN recipe ar ON ar.id = av.recipe_id \
      LEFT JOIN LATERAL ( \
-         SELECT r.* FROM ( \
-             SELECT r.*, ",
-    finished_at!(),
-    " AS finished_at FROM load_request r WHERE r.machine_id = $1 \
-         ) r \
-         WHERE r.finished_at IS NOT NULL \
-         ORDER BY r.finished_at DESC, r.requested_at DESC, r.id DESC LIMIT 1 \
+         SELECT c.* FROM ( \
+             ( SELECT r.*, ",
+    stored_finished_at!(),
+    " AS finished_at FROM load_request r \
+               WHERE r.machine_id = $1 \
+                 AND r.state IN ('succeeded', 'failed', 'cancelled', 'expired', 'released') \
+                 AND ",
+    stored_finished_at!(),
+    " IS NOT NULL \
+               ORDER BY ",
+    stored_finished_at!(),
+    " DESC, r.requested_at DESC, r.id DESC LIMIT 1 ) \
+             UNION ALL \
+             ( SELECT r.*, r.claim_deadline AS finished_at FROM load_request r \
+               WHERE r.machine_id = $1 AND r.state = 'pending' AND now() >= r.claim_deadline ) \
+         ) c \
+         ORDER BY c.finished_at DESC, c.requested_at DESC, c.id DESC LIMIT 1 \
      ) f ON TRUE \
      LEFT JOIN recipe_version fv ON fv.id = f.recipe_version_id \
      LEFT JOIN recipe fr ON fr.id = fv.recipe_id \
@@ -79,6 +96,21 @@ const MACHINE_LINK: &str = concat!(
          FROM recipe rc \
          WHERE rc.machine_id = $1 AND rc.reference_number = l.loaded_reference \
      ) k ON TRUE"
+);
+
+/// The request in the stored state `pending` or `claimed` of one machine, with the reference number
+/// and the version number of its version. `$1` is the machine.
+///
+/// The partial unique index `load_request_machine_id_active_unique` finds the row, so the
+/// statement reads no other request of the machine.
+const ACTIVE_REQUEST: &str = concat!(
+    "SELECT ",
+    prefixed_columns!("a", "a_"),
+    ", ar.reference_number AS a_reference_number, av.number AS a_version_number \
+     FROM load_request a \
+     JOIN recipe_version av ON av.id = a.recipe_version_id \
+     JOIN recipe ar ON ar.id = av.recipe_id \
+     WHERE a.machine_id = $1 AND a.state IN ('pending', 'claimed')"
 );
 
 /// Build the link state of the columns that the statement named with the prefix `l_`.
@@ -163,4 +195,19 @@ pub(super) async fn machine_link(
         last_finished: request(&row, "f_")?,
         loaded_lookup: loaded_lookup(&row)?,
     })
+}
+
+/// Read the active request of one machine without a lock.
+pub(super) async fn active_request(
+    connection: &mut PgConnection,
+    machine: MachineId,
+) -> Result<Option<LinkedRequest>, StorageError> {
+    let row = sqlx::query(ACTIVE_REQUEST)
+        .bind(*machine.as_uuid())
+        .fetch_optional(connection)
+        .await
+        .map_err(map_error)?;
+    row.map(|row| request(&row, "a_"))
+        .transpose()
+        .map(Option::flatten)
 }

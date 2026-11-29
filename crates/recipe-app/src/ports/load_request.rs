@@ -12,7 +12,7 @@ use recipe_domain::plant::MachineId;
 use recipe_domain::recipe::{RecipeId, RecipeVersionId};
 use recipe_domain::timestamp::Timestamp;
 
-use super::{LinkStateRow, Locked, RowImage};
+use super::{LinkStateRow, LinkedRequest, Locked, RowImage};
 use crate::error::StorageError;
 
 /// The parsed body of a result that the adapter sent (ADR-0227 D8).
@@ -198,21 +198,15 @@ pub trait LoadRequestRepository: Send {
         id: LoadRequestId,
     ) -> Result<Option<Locked<LoadRequestRow>>, StorageError>;
 
-    /// Read `machine_id` of a request without a lock (`ClaimLoadRequest`, before the machine lock).
-    ///
-    /// The column never changes (I26), so the read needs no lock.
-    async fn request_machine(
-        &mut self,
-        id: LoadRequestId,
-    ) -> Result<Option<MachineId>, StorageError>;
-
     /// Read the request of `machine` in the stored state `pending` or `claimed` without a lock.
     ///
-    /// `CancelRecipeLoad` and `ReleaseRecipeLoad` read it after their change for the command result (D10).
+    /// The answer names the reference number and the version number of the request, as the panel
+    /// read does. The read touches no other request of the machine. `CancelRecipeLoad` and
+    /// `ReleaseRecipeLoad` read it after their change for the command result (D10).
     async fn active_request(
         &mut self,
         machine: MachineId,
-    ) -> Result<Option<LoadRequestRow>, StorageError>;
+    ) -> Result<Option<LinkedRequest>, StorageError>;
 
     /// Run `INSERT load_request ... ON CONFLICT (id) DO NOTHING` (`RequestRecipeLoad`).
     ///

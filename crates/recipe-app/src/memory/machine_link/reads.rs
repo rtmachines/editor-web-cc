@@ -41,7 +41,10 @@ fn lookup(state: &MemoryState, machine: MachineId, link: Option<&LinkStateRow>) 
 
 /// Pair a request with the reference number and the number of its version, as the join of the
 /// PostgreSQL read does. The foreign keys make a missing recipe or version an invariant breach.
-fn linked(state: &MemoryState, row: &LoadRequestRow) -> Result<LinkedRequest, StorageError> {
+pub(super) fn linked(
+    state: &MemoryState,
+    row: &LoadRequestRow,
+) -> Result<LinkedRequest, StorageError> {
     let version = state
         .versions
         .get(&row.version)

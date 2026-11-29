@@ -137,7 +137,7 @@ async fn machine_link_memory_requests_claim_sets_the_claimant_and_the_result_dea
             ]
         )
     );
-    let row = tx.active_request(mid(1)).await.unwrap().unwrap();
+    let row = tx.active_request(mid(1)).await.unwrap().unwrap().row;
     assert_eq!(row.state, LoadRequestState::Claimed);
     assert_eq!(row.claimed_by, Some(user(5)));
     assert_eq!(row.result_deadline, Some(super::at(120)));

@@ -97,6 +97,21 @@ CREATE TABLE load_request (
     CONSTRAINT load_request_vendor_code_range CHECK (vendor_code BETWEEN 0 AND 4294967295)
 );
 CREATE INDEX load_request_machine_id_requested_at_idx ON load_request (machine_id, requested_at);
+-- The last finished request of a machine. The expression is the finish time of a stored final state.
+-- A request in the stored state pending or claimed has no finish time here. The read GetMachineLink
+-- adds the overdue pending request from the partial unique index below (section 3.20).
+CREATE INDEX load_request_machine_id_finished_at_idx ON load_request (
+    machine_id,
+    (CASE state
+         WHEN 'succeeded' THEN reported_at
+         WHEN 'failed' THEN reported_at
+         WHEN 'cancelled' THEN ended_at
+         WHEN 'expired' THEN ended_at
+         WHEN 'released' THEN released_at
+     END) DESC,
+    requested_at DESC,
+    id DESC
+) WHERE state IN ('succeeded', 'failed', 'cancelled', 'expired', 'released');
 CREATE INDEX load_request_recipe_version_id_idx ON load_request (recipe_version_id);
 CREATE INDEX load_request_requested_by_idx ON load_request (requested_by);
 CREATE INDEX load_request_claimed_by_idx ON load_request (claimed_by);

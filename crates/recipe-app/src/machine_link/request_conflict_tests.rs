@@ -29,10 +29,10 @@ use crate::memory::MemoryStore;
 use crate::memory::fixtures::{Fixture, actor, meta};
 use crate::ports::{
     AttemptRepository, AuditReads, AuditWritten, DiffReads, DraftRepository, InsertedLoad,
-    Isolation, LinkStateRow, LoadRequestRepository, LoadRequestRow, LoadResultBody, Locked,
-    MachineLinkReads, MachineLinkView, NewLoadRequest, NonEmpty, PlantRepository, PlcConnections,
-    RecipeReads, RecipeRepository, RowImage, SessionRepository, SettingRepository, StoredOutcome,
-    Transaction, TypeCatalog, UnitLookup, UnitOfWork, UserRepository,
+    Isolation, LinkStateRow, LinkedRequest, LoadRequestRepository, LoadRequestRow, LoadResultBody,
+    Locked, MachineLinkReads, MachineLinkView, NewLoadRequest, NonEmpty, PlantRepository,
+    PlcConnections, RecipeReads, RecipeRepository, RowImage, SessionRepository, SettingRepository,
+    StoredOutcome, Transaction, TypeCatalog, UnitLookup, UnitOfWork, UserRepository,
 };
 
 /// A unit of work whose write transaction meets `conflicting` at the insert.
@@ -201,17 +201,10 @@ impl LoadRequestRepository for BlindTransaction {
             .await
     }
 
-    async fn request_machine(
-        &mut self,
-        id: LoadRequestId,
-    ) -> Result<Option<MachineId>, StorageError> {
-        self.inner.load_requests().request_machine(id).await
-    }
-
     async fn active_request(
         &mut self,
         machine: MachineId,
-    ) -> Result<Option<LoadRequestRow>, StorageError> {
+    ) -> Result<Option<LinkedRequest>, StorageError> {
         self.inner.load_requests().active_request(machine).await
     }
 

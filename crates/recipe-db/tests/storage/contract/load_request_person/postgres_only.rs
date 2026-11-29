@@ -132,7 +132,10 @@ async fn postgres_only_load_request_store_person_active_request_takes_no_row_loc
 
     let active = tx.load_requests().active_request(world.machine).await;
 
-    assert_eq!(active.unwrap(), Some(stored.clone()));
+    assert_eq!(
+        active.unwrap().map(|linked| linked.row),
+        Some(stored.clone())
+    );
     for mode in MODES {
         assert_eq!(
             try_row_lock(&mut session, "load_request", mode, *stored.id.as_uuid()).await,

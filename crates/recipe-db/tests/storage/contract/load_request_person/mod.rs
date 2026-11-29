@@ -12,6 +12,7 @@ use recipe_app::error::StorageError;
 use recipe_domain::error_codes::ErrorCode;
 use recipe_domain::machine_link::LoadRequestState;
 use recipe_domain::plant::MachineId;
+use recipe_domain::recipe::ReferenceNumber;
 use uuid::Uuid;
 
 use super::harness::{Harness, begin, commit};
@@ -94,7 +95,10 @@ async fn active_request_gives_the_pending_row_and_none_after_a_cancel(h: &dyn Ha
     tx.load_requests().cancel_request(stored.id).await.unwrap();
     let cancelled = tx.load_requests().active_request(world.machine).await;
 
-    assert_eq!(pending.unwrap(), Some(stored));
+    let linked = pending.unwrap().expect("the pending request is active");
+    assert_eq!(linked.row, stored);
+    assert_eq!(linked.reference, ReferenceNumber::parse("REF1").unwrap());
+    assert_eq!(linked.version_number, 1);
     assert_eq!(other.unwrap(), None);
     assert_eq!(cancelled.unwrap(), None);
 }
@@ -112,7 +116,7 @@ async fn active_request_gives_a_claimed_row(h: &dyn Harness) {
     let active = tx.load_requests().active_request(world.machine).await;
 
     assert_eq!(claimed.state, LoadRequestState::Claimed);
-    assert_eq!(active.unwrap(), Some(claimed));
+    assert_eq!(active.unwrap().map(|linked| linked.row), Some(claimed));
 }
 
 contract_case!(

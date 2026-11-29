@@ -1,7 +1,7 @@
 //! Contract cases of the claim of the load request store, task 5.6 of `machine-link` (ADR-0227,
 //! design D7).
 //!
-//! The methods are `request_machine` and `claim_request`. Each case runs on `MemoryStore` and on
+//! The method is `claim_request`. Each case runs on `MemoryStore` and on
 //! `Database` with the same assertions. The cases in `postgres_only` check the row locks, the audit
 //! rollback, and the races, and run on `Database` only.
 
@@ -17,7 +17,7 @@ use time::Duration as SignedDuration;
 use super::harness::{Harness, begin, commit};
 use super::images::{Kind, assert_shape, field, text};
 use super::load_request_request::fixtures::{new_request, seed_request, world};
-use super::load_request_request::fixtures::{pending_shape, read, request_id};
+use super::load_request_request::fixtures::{pending_shape, read};
 
 /// The result timeout of the cases, in seconds.
 const RESULT_TIMEOUT_SECONDS: u64 = 600;
@@ -25,24 +25,6 @@ const RESULT_TIMEOUT_SECONDS: u64 = 600;
 fn is_transition_refused(error: &StorageError) -> bool {
     matches!(error, StorageError::Constraint { code, .. } if *code == ErrorCode::LNK_030)
 }
-
-async fn request_machine_gives_the_machine_and_none_for_an_unknown_id(h: &dyn Harness) {
-    let world = world(h, 1).await;
-    let stored = seed_request(h, &new_request(h, &world, 1)).await;
-    let mut tx = begin(h).await;
-
-    let known = tx.load_requests().request_machine(stored.id).await;
-    let unknown = tx.load_requests().request_machine(request_id(2)).await;
-
-    assert_eq!(known.unwrap(), Some(world.machine));
-    assert_eq!(unknown.unwrap(), None);
-}
-
-contract_case!(
-    request_machine_gives_the_machine_and_none_for_an_unknown_id,
-    load_request_store_claim_request_machine_gives_the_machine_memory,
-    load_request_store_claim_request_machine_gives_the_machine_postgres
-);
 
 async fn claim_sets_the_claimant_columns_and_the_result_deadline(h: &dyn Harness) {
     let world = world(h, 1).await;
@@ -70,7 +52,7 @@ async fn claim_sets_the_claimant_columns_and_the_result_deadline(h: &dyn Harness
     assert!(field(&after, "ended_at").is_null());
     assert!(field(&after, "released_at").is_null());
     assert_eq!(
-        during.unwrap().map(|row| row.state),
+        during.unwrap().map(|linked| linked.row.state),
         Some(LoadRequestState::Claimed)
     );
     let row = read(h, stored.id).await.expect("the row stays");

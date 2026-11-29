@@ -46,8 +46,6 @@ FROM load_request WHERE id = $1";
 const PAST_DEADLINE: &str = "\
 SELECT clock_timestamp() > claim_deadline + $2 * interval '1 millisecond' \
 FROM load_request WHERE id = $1";
-/// The lock modes that a probe tries.
-const MODES: [&str; 4] = ["UPDATE", "NO KEY UPDATE", "SHARE", "KEY SHARE"];
 
 /// The entry of the claim. The test passes the images of the port.
 fn claimed_entry(
@@ -84,7 +82,7 @@ struct Claimed {
 
 /// Run the statements of `ClaimLoadRequest` in the order of D7 on a new transaction.
 ///
-/// The sequence reads the machine of the request, takes `machine FOR SHARE`, takes
+/// The sequence reads the request without a lock, takes `machine FOR SHARE`, takes
 /// `recipe_version FOR SHARE`, locks the request, and then claims it.
 async fn claim_sequence(
     mut tx: Box<dyn Transaction>,
@@ -93,11 +91,12 @@ async fn claim_sequence(
     by: recipe_domain::identity::UserId,
 ) -> Claimed {
     let machine = tx
-        .load_requests()
-        .request_machine(id)
+        .machine_link_reads()
+        .load_request(id)
         .await
         .unwrap()
-        .expect("the request exists");
+        .expect("the request exists")
+        .machine;
     tx.plant()
         .lock_machine_shared(machine)
         .await
@@ -136,45 +135,6 @@ async fn scalar_i64(session: &mut PgConnection, statement: &str, action: &str) -
         .fetch_one(session)
         .await
         .unwrap()
-}
-
-#[tokio::test]
-async fn postgres_only_load_request_store_claim_request_machine_takes_no_row_lock() {
-    let h = PgHarness::create().await;
-    let world = world(&h, 1).await;
-    let stored = seed_request(&h, &new_request(&h, &world, 1)).await;
-    let mut session = h.database.connect(Role::Migrator).await;
-    let mut tx = begin(&h).await;
-
-    let machine = tx.load_requests().request_machine(stored.id).await;
-
-    assert_eq!(machine.unwrap(), Some(world.machine));
-    for mode in MODES {
-        assert_eq!(
-            try_row_lock(&mut session, "load_request", mode, *stored.id.as_uuid()).await,
-            None,
-            "FOR {mode}"
-        );
-    }
-}
-
-#[tokio::test]
-async fn postgres_only_load_request_store_claim_request_machine_does_not_wait_for_a_row_lock() {
-    let h = PgHarness::create().await;
-    let world = world(&h, 1).await;
-    let stored = seed_request(&h, &new_request(&h, &world, 1)).await;
-    let mut session = h.database.connect(Role::Migrator).await;
-    let mut holder = session.begin().await.unwrap();
-    sqlx::query("SELECT 1 FROM load_request WHERE id = $1 FOR UPDATE")
-        .bind(*stored.id.as_uuid())
-        .execute(&mut *holder)
-        .await
-        .unwrap();
-    let mut tx = begin(&h).await;
-
-    let machine = hold::bounded(tx.load_requests().request_machine(stored.id)).await;
-
-    assert_eq!(machine.unwrap(), Some(world.machine));
 }
 
 #[tokio::test]

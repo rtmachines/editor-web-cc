@@ -211,18 +211,15 @@ impl LoadRequestRepository for RequestsStub {
         Ok(None)
     }
 
-    async fn request_machine(
-        &mut self,
-        _id: LoadRequestId,
-    ) -> Result<Option<MachineId>, StorageError> {
-        Ok(Some(MachineId::from(uuid(2))))
-    }
-
     async fn active_request(
         &mut self,
         _machine: MachineId,
-    ) -> Result<Option<LoadRequestRow>, StorageError> {
-        Ok(Some(pending_row()))
+    ) -> Result<Option<LinkedRequest>, StorageError> {
+        Ok(Some(LinkedRequest {
+            row: pending_row(),
+            reference: ReferenceNumber::parse("R-1").unwrap(),
+            version_number: 1,
+        }))
     }
 
     async fn insert_request(&mut self, new: &NewLoadRequest) -> Result<InsertedLoad, StorageError> {
@@ -309,7 +306,6 @@ async fn machine_link_ports_the_request_repository_covers_every_step_of_d7() {
             .unwrap()
             .is_none()
     );
-    assert_eq!(repository.request_machine(id).await.unwrap(), Some(machine));
     assert!(repository.active_request(machine).await.unwrap().is_some());
     let inserted = repository.insert_request(&new_request()).await.unwrap();
     assert!(matches!(inserted, InsertedLoad::Inserted { row, .. } if row.id == new_request().id));

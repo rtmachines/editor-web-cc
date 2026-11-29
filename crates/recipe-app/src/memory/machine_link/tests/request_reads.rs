@@ -75,12 +75,10 @@ async fn machine_link_memory_requests_plain_reads_see_the_working_copy_and_take_
     let link = tx.link_state(mid(1)).await.unwrap().unwrap();
     assert_eq!(link.machine, mid(1));
     assert!(tx.link_state(mid(2)).await.unwrap().is_none());
-    assert_eq!(tx.request_machine(load_id(7)).await.unwrap(), Some(mid(1)));
-    assert_eq!(tx.request_machine(load_id(99)).await.unwrap(), None);
-    assert_eq!(
-        tx.active_request(mid(1)).await.unwrap(),
-        Some(pending(7, 1))
-    );
+    let linked = tx.active_request(mid(1)).await.unwrap().unwrap();
+    assert_eq!(linked.row, pending(7, 1));
+    assert_eq!(linked.reference, reference("R1"));
+    assert_eq!(linked.version_number, 1);
     assert_eq!(tx.active_request(mid(2)).await.unwrap(), None);
     assert_eq!(crate::memory::fixtures::locks(&fixture.store), journal);
 }
