@@ -11,16 +11,16 @@ use recipe_domain::machine_link::LoadRequestState;
 use serde_json::{Value, json};
 
 use super::{LoadRequestRow, at, claimed, load_id, mid, pending, user, version_of, world};
-use crate::error::StorageError;
+use crate::error::{
+    LOAD_REQUEST_MACHINE_ID_ACTIVE_UNIQUE as ACTIVE_UNIQUE, LOAD_REQUEST_REQUESTED_BY_FKEY,
+    StorageError,
+};
 use crate::memory::fixtures::{Fixture, lock_line, locks, rid};
 use crate::memory::{LockMode, MemoryTransaction};
 use crate::ports::{
     InsertedLoad, Isolation, LoadRequestRepository as _, NewLoadRequest, NonEmpty,
     RecipeRepository as _, UnitOfWork,
 };
-
-/// The constraint name of the partial unique index (`data-model.md` section 3.20).
-const ACTIVE_UNIQUE: &str = "load_request_machine_id_active_unique";
 
 fn begin(fixture: &Fixture) -> MemoryTransaction {
     fixture
@@ -179,6 +179,46 @@ async fn machine_link_memory_requests_second_active_request_gives_the_unique_vio
         assert_eq!(error.code(), ErrorCode::DB_006);
     }
     assert!(stored(&fixture, 21).is_none() && stored(&fixture, 22).is_none());
+}
+
+#[tokio::test]
+async fn machine_link_memory_requests_insert_refuses_an_unknown_requester() {
+    let fixture = world();
+    let mut tx = begin(&fixture);
+    let mut request = new_request(7, 1);
+    request.requested_by = user(99);
+
+    let error = tx.insert_request(&request).await.unwrap_err();
+
+    assert!(
+        matches!(&error, StorageError::MissingReference { constraint }
+            if constraint == LOAD_REQUEST_REQUESTED_BY_FKEY),
+        "{error:?}"
+    );
+    assert_eq!(error.code(), ErrorCode::DB_007);
+    assert!(stored(&fixture, 7).is_none());
+}
+
+#[tokio::test]
+async fn machine_link_memory_requests_the_unique_index_comes_before_the_requester_key() {
+    // PostgreSQL checks the unique index while it inserts the row and the foreign key after
+    // the statement. A known id inserts nothing, so it checks no key.
+    let fixture = world();
+    fixture.store.seed_load_request(&pending(7, 1));
+    let mut tx = begin(&fixture);
+    let mut second = new_request(8, 1);
+    second.requested_by = user(99);
+    let mut known = new_request(7, 1);
+    known.requested_by = user(99);
+
+    let error = tx.insert_request(&second).await.unwrap_err();
+    let existing = tx.insert_request(&known).await.unwrap();
+
+    assert!(
+        matches!(&error, StorageError::Duplicate { constraint } if constraint == ACTIVE_UNIQUE),
+        "{error:?}"
+    );
+    assert!(matches!(existing, InsertedLoad::Existing(_)));
 }
 
 #[tokio::test]

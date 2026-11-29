@@ -363,3 +363,31 @@ contract_case!(
     load_request_store_result_second_result_gives_e_lnk_030_memory,
     load_request_store_result_second_result_gives_e_lnk_030_postgres
 );
+
+async fn a_result_with_another_hash_stored_as_succeeded_gives_e_lnk_035(h: &dyn Harness) {
+    let (_, claimed) = claimed_request(h, 1).await;
+    let mut tx = begin(h).await;
+    tx.load_requests().lock_request(claimed.id).await.unwrap();
+    let body = LoadResultBody::Succeeded {
+        content_sha256: other_hash(),
+    };
+
+    let error = tx
+        .load_requests()
+        .record_result(claimed.id, &body, &StoredOutcome::Succeeded)
+        .await
+        .unwrap_err();
+    drop(tx);
+
+    assert!(
+        matches!(&error, StorageError::Constraint { code, .. } if *code == ErrorCode::LNK_035),
+        "{error:?}"
+    );
+    assert_eq!(read(h, claimed.id).await, Some(claimed));
+}
+
+contract_case!(
+    a_result_with_another_hash_stored_as_succeeded_gives_e_lnk_035,
+    load_request_store_result_another_hash_as_succeeded_gives_e_lnk_035_memory,
+    load_request_store_result_another_hash_as_succeeded_gives_e_lnk_035_postgres
+);

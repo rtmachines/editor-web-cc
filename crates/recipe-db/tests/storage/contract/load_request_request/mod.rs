@@ -9,9 +9,10 @@
 pub(super) mod fixtures;
 mod postgres_only;
 
-use recipe_app::error::StorageError;
+use recipe_app::error::{LOAD_REQUEST_REQUESTED_BY_FKEY, StorageError};
 use recipe_app::ports::InsertedLoad;
 use recipe_domain::error_codes::ErrorCode;
+use recipe_domain::identity::UserId;
 use recipe_domain::machine_link::LoadRequestState;
 use recipe_domain::recipe::RecipeId;
 use time::Duration as SignedDuration;
@@ -144,6 +145,27 @@ contract_case!(
     insert_of_a_version_of_another_machine_gives_e_lnk_032,
     load_request_store_request_foreign_version_gives_e_lnk_032_memory,
     load_request_store_request_foreign_version_gives_e_lnk_032_postgres
+);
+
+async fn insert_of_an_unknown_requester_gives_a_missing_reference(h: &dyn Harness) {
+    let world = world(h, 1).await;
+    let mut new = new_request(h, &world, 1);
+    new.requested_by = UserId::from(Uuid::from_u128(0xdead));
+    let mut tx = begin(h).await;
+
+    let error = tx.load_requests().insert_request(&new).await.unwrap_err();
+
+    assert!(
+        matches!(&error, StorageError::MissingReference { constraint }
+            if constraint == LOAD_REQUEST_REQUESTED_BY_FKEY),
+        "{error:?}"
+    );
+}
+
+contract_case!(
+    insert_of_an_unknown_requester_gives_a_missing_reference,
+    load_request_store_request_unknown_requester_gives_a_missing_reference_memory,
+    load_request_store_request_unknown_requester_gives_a_missing_reference_postgres
 );
 
 async fn lock_active_request_gives_the_pending_row_with_its_image(h: &dyn Harness) {

@@ -7,6 +7,7 @@ mod request_writes;
 mod requests;
 mod rules;
 mod seed;
+mod triggers;
 
 use std::time::Duration;
 
@@ -60,6 +61,8 @@ fn world() -> Fixture {
         let machine = fixture.seed_machine_on(PlcPlatform::TwinCat3, n, code);
         fixture.seed_approved_and_draft(&machine, n, reference);
     }
+    // The person of the pending and claimed rows of the tests (`load_request.requested_by`).
+    fixture.seed_operator(90, "requester");
     fixture
 }
 

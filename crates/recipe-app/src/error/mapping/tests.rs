@@ -152,6 +152,14 @@ fn constraint_names_match_the_documents() {
             PLC_CONNECTION_MACHINE_PLATFORM,
             "plc_connection_machine_platform",
         ),
+        (
+            LOAD_REQUEST_MACHINE_ID_ACTIVE_UNIQUE,
+            "load_request_machine_id_active_unique",
+        ),
+        (
+            LOAD_REQUEST_REQUESTED_BY_FKEY,
+            "load_request_requested_by_fkey",
+        ),
     ];
     for (constant, text) in names {
         assert_eq!(constant, text);

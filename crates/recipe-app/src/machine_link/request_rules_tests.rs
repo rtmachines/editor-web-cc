@@ -61,6 +61,8 @@ pub(super) async fn report_state(fixture: &Fixture, state: MachineState) {
 
 async fn ready_world() -> Fixture {
     let fixture = world();
+    // The adapter checks the foreign key `load_request.requested_by`, so the requester must exist.
+    fixture.seed_actors();
     report_state(&fixture, MachineState::ReadyForChangeover).await;
     fixture
 }
@@ -455,6 +457,7 @@ async fn request_recipe_load_rule_6_gives_lnk_003_for_a_request_with_an_unknown_
 #[tokio::test]
 async fn request_recipe_load_rule_6_expires_an_overdue_request_before_the_new_one() {
     let fixture = world();
+    fixture.seed_actors();
     fixture.store.seed_load_request(&pending(8, 101));
     advance(&fixture, 60);
     report_state(&fixture, MachineState::ReadyForChangeover).await;
@@ -493,6 +496,7 @@ async fn request_recipe_load_rule_6_expires_an_overdue_request_before_the_new_on
 #[tokio::test]
 async fn request_recipe_load_takes_the_active_request_lock_after_the_version_lock() {
     let fixture = world();
+    fixture.seed_actors();
     fixture.store.seed_load_request(&pending(8, 101));
     advance(&fixture, 60);
     report_state(&fixture, MachineState::ReadyForChangeover).await;

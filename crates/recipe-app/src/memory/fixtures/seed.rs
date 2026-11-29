@@ -70,6 +70,19 @@ impl Fixture {
         }
     }
 
+    /// Store an active operator with the number `n` and the login `login`.
+    ///
+    /// A test uses this user as the target of a foreign key, such as `load_request.requested_by`.
+    pub(crate) fn seed_operator(&self, n: u128, login: &str) {
+        self.store.seed_user(&NewUser {
+            id: user(n),
+            login: recipe_domain::identity::Login::parse(login).unwrap(),
+            password_hash: PasswordHash::parse(ACTOR_HASH).unwrap(),
+            role: Role::Operator,
+            must_change_password: false,
+        });
+    }
+
     /// Build the machine of [`machine_on`] and store it.
     pub(crate) fn seed_machine_on(&self, platform: PlcPlatform, n: u128, code: &str) -> Machine {
         let machine = machine_on(platform, n, code);
