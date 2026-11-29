@@ -93,6 +93,7 @@ This file records the notable changes of the recipe editor. The format follows [
 - With `session.secure=false` in a `dev` build, the Origin check accepts `http://` followed by the `Host` header (V-15, ADR-0220).
 - `ThrottlePolicy::parse` refuses a bad field with `E-IDN-012`, and no setting builds the policy yet (V-18, ADR-0215).
 - `Cargo.lock` holds `url` 2.5.9 in place of 2.5.8 (RUSTSEC-2026-0592) and `form_urlencoded` 1.2.3 in place of 1.2.2.
+- A poll of the link panel from a session with `must_change_password` gets `HX-Redirect: /me/password`. Before, the panel stopped its updates and showed no reason (ADR-0228).
 
 ## [0.8.0] - 2026-11-19
 

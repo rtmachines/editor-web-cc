@@ -1,6 +1,6 @@
 # ADR-0227: Adapter link of the machines
 
-Status: Accepted
+Status: Accepted. Amended by ADR-0228 (items (bh) and (cb): a failed passive request with `E-IDN-007` gets `204` with `HX-Redirect: /me/password`)
 Date: 2026-11-28
 Deciders: project owner
 

@@ -515,6 +515,19 @@ pub(super) fn session_redirect(shown: ErrorCode, htmx: bool, secure: bool) -> Op
     Some(response)
 }
 
+/// Return the answer of a passive request from a session with `must_change_password`.
+///
+/// The function solves one problem: the poll of the link panel must not stop its updates without a
+/// reason, and `303` does not reach the client of an HTMX request. The answer is `204` with
+/// `HX-Redirect: /me/password` and no body, so HTMX loads the password form (ADR-0228 (a) and (b)).
+pub(super) fn password_redirect() -> Response {
+    let mut response = StatusCode::NO_CONTENT.into_response();
+    response
+        .headers_mut()
+        .insert(HX_REDIRECT, HeaderValue::from_static(PASSWORD_PATH));
+    response
+}
+
 /// Map an error to the HTTP answer and write its one log line.
 ///
 /// `E-IDN-007` and `E-WEB-004` without HTMX are redirects (`session_redirect`). For an HTMX

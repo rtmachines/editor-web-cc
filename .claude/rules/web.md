@@ -61,7 +61,7 @@ default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; o
 - The backstop `CatchPanicLayer` is the one exception to the two rules above and to the JSON answers of `/export/` and `/adapter/v1/`. It answers a plain `text/plain` `500` with `X-Request-Id`. The body holds the code `E-WEB-010` and the English text of its row in `reliability.md` section 1.2 without the reference. It sets no `HX-*` header (ADR-0057 (d), (e), api.md §5.1). Its other security headers come only from the defaults of Caddy (ADR-0057 (j)).
 - Tokens, components, icons, and touch targets come from `docs/architecture/design-system.md`. No page shows a state by color alone.
 - Only `E-WEB-004` (no session or expired session) uses `HX-Redirect: /login` (api.md §5.1).
-- A session with `must_change_password` gets `303` to `/me/password` on every other route (`E-IDN-007`, api.md §7.4). `GET /static/*`, `GET /login`, and `POST /login` are outside this gate (ADR-0134).
+- A session with `must_change_password` gets `303` to `/me/password` on every other route (`E-IDN-007`, api.md §7.4). A passive request gets `204` with `HX-Redirect: /me/password` instead (ADR-0228). `GET /static/*`, `GET /login`, and `POST /login` are outside this gate (ADR-0134).
 - A response never shows `Debug` output, a stack trace, an SQL fragment, or a file path.
 - The HTTP test suite sends an XSS payload corpus through every text field.
 
@@ -96,7 +96,7 @@ default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; o
 - The session layer checks a passive request with the passive session statement of `data-model.md` §3.6. That statement moves neither `last_seen_at` nor `expires_at`.
 - An archived or missing machine gives `200` with a terminal status part. A missing, malformed, or other `machine_id` gives the same answer.
 - The terminal status part has no `hx-get` and no `hx-trigger`, so its swap ends the poll.
-- A passive request that fails in the error layer gives `204`. A panic that the inner panic layer catches also gives `204` to a passive request. `E-WEB-004` keeps `HX-Redirect: /login`.
+- A passive request that fails in the error layer gives `204`. A panic that the inner panic layer catches also gives `204` to a passive request. `E-WEB-004` keeps `HX-Redirect: /login`. `E-IDN-007` gets `HX-Redirect: /me/password` (ADR-0228).
 - `request-state.js` reads `event.detail.elt`, not `event.detail.target`. HTMX applies `HX-Retarget` to the target before `htmx:beforeSwap`.
 - `event.detail.elt` equals the requesting element only because the status part has `hx-target="this"`. A change of that attribute needs `event.detail.requestConfig.elt`.
 - In `htmx:beforeSwap`, the script drops the swap of an answer with a status of 400 or higher when `event.detail.elt` has `data-passive`.
