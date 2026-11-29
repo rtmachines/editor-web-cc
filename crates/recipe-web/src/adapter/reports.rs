@@ -209,7 +209,7 @@ impl From<EntryBody> for StatusEntry {
 
 /// A load request in an answer (`api.md` section 10.5).
 #[derive(Serialize)]
-struct LoadRequestAnswer {
+pub(super) struct LoadRequestAnswer {
     request_id: String,
     machine_code: String,
     reference_number: String,

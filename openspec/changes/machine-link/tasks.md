@@ -398,7 +398,7 @@ Marks: `[opus]` is new normative text (Opus). `[sonnet]` is a Sonnet task. `[mec
   - Red test: an empty list, a repeated code, and a list above `machine_link.report_max_machines` give `422 E-LNK-010` and store nothing.
   - Red test: an `ExportClient` export still works, and a report during a held export permit applies.
   - Check: `cargo test -p recipe-web --all-features --locked adapter_reports`.
-- [ ] 7.7 (recipe-web) [sonnet] Add the claim route `POST /adapter/v1/load-requests/{request_id}/claim` and its error answers.
+- [x] 7.7 (recipe-web) [sonnet] Add the claim route `POST /adapter/v1/load-requests/{request_id}/claim` and its error answers.
   - Red test: each status of the claim rules of D7 and D12 as JSON. A malformed and an unknown `{request_id}` give `404 E-LNK-004`.
   - Red test: the XSS payload corpus and a synthetic secret in an extra field give `422` with no echo in the answer and the log.
   - Check: `cargo test -p recipe-web --all-features --locked adapter_claim`.

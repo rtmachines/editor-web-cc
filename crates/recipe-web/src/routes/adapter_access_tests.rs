@@ -72,10 +72,10 @@ fn person_row(path: &'static str) -> RouteEntry {
 
 /// The real table and the adapter probes.
 fn rows_with_adapter_probes() -> Vec<RouteEntry> {
-    // The real report row has the same path as its probe, so the probe replaces it.
+    // The real rows have the same paths as their probes, so the probes replace them.
     let mut rows: Vec<RouteEntry> = table()
         .into_iter()
-        .filter(|row| row.path != REPORTS)
+        .filter(|row| row.path != REPORTS && row.path != CLAIM)
         .collect();
     rows.push(adapter_row(REPORTS, Operation::ReportMachineState));
     rows.push(adapter_row(CLAIM, Operation::ClaimLoadRequest));

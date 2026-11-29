@@ -14,7 +14,7 @@ use super::person::require_machine;
 use crate::auth::{CurrentUser, Operation, RequestMeta, authorize};
 use crate::context::{AppContext, UseCase, audit_context};
 use crate::error::{AppError, StorageError};
-use crate::ports::{Isolation, LinkPolicy, LoadRequestRow, Locked, NonEmpty};
+use crate::ports::{Isolation, LinkPolicy, LoadRequestRow, Locked, NonEmpty, OpenRequest};
 
 /// The request of `ClaimLoadRequest`.
 ///
@@ -32,7 +32,9 @@ pub struct ClaimLoadRequestInput {
 /// and two adapters must not take the same request. It locks `machine FOR SHARE`,
 /// `recipe_version FOR SHARE`, and then the request `FOR UPDATE` (ADR-0015) and applies the first
 /// rule of D7 that matches. A repeated claim by the same account writes no entry (I13). The claim
-/// does not run the `loadable` check and takes no export permit (decision 11).
+/// does not run the `loadable` check and takes no export permit (decision 11). The answer is an
+/// `OpenRequest` with the code of the machine, the reference, and the number of the version, which
+/// the route needs for the answer of `api.md` section 10.6. Its `result_deadline` is set.
 #[derive(Clone)]
 pub struct ClaimLoadRequest {
     ctx: AppContext,
@@ -75,7 +77,7 @@ impl ClaimLoadRequest {
         user: &CurrentUser,
         meta: &RequestMeta,
         input: ClaimLoadRequestInput,
-    ) -> Result<LoadRequestRow, AppError> {
+    ) -> Result<OpenRequest, AppError> {
         authorize(Self::OPERATION, user, meta, self.ctx.security.as_ref()).await?;
         let mut tx = self.ctx.uow.begin(Isolation::ReadCommitted).await?;
         // The identity columns never change (I26), so this read needs no lock.
@@ -93,6 +95,19 @@ impl ClaimLoadRequest {
             .lock_version_shared(known.version)
             .await?
             .ok_or_else(|| StorageError::invariant("a load request names no recipe version"))?;
+        let recipe = tx
+            .recipes()
+            .recipe_by_id(version.recipe)
+            .await?
+            .ok_or_else(|| StorageError::invariant("a recipe version names no recipe"))?;
+        let open = |row: &LoadRequestRow, result_deadline: Option<Timestamp>| OpenRequest {
+            id: row.id,
+            machine: machine.code(),
+            reference: recipe.reference().clone(),
+            version: version.number,
+            content_sha256: row.content_sha256,
+            result_deadline,
+        };
         let Some(Locked { state: row, before }) =
             tx.load_requests().lock_request(input.request_id).await?
         else {
@@ -102,7 +117,7 @@ impl ClaimLoadRequest {
         // Rule 1: the stored claim of this account, also after the claim deadline.
         // The drop of `tx` ends the transaction.
         if row.state == LoadRequestState::Claimed && row.claimed_by == Some(user.user()) {
-            return Ok(row);
+            return Ok(open(&row, row.result_deadline));
         }
         // Rule 2: any other stored state than `pending`.
         if row.state != LoadRequestState::Pending {
@@ -136,13 +151,8 @@ impl ClaimLoadRequest {
             },
             audit_context(user, meta),
         );
-        let claimed = LoadRequestRow {
-            state: LoadRequestState::Claimed,
-            claimed_by: Some(user.user()),
-            claimed_at: Some(now),
-            result_deadline: Some(after_span(now, self.policy.result_timeout)),
-            ..row
-        };
+        let result_deadline = after_span(now, self.policy.result_timeout);
+        let claimed = open(&row, Some(result_deadline));
         self.ctx.uow.commit(tx, NonEmpty::new(entry)).await?;
         Ok(claimed)
     }

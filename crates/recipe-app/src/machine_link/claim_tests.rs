@@ -4,9 +4,10 @@ use std::time::Duration;
 
 use recipe_domain::audit::{AuditAction, AuditEntry};
 use recipe_domain::error_codes::ErrorCode;
+use recipe_domain::export::Sha256;
 use recipe_domain::identity::Role;
 use recipe_domain::machine_link::{LoadRequestId, LoadRequestState};
-use recipe_domain::plant::PlcPlatform;
+use recipe_domain::plant::{MachineCode, PlcPlatform};
 use recipe_domain::recipe::VersionState;
 use recipe_domain::timestamp::Timestamp;
 use serde_json::Value;
@@ -19,10 +20,10 @@ use crate::blocking::{AppSettings, Blocking, ExportSettings};
 use crate::context::{AppContext, UseCase};
 use crate::error::AppError;
 use crate::memory::fixtures::{
-    Fixture, actor, instant, machine_on, meta, recipe_with, user, utf8_machine, uuid,
+    Fixture, actor, instant, machine_on, meta, recipe_with, reference, user, utf8_machine, uuid,
 };
 use crate::memory::{JournalEntry, LockMode};
-use crate::ports::{Isolation, LinkPolicy, LoadRequestRow};
+use crate::ports::{Isolation, LinkPolicy, LoadRequestRow, OpenRequest};
 
 /// The claim deadline of `pending`, in seconds after the start of the fixture.
 const CLAIM_DEADLINE: i64 = 60;
@@ -40,7 +41,7 @@ async fn run(
     context: AppContext,
     role: Role,
     input: ClaimLoadRequestInput,
-) -> Result<LoadRequestRow, AppError> {
+) -> Result<OpenRequest, AppError> {
     ClaimLoadRequest::new(context, LinkPolicy::default())
         .execute(&actor(role), &meta(), input)
         .await
@@ -52,6 +53,22 @@ fn at(seconds: i64) -> Timestamp {
             .checked_add(TimeDuration::seconds(seconds))
             .unwrap(),
     )
+}
+
+/// The answer for request `id` of M1: the code, the reference `R1`, and the number 1 of version 101.
+fn open(id: u128, result_deadline: Timestamp) -> OpenRequest {
+    OpenRequest {
+        id: LoadRequestId::from(uuid(id)),
+        machine: MachineCode::parse("M1").unwrap(),
+        reference: reference("R1"),
+        version: 1,
+        content_sha256: Sha256::from([0; 32]),
+        result_deadline: Some(result_deadline),
+    }
+}
+
+fn row_id(id: u128) -> LoadRequestId {
+    LoadRequestId::from(uuid(id))
 }
 
 fn advance(fixture: &Fixture, seconds: i64) {
@@ -68,7 +85,7 @@ fn stored(fixture: &Fixture, id: u128) -> LoadRequestRow {
         .unwrap()
 }
 
-fn code_of(result: Result<LoadRequestRow, AppError>) -> ErrorCode {
+fn code_of(result: Result<OpenRequest, AppError>) -> ErrorCode {
     result.unwrap_err().code()
 }
 
@@ -149,7 +166,7 @@ async fn claim_load_request_rule_5_claims_a_pending_request_for_this_account() {
         result_deadline: Some(at(10 + 120)),
         ..row
     };
-    assert_eq!(claimed, expected);
+    assert_eq!(claimed, open(9, at(10 + 120)));
     assert_eq!(stored(&fixture, 9), expected);
     let locks: Vec<_> = fixture
         .store
@@ -202,7 +219,8 @@ async fn claim_load_request_rule_5_claims_one_second_before_the_claim_deadline()
 
     let claimed = run(fixture.context(), ADAPTER, input(9)).await.unwrap();
 
-    assert_eq!(claimed.state, LoadRequestState::Claimed);
+    assert_eq!(claimed.id, row_id(9));
+    assert_eq!(stored(&fixture, 9).state, LoadRequestState::Claimed);
 }
 
 #[tokio::test]
@@ -306,7 +324,7 @@ async fn claim_load_request_rule_1_gives_the_stored_claim_after_the_claim_deadli
 
     let claimed = run(fixture.context(), ADAPTER, input(9)).await.unwrap();
 
-    assert_eq!(claimed, row);
+    assert_eq!(claimed, open(9, at(120)));
     assert_eq!(stored(&fixture, 9), row);
     assert!(fixture.store.audit_entries().is_empty());
 }
@@ -320,7 +338,8 @@ async fn claim_load_request_rule_1_gives_the_same_claim_for_a_repeated_claim() {
     let second = run(fixture.context(), ADAPTER, input(9)).await.unwrap();
 
     assert_eq!(second, first);
-    assert_eq!(stored(&fixture, 9), first);
+    assert_eq!(first, open(9, at(120)));
+    assert_eq!(stored(&fixture, 9).state, LoadRequestState::Claimed);
     assert_eq!(
         audit_actions(&fixture),
         vec![AuditAction::RecipeLoadClaimed]
@@ -338,7 +357,7 @@ async fn claim_load_request_rule_1_comes_before_rule_4() {
 
     let claimed = run(fixture.context(), ADAPTER, input(9)).await.unwrap();
 
-    assert_eq!(claimed, row);
+    assert_eq!(claimed, open(9, at(120)));
     assert!(fixture.store.audit_entries().is_empty());
 }
 
@@ -361,7 +380,8 @@ async fn claim_load_request_gives_claimed_for_loadable_false_and_takes_no_export
         .expect("the claim waited for an export permit")
         .unwrap();
 
-    assert_eq!(claimed.state, LoadRequestState::Claimed);
+    assert_eq!(stored(&fixture, 9).state, LoadRequestState::Claimed);
+    assert_eq!(claimed.id, row_id(9));
     let begins: Vec<_> = fixture
         .store
         .journal()
