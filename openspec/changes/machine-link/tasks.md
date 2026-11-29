@@ -476,11 +476,12 @@ Marks: `[opus]` is new normative text (Opus). `[sonnet]` is a Sonnet task. `[mec
 - [ ] 9.1 (recipe-server) [sonnet] Wire the new store, the use cases, the passive session method, and the two permit pools.
   - Red test: a startup test holds an export check and an adapter check inside their hashes, after each got its Argon2 permit. Two UI logins then get their permits, and a third login waits.
   - Check: `cargo test -p recipe-server --all-features --locked wiring`.
-- [ ] 9.2 (e2e) [sonnet] Add the load flow to `e2e/tests/machine-link.spec.ts`.
+- [x] 9.2 (e2e) [sonnet] Add the load flow to `e2e/tests/machine-link.spec.ts`.
   - A test client sends reports with Basic. The browser asks for a load. The client claims it and follows the `document` path with Basic only.
   - The client reads the whole v1 document before it sends the result. The panel then shows `succeeded`.
   - Red test: the first run against the dev server fails at the missing load form, before task 7.16. Record the failed run in the task. Tasks 7.16 and 7.17 make it pass.
   - Check: `cd e2e && npm ci && npm test -- machine-link`, with `E2E_PASSWORD` exported, fails at the missing load form. Task 7.17 has the green run.
+  - Red run (2026-11-29, before task 7.16): `npx playwright test tests/machine-link.spec.ts --project=chromium` fails the load flow case with `Error: the version page holds the load form` (locator `#version-load form[action$="/versions/1/load"]` not found). The report step passes. The two cases of task 9.4 pass.
 - [ ] 9.3 (e2e) [sonnet] Add the cancel and release cases to `e2e/tests/machine-link.spec.ts`.
   - A release after an unknown result. A cancel, then two polls that update the status part while the address stays `/machines/M12`.
   - The focus of the cancel button during two polls.

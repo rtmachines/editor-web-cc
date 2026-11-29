@@ -7,12 +7,15 @@ import {
   type Page,
   type Request,
 } from '@playwright/test';
+import { ADAPTER_LOGIN, AdapterClient } from './support/adapter-client';
 
 // ADR-0227 (bf), design D10, spec web-ui "End of the poll": the poll fault cases of the link panel.
 // - "Poll after an archive": another person archives the machine, the next poll of the old page
 //   ends the polling with the terminal status part.
 // - "Poll after a reuse of the code": a new machine gets the code. The old page shows no state of it.
 // The fake clock of the page fires the poll, so the test needs no fixed sleep.
+// - "Load flow": a test client reports with Basic, a person asks for a load, the client claims it,
+//   reads the v1 document, and sends the result. The link panel then shows `succeeded`.
 
 /** The seed step and the login hash passwords, so a debug build of the dev server needs time. */
 const SPEC_TIMEOUT_MS = 180_000;
@@ -20,6 +23,10 @@ const SPEC_TIMEOUT_MS = 180_000;
 const WATCHER = 'engineer';
 /** The seeded Administrator is the other person. This person archives the machine. */
 const ADMINISTRATOR = 'admin';
+/** The seeded Operator has `RecipeLoadRequest` and asks for the load. */
+const REQUESTER = 'operator';
+/** The seeded machine of the dev server and its adapter account (ADR-0227). */
+const LINKED_MACHINE = 'M12';
 /** The browser sends this header on a same-origin form post. The CSRF layer checks it (api.md 7.3). */
 const SAME_ORIGIN = 'same-origin';
 /** A machine code is M and a number from 1 to 9999999. The test picks a number above this base. */
@@ -248,6 +255,139 @@ test.describe('poll faults of the link panel', () => {
       await expect(page.locator(PANEL)).not.toContainText(`Reuse ${code}`);
     } finally {
       await other.context.close();
+    }
+  });
+});
+
+/** A reference number is R- and digits. The test picks a number above this base, so no run collides. */
+const REFERENCE_NUMBER_BASE = 5_000_000;
+const REFERENCE_NUMBER_SPAN = 4_000_000;
+/** The `row_version` field of a draft form or an approve form. */
+const ROW_VERSION_PATTERN = /name="row_version" value="(\d+)"/;
+/** The wait for the adapter to see a fresh row after an earlier run of another adapter (D5). */
+const STALE_WAIT_MS = 40_000;
+const STALE_POLL_MS = 2_000;
+/** The form of the load request on the version page (D10). */
+const LOAD_FORM = '#version-load form[action$="/versions/1/load"]';
+/** The English word of the effective state `succeeded` (key `load-state-succeeded`). */
+const SUCCEEDED_TEXT = /Succeeded/;
+
+/** Reads the `row_version` of a form page. */
+async function rowVersionOf(context: BrowserContext, path: string): Promise<string> {
+  const reply = await context.request.get(path);
+  const version = ROW_VERSION_PATTERN.exec(await reply.text())?.[1];
+  if (!version) {
+    throw new Error(`The test found no row_version on ${path}.`);
+  }
+  return version;
+}
+
+/** Makes a recipe on `M12` with one approved version. The Process engineer edits, the Administrator approves. */
+async function seedApprovedRecipe(
+  engineer: BrowserContext,
+  administrator: BrowserContext,
+  reference: string,
+): Promise<string> {
+  const versions = `/recipes/${reference}/versions`;
+  const created = await postForm(engineer, '/recipes', {
+    machine_code: LINKED_MACHINE,
+    reference_number: reference,
+    name: `Load ${reference}`,
+    change_note: 'Load flow of the browser suite',
+  });
+  expect(created.status(), 'the recipe form answers 303').toBe(303);
+  const parameter = await postForm(engineer, `${versions}/1/parameters`, {
+    row_version: await rowVersionOf(engineer, `${versions}/1/parameters/new`),
+    unit_path: 'U1',
+    tag: 'SPEED',
+    name_en: 'Speed',
+    description_en: 'Line speed',
+    type: 'INT',
+    value_type: 'INT',
+    ordinal: '0',
+    value: '1200',
+    'limits[0].leaf_path': '',
+    'limits[0].min': '0',
+    'limits[0].max': '3000',
+  });
+  expect(parameter.status(), 'the parameter form answers 303').toBe(303);
+  const approved = await postForm(administrator, `${versions}/1/approve`, {
+    row_version: await rowVersionOf(administrator, `${versions}/1/approve`),
+    allow_outdated: 'false',
+  });
+  expect(approved.status(), 'the approve form answers 200 with the version page').toBe(200);
+  return `${versions}/1`;
+}
+
+test.describe('load flow of the link panel', () => {
+  test('a person asks for a load, the adapter claims and reports it, and the panel shows succeeded', async ({
+    page,
+    context,
+    browser,
+    baseURL,
+  }) => {
+    if (!baseURL) {
+      throw new Error('The test needs a baseURL.');
+    }
+    const reference = `R-${REFERENCE_NUMBER_BASE + Math.floor(Math.random() * REFERENCE_NUMBER_SPAN)}`;
+    const engineer = await openPerson(browser, baseURL, WATCHER);
+    const administrator = await openPerson(browser, baseURL, ADMINISTRATOR);
+    const client = await AdapterClient.create(baseURL, ADAPTER_LOGIN, process.env.E2E_PASSWORD ?? '');
+    try {
+      const versionPath = await seedApprovedRecipe(engineer.context, administrator.context, reference);
+      // The login is slow in a debug build, so the requester signs in before the first report.
+      await signIn(context, page, REQUESTER);
+
+      // Step 1: the test client reports `M12` with Basic. An earlier run can leave a fresh row of
+      // another run, so the first report waits until that row is stale (D5).
+      await expect
+        .poll(async () => (await client.report(LINKED_MACHINE, 'ready_for_changeover')).entry_result, {
+          timeout: STALE_WAIT_MS,
+          intervals: [STALE_POLL_MS],
+          message: 'the first report applies',
+        })
+        .toBeNull();
+
+      // Step 2: the person opens the approved version page and asks for the load.
+      await page.goto(versionPath);
+      const form = page.locator(LOAD_FORM);
+      await expect(form, 'the version page holds the load form').toBeVisible({ timeout: SWAP_WAIT_MS });
+      const loadRequestId = await form.locator('input[name="load_request_id"]').inputValue();
+      await form.locator('button[type="submit"]').click();
+      await expect(page.locator('#version-load'), 'the answer names the request').toContainText(/Pending/, {
+        timeout: SWAP_WAIT_MS,
+      });
+      await expect(page.locator(LOAD_FORM), 'the answer holds a fresh load form').toBeVisible();
+      expect(
+        await page.locator(`${LOAD_FORM} input[name="load_request_id"]`).inputValue(),
+        'the fresh form has a new load_request_id',
+      ).not.toBe(loadRequestId);
+
+      // Step 3: the next report shows the pending request. The client claims it and reads the document.
+      const pending = (await client.report(LINKED_MACHINE, 'ready_for_changeover')).pending;
+      expect(pending?.request_id, 'the report names the request of the form').toBe(loadRequestId);
+      const claim = await client.claim(loadRequestId);
+      expect(claim.document).toBe(`/export/v1/machines/${LINKED_MACHINE}/recipes/${reference}/approved`);
+      const document = await client.readDocument(claim.document);
+      expect(document.loadable, 'the v1 document is loadable').toBe(true);
+      expect(document.content_sha256, 'the document has the hash of the claim').toBe(claim.content_sha256);
+      expect(document.version.number).toBe(claim.version);
+      expect(document.parameters.length, 'the document holds the parameter').toBeGreaterThan(0);
+
+      // Step 4: the client sends the result `succeeded` with the hash of the claim.
+      expect(await client.reportSucceeded(loadRequestId, claim.content_sha256)).toEqual({ outcome: 'succeeded' });
+
+      // Step 5: the link panel of the machine page shows `succeeded`.
+      await page.goto(`/machines/${LINKED_MACHINE}`);
+      const lastFinished = page.locator(`${PANEL} dt`, { hasText: 'Last finished load request' }).locator('xpath=following-sibling::dd[1]');
+      await expect(lastFinished, 'the panel shows succeeded').toContainText(SUCCEEDED_TEXT, {
+        timeout: SWAP_WAIT_MS,
+      });
+      await expect(lastFinished).toContainText(reference);
+    } finally {
+      await client.dispose();
+      await engineer.context.close();
+      await administrator.context.close();
     }
   });
 });
