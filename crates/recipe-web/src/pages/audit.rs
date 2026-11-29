@@ -18,6 +18,8 @@ pub(crate) mod filter;
 mod list;
 #[cfg(test)]
 mod list_tests;
+#[cfg(test)]
+mod load_request_tests;
 pub(crate) mod rows;
 #[cfg(test)]
 pub(crate) mod test_world;

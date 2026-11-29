@@ -460,7 +460,7 @@ Marks: `[opus]` is new normative text (Opus). `[sonnet]` is a Sonnet task. `[mec
   - Red test: the bundle key test, and the panel test of a failed request with a vendor code and with `written` `unknown`.
   - Red test: the read-only page test shows no form and no hint to reload the page.
   - Check: `cargo test -p recipe-web --all-features --locked i18n` and `cargo test -p recipe-web --all-features --locked read_only`.
-- [ ] 7.21 (recipe-web) [sonnet] Add `load_request` and the seven actions to the audit pages of ADR-0051 (d), (e).
+- [x] 7.21 (recipe-web) [sonnet] Add `load_request` and the seven actions to the audit pages of ADR-0051 (d), (e).
   - The pages are the audit filters, the selects, the entry page, and both bundles.
   - Red test: the Administrator gets `load_request` and `RecipeLoadClaimed` in the selects. The entry page labels the object with the code, the reference, and the version.
   - Red test: a ProcessEngineer gets no `load_request` in the select and no load request entry in the list.

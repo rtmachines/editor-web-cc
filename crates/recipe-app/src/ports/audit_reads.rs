@@ -309,6 +309,16 @@ pub enum EntityLabel {
     User(Login),
     /// A setting: its key.
     Setting(Text),
+    /// A load request: the code of its machine, the reference number of its recipe, and the
+    /// number of its version (ADR-0227).
+    LoadRequest {
+        /// The code of the machine of the request.
+        machine: MachineCode,
+        /// The reference number of the recipe of the version.
+        reference: ReferenceNumber,
+        /// The number of the version that the request loads.
+        version: u32,
+    },
     /// No current row gives a label: the row does not exist, or the row is not a `struct` type.
     /// The page shows the word of the entity type and the short id.
     Missing,

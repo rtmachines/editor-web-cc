@@ -18,6 +18,9 @@ use recipe_domain::text::Text;
 use super::fixtures::{WHOLE, entry, free_id, list, second_user, write};
 use crate::contract::PgHarness;
 use crate::contract::harness::{Harness, begin, commit};
+use crate::contract::load_request_request::fixtures::{
+    new_request, seed_request, world as load_world,
+};
 use crate::contract::recipe_seed::{create_recipe, parameter, plant, seed, version_id};
 use crate::contract::seed::{array_record, ensure, machine, string_record, struct_record, type_id};
 use crate::support::Role;
@@ -130,6 +133,34 @@ contract_case!(
     each_label_comes_from_the_current_row,
     memory_each_label_comes_from_the_current_row,
     postgres_each_label_comes_from_the_current_row
+);
+
+async fn a_load_request_label_is_its_machine_code_reference_and_version(h: &dyn Harness) {
+    let world = load_world(h, 52).await;
+    let row = seed_request(h, &new_request(h, &world, 1)).await;
+    let target = AuditTarget::load_request(world.machine, row.id);
+    write(
+        h,
+        entries([(RowAction::RecipeLoadRequested, target)], Some(h.user())),
+    )
+    .await;
+
+    let label = newest_label(h, AuditEntityType::LoadRequest).await;
+
+    assert_eq!(
+        label,
+        EntityLabel::LoadRequest {
+            machine: MachineCode::parse("M52").unwrap(),
+            reference: ReferenceNumber::parse("REF52").unwrap(),
+            version: 1,
+        }
+    );
+}
+
+contract_case!(
+    a_load_request_label_is_its_machine_code_reference_and_version,
+    memory_a_load_request_label_is_its_machine_code_reference_and_version,
+    postgres_a_load_request_label_is_its_machine_code_reference_and_version
 );
 
 async fn a_row_that_no_longer_exists_and_a_type_without_a_name_give_missing(h: &dyn Harness) {

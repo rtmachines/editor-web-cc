@@ -89,6 +89,11 @@ pub(crate) fn label_text(label: &EntityLabel, short_id: &str) -> String {
         EntityLabel::Type { name, revision } => format!("{name}@{revision}"),
         EntityLabel::User(login) => login.to_string(),
         EntityLabel::Setting(key) => key.to_string(),
+        EntityLabel::LoadRequest {
+            machine,
+            reference,
+            version,
+        } => format!("{machine} {reference} ({version})"),
         EntityLabel::Missing => short_id.to_owned(),
     }
 }
