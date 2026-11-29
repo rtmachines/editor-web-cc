@@ -1,6 +1,6 @@
 -- Table machine_link_state: the link state of one machine (ADR-0227, design D5).
 -- A new table has no rows, so the file rewrites and scans no existing table.
--- Tasks 4.3 and 4.4 add the two triggers of load_request in this file.
+-- The file holds the triggers load_request_insert and load_request_transition.
 
 CREATE TABLE machine_link_state (
     -- One row per machine. The primary key also serves as the index of the foreign key.

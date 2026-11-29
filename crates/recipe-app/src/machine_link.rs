@@ -3,7 +3,7 @@
 //! The query `GetMachineLink`, the adapter report `ReportMachineState`, and the commands
 //! `RequestRecipeLoad`, `CancelRecipeLoad`, `ReleaseRecipeLoad`, `ClaimLoadRequest`, and
 //! `ReportLoadResult` are here.
-//! The other commands of the link join this module in later tasks.
+//! This module holds every command and query of the link.
 
 mod cancel;
 #[cfg(test)]
