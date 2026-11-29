@@ -357,7 +357,7 @@ Marks: `[opus]` is new normative text (Opus). `[sonnet]` is a Sonnet task. `[mec
 - [x] 6.10 (recipe-app) [sonnet] Extend `ArchiveMachine` with the active request rule of D7.
   - Red test: a `claimed` or `unknown` request gives `E-LNK-003`. A live `pending` request gives `RecipeLoadCancelled` and `MachineArchived` in one commit, with the actor of the archive. An overdue `pending` request gives `RecipeLoadExpired` and `MachineArchived` in one commit.
   - Check: `cargo test -p recipe-app --all-features --locked archive_machine`.
-- [ ] 6.11 (recipe-app, docs/architecture) [sonnet] Write the matrix rows of the new use cases into `api.md` §3.3 first. Then add the rows of the generated permission matrix test and the `runs_in_read_only` row of each new use case (D9).
+- [x] 6.11 (recipe-app, docs/architecture) [sonnet] Write the matrix rows of the new use cases into `api.md` §3.3 first. Then add the rows of the generated permission matrix test and the `runs_in_read_only` row of each new use case (D9).
   - The test of `matrix_doc.rs` compares §3.3 with the operation catalog.
   - Red test: the matrix holds each new use case with its permission. `ReportMachineState`, `ReportLoadResult`, and `GetMachineLink` run in read-only mode. The other four do not.
   - Check: `cargo test -p recipe-app --all-features --locked matrix`.

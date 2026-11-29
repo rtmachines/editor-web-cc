@@ -749,3 +749,56 @@ fn requirement_allows_follows_the_role() {
     assert!(!Requirement::Authenticated.allows(Role::ExportClient));
     assert!(!Requirement::NoSession.allows(Role::ExportClient));
 }
+
+/// The seven use cases of the adapter link with their permission and their read-only rule (design D9).
+const MACHINE_LINK_RULES: [(Operation, Permission, bool); 7] = [
+    (Operation::GetMachineLink, Permission::RecipeView, true),
+    (
+        Operation::ReportMachineState,
+        Permission::MachineLinkReport,
+        true,
+    ),
+    (
+        Operation::ReportLoadResult,
+        Permission::MachineLinkReport,
+        true,
+    ),
+    (
+        Operation::ClaimLoadRequest,
+        Permission::MachineLinkReport,
+        false,
+    ),
+    (
+        Operation::RequestRecipeLoad,
+        Permission::RecipeLoadRequest,
+        false,
+    ),
+    (
+        Operation::CancelRecipeLoad,
+        Permission::RecipeLoadRequest,
+        false,
+    ),
+    (
+        Operation::ReleaseRecipeLoad,
+        Permission::RecipeLoadRequest,
+        false,
+    ),
+];
+
+#[test]
+fn machine_link_use_cases_hold_the_permission_and_read_only_rule_of_d9() {
+    for (operation, permission, runs_in_read_only) in MACHINE_LINK_RULES {
+        assert_eq!(
+            operation.requirement(),
+            Requirement::Permission(permission),
+            "permission of {operation}"
+        );
+        assert_eq!(
+            operation.runs_in_read_only(),
+            runs_in_read_only,
+            "read-only rule of {operation}"
+        );
+    }
+    let listed: BTreeSet<Operation> = MACHINE_LINK_RULES.iter().map(|row| row.0).collect();
+    assert_eq!(listed.len(), 7, "each use case has one row");
+}
