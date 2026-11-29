@@ -3,7 +3,8 @@
 //!
 //! The reports run on two pool connections. A gate trigger holds the first report between its two
 //! upserts, and the test proves with `pg_stat_activity` that the second report waits for it. No
-//! step depends on a sleep.
+//! step depends on a sleep. A store that keeps the report order gives a deadlock (`40P01`) and
+//! fails the test every time.
 
 use std::sync::Arc;
 
@@ -87,11 +88,15 @@ async fn machine_link_store_locks_two_reports_in_reverse_order_end_without_a_dea
     let run = AdapterRunId::from(Uuid::new_v4());
     let in_order = report(&app, run, 1, &[low.code, high.code]);
     let reversed = report(&app, run, 2, &[high.code, low.code]);
-    // The gate holds a report at the insert of the row with the higher id, after the first upsert.
+    // The gate holds only the first report (`seq` 1), after its upsert of the lower id and before
+    // its insert of the higher id. A store that sorts makes the second report wait for the lower
+    // id, so it holds no row. A store that keeps the report order lets the second report insert
+    // the higher id first. Then each report waits for the row of the other one, which is a
+    // deadlock after the gate opens.
     app.install_gate(
         "machine_link_state",
         "INSERT",
-        &format!("NEW.machine_id = '{}'", high.id),
+        &format!("NEW.machine_id = '{}' AND NEW.seq = 1", high.id),
     )
     .await;
 
