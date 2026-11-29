@@ -498,11 +498,12 @@ Marks: `[opus]` is new normative text (Opus). `[sonnet]` is a Sonnet task. `[mec
 
 ## 10. Checks of the whole change
 
-- [ ] 10.1 (workspace, e2e) [mechanical] Run the local checks of `CONTRIBUTING.md`.
+- [x] 10.1 (workspace, e2e) [mechanical] Run the local checks of `CONTRIBUTING.md`.
   - Red test: none, because the task writes no code.
   - Check: `cargo clippy --workspace --all-targets --all-features --locked -- -D warnings`, `cargo test --workspace --all-features --locked`, `cargo fmt --all --check`, `cargo deny check`, and `cargo llvm-cov --workspace` with the gate of 80 % per crate.
   - Check: the `ste-lint.py` command of `CLAUDE.md` and `openspec validate machine-link --strict`.
   - Check: `cd e2e && npm ci && npm test`, with `E2E_PASSWORD` exported.
+  - Run on 2026-11-29 at 838d9b99, after the review fixes: clippy, the workspace tests, fmt, `cargo deny check`, the allocator rule, and the five gate tests pass. Every crate meets 80 % line coverage (gate exit 0). ste-lint gives 0 hard violations, `openspec validate machine-link --strict` is valid, and e2e gives 469 passed.
 - [x] 10.2 (docs/adr) [mechanical] Set the status of the new ADR to "Accepted" after the code review.
   - Red test: none, because the task writes no code.
   - Check: `grep -c '^Status: Accepted' docs/adr/0227-adapter-link.md` gives 1.
