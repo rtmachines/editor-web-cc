@@ -334,7 +334,7 @@ Marks: `[opus]` is new normative text (Opus). `[sonnet]` is a Sonnet task. `[mec
   - Red test: a conflict of the insert gives the answer of rule 1 or 2 and rolls back the `RecipeLoadExpired` write.
   - Red test: an overdue request gives `RecipeLoadExpired` with both full rows and `RecipeLoadRequested` with only `after_state`, in one commit.
   - Check: `cargo test -p recipe-app --all-features --locked request_recipe_load`.
-- [ ] 6.6 (recipe-app) [sonnet] Implement `CancelRecipeLoad` with the rules of D7.
+- [x] 6.6 (recipe-app) [sonnet] Implement `CancelRecipeLoad` with the rules of D7.
   - Red test: a successful cancel, a cancel of a `claimed` request, and a cancel after the claim deadline.
   - Red test: a repeated cancel with no audit entry, and a request of another machine.
   - Red test: the command result holds the active request of the machine after the change (D10).

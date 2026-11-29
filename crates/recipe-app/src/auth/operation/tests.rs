@@ -5,7 +5,7 @@ use recipe_domain::identity::{Permission, Role};
 use super::*;
 
 /// The 37 commands of `domain-model.md` sections 5.1 to 5.4 and the adapter report of section 5.6.
-const COMMAND_NAMES: [&str; 39] = [
+const COMMAND_NAMES: [&str; 40] = [
     "CreateMachine",
     "RenameMachine",
     "SetMachineDataBlock",
@@ -45,6 +45,7 @@ const COMMAND_NAMES: [&str; 39] = [
     "ExportPlcConnection",
     "ReportMachineState",
     "RequestRecipeLoad",
+    "CancelRecipeLoad",
 ];
 
 /// The 36 queries of `domain-model.md` section 5.5.
@@ -91,7 +92,7 @@ const QUERY_NAMES: [&str; 36] = [
 type Row = (Operation, Requirement, &'static str, bool);
 
 /// The pinned facts of every operation, in the order of `Operation::ALL`.
-const TABLE: [Row; 77] = [
+const TABLE: [Row; 78] = [
     (
         Operation::CreateMachine,
         Requirement::Permission(Permission::MachineManage),
@@ -549,6 +550,12 @@ const TABLE: [Row; 77] = [
         "RequestRecipeLoad",
         true,
     ),
+    (
+        Operation::CancelRecipeLoad,
+        Requirement::Permission(Permission::RecipeLoadRequest),
+        "CancelRecipeLoad",
+        true,
+    ),
 ];
 
 #[test]
@@ -572,17 +579,17 @@ fn table_pins_requirement_name_and_command_flag_of_every_operation() {
 }
 
 #[test]
-fn catalog_has_77_distinct_operations() {
+fn catalog_has_78_distinct_operations() {
     let distinct: BTreeSet<Operation> = Operation::ALL.iter().copied().collect();
-    assert_eq!(Operation::ALL.len(), 77);
-    assert_eq!(distinct.len(), 77);
+    assert_eq!(Operation::ALL.len(), 78);
+    assert_eq!(distinct.len(), 78);
 }
 
 #[test]
 fn names_equal_the_commands_and_queries_of_the_domain_model() {
     let expected: BTreeSet<&str> = COMMAND_NAMES.iter().chain(&QUERY_NAMES).copied().collect();
     let actual: BTreeSet<&str> = Operation::ALL.iter().map(|op| op.name()).collect();
-    assert_eq!(expected.len(), 75);
+    assert_eq!(expected.len(), 76);
     assert_eq!(actual, expected);
 }
 
@@ -604,9 +611,9 @@ fn display_gives_the_use_case_name() {
 }
 
 #[test]
-fn exactly_40_variants_are_commands() {
+fn exactly_41_variants_are_commands() {
     let commands = Operation::ALL.iter().filter(|op| op.is_command()).count();
-    assert_eq!(commands, 40);
+    assert_eq!(commands, 41);
     let command_names: BTreeSet<&str> = Operation::ALL
         .iter()
         .filter(|op| op.is_command())

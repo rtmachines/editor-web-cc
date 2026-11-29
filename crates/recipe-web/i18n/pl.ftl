@@ -282,6 +282,7 @@ operation-get-plc-connection-form = Otwarcie formularza połączenia ze sterowni
 operation-get-machine-link = Podgląd łącza maszyny
 operation-report-machine-state = Raport stanu maszyny
 operation-request-recipe-load = Żądanie załadowania receptury
+operation-cancel-recipe-load = Anulowanie załadowania receptury
 operation-export-plc-connection = Odczyt połączenia ze sterownikiem
 operation-get-own-password-form = Formularz zmiany hasła
 
