@@ -218,7 +218,7 @@ Marks: `[opus]` is new normative text (Opus). `[sonnet]` is a Sonnet task. `[mec
 - [x] 3.2 (recipe-app) [sonnet] Add the in-memory adapter of `MachineLinkStore` for the tests of `recipe-app` and of `recipe-web`.
   - Red test: contract tests run against the in-memory adapter. They cover the `seq` rule, the run rule at the stale limit, the `GREATEST` lease, and `claim_lost`.
   - Check: `cargo test -p recipe-app --all-features --locked machine_link_memory_store`.
-- [ ] 3.3 (recipe-app) [sonnet] Add the in-memory load request methods of the `UnitOfWork` and the in-memory read port, with the read by id.
+- [x] 3.3 (recipe-app) [sonnet] Add the in-memory load request methods of the `UnitOfWork` and the in-memory read port, with the read by id.
   - Red test: contract tests cover the partial unique rule, the insert with a known id, and the journal of the transaction. They also cover the last finished request of D6.
   - Check: `cargo test -p recipe-app --all-features --locked machine_link_memory_requests`.
 - [ ] 3.4 (recipe-app) [sonnet] Add the passive method to the in-memory session adapter.

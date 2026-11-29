@@ -63,6 +63,8 @@ pub struct MemoryState {
     pub(crate) link_states: BTreeMap<MachineId, LinkStateRow>,
     /// The rows of the table `load_request`, keyed by the primary key (`data-model.md` 3.20).
     pub(crate) load_requests: HashMap<LoadRequestId, LoadRequestRow>,
+    /// The column `updated_at` of the rows of `load_request`. A row without an entry keeps its `requested_at`.
+    pub(crate) load_request_updated: HashMap<LoadRequestId, Timestamp>,
     /// The rows of the table `app_setting`, in the byte order of the keys.
     pub(crate) settings: BTreeMap<SettingKey, StoredSetting>,
     /// The number of the last identifier that an insert into `app_setting` took.

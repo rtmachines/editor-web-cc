@@ -48,7 +48,7 @@ struct Tables {
 }
 
 /// Return `instant + span`. The result stops at the largest instant on overflow.
-fn after(instant: Timestamp, span: Duration) -> Timestamp {
+pub(super) fn after(instant: Timestamp, span: Duration) -> Timestamp {
     let span = time::Duration::try_from(span).unwrap_or(time::Duration::MAX);
     Timestamp::from(instant.as_offset_date_time().saturating_add(span))
 }
