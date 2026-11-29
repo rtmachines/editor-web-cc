@@ -303,7 +303,7 @@ Marks: `[opus]` is new normative text (Opus). `[sonnet]` is a Sonnet task. `[mec
   - Red test: an expired session, an old epoch, and an inactive account give the same refusal as the normal statement.
   - Check: `cargo test -p recipe-db --all-features --locked session_passive`.
 
-- [ ] 5.11 (recipe-db) [sonnet] Let the audit reads of `audit_reads.rs` read the entries of a load request.
+- [x] 5.11 (recipe-db) [sonnet] Let the audit reads of `audit_reads.rs` read the entries of a load request.
   - Red test: a stored `RecipeLoadClaimed` entry with the entity type `load_request` reads back with its action, its entity type, and both states. It fails while the read reports a corrupt row.
   - Check: `cargo test -p recipe-db --all-features --locked audit_reads`.
 
