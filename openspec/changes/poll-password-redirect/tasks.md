@@ -46,10 +46,11 @@ ADR-0228 and the changes of `api.md` §5.1, §5.3, and §7.4 are part of the pla
   - Line 99, the rule line of the passive request: replace "`E-WEB-004` keeps `HX-Redirect: /login`." with "`E-WEB-004` keeps `HX-Redirect: /login`. `E-IDN-007` gets `HX-Redirect: /me/password` (ADR-0228)."
   - Red test: none, because the task writes no code.
   - Check: `grep -c 'ADR-0228' .claude/rules/web.md` gives 2. Done: check gives 2.
-- [ ] 3.2 (CHANGELOG.md) [mechanical] Add one line under "Fixed" in the section `[Unreleased]` of `CHANGELOG.md`.
+- [x] 3.2 (CHANGELOG.md) [mechanical] Add one line under "Fixed" in the section `[Unreleased]` of `CHANGELOG.md`.
   - The line: "A poll of the link panel from a session with `must_change_password` gets `HX-Redirect: /me/password`. Before, the panel stopped its updates and showed no reason (ADR-0228)."
   - Red test: none, because the task writes no code.
   - Check: `python -I tools/ste-lint/ste-lint.py CHANGELOG.md` gives 0 hard violations.
+  - Done: 0 hard.
 
 ## 4. Acceptance and local checks
 
