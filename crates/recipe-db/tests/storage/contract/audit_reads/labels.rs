@@ -3,6 +3,7 @@
 use recipe_app::ports::{AuditEntityType, AuditFilter, AuditScope, EntityFilter, EntityLabel};
 use recipe_domain::audit::{AuditTarget, RowAction};
 use recipe_domain::identity::{Login, UserId};
+use recipe_domain::machine_link::LoadRequestId;
 use recipe_domain::plant::{
     MachineCode, MachineId, PlcConnectionId, PlcType, PlcTypeId, StringKind, TypeName, UnitId,
     UnitPath,
@@ -186,7 +187,7 @@ fn gone_targets(
     machine: MachineId,
     array: PlcTypeId,
     string: PlcTypeId,
-) -> [(RowAction, AuditTarget); 9] {
+) -> [(RowAction, AuditTarget); 10] {
     let (recipe, machine_gone) = (RecipeId::from(gone(4)), MachineId::from(gone(1)));
     [
         (
@@ -221,6 +222,10 @@ fn gone_targets(
         (
             RowAction::UserRoleSet,
             AuditTarget::app_user(UserId::from(gone(7))),
+        ),
+        (
+            RowAction::RecipeLoadRequested,
+            AuditTarget::load_request(machine_gone, LoadRequestId::from(gone(9))),
         ),
     ]
 }
