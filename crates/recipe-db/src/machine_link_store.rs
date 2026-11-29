@@ -319,6 +319,26 @@ fn missing_machine(code: &str, archived: &[String]) -> EntryRefusal {
     }
 }
 
+/// Build the result of one live entry: the refusal of step 2, or the open requests of step 4.
+async fn entry_result(
+    conn: &mut PgConnection,
+    place: (Uuid, UserId),
+    entry: &StatusEntry,
+    (refusal, claim_lost): (Option<EntryRefusal>, Option<LoadRequestId>),
+) -> Result<EntryResult, StorageError> {
+    match refusal {
+        Some(reason) => Ok(EntryResult::Refused { reason, claim_lost }),
+        None => {
+            let (pending, claimed) = open_requests(conn, place, entry).await?;
+            Ok(EntryResult::Applied {
+                pending,
+                claimed,
+                claim_lost,
+            })
+        }
+    }
+}
+
 /// Run steps 2 to 4 for the live machines, each step in the order of the machine ids.
 ///
 /// The result of each live entry is keyed by its code.
@@ -354,22 +374,14 @@ async fn run_steps<'v>(
             continue;
         };
         let code = values.code.as_str();
-        let claim_lost = lost.get(code).copied();
-        let result = match refusals.get(code) {
-            Some(reason) => EntryResult::Refused {
-                reason: *reason,
-                claim_lost,
-            },
-            None => {
-                let place = (machine.id, report.account);
-                let (pending, claimed) = open_requests(conn, place, values.entry).await?;
-                EntryResult::Applied {
-                    pending,
-                    claimed,
-                    claim_lost,
-                }
-            }
-        };
+        let place = (machine.id, report.account);
+        let result = entry_result(
+            conn,
+            place,
+            values.entry,
+            (refusals.get(code).copied(), lost.get(code).copied()),
+        )
+        .await?;
         results.insert(code, result);
     }
     Ok(results)

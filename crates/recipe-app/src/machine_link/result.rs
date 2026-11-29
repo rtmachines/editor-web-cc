@@ -8,7 +8,9 @@ use recipe_domain::machine_link::{
 use crate::auth::{CurrentUser, Operation, RequestMeta, authorize};
 use crate::context::{AppContext, UseCase, audit_context};
 use crate::error::AppError;
-use crate::ports::{Isolation, LoadRequestRow, LoadResultBody, Locked, NonEmpty, StoredOutcome};
+use crate::ports::{
+    Isolation, LoadRequestRow, LoadResultBody, Locked, NonEmpty, RowImage, StoredOutcome,
+};
 
 /// The request of `ReportLoadResult`.
 ///
@@ -77,27 +79,9 @@ impl ReportLoadResult {
         else {
             return Err(LinkError::LoadRequestNotFound.into());
         };
-        // Rule 1: a request that nobody claimed.
-        if matches!(
-            row.state,
-            LoadRequestState::Pending | LoadRequestState::Cancelled | LoadRequestState::Expired
-        ) {
-            return Err(LinkError::ResultWithoutClaim.into());
-        }
-        // Rule 2: a request of another claimant.
-        if row.claimed_by != Some(user.user()) {
-            return Err(LinkError::ResultFromOtherAccount.into());
-        }
-        // Rule 3: a stored result. The drop of `tx` ends the transaction.
-        if matches!(
-            row.state,
-            LoadRequestState::Succeeded | LoadRequestState::Failed
-        ) {
-            return if row.received == Some(input.body) {
-                Ok(row)
-            } else {
-                Err(LinkError::ResultDiffers.into())
-            };
+        // The drop of `tx` ends the transaction when the result is a repeat.
+        if rule_result(&row, user, &input.body)? == ResultRuling::Repeated {
+            return Ok(row);
         }
         // Rule 4: a `claimed` or `released` request takes its first result, also after
         // `result_deadline`.
@@ -107,24 +91,9 @@ impl ReportLoadResult {
             .record_result(row.id, &input.body, &stored)
             .await?;
         let now = tx.load_requests().transaction_time().await?;
-        let action = match stored {
-            StoredOutcome::Succeeded => RowAction::RecipeLoadSucceeded,
-            StoredOutcome::Failed { .. } => RowAction::RecipeLoadFailed,
-        };
-        let entry = AuditEntry::row(
-            action,
-            AuditTarget::load_request(row.machine, row.id),
-            RowChange::Update {
-                before: before.into_value(),
-                after: after.into_value(),
-            },
-            audit_context(user, meta),
-        );
+        let entry = result_entry(&row, before, after, stored, user, meta);
         let reported = LoadRequestRow {
-            state: match stored {
-                StoredOutcome::Succeeded => LoadRequestState::Succeeded,
-                StoredOutcome::Failed { .. } => LoadRequestState::Failed,
-            },
+            state: stored_state(stored),
             reported_at: Some(now),
             received: Some(input.body),
             outcome: Some(stored),
@@ -133,6 +102,78 @@ impl ReportLoadResult {
         self.ctx.uow.commit(tx, NonEmpty::new(entry)).await?;
         Ok(reported)
     }
+}
+
+/// What rules 1 to 3 of D7 decide for a locked request.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum ResultRuling {
+    /// The request holds an equal result already, so the command writes nothing.
+    Repeated,
+    /// The request takes its first result.
+    Store,
+}
+
+/// Apply rules 1 to 3 of D7 to a locked request.
+fn rule_result(
+    row: &LoadRequestRow,
+    user: &CurrentUser,
+    body: &LoadResultBody,
+) -> Result<ResultRuling, AppError> {
+    // Rule 1: a request that nobody claimed.
+    if matches!(
+        row.state,
+        LoadRequestState::Pending | LoadRequestState::Cancelled | LoadRequestState::Expired
+    ) {
+        return Err(LinkError::ResultWithoutClaim.into());
+    }
+    // Rule 2: a request of another claimant.
+    if row.claimed_by != Some(user.user()) {
+        return Err(LinkError::ResultFromOtherAccount.into());
+    }
+    // Rule 3: a stored result.
+    if matches!(
+        row.state,
+        LoadRequestState::Succeeded | LoadRequestState::Failed
+    ) {
+        return if row.received.as_ref() == Some(body) {
+            Ok(ResultRuling::Repeated)
+        } else {
+            Err(LinkError::ResultDiffers.into())
+        };
+    }
+    Ok(ResultRuling::Store)
+}
+
+/// Return the stored state that `outcome` gives to the request.
+const fn stored_state(outcome: StoredOutcome) -> LoadRequestState {
+    match outcome {
+        StoredOutcome::Succeeded => LoadRequestState::Succeeded,
+        StoredOutcome::Failed { .. } => LoadRequestState::Failed,
+    }
+}
+
+/// Build the audit entry of the first result of `row`.
+fn result_entry(
+    row: &LoadRequestRow,
+    before: RowImage,
+    after: RowImage,
+    stored: StoredOutcome,
+    user: &CurrentUser,
+    meta: &RequestMeta,
+) -> AuditEntry {
+    let action = match stored {
+        StoredOutcome::Succeeded => RowAction::RecipeLoadSucceeded,
+        StoredOutcome::Failed { .. } => RowAction::RecipeLoadFailed,
+    };
+    AuditEntry::row(
+        action,
+        AuditTarget::load_request(row.machine, row.id),
+        RowChange::Update {
+            before: before.into_value(),
+            after: after.into_value(),
+        },
+        audit_context(user, meta),
+    )
 }
 
 /// Return the outcome that the editor stores for `body` (D8).

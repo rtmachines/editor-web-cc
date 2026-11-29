@@ -4,14 +4,14 @@ use recipe_domain::audit::{AuditEntry, AuditTarget, RowAction, RowChange};
 use recipe_domain::machine_link::{
     EffectiveLoadRequestState, LinkError, LoadRequestId, LoadRequestState,
 };
-use recipe_domain::plant::MachineCode;
+use recipe_domain::plant::{MachineCode, MachineId};
 
 use super::get::LinkRequest;
 use super::person::{active_after, live_machine_id, request_not_found, require_live};
 use crate::auth::{CurrentUser, Operation, RequestMeta, authorize};
 use crate::context::{AppContext, UseCase, audit_context};
 use crate::error::AppError;
-use crate::ports::{Isolation, LoadRequestRow, Locked, NonEmpty};
+use crate::ports::{Isolation, LoadRequestRow, Locked, NonEmpty, RowImage};
 
 /// The request of `CancelRecipeLoad`.
 ///
@@ -120,15 +120,7 @@ impl CancelRecipeLoad {
         }
         // Rule 5: otherwise the request becomes `cancelled`.
         let after = tx.load_requests().cancel_request(row.id).await?;
-        let entry = AuditEntry::row(
-            RowAction::RecipeLoadCancelled,
-            AuditTarget::load_request(machine.id(), row.id),
-            RowChange::Update {
-                before: before.into_value(),
-                after: after.into_value(),
-            },
-            audit_context(user, meta),
-        );
+        let entry = cancel_entry(machine.id(), row.id, before, after, user, meta);
         let active = active_after(&mut *tx, machine.id(), now).await?;
         let request = LoadRequestRow {
             state: LoadRequestState::Cancelled,
@@ -138,4 +130,24 @@ impl CancelRecipeLoad {
         self.ctx.uow.commit(tx, NonEmpty::new(entry)).await?;
         Ok(CancelRecipeLoadOutput { request, active })
     }
+}
+
+/// Build the audit entry that records the change of a request to `cancelled`.
+fn cancel_entry(
+    machine: MachineId,
+    request: LoadRequestId,
+    before: RowImage,
+    after: RowImage,
+    user: &CurrentUser,
+    meta: &RequestMeta,
+) -> AuditEntry {
+    AuditEntry::row(
+        RowAction::RecipeLoadCancelled,
+        AuditTarget::load_request(machine, request),
+        RowChange::Update {
+            before: before.into_value(),
+            after: after.into_value(),
+        },
+        audit_context(user, meta),
+    )
 }

@@ -24,6 +24,7 @@ use crate::context::{AppContext, UseCase, audit_context};
 use crate::error::{AppError, Missing, StorageError};
 use crate::ports::{
     InsertedLoad, Isolation, LinkPolicy, LinkStateRow, Locked, NewLoadRequest, NonEmpty,
+    SharedVersion, Transaction,
 };
 
 /// Default of `machine_link.claim_timeout` in seconds (`reliability.md` section 7.11).
@@ -202,6 +203,23 @@ impl RequestRecipeLoad {
             let known = EffectiveLoadRequest::at(row, now);
             return Ok(known_id(known, version.machine, version.version)?);
         }
+        let shared = self
+            .require_requestable(tx.as_mut(), input, version, &machine, now)
+            .await?;
+        let entries = expire_overdue(tx.as_mut(), user, meta, &machine, now).await?;
+        let new = self.new_request(user, input, version, &shared)?;
+        self.insert_new(tx, &new, entries, now, user, meta).await
+    }
+
+    /// Apply rules 3 to 5 under the locks and return the locked version.
+    async fn require_requestable(
+        &self,
+        tx: &mut dyn Transaction,
+        input: &RequestRecipeLoadInput,
+        version: &VersionCheck,
+        machine: &Machine,
+        now: Timestamp,
+    ) -> Result<SharedVersion, AppError> {
         // Rule 3: an archived machine, or a version that is not `Approved`.
         if !machine.is_live() {
             return Err(PlantError::MachineArchived {
@@ -233,48 +251,46 @@ impl RequestRecipeLoad {
         version.require_loadable()?;
         // Rule 5: no fresh link state, or a state other than `ready_for_changeover`.
         let link = tx.load_requests().link_state(version.machine).await?;
-        require_ready(link.as_ref(), now, self.link, &machine)?;
-        // Rule 6: an active request. An overdue `pending` request becomes `expired` first.
-        let mut entries = Vec::new();
-        let active = tx
-            .load_requests()
-            .lock_active_request(version.machine)
-            .await?;
-        if let Some(Locked { state, before }) = active {
-            if state.times().effective_state(now) != EffectiveLoadRequestState::Expired {
-                return Err(LinkError::LoadRequestActive {
-                    machine: machine.code(),
-                }
-                .into());
-            }
-            let after = tx.load_requests().expire_request(state.id).await?;
-            entries.push(AuditEntry::row(
-                RowAction::RecipeLoadExpired,
-                AuditTarget::load_request(version.machine, state.id),
-                RowChange::Update {
-                    before: before.into_value(),
-                    after: after.into_value(),
-                },
-                audit_context(user, meta),
-            ));
-        }
-        // Rule 7: a `pending` request with the id of the form as its primary key.
+        require_ready(link.as_ref(), now, self.link, machine)?;
+        Ok(shared)
+    }
+
+    /// Build the row of rule 7: a `pending` request with the id of the form as its primary key.
+    fn new_request(
+        &self,
+        user: &CurrentUser,
+        input: &RequestRecipeLoadInput,
+        version: &VersionCheck,
+        shared: &SharedVersion,
+    ) -> Result<NewLoadRequest, StorageError> {
         let content_sha256 = shared
             .content_sha256
             .ok_or_else(|| StorageError::invariant("an approved version has no content_sha256"))?;
-        let new = NewLoadRequest {
+        Ok(NewLoadRequest {
             id: input.request_id,
             machine: version.machine,
             version: version.version,
             content_sha256,
             requested_by: user.user(),
             claim_timeout: self.request.claim_timeout,
-        };
-        match tx.load_requests().insert_request(&new).await? {
+        })
+    }
+
+    /// Insert the request of rule 7 and commit it with the entries of the transaction.
+    async fn insert_new(
+        &self,
+        mut tx: Box<dyn Transaction>,
+        new: &NewLoadRequest,
+        entries: Vec<AuditEntry>,
+        now: Timestamp,
+        user: &CurrentUser,
+        meta: &RequestMeta,
+    ) -> Result<EffectiveLoadRequest, AppError> {
+        match tx.load_requests().insert_request(new).await? {
             InsertedLoad::Inserted { row, after } => {
                 let requested = AuditEntry::row(
                     RowAction::RecipeLoadRequested,
-                    AuditTarget::load_request(version.machine, row.id),
+                    AuditTarget::load_request(new.machine, row.id),
                     RowChange::Create {
                         after: after.into_value(),
                     },
@@ -287,10 +303,43 @@ impl RequestRecipeLoad {
             // The id belongs to a parallel request. The drop of `tx` rolls back the expiry.
             InsertedLoad::Existing(row) => {
                 let known = EffectiveLoadRequest::at(row, now);
-                Ok(known_id(known, version.machine, version.version)?)
+                Ok(known_id(known, new.machine, new.version)?)
             }
         }
     }
+}
+
+/// Apply rule 6: an active request blocks the new one, unless it is overdue.
+///
+/// An overdue `pending` request becomes `expired` first, and its entry joins the transaction.
+async fn expire_overdue(
+    tx: &mut dyn Transaction,
+    user: &CurrentUser,
+    meta: &RequestMeta,
+    machine: &Machine,
+    now: Timestamp,
+) -> Result<Vec<AuditEntry>, AppError> {
+    let mut entries = Vec::new();
+    let active = tx.load_requests().lock_active_request(machine.id()).await?;
+    if let Some(Locked { state, before }) = active {
+        if state.times().effective_state(now) != EffectiveLoadRequestState::Expired {
+            return Err(LinkError::LoadRequestActive {
+                machine: machine.code(),
+            }
+            .into());
+        }
+        let after = tx.load_requests().expire_request(state.id).await?;
+        entries.push(AuditEntry::row(
+            RowAction::RecipeLoadExpired,
+            AuditTarget::load_request(machine.id(), state.id),
+            RowChange::Update {
+                before: before.into_value(),
+                after: after.into_value(),
+            },
+            audit_context(user, meta),
+        ));
+    }
+    Ok(entries)
 }
 
 /// Apply rule 5: the link state must be fresh and `ready_for_changeover`.

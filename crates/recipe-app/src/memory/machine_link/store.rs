@@ -199,6 +199,41 @@ fn applied_result(
     })
 }
 
+/// Build the outcome of one entry after the writes of the report.
+fn entry_outcome(
+    state: &MemoryState,
+    tables: &Tables,
+    slot: &Slot<'_>,
+    (report, now): (&StatusReport, Timestamp),
+) -> Result<EntryOutcome, StorageError> {
+    let result = match (slot.target, slot.refusal) {
+        (Target::Missing(reason), _) => EntryResult::Refused {
+            reason,
+            claim_lost: None,
+        },
+        (Target::Live(_), Some(reason)) => EntryResult::Refused {
+            reason,
+            claim_lost: slot.claim_lost,
+        },
+        (Target::Live(id), None) => applied_result(state, tables, (id, slot), (report, now))?,
+    };
+    Ok(EntryOutcome {
+        machine: slot.entry.machine,
+        result,
+    })
+}
+
+/// Add the `machine FOR SHARE` locks of the live entries to the journal, in the order of `id`.
+fn journal_machine_locks(journal: &mut Vec<JournalEntry>, live: &[(MachineId, &mut Slot<'_>)]) {
+    for (id, _) in live {
+        journal.push(JournalEntry::Lock(Lock {
+            table: MACHINE_TABLE,
+            mode: LockMode::ForShare,
+            key: id.to_string(),
+        }));
+    }
+}
+
 /// Run one report on the committed state.
 fn record(
     state: &mut MemoryState,
@@ -230,13 +265,7 @@ fn record(
         })
         .collect();
     live.sort_by_key(|(id, _)| *id);
-    for (id, _) in &live {
-        journal.push(JournalEntry::Lock(Lock {
-            table: MACHINE_TABLE,
-            mode: LockMode::ForShare,
-            key: id.to_string(),
-        }));
-    }
+    journal_machine_locks(journal, &live);
     for (id, slot) in &mut live {
         upsert(&mut tables.links, *id, slot, context);
     }
@@ -245,25 +274,7 @@ fn record(
     }
     let outcomes = slots
         .iter()
-        .map(|slot| {
-            let result = match (slot.target, slot.refusal) {
-                (Target::Missing(reason), _) => EntryResult::Refused {
-                    reason,
-                    claim_lost: None,
-                },
-                (Target::Live(_), Some(reason)) => EntryResult::Refused {
-                    reason,
-                    claim_lost: slot.claim_lost,
-                },
-                (Target::Live(id), None) => {
-                    applied_result(state, &tables, (id, slot), (report, now))?
-                }
-            };
-            Ok(EntryOutcome {
-                machine: slot.entry.machine,
-                result,
-            })
-        })
+        .map(|slot| entry_outcome(state, &tables, slot, (report, now)))
         .collect::<Result<Vec<_>, StorageError>>()?;
     state.link_states = tables.links;
     state.load_requests = tables.requests;
