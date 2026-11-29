@@ -87,7 +87,7 @@ The system SHALL write one security event of kind `forbidden` for a `Forbidden` 
 - **AND** the name of `M12` does not change
 
 ### Requirement: Operator permissions
-The system SHALL give an Operator only the permissions `RecipeView` and `VersionExport` (R24, A4).
+The system SHALL give an Operator only the permissions `RecipeView`, `VersionExport`, and `RecipeLoadRequest` (R24, A4, A55).
 
 #### Scenario: Operator exports an approved version
 - **GIVEN** the approved version 3 of the recipe `R-100`
@@ -103,6 +103,12 @@ The system SHALL give an Operator only the permissions `RecipeView` and `Version
 - **GIVEN** the recipe `R-100`
 - **WHEN** an Operator runs `RenameRecipe` on `R-100`
 - **THEN** the system rejects the command with `E-WEB-002`
+
+#### Scenario: Operator asks for a load
+- **GIVEN** the approved version 3 of the recipe `R-100` on `M12` and a fresh link state `ready_for_changeover`
+- **WHEN** an Operator runs `RequestRecipeLoad` for the version 3 of `R-100`
+- **THEN** the system stores one `pending` load request
+- **AND** the recipe `R-100` and its versions do not change
 
 ### Requirement: ProcessEngineer permissions
 The system SHALL give a ProcessEngineer the permissions listed for that role in `api.md` section 3.3 and no other permission (R25, A9).
@@ -334,12 +340,36 @@ The system SHALL run each Argon2id hash under one of 4 permits. The system SHALL
 - **THEN** the system rejects the command with `E-WEB-009`
 
 ### Requirement: Session timeouts
-The system SHALL end a session after 30 minutes without a request. The system SHALL end every session 12 hours after its login. An ended session SHALL get `E-WEB-004` (A21).
+The system SHALL end a session after 30 minutes without a request. The system SHALL end every session 12 hours after its login. An ended session SHALL get `E-WEB-004`. A passive request SHALL NOT count as a request for the idle limit. A passive request is a `GET` of `/machines/{code}` or `/machines/by-id/{uuid}` with `HX-Request: true` and `HX-Target: machine-link-panel`. The system SHALL still check the session of a passive request (A21, A55).
 
 #### Scenario: Idle session
 - **GIVEN** the session of the Operator `mhoffman` with the last request 31 minutes ago
 - **WHEN** an Operator runs `ListRecipes`
 - **THEN** the system rejects the query with `E-WEB-004`
+
+#### Scenario: Machine page with only panel polls
+- **GIVEN** the session of the Operator `mhoffman` with the last request that is not passive 31 minutes ago
+- **AND** a machine page that sent a passive request every 5 seconds since then
+- **WHEN** the page sends the next passive request
+- **THEN** the system rejects the request with `E-WEB-004`
+- **AND** the answer has `HX-Redirect: /login`
+
+#### Scenario: Passive request does not renew the session
+- **GIVEN** the session of the Operator `mhoffman` with the last request 10 minutes ago
+- **WHEN** the machine page sends a passive request
+- **THEN** the system answers the request
+- **AND** the idle limit of the session does not move
+
+#### Scenario: Form post with the poll headers
+- **GIVEN** the session of the Operator `mhoffman` with the last request 10 minutes ago and a `pending` load request of `M12`
+- **WHEN** `mhoffman` sends the cancel form with `HX-Request: true` and `HX-Target: machine-link-panel`
+- **THEN** the system runs the cancel as a normal request
+- **AND** the idle limit of the session moves
+
+#### Scenario: Adapter route with the poll headers
+- **GIVEN** the active `ExportClient` account `plc-m12`
+- **WHEN** a client sends `POST /adapter/v1/reports` with `HX-Request: true` and `HX-Target: machine-link-panel`
+- **THEN** the navigation guard returns `403 E-WEB-007`
 
 ### Requirement: Session cookie
 The session cookie SHALL hold only a random 128-bit token and SHALL have HttpOnly, SameSite=Strict, Path=/, and no Domain. With `session.secure` true, the cookie SHALL be `__Host-recipe_session` with Secure. With `session.secure` false in a build with the `dev` feature, it SHALL be `recipe_session` without Secure. A build without the `dev` feature SHALL refuse to start when `session.secure` is false (R21, R38).
@@ -412,7 +442,7 @@ The system SHALL bind the CSRF token to the session. A form SHALL send the token
 - **THEN** the system rejects the request with `E-WEB-007`
 
 ### Requirement: CSRF rejection
-A mutating request without a valid token SHALL return `E-WEB-007`. The system SHALL write a security event of kind `csrf_rejected` for that request (A33).
+A mutating request without a valid token SHALL return `E-WEB-007`. The system SHALL write a security event of kind `csrf_rejected` for that request. The token check SHALL skip exactly the `Adapter` routes under `/adapter/v1/`, which authenticate only by HTTP Basic. It SHALL NOT compare the path text (A33, A55).
 
 #### Scenario: Missing token
 - **GIVEN** the Operator `mhoffman` with an open session
@@ -420,8 +450,26 @@ A mutating request without a valid token SHALL return `E-WEB-007`. The system SH
 - **THEN** the system rejects the command with `E-WEB-007`
 - **AND** the system writes a security event of kind `csrf_rejected`
 
+#### Scenario: Adapter route without a token
+- **GIVEN** the active `ExportClient` account `plc-m12` and the live machine `M12`
+- **WHEN** `plc-m12` sends a valid status report without a CSRF token
+- **THEN** the system stores the link state of `M12`
+- **AND** the system writes no `csrf_rejected` event
+
+#### Scenario: Path with a dot segment
+- **GIVEN** the Administrator `akowal` with an open session
+- **WHEN** a client sends `POST /adapter/v1/../users/mhoffman/deactivate` or one of its percent-encoded forms without a CSRF token
+- **THEN** no handler runs
+- **AND** `mhoffman` stays active
+
+#### Scenario: Load form without a token
+- **GIVEN** the Operator `mhoffman` with an open session and the approved version 3 of `R-100`
+- **WHEN** `mhoffman` sends `POST /recipes/R-100/versions/3/load` without a CSRF token
+- **THEN** the server rejects the request with `E-WEB-007`
+- **AND** the system stores no load request
+
 ### Requirement: Origin check for mutating requests
-A mutating request is a request with any method except `GET`, `HEAD`, and `OPTIONS`. The system SHALL reject a mutating request that has no `Origin` header matching the site and no `Sec-Fetch-Site` value of `same-origin`. An `Origin` header matches the site when it equals `https://` followed by the `Host` header. A rejected request SHALL get `E-WEB-007` and SHALL write a security event of kind `csrf_rejected` (R38).
+A mutating request is a request with any method except `GET`, `HEAD`, and `OPTIONS`. The system SHALL reject a mutating request that has no `Origin` header matching the site and no `Sec-Fetch-Site` value of `same-origin`. An `Origin` header matches the site when it equals `https://` followed by the `Host` header. A rejected request SHALL get `E-WEB-007` and SHALL write a security event of kind `csrf_rejected`. Only the `Adapter` routes SHALL skip the check (R38, A55).
 
 #### Scenario: Request from another site
 - **GIVEN** the Operator `mhoffman` with an open session
@@ -445,6 +493,16 @@ A mutating request is a request with any method except `GET`, `HEAD`, and `OPTIO
 - **GIVEN** the Administrator `akowal` with an open session and a valid CSRF token
 - **WHEN** `akowal` sends `POST /users/mhoffman/deactivate` with `Host: recipes.plant.local` and `Origin: https://recipes.plant.local`
 - **THEN** the server accepts the request
+
+#### Scenario: Adapter client without browser headers
+- **GIVEN** the active `ExportClient` account `plc-m12` and a `pending` request of `M12`
+- **WHEN** `plc-m12` claims the request without `Origin` and without `Sec-Fetch-Site`
+- **THEN** the server accepts the request
+
+#### Scenario: Path next to the adapter prefix
+- **GIVEN** the Operator `mhoffman` with an open session and a valid CSRF token
+- **WHEN** `mhoffman` sends `POST /adapter/v1x/reports` without `Origin` and without `Sec-Fetch-Site`
+- **THEN** the server rejects the request with `E-WEB-007`
 
 ### Requirement: Plain HTTP origin in a dev build
 With `session.secure=false` in a `dev` build, the system SHALL also accept an `Origin` header that equals `http://` followed by the `Host` header (R38, ADR-0220).
@@ -485,7 +543,7 @@ The server SHALL read `X-Forwarded-For` and `X-Forwarded-Proto` only from an add
 - **AND** the system inserts no login attempt row
 
 ### Requirement: Request body limits
-The server SHALL accept an HTML form body of at most 256 KiB. The four routes that carry a parameter value SHALL accept at most `http.body_limit.value` (16 MiB). The route `POST .../translations/{lang}` SHALL accept at most 64 KiB. A larger request SHALL get `E-WEB-003` (R30, R38, ADR-0211).
+The server SHALL accept an HTML form body of at most 256 KiB. The four routes that carry a parameter value SHALL accept at most `http.body_limit.value` (16 MiB). The route `POST .../translations/{lang}` SHALL accept at most 64 KiB. An adapter route under `/adapter/v1/` SHALL accept a JSON body of at most `http.body_limit.adapter` (64 KiB). A larger request SHALL get `E-WEB-003` (R30, R38, A55, ADR-0211).
 
 #### Scenario: Form above the limit
 - **GIVEN** the recipe `R-100` and a ProcessEngineer with an open session
@@ -498,6 +556,12 @@ The server SHALL accept an HTML form body of at most 256 KiB. The four routes th
 - **WHEN** the ProcessEngineer sends a `SetParameterValue` form with a body of 17 MiB
 - **THEN** the server rejects the request with `E-WEB-003`
 - **AND** the value of `PROFILE` does not change
+
+#### Scenario: Status report above the adapter limit
+- **GIVEN** the active `ExportClient` account `plc-m12` and the live machine `M12`
+- **WHEN** `plc-m12` sends `POST /adapter/v1/reports` with a body of 65 KiB
+- **THEN** the server rejects the request with `413 E-WEB-003`
+- **AND** the link state of `M12` does not change
 
 ### Requirement: Deactivation of an inactive user
 The system SHALL reject `DeactivateUser` with `E-IDN-010` for a user that is already inactive. The command SHALL change no row and SHALL write no audit entry (A9, A14).
@@ -724,7 +788,7 @@ The system SHALL run `SetUserRole` and `DeactivateUser` in one READ COMMITTED tr
 - **AND** the audit log holds one entry `UserRoleSet` for `mhoffman`
 
 ### Requirement: ExportClient permissions
-The role ExportClient SHALL hold the permission `VersionExport` and no other permission (R28, A45).
+The role ExportClient SHALL hold the permissions `VersionExport` and `MachineLinkReport` and no other permission (R28, A45, A55).
 
 #### Scenario: Export by a technical account
 - **GIVEN** the `ExportClient` account `plc-m12` and the approved version 3 of the recipe `R-100`
@@ -736,6 +800,17 @@ The role ExportClient SHALL hold the permission `VersionExport` and no other per
 - **WHEN** `plc-m12` runs `ListRecipes`
 - **THEN** the use case rejects the query with `E-WEB-002`
 - **AND** the system writes one `security_event` of kind `forbidden`
+
+#### Scenario: Status report by a technical account
+- **GIVEN** the `ExportClient` account `plc-m12` and the live machine `M12`
+- **WHEN** `plc-m12` runs `ReportMachineState` for `M12`
+- **THEN** the use case stores the link state of `M12`
+
+#### Scenario: Load request by a technical account
+- **GIVEN** the `ExportClient` account `plc-m12` and the approved version 3 of the recipe `R-100`
+- **WHEN** `plc-m12` runs `RequestRecipeLoad` for the version 3 of `R-100`
+- **THEN** the use case rejects the command with `E-WEB-002`
+- **AND** the system stores no load request
 
 ### Requirement: Permission of the recipe list query
 `ListExportableRecipes` SHALL check the permission `VersionExport` as its first statement. Administrator, ProcessEngineer, Operator, and ExportClient SHALL hold it (R28, A4).
@@ -810,7 +885,7 @@ The write of the security event `unlock` can fail after the commit of `UnlockLog
 - **THEN** the server rejects the request with `403 E-WEB-007`
 
 ### Requirement: Security event after an early end of the request
-The rule covers `Login`, `ChangeOwnPassword`, `UnlockLogin`, and the Basic check of an export route. After the first transaction of one of them commits, the system SHALL write its security event also when the request ends early. After an early end, the system SHALL NOT create the session of `Login` or write the new password of `ChangeOwnPassword`. A failed event write SHALL give one `WARN` line. A closed connection and `http.request_timeout` end a request early (R20, R35, A33).
+The rule covers `Login`, `ChangeOwnPassword`, `UnlockLogin`, and the Basic check of an export or adapter route. After the first transaction of one of them commits, the system SHALL write its security event also when the request ends early. After an early end, the system SHALL NOT create the session of `Login` or write the new password of `ChangeOwnPassword`. A failed event write SHALL give one `WARN` line. A closed connection and `http.request_timeout` end a request early (R20, R35, A33, A55).
 
 #### Scenario: Client closes the connection during the password check
 - **GIVEN** the active user `mhoffman`
@@ -836,3 +911,22 @@ The rule covers `Login`, `ChangeOwnPassword`, `UnlockLogin`, and the Basic check
 - **WHEN** a transfer client sends `GET /export/v1/machines/M1/recipes/R-100/approved` with Basic credentials of `xfer01` and a wrong password
 - **AND** the client closes the connection before the password check ends
 - **THEN** the system writes a security event of kind `login_failed`
+
+#### Scenario: Adapter Basic check with a closed connection
+- **GIVEN** the active `ExportClient` account `plc-m12`
+- **WHEN** an adapter sends `POST /adapter/v1/reports` with Basic credentials of `plc-m12` and a wrong password
+- **AND** the client closes the connection before the password check ends
+- **THEN** the system writes a security event of kind `login_failed`
+
+### Requirement: Permission of the load requests
+`RequestRecipeLoad`, `CancelRecipeLoad`, and `ReleaseRecipeLoad` SHALL check the permission `RecipeLoadRequest` as their first statement. Administrator, ProcessEngineer, and Operator SHALL hold it. ExportClient SHALL NOT hold it (R28, A55).
+
+#### Scenario: Role without the permission
+- **GIVEN** a test role without `RecipeLoadRequest`
+- **WHEN** the generated matrix test runs `RequestRecipeLoad`, `CancelRecipeLoad`, and `ReleaseRecipeLoad` with that role
+- **THEN** each use case returns `E-WEB-002` before it reads data
+
+#### Scenario: Every person role
+- **GIVEN** the roles Administrator, ProcessEngineer, and Operator
+- **WHEN** the role test reads the permissions of each role
+- **THEN** each role holds `RecipeLoadRequest`
