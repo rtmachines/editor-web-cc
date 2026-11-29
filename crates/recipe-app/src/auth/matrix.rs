@@ -30,7 +30,7 @@ const ROLES: [Role; 4] = [
 /// One row per operation of `api.md` section 3.3, in the order of `Operation::ALL`.
 ///
 /// The columns are Administrator, ProcessEngineer, Operator, and ExportClient.
-const MATRIX: [(Operation, [Access; 4]); 78] = [
+const MATRIX: [(Operation, [Access; 4]); 79] = [
     (Operation::CreateMachine, [Allowed, Allowed, Denied, Denied]),
     (Operation::RenameMachine, [Allowed, Allowed, Denied, Denied]),
     (
@@ -208,6 +208,10 @@ const MATRIX: [(Operation, [Access; 4]); 78] = [
         Operation::CancelRecipeLoad,
         [Allowed, Allowed, Allowed, Denied],
     ),
+    (
+        Operation::ReleaseRecipeLoad,
+        [Allowed, Allowed, Allowed, Denied],
+    ),
 ];
 
 /// The purposes of the form queries and the permission of each one, copied from ADR-0046 (c).
@@ -294,8 +298,8 @@ const PURPOSES: [(Operation, Operation, Permission); 16] = [
     ),
 ];
 
-/// The 35 commands that stop in read-only mode (Assumption A24, design D7, ADR-0156 (e)).
-const STOPPED_IN_READ_ONLY: [Operation; 35] = [
+/// The 36 commands that stop in read-only mode (Assumption A24, design D7, ADR-0156 (e)).
+const STOPPED_IN_READ_ONLY: [Operation; 36] = [
     Operation::CreateMachine,
     Operation::RenameMachine,
     Operation::SetMachineDataBlock,
@@ -331,6 +335,7 @@ const STOPPED_IN_READ_ONLY: [Operation; 35] = [
     Operation::UnlockLogin,
     Operation::RequestRecipeLoad,
     Operation::CancelRecipeLoad,
+    Operation::ReleaseRecipeLoad,
 ];
 
 /// The commands that still run in read-only mode.

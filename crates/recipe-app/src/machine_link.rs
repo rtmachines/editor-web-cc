@@ -1,8 +1,8 @@
 //! Use cases of the adapter link (ADR-0227, design D5 to D10 of the change `machine-link`).
 //!
 //! The query `GetMachineLink`, the adapter report `ReportMachineState`, and the commands
-//! `RequestRecipeLoad` and `CancelRecipeLoad` are here. The other commands of the link join this module in
-//! later tasks.
+//! `RequestRecipeLoad`, `CancelRecipeLoad`, and `ReleaseRecipeLoad` are here. The other commands of
+//! the link join this module in later tasks.
 
 mod cancel;
 #[cfg(test)]
@@ -10,6 +10,9 @@ mod cancel_tests;
 mod get;
 #[cfg(test)]
 mod get_tests;
+mod release;
+#[cfg(test)]
+mod release_tests;
 mod report;
 #[cfg(test)]
 mod report_tests;
@@ -26,6 +29,7 @@ pub use cancel::{CancelRecipeLoad, CancelRecipeLoadInput, CancelRecipeLoadOutput
 pub use get::{
     EffectiveLoadRequest, GetMachineLink, GetMachineLinkInput, LoadedComparison, MachineLinkStatus,
 };
+pub use release::{ReleaseRecipeLoad, ReleaseRecipeLoadInput, ReleaseRecipeLoadOutput};
 pub use report::{ReportMachineState, ReportMachineStateInput};
 pub use request::{RequestPolicy, RequestRecipeLoad, RequestRecipeLoadInput};
 pub use request_check::{Loadability, RequestCheck, VersionCheck};

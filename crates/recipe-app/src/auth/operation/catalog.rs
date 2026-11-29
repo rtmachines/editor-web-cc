@@ -11,7 +11,7 @@ use super::Requirement;
 
 /// Define the enum `Operation` and its accessors from one table.
 ///
-/// The macro solves one problem: three exhaustive matches of 78 arms must not drift apart.
+/// The macro solves one problem: three exhaustive matches of 79 arms must not drift apart.
 macro_rules! operation_catalog {
     (
         count: $count:literal;
@@ -37,7 +37,7 @@ macro_rules! operation_catalog {
         }
 
         impl Operation {
-            /// Every operation: 41 commands and 37 queries.
+            /// Every operation: 42 commands and 37 queries.
             pub const ALL: [Self; $count] = [$(Self::$variant),+];
 
             /// Return the name of the use case.
@@ -72,7 +72,7 @@ macro_rules! operation_catalog {
 }
 
 operation_catalog! {
-    count: 78;
+    count: 79;
     /// Command `CreateMachine`.
     CreateMachine => { name: "CreateMachine", command: true, requires: Requirement::Permission(Permission::MachineManage) },
     /// Command `RenameMachine`.
@@ -229,4 +229,6 @@ operation_catalog! {
     RequestRecipeLoad => { name: "RequestRecipeLoad", command: true, requires: Requirement::Permission(Permission::RecipeLoadRequest) },
     /// Command `CancelRecipeLoad`.
     CancelRecipeLoad => { name: "CancelRecipeLoad", command: true, requires: Requirement::Permission(Permission::RecipeLoadRequest) },
+    /// Command `ReleaseRecipeLoad`.
+    ReleaseRecipeLoad => { name: "ReleaseRecipeLoad", command: true, requires: Requirement::Permission(Permission::RecipeLoadRequest) },
 }

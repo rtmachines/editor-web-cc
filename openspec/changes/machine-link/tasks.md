@@ -339,7 +339,7 @@ Marks: `[opus]` is new normative text (Opus). `[sonnet]` is a Sonnet task. `[mec
   - Red test: a repeated cancel with no audit entry, and a request of another machine.
   - Red test: the command result holds the active request of the machine after the change (D10).
   - Check: `cargo test -p recipe-app --all-features --locked cancel_recipe_load`.
-- [ ] 6.7 (recipe-app) [sonnet] Implement `ReleaseRecipeLoad` with the rules of D7.
+- [x] 6.7 (recipe-app) [sonnet] Implement `ReleaseRecipeLoad` with the rules of D7.
   - Red test: a release of an `unknown` request, a release before the result deadline, a repeated release, and a request of another machine.
   - Red test: the `RecipeLoadReleased` entry holds the full `claimed` row and the full `released` row with the release time and the actor.
   - Red test: a release, a lost answer, a late result, and a repeated release with a newer `pending` request give success and no entry.
