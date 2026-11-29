@@ -1,18 +1,25 @@
 //! Tests of the conflict of the insert of `RequestRecipeLoad` (task 6.5 of `machine-link`, design D7).
 //!
 //! A parallel request with the same id for another machine commits after the re-read of the id
-//! and before the insert. These tests model it: the store inserts a row of that id when the write
-//! transaction opens, and the transaction does not see it in its read of the id.
+//! and before the insert. These tests model it: the transaction does not see the row of that id in
+//! its read of the id, and the insert answers with that row, as `ON CONFLICT (id) DO NOTHING` does.
+//! The row never enters the store. A stored `pending` rival would be a second active request of
+//! the machine, which the partial unique index of PostgreSQL forbids, and the memory store would
+//! then pick the active request to expire in the order of a `HashMap`.
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use async_trait::async_trait;
 use recipe_domain::audit::AuditEntry;
 use recipe_domain::error_codes::ErrorCode;
-use recipe_domain::identity::Role;
+use recipe_domain::identity::{Role, UserId};
 use recipe_domain::machine_link::{
     EffectiveLoadRequestState, LoadRequestId, LoadRequestState, MachineState,
 };
+use recipe_domain::plant::MachineId;
+use recipe_domain::recipe::RecipeId;
+use recipe_domain::timestamp::Timestamp;
 
 use super::request_rules_tests::{advance, report_state, rows, run};
 use super::request_tests::{input, pending, use_case, world};
@@ -21,13 +28,14 @@ use crate::error::StorageError;
 use crate::memory::MemoryStore;
 use crate::memory::fixtures::{Fixture, actor, meta};
 use crate::ports::{
-    AttemptRepository, AuditReads, AuditWritten, DiffReads, DraftRepository, Isolation,
-    LoadRequestRepository, LoadRequestRow, MachineLinkReads, MachineLinkView, NonEmpty,
-    PlantRepository, PlcConnections, RecipeReads, RecipeRepository, SessionRepository,
-    SettingRepository, Transaction, TypeCatalog, UnitLookup, UnitOfWork, UserRepository,
+    AttemptRepository, AuditReads, AuditWritten, DiffReads, DraftRepository, InsertedLoad,
+    Isolation, LinkStateRow, LoadRequestRepository, LoadRequestRow, LoadResultBody, Locked,
+    MachineLinkReads, MachineLinkView, NewLoadRequest, NonEmpty, PlantRepository, PlcConnections,
+    RecipeReads, RecipeRepository, RowImage, SessionRepository, SettingRepository, StoredOutcome,
+    Transaction, TypeCatalog, UnitLookup, UnitOfWork, UserRepository,
 };
 
-/// A unit of work that inserts `conflicting` when a `ReadCommitted` transaction opens.
+/// A unit of work whose write transaction meets `conflicting` at the insert.
 struct ConflictStore {
     inner: MemoryStore,
     conflicting: LoadRequestRow,
@@ -36,13 +44,11 @@ struct ConflictStore {
 #[async_trait]
 impl UnitOfWork for ConflictStore {
     async fn begin(&self, isolation: Isolation) -> Result<Box<dyn Transaction>, StorageError> {
-        if isolation == Isolation::ReadCommitted {
-            self.inner.seed_load_request(&self.conflicting);
-        }
         let inner = self.inner.begin(isolation).await?;
         Ok(Box::new(BlindTransaction {
             inner,
             reads: BlindReads,
+            conflicting: self.conflicting.clone(),
         }))
     }
 }
@@ -67,10 +73,13 @@ impl MachineLinkReads for BlindReads {
     }
 }
 
-/// A transaction that forwards every call, except the read of a load request by id.
+/// A transaction that forwards every call, except the read of a load request by id and the insert.
+///
+/// The insert answers with `conflicting`, as if a parallel transaction had committed that row.
 struct BlindTransaction {
     inner: Box<dyn Transaction>,
     reads: BlindReads,
+    conflicting: LoadRequestRow,
 }
 
 #[async_trait]
@@ -128,7 +137,7 @@ impl Transaction for BlindTransaction {
     }
 
     fn load_requests(&mut self) -> &mut dyn LoadRequestRepository {
-        self.inner.load_requests()
+        self
     }
 
     fn machine_link_reads(&mut self) -> &mut dyn MachineLinkReads {
@@ -141,6 +150,105 @@ impl Transaction for BlindTransaction {
 
     async fn finish(self: Box<Self>, written: AuditWritten) -> Result<(), StorageError> {
         self.inner.finish(written).await
+    }
+}
+
+#[async_trait]
+impl LoadRequestRepository for BlindTransaction {
+    async fn transaction_time(&mut self) -> Result<Timestamp, StorageError> {
+        self.inner.load_requests().transaction_time().await
+    }
+
+    async fn link_state(
+        &mut self,
+        machine: MachineId,
+    ) -> Result<Option<LinkStateRow>, StorageError> {
+        self.inner.load_requests().link_state(machine).await
+    }
+
+    async fn lock_recipe_key_share(&mut self, recipe: RecipeId) -> Result<bool, StorageError> {
+        self.inner
+            .load_requests()
+            .lock_recipe_key_share(recipe)
+            .await
+    }
+
+    async fn lock_active_request(
+        &mut self,
+        machine: MachineId,
+    ) -> Result<Option<Locked<LoadRequestRow>>, StorageError> {
+        self.inner
+            .load_requests()
+            .lock_active_request(machine)
+            .await
+    }
+
+    async fn lock_request(
+        &mut self,
+        id: LoadRequestId,
+    ) -> Result<Option<Locked<LoadRequestRow>>, StorageError> {
+        self.inner.load_requests().lock_request(id).await
+    }
+
+    async fn request_machine(
+        &mut self,
+        id: LoadRequestId,
+    ) -> Result<Option<MachineId>, StorageError> {
+        self.inner.load_requests().request_machine(id).await
+    }
+
+    async fn active_request(
+        &mut self,
+        machine: MachineId,
+    ) -> Result<Option<LoadRequestRow>, StorageError> {
+        self.inner.load_requests().active_request(machine).await
+    }
+
+    async fn insert_request(
+        &mut self,
+        _new: &NewLoadRequest,
+    ) -> Result<InsertedLoad, StorageError> {
+        Ok(InsertedLoad::Existing(self.conflicting.clone()))
+    }
+
+    async fn expire_request(&mut self, id: LoadRequestId) -> Result<RowImage, StorageError> {
+        self.inner.load_requests().expire_request(id).await
+    }
+
+    async fn cancel_request(&mut self, id: LoadRequestId) -> Result<RowImage, StorageError> {
+        self.inner.load_requests().cancel_request(id).await
+    }
+
+    async fn claim_request(
+        &mut self,
+        id: LoadRequestId,
+        by: UserId,
+        result_timeout: Duration,
+    ) -> Result<RowImage, StorageError> {
+        self.inner
+            .load_requests()
+            .claim_request(id, by, result_timeout)
+            .await
+    }
+
+    async fn release_request(
+        &mut self,
+        id: LoadRequestId,
+        by: UserId,
+    ) -> Result<RowImage, StorageError> {
+        self.inner.load_requests().release_request(id, by).await
+    }
+
+    async fn record_result(
+        &mut self,
+        id: LoadRequestId,
+        received: &LoadResultBody,
+        stored: &StoredOutcome,
+    ) -> Result<RowImage, StorageError> {
+        self.inner
+            .load_requests()
+            .record_result(id, received, stored)
+            .await
     }
 }
 
