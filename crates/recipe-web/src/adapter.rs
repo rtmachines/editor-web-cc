@@ -5,6 +5,8 @@ mod claim;
 mod claim_tests;
 mod reports;
 #[cfg(test)]
+mod reports_store_fault_tests;
+#[cfg(test)]
 mod reports_tests;
 mod result;
 #[cfg(test)]

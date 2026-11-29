@@ -234,9 +234,9 @@ A status report SHALL run in one transaction and SHALL sort its entries by machi
 
 #### Scenario: Store error during a report
 
-- **GIVEN** a status report for `M12` and `M13` and a write that fails at the entry of `M13`
+- **GIVEN** a status report for `M12` and `M13` and a write that fails at the entry of `M13` with an unexpected database error
 - **WHEN** `plc-m12` sends the report
-- **THEN** the system returns `503` as the JSON error body
+- **THEN** the system returns `500` and the JSON error body with the code `E-DB-008`
 - **AND** the stored link state of `M12` does not change
 
 ### Requirement: Pending load request in the report answer
