@@ -661,7 +661,7 @@ Each item gives the new rule of one ADR that this ADR amends.
   - The two examples of item (n) are `{ "code": "E-LNK-009", "message": "…", "request_id": "01J…", "path": "$" }` and `{ "code": "E-LNK-009", "message": "…", "request_id": "01J…", "path": "$.machines[0].state" }`.
   - Every layer of item (l) answers this body, also the timeout and the A24 gate. Only the backstop panic layer keeps its `text/plain` answer (ADR-0057 (d), (e)).
   - The answer has `Content-Type: application/json` and no `HX-*` header, as points (a) and (c) state for `/export/v1/`.
-  - The text `404` of point (g) for an unknown path stays outside this rule, as on every other path.
+  - The text `404` of point (g) for an unknown path or an unlisted method stays outside this rule, as on every other path.
   - Point (b): the adapter routes read no cookie. `message` therefore uses the default language `pl` (R10).
   - This also amends `api.md` §8 and the web-ui requirement "Language cookie value".
 - (ca) ADR-0055 (a): the navigation guard also runs on every path under `/adapter/v1/`.
