@@ -22,6 +22,7 @@ mod actions;
 mod compare;
 mod form;
 mod list;
+mod load;
 mod load_form;
 mod outdated;
 pub(crate) mod page;
@@ -52,7 +53,7 @@ pub(crate) fn path_version(
 /// Return the route rows of the version pages.
 ///
 /// The rows are `/recipes/{ref}/versions`, `/recipes/{ref}/versions/new`, the version page, the
-/// command that creates a version, the rebind, and the rows of [`lifecycle_rows`] (`api.md`
+/// command that creates a version, the rebind, the load request, and the rows of [`lifecycle_rows`] (`api.md`
 /// section 2.5).
 pub(crate) fn rows() -> Vec<RouteEntry> {
     let mut rows = vec![
@@ -85,6 +86,12 @@ pub(crate) fn rows() -> Vec<RouteEntry> {
             "/recipes/{ref}/versions/{n}/rebind",
             Operation::RebindTypeRevision,
             post(rebind::rebind),
+        ),
+        operation_row(
+            Method::POST,
+            "/recipes/{ref}/versions/{n}/load",
+            Operation::RequestRecipeLoad,
+            post(load::load),
         ),
     ];
     rows.extend(lifecycle_rows());
@@ -167,6 +174,8 @@ mod layout_tests;
 mod list_tests;
 #[cfg(test)]
 mod load_form_tests;
+#[cfg(test)]
+mod load_route_tests;
 #[cfg(test)]
 mod outdated_tests;
 #[cfg(test)]

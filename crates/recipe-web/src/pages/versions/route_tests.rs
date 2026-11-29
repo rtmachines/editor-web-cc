@@ -54,6 +54,7 @@ pub(crate) fn route_rows() -> Vec<(Endpoint, [Want; 6])> {
         ),
         retire_row(),
         discard_row(),
+        load_row(),
         compare_row(),
     ]
 }
@@ -97,6 +98,31 @@ fn discard_row() -> (Endpoint, [Want; 6]) {
     (
         endpoint(Method::POST, path, "row_version=1"),
         [Login, discarded, discarded, Forbidden, Password, Login],
+    )
+}
+
+/// Return the matrix row of the load request of the draft 3 of `R-100` (task 7.17).
+///
+/// Every role with a session holds `RecipeLoadRequest`. Version 3 is the live draft, so the
+/// command gives `E-LNK-014` (rule 3 of ADR-0227 (ap)). `load_route_tests` covers the success.
+fn load_row() -> (Endpoint, [Want; 6]) {
+    use Want::{Conflict, Login, Password};
+    let not_approved = Conflict("E-LNK-014");
+    let path = "/recipes/{ref}/versions/{n}/load";
+    (
+        endpoint(
+            Method::POST,
+            path,
+            "load_request_id=73570000-0000-0000-0000-0000000000a1",
+        ),
+        [
+            Login,
+            not_approved,
+            not_approved,
+            not_approved,
+            Password,
+            Login,
+        ],
     )
 }
 

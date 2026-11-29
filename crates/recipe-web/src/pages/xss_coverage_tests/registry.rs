@@ -506,6 +506,13 @@ pub(super) const TABLE: &[Entry] = &[
     ),
     ("pages/versions/form.rs", "CreateFields", "csrf_token", CSRF),
     (
+        "pages/versions/load.rs",
+        "LoadFields",
+        "load_request_id",
+        RECIPE_REFUSED,
+    ),
+    ("pages/versions/load.rs", "LoadFields", "csrf_token", CSRF),
+    (
         "pages/versions/page.rs",
         "VersionQuery",
         "unit",

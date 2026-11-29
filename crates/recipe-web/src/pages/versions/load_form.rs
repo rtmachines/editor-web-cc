@@ -2,16 +2,16 @@
 //!
 //! The part solves one problem: the version page must offer a load only where the command can
 //! succeed, and it must say why a `Utf8` machine gets none. The route `POST
-//! /recipes/{ref}/versions/{n}/load` is task 7.17. This module only builds the part that the
-//! page renders.
+//! /recipes/{ref}/versions/{n}/load` (module `load`) answers with the same part, with the
+//! fragment of its request before a fresh form.
 
 use recipe_app::auth::Operation;
 use recipe_app::identity::new_request_id;
 use recipe_app::recipe::VersionView;
 use recipe_domain::export::{ExportStatus, v1_loadable_of};
 use recipe_domain::machine_link::LoadRequestId;
-use recipe_domain::plant::StringEncoding;
-use recipe_domain::recipe::VersionState;
+use recipe_domain::plant::{MachineCode, StringEncoding};
+use recipe_domain::recipe::{ReferenceNumber, VersionState};
 
 use crate::error::WebError;
 use crate::pages::request::PageRequest;
@@ -27,6 +27,55 @@ pub(crate) struct LoadForm {
     pub(crate) load_request_id: LoadRequestId,
     /// The text of the button, which names the machine code.
     pub(crate) button: String,
+    /// The request that the route just stored or found, shown before the form. `None` on a page.
+    pub(crate) requested: Option<Box<RequestedLoad>>,
+}
+
+/// The badge of a load request, the numbers of its version, and the link to the machine page.
+///
+/// The type solves one problem: the answer of the load route must name the state of the request
+/// and link to the machine page (ADR-0227 (bk), `design-system.md` section 10.15). The type
+/// holds only text, so the template needs no bundle lookup and no state rule.
+pub(crate) struct RequestedLoad {
+    /// The class of the badge of the state.
+    pub(crate) class: &'static str,
+    /// The name of the icon of the state.
+    pub(crate) icon: &'static str,
+    /// The word of the state in the language of the page.
+    pub(crate) word: String,
+    /// The reference number of the recipe.
+    pub(crate) reference: String,
+    /// The number of the version.
+    pub(crate) version: String,
+    /// The address of the machine page.
+    pub(crate) machine_href: String,
+    /// The text of the link to the machine page.
+    pub(crate) machine_text: String,
+}
+
+impl LoadForm {
+    /// Build the load form of version `number` of the recipe `reference` on the machine `code`.
+    ///
+    /// The form gets a new `load_request_id`, so one render stands for one request (ADR-0227 (bk)).
+    ///
+    /// # Errors
+    ///
+    /// Returns `E-WEB-004` when the request has no session. Returns `E-WEB-011` when the system
+    /// gives no random bytes for the `load_request_id`.
+    pub(crate) fn fresh(
+        t: Texts<'_>,
+        request: &PageRequest,
+        (reference, number): (&ReferenceNumber, u32),
+        code: MachineCode,
+    ) -> Result<Self, WebError> {
+        Ok(Self {
+            action: format!("/recipes/{reference}/versions/{number}/load"),
+            csrf_token: request.csrf_token(),
+            load_request_id: LoadRequestId::from(*new_request_id()?.as_uuid()),
+            button: t.with_arg("version-load-button", "machine", code),
+            requested: None,
+        })
+    }
 }
 
 /// What stands in the element `#version-load`.
@@ -74,12 +123,11 @@ pub(crate) fn load_part(
     if !v1_loadable_of(ExportStatus::Approved, has_rule_fault, encoding) {
         return Ok(None);
     }
-    let reference = view.recipe.reference();
-    let number = view.detail.number;
-    Ok(Some(LoadPart::Form(LoadForm {
-        action: format!("/recipes/{reference}/versions/{number}/load"),
-        csrf_token: request.csrf_token(),
-        load_request_id: LoadRequestId::from(*new_request_id()?.as_uuid()),
-        button: t.with_arg("version-load-button", "machine", machine.code()),
-    })))
+    let form = LoadForm::fresh(
+        t,
+        request,
+        (view.recipe.reference(), view.detail.number),
+        machine.code(),
+    )?;
+    Ok(Some(LoadPart::Form(form)))
 }

@@ -286,6 +286,7 @@ const RECIPES: &str = "/recipes";
 const RENAME: &str = "/recipes/{ref}/rename";
 const VERSIONS: &str = "/recipes/{ref}/versions";
 const REBIND: &str = "/recipes/{ref}/versions/{n}/rebind";
+const LOAD: &str = "/recipes/{ref}/versions/{n}/load";
 const ADD: &str = "/recipes/{ref}/versions/{n}/parameters";
 const DEFINITION: &str = "/recipes/{ref}/versions/{n}/parameters/{key}/definition";
 const VALUE: &str = "/recipes/{ref}/versions/{n}/parameters/{key}/value";
@@ -385,6 +386,7 @@ fn command_cases() -> Vec<Case> {
         (REBIND, "from_type_id", web, ""),
         (REBIND, "to_type_id", web, ""),
         (REBIND, ZONES_VALUE, Fate::Refused("E-RCP-005"), ""),
+        (LOAD, "load_request_id", web, ""),
     ]
 }
 
