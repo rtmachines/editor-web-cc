@@ -14,6 +14,7 @@ use super::tests::{
     Fixture, PASSWORD, assert_no_trace_of_success, credentials, meta, reset_password, user_id,
 };
 use crate::error::StorageError;
+use crate::identity::BasicPool;
 use crate::identity::fixtures::{DRAIN_WAIT, HeldSink, LogCapture, poll_once_then_drop};
 use crate::memory::{Fault, MemoryStore};
 use crate::ports::{AttemptId, AttemptKey, AttemptOutcome, BasicConfirmation, LoginAttemptStore};
@@ -75,6 +76,7 @@ async fn drop_the_request_during_the_t2_refusal_write(fixture: &Fixture) {
     {
         let mut request = std::pin::pin!(authenticate_basic(
             &context,
+            BasicPool::Export,
             credentials("anna", PASSWORD),
             &request_meta
         ));
@@ -156,6 +158,7 @@ async fn a_basic_drop_during_the_t2_await_ends_the_task_with_no_write_and_return
     {
         let mut request = std::pin::pin!(authenticate_basic(
             &context,
+            BasicPool::Export,
             credentials("anna", PASSWORD),
             &request_meta
         ));

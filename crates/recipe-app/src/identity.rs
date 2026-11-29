@@ -35,7 +35,7 @@ mod unlock_login;
 pub use activate_user::ActivateUser;
 pub use authenticate::{Authenticated, authenticate};
 pub use authenticate_basic::{BasicCredentials, BasicPrincipal, authenticate_basic};
-pub use basic_permit::BasicPermit;
+pub use basic_permit::{BasicPermit, BasicPool};
 pub use bootstrap::{BootstrapOutcome, bootstrap_administrator};
 pub use change_own_password::{ChangeOwnPassword, ChangeOwnPasswordInput};
 pub use context::IdentityContext;

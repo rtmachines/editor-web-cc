@@ -309,7 +309,7 @@ Marks: `[opus]` is new normative text (Opus). `[sonnet]` is a Sonnet task. `[mec
 
 ## 6. Use cases (recipe-app)
 
-- [ ] 6.1 (recipe-app, docs/architecture) [sonnet] Write the new split of `argon2.permits` into `reliability.md` §7.11 first. Then give the Basic check a permit pool argument.
+- [x] 6.1 (recipe-app, docs/architecture) [sonnet] Write the new split of `argon2.permits` into `reliability.md` §7.11 first. Then give the Basic check a permit pool argument.
   - The adapter routes use `adapter.basic_permits`, and `argon2.permits` keeps 2 for the UI logins (D3). The hasher test reads the cell of §7.11.
   - Red test: a barrier holds the first hash of the adapter pool. A second check of the adapter pool then gives `Timeout`, and a check of the export pool and two UI logins get their permits.
   - Red test: after the barrier opens, each pool gives its permit back.

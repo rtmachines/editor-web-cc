@@ -6,7 +6,7 @@
 //! The new password passes the Basic check and the old password fails it.
 
 use recipe_app::error::AppError;
-use recipe_app::identity::{BasicCredentials, ResetPassword, authenticate_basic};
+use recipe_app::identity::{BasicCredentials, BasicPool, ResetPassword, authenticate_basic};
 use recipe_domain::error_codes::ErrorCode;
 use recipe_domain::identity::{IdentityError, Login, Password, Role, TypedLogin};
 
@@ -52,8 +52,15 @@ impl App {
     async fn assert_user_is_reset(&mut self, new_password: &str) {
         let ctx = self.identity();
 
-        let new = authenticate_basic(&ctx, credentials(new_password), &self.meta).await;
-        let old = authenticate_basic(&ctx, credentials(PASSWORD), &self.meta).await;
+        let new = authenticate_basic(
+            &ctx,
+            BasicPool::Export,
+            credentials(new_password),
+            &self.meta,
+        )
+        .await;
+        let old =
+            authenticate_basic(&ctx, BasicPool::Export, credentials(PASSWORD), &self.meta).await;
 
         let principal = new.unwrap();
         assert_eq!(principal.user.role(), Role::ExportClient);

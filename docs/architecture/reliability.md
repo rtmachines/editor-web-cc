@@ -1138,7 +1138,7 @@ This table is the single source for every numeric setting. A key of the first co
 | `login.attempt_cleanup_interval` | 10 min | 2.4, data-model.md 3.7 |
 | `login_attempt.purge_batch` | 5 000 rows per statement of the job `cleanup` | 2.4, data-model.md 3.7, data-model.md 6 |
 | `argon2.m_cost` / `t_cost` / `p_cost` | 19 MiB / 2 / 1 | api.md 7.4 |
-| `argon2.permits` / `argon2.acquire_timeout` | 4 / 2 s | 7.4, 7.5, api.md 7.4, data-model.md 6 |
+| `argon2.permits` / `argon2.acquire_timeout` | 4 / 2 s. `export.basic_permits` and `adapter.basic_permits` take at most 1 permit each. The UI logins therefore keep 2 permits (ADR-0227 (i)) | 7.4, 7.5, api.md 7.4, data-model.md 6 |
 | `identity.detached_tasks` | 8, two times `argon2.permits`. The count of open detached tasks of `Login`, `ChangeOwnPassword`, `UnlockLogin`, and the Basic check. A slot wait uses `argon2.acquire_timeout` (ADR-0172 (u) to (w)) | 1.1, 2.4, 7.3, domain-model.md 5 |
 | `password.min` / `password.max` | 12 / 128 characters, breached-password list | api.md 7.4 |
 | `security.login_hmac_key_file` | `/run/secrets/login_hmac_key`. 32 bytes. HMAC-SHA256 key of `security_event.login_hmac` | 7.1, 7.12, data-model.md 3.8 |

@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use recipe_domain::identity::{KeyRing, breached_password_count};
 
-use super::basic_permit::BasicGate;
+use super::basic_permit::{BasicGate, BasicPool};
 use super::detached::DetachedTasks;
 use super::{HashGate, HashPermit, IdentitySettings};
 use crate::context::AppContext;
@@ -27,7 +27,9 @@ pub struct IdentityContext {
     /// The gate in front of every Argon2 call.
     pub(crate) gate: HashGate,
     /// The gate in front of the Basic checks of the export routes (`export.basic_permits`).
-    pub(crate) basic_gate: BasicGate,
+    pub(crate) export_gate: BasicGate,
+    /// The gate in front of the Basic checks of the adapter routes (`adapter.basic_permits`).
+    pub(crate) adapter_gate: BasicGate,
     /// The detached tasks of the security steps (`identity.detached_tasks`, ADR-0172).
     pub(crate) detached: DetachedTasks,
     /// The key ring of the login HMAC in security events.
@@ -51,8 +53,12 @@ impl IdentityContext {
         settings: IdentitySettings,
     ) -> Self {
         let _loaded = breached_password_count();
-        let basic_gate = BasicGate::new(
+        let export_gate = BasicGate::new(
             settings.export_basic_permits,
+            settings.argon2_acquire_timeout,
+        );
+        let adapter_gate = BasicGate::new(
+            settings.adapter_basic_permits,
             settings.argon2_acquire_timeout,
         );
         let detached = DetachedTasks::new(settings.detached_tasks, settings.argon2_acquire_timeout);
@@ -61,7 +67,8 @@ impl IdentityContext {
             attempts,
             sessions,
             gate,
-            basic_gate,
+            export_gate,
+            adapter_gate,
             detached,
             login_keys,
             settings,
@@ -86,19 +93,24 @@ impl IdentityContext {
         &self.gate
     }
 
-    /// Take the Basic permit, then the Argon2 permit (design D2 step 1).
+    /// Take the Basic permit of `pool`, then the Argon2 permit (design D2 step 1, D3).
     ///
-    /// At most `export.basic_permits` Basic checks wait for or hold an Argon2 permit at one time,
-    /// so the UI logins keep the other permits of `argon2.permits` (ADR-0109 (n)). Each wait is at
-    /// most `argon2.acquire_timeout`. The returned permit owns the Basic permit too. Both go back
+    /// At most `export.basic_permits` checks of the pool `Export` and at most
+    /// `adapter.basic_permits` checks of the pool `Adapter` wait for or hold an Argon2 permit at
+    /// one time, so the UI logins keep the other permits of `argon2.permits` (ADR-0109 (n),
+    /// ADR-0227 (i)). Each wait is at most `argon2.acquire_timeout`. The returned permit owns the Basic permit too. Both go back
     /// together when the hash ends, also when the caller drops its future first.
     ///
     /// # Errors
     ///
     /// Returns `AppError::Timeout` with the stage `Argon2Permit` (`E-WEB-009`) when a wait
     /// exceeds the limit. The call then holds no permit.
-    pub async fn acquire_basic(&self) -> Result<HashPermit, AppError> {
-        let basic = self.basic_gate.acquire().await?;
+    pub async fn acquire_basic(&self, pool: BasicPool) -> Result<HashPermit, AppError> {
+        let gate = match pool {
+            BasicPool::Export => &self.export_gate,
+            BasicPool::Adapter => &self.adapter_gate,
+        };
+        let basic = gate.acquire().await?;
         let hash = self.gate.acquire().await?;
         Ok(hash.holding(basic))
     }

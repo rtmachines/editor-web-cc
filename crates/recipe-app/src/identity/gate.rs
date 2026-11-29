@@ -81,7 +81,8 @@ impl HashGate {
 ///
 /// A Basic check also hands its [`BasicPermit`] to this permit. The Basic permit then travels with
 /// the Argon2 permit into the blocking task. A Basic check that the client abandons therefore
-/// cannot free its Basic permit while its hash still holds an Argon2 permit (ADR-0109 (n)).
+/// cannot free its Basic permit while its hash still holds an Argon2 permit (ADR-0109 (n),
+/// ADR-0227 (i)).
 pub struct HashPermit {
     permit: OwnedSemaphorePermit,
     basic: Option<BasicPermit>,

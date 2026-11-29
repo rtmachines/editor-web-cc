@@ -11,7 +11,7 @@ use axum::http::{Extensions, HeaderMap};
 use axum::middleware::Next;
 use axum::response::Response;
 use recipe_app::auth::{CurrentUser, RequestMeta};
-use recipe_app::identity::{BasicPrincipal, authenticate_basic};
+use recipe_app::identity::{BasicPool, BasicPrincipal, authenticate_basic};
 use recipe_domain::audit::UserAgent;
 
 use crate::basic_header::parse_basic;
@@ -74,7 +74,8 @@ pub(crate) async fn basic_layer(
 ) -> Result<Response, WebError> {
     let meta = basic_meta(request.extensions(), request.headers())?;
     let credentials = parse_basic(request.headers())?;
-    let principal = authenticate_basic(state.identity(), credentials, &meta).await?;
+    let principal =
+        authenticate_basic(state.identity(), BasicPool::Export, credentials, &meta).await?;
     request.extensions_mut().insert(principal);
     Ok(next.run(request).await)
 }
