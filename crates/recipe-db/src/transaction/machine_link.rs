@@ -55,6 +55,14 @@ impl LoadRequestRepository for PgTransaction {
         requests::lock_one(&mut self.tx, id).await
     }
 
+    async fn lock_machine_request(
+        &mut self,
+        machine: MachineId,
+        id: LoadRequestId,
+    ) -> Result<Option<Locked<LoadRequestRow>>, StorageError> {
+        requests::lock_machine_one(&mut self.tx, machine, id).await
+    }
+
     async fn request_machine(
         &mut self,
         id: LoadRequestId,

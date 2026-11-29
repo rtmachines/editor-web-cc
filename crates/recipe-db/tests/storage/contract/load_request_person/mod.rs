@@ -1,7 +1,7 @@
 //! Contract cases of the person commands of the load request store, task 5.5 of `machine-link`
 //! (ADR-0227, design D6 and D7).
 //!
-//! The methods are `lock_request`, `active_request`, `cancel_request`, and `release_request`. Each
+//! The methods are `lock_request`, `lock_machine_request`, `active_request`, `cancel_request`, and `release_request`. Each
 //! case runs on `MemoryStore` and on `Database` with the same assertions. The cases in
 //! `postgres_only` check the row locks, the audit rollback, and the races, and run on `Database` only.
 
@@ -56,6 +56,30 @@ contract_case!(
     lock_request_gives_the_row_in_any_state_with_its_image,
     load_request_store_person_lock_request_gives_the_row_memory,
     load_request_store_person_lock_request_gives_the_row_postgres
+);
+
+async fn lock_machine_request_gives_no_row_for_the_request_of_another_machine(h: &dyn Harness) {
+    let (world_a, _) = pending_request(h, 1).await;
+    let (world_b, request_b) = pending_request(h, 2).await;
+    let mut tx = begin(h).await;
+
+    let under_a = tx
+        .load_requests()
+        .lock_machine_request(world_a.machine, request_b.id)
+        .await;
+    let under_b = tx
+        .load_requests()
+        .lock_machine_request(world_b.machine, request_b.id)
+        .await;
+
+    assert_eq!(under_a.unwrap(), None);
+    assert_eq!(under_b.unwrap().map(|locked| locked.state), Some(request_b));
+}
+
+contract_case!(
+    lock_machine_request_gives_no_row_for_the_request_of_another_machine,
+    load_request_store_person_lock_machine_request_other_machine_memory,
+    load_request_store_person_lock_machine_request_other_machine_postgres
 );
 
 async fn active_request_gives_the_pending_row_and_none_after_a_cancel(h: &dyn Harness) {

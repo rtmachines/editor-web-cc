@@ -93,10 +93,12 @@ impl ReleaseRecipeLoad {
                 .await?,
             input.code,
         )?;
-        let locked = tx.load_requests().lock_request(input.request_id).await?;
-        // Rule 1: a request of another machine looks like a request that does not exist.
-        let Some(Locked { state: row, before }) =
-            locked.filter(|locked| locked.state.machine == machine.id())
+        // Rule 1: a request of another machine looks like a request that does not exist. The
+        // statement locks no row of another machine.
+        let Some(Locked { state: row, before }) = tx
+            .load_requests()
+            .lock_machine_request(machine.id(), input.request_id)
+            .await?
         else {
             return Err(request_not_found(input.request_id));
         };

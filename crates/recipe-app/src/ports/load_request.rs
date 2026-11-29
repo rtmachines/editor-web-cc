@@ -188,6 +188,16 @@ pub trait LoadRequestRepository: Send {
         id: LoadRequestId,
     ) -> Result<Option<Locked<LoadRequestRow>>, StorageError>;
 
+    /// Take `load_request FOR UPDATE` for one request of `machine`, in any stored state.
+    ///
+    /// An unknown id and the id of a request of another machine both give `None`, and the other
+    /// row stays unlocked (`CancelRecipeLoad`, `ReleaseRecipeLoad`, rule 1).
+    async fn lock_machine_request(
+        &mut self,
+        machine: MachineId,
+        id: LoadRequestId,
+    ) -> Result<Option<Locked<LoadRequestRow>>, StorageError>;
+
     /// Read `machine_id` of a request without a lock (`ClaimLoadRequest`, before the machine lock).
     ///
     /// The column never changes (I26), so the read needs no lock.

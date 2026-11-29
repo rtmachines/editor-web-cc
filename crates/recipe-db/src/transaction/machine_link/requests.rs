@@ -53,6 +53,15 @@ const LOCK_REQUEST: &str = concat!(
     ", to_jsonb(r) AS image FROM load_request r WHERE id = $1 FOR UPDATE"
 );
 
+/// One request of a machine by id, locked `FOR UPDATE`, in any stored state.
+///
+/// A request id of another machine finds no row, so the statement locks no row of that machine.
+const LOCK_MACHINE_REQUEST: &str = concat!(
+    "SELECT ",
+    columns!(),
+    ", to_jsonb(r) AS image FROM load_request r WHERE id = $1 AND machine_id = $2 FOR UPDATE"
+);
+
 /// The request of a machine in the stored state `pending` or `claimed`, without a lock.
 const ACTIVE: &str = concat!(
     "SELECT ",
@@ -215,6 +224,21 @@ pub(super) async fn lock_one(
 ) -> Result<Option<Locked<LoadRequestRow>>, StorageError> {
     let record = sqlx::query_as::<_, ImageRecord>(LOCK_REQUEST)
         .bind(*id.as_uuid())
+        .fetch_optional(connection)
+        .await
+        .map_err(map_error)?;
+    locked(record)
+}
+
+/// Take `load_request FOR UPDATE` for one request of a machine in any stored state.
+pub(super) async fn lock_machine_one(
+    connection: &mut PgConnection,
+    machine: MachineId,
+    id: LoadRequestId,
+) -> Result<Option<Locked<LoadRequestRow>>, StorageError> {
+    let record = sqlx::query_as::<_, ImageRecord>(LOCK_MACHINE_REQUEST)
+        .bind(*id.as_uuid())
+        .bind(*machine.as_uuid())
         .fetch_optional(connection)
         .await
         .map_err(map_error)?;

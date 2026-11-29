@@ -161,6 +161,22 @@ impl LoadRequestRepository for MemoryTransaction {
         Ok(locked(self, found))
     }
 
+    async fn lock_machine_request(
+        &mut self,
+        machine: MachineId,
+        id: LoadRequestId,
+    ) -> Result<Option<Locked<LoadRequestRow>>, StorageError> {
+        self.refuse_row_lock_for_update()?;
+        self.refresh_after_lock()?;
+        let found = self
+            .state()
+            .load_requests
+            .get(&id)
+            .filter(|row| row.machine == machine)
+            .cloned();
+        Ok(locked(self, found))
+    }
+
     async fn request_machine(
         &mut self,
         id: LoadRequestId,

@@ -203,6 +203,14 @@ impl LoadRequestRepository for RequestsStub {
         Ok(None)
     }
 
+    async fn lock_machine_request(
+        &mut self,
+        _machine: MachineId,
+        _id: LoadRequestId,
+    ) -> Result<Option<Locked<LoadRequestRow>>, StorageError> {
+        Ok(None)
+    }
+
     async fn request_machine(
         &mut self,
         _id: LoadRequestId,
@@ -294,6 +302,13 @@ async fn machine_link_ports_the_request_repository_covers_every_step_of_d7() {
             .is_some()
     );
     assert!(repository.lock_request(id).await.unwrap().is_none());
+    assert!(
+        repository
+            .lock_machine_request(machine, id)
+            .await
+            .unwrap()
+            .is_none()
+    );
     assert_eq!(repository.request_machine(id).await.unwrap(), Some(machine));
     assert!(repository.active_request(machine).await.unwrap().is_some());
     let inserted = repository.insert_request(&new_request()).await.unwrap();

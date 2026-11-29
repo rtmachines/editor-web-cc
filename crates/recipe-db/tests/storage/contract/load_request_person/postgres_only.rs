@@ -100,6 +100,30 @@ async fn postgres_only_load_request_store_person_lock_request_holds_for_update_o
 }
 
 #[tokio::test]
+async fn postgres_only_load_request_store_person_lock_machine_request_locks_no_row_of_another_machine()
+ {
+    let h = PgHarness::create().await;
+    let (world_a, _) = pending_request(&h, 1).await;
+    let (_, request_b) = pending_request(&h, 2).await;
+    let mut session = h.database.connect(Role::Migrator).await;
+    let mut tx = begin(&h).await;
+
+    let locked = tx
+        .load_requests()
+        .lock_machine_request(world_a.machine, request_b.id)
+        .await;
+
+    assert_eq!(locked.unwrap(), None);
+    for mode in MODES {
+        assert_eq!(
+            try_row_lock(&mut session, "load_request", mode, *request_b.id.as_uuid()).await,
+            None,
+            "FOR {mode}"
+        );
+    }
+}
+
+#[tokio::test]
 async fn postgres_only_load_request_store_person_active_request_takes_no_row_lock() {
     let h = PgHarness::create().await;
     let (world, stored) = pending_request(&h, 1).await;

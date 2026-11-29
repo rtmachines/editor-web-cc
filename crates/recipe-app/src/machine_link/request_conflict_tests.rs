@@ -190,6 +190,17 @@ impl LoadRequestRepository for BlindTransaction {
         self.inner.load_requests().lock_request(id).await
     }
 
+    async fn lock_machine_request(
+        &mut self,
+        machine: MachineId,
+        id: LoadRequestId,
+    ) -> Result<Option<Locked<LoadRequestRow>>, StorageError> {
+        self.inner
+            .load_requests()
+            .lock_machine_request(machine, id)
+            .await
+    }
+
     async fn request_machine(
         &mut self,
         id: LoadRequestId,
