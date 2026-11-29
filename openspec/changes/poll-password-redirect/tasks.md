@@ -39,13 +39,13 @@ ADR-0228 and the changes of `api.md` §5.1, §5.3, and §7.4 are part of the pla
 
 ## 3. Rules and changelog
 
-- [ ] 3.1 (.claude/rules) [mechanical] Add the exception of ADR-0228 to two lines of `.claude/rules/web.md`.
+- [x] 3.1 (.claude/rules) [mechanical] Add the exception of ADR-0228 to two lines of `.claude/rules/web.md`.
   - Condition: the owner approves the edit of `.claude/rules/web.md`. The approval of `tasks.md` counts as this approval (`proposal.md`).
   - Line 64, the rule line of `must_change_password`: put this sentence after the first sentence: "A passive request gets `204` with `HX-Redirect: /me/password` instead (ADR-0228)."
   - Keep the rest of line 64. The line still names ADR-0134.
   - Line 99, the rule line of the passive request: replace "`E-WEB-004` keeps `HX-Redirect: /login`." with "`E-WEB-004` keeps `HX-Redirect: /login`. `E-IDN-007` gets `HX-Redirect: /me/password` (ADR-0228)."
   - Red test: none, because the task writes no code.
-  - Check: `grep -c 'ADR-0228' .claude/rules/web.md` gives 2.
+  - Check: `grep -c 'ADR-0228' .claude/rules/web.md` gives 2. Done: check gives 2.
 - [ ] 3.2 (CHANGELOG.md) [mechanical] Add one line under "Fixed" in the section `[Unreleased]` of `CHANGELOG.md`.
   - The line: "A poll of the link panel from a session with `must_change_password` gets `HX-Redirect: /me/password`. Before, the panel stopped its updates and showed no reason (ADR-0228)."
   - Red test: none, because the task writes no code.
