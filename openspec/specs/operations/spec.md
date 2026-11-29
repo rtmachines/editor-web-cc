@@ -25,7 +25,7 @@ Every long-running service SHALL have a healthcheck and the restart policy `alwa
 - **THEN** Docker marks `app` unhealthy
 
 ### Requirement: HTTPS access through the proxy
-Users SHALL reach the application over HTTPS through the `proxy` service. The `proxy` service SHALL handle TLS and redirect HTTP to HTTPS. Its HTTP site SHALL answer each path under `/export/` with `403` and no redirect. In production, it SHALL read its certificate and key from secret files. It SHALL return `404` for `/healthz*` and `/readyz*` (A18).
+Users SHALL reach the application over HTTPS through the `proxy` service. The `proxy` service SHALL handle TLS and redirect HTTP to HTTPS. Its HTTP site SHALL answer each path under `/export/` and under `/adapter/` with `403` and no redirect. In production, it SHALL read its certificate and key from secret files. It SHALL return `404` for `/healthz*` and `/readyz*` (A18, A55).
 
 #### Scenario: Health path through the proxy
 - **GIVEN** the service `proxy` in front of the service `app`
@@ -46,6 +46,12 @@ Users SHALL reach the application over HTTPS through the `proxy` service. The `p
 #### Scenario: Plain HTTP request of an export path
 - **GIVEN** the service `proxy` with a site certificate
 - **WHEN** a client sends `GET /export/v1/machines/M12/recipes` over plain HTTP
+- **THEN** `proxy` returns `403` without a `Location` header
+- **AND** the request does not reach `app`
+
+#### Scenario: Plain HTTP request of an adapter path
+- **GIVEN** the service `proxy` with a site certificate
+- **WHEN** a client sends `POST /adapter/v1/reports` over plain HTTP
 - **THEN** `proxy` returns `403` without a `Location` header
 - **AND** the request does not reach `app`
 
@@ -550,7 +556,7 @@ The job `alerts` SHALL check the alert conditions of `reliability.md` section 3.
 - **THEN** the event log holds one `WARN` line with the field `alert` for the audit chain check
 
 ### Requirement: Startup settings comparison
-At startup, the server SHALL compare each of its configuration keys with the stored value in `app_setting` in one transaction. For each changed value, the server SHALL write one `SettingChanged` audit entry with `actor = None`. The comparison SHALL also run in read-only mode (A24, A34).
+At startup, the server SHALL compare each of its configuration keys with the stored value in `app_setting` in one transaction. For each changed value, the server SHALL write one `SettingChanged` audit entry with `actor = None`. The comparison SHALL also run in read-only mode (A24, A34, A55).
 
 #### Scenario: Changed separation of duties
 - **GIVEN** the stored value `true` of `approval.separation_of_duties`
@@ -561,7 +567,8 @@ At startup, the server SHALL compare each of its configuration keys with the sto
 - **GIVEN** free space on `pgdata` at 4 % and a changed value of `session.idle_timeout`
 - **WHEN** the service `app` starts
 - **THEN** the audit log holds one `SettingChanged` entry for `session.idle_timeout`
-- **AND** every command except `Login`, `Logout`, and `ExportVersion` returns `E-WEB-006`
+- **AND** every command except `Login`, `Logout`, `ExportVersion`, `ExportPlcConnection`, and `ReportLoadResult` returns `E-WEB-006`
+- **AND** the status reports of the adapters apply
 
 ### Requirement: Failed startup settings comparison
 If the startup settings comparison fails, the server SHALL write one `ERROR` line and SHALL NOT start (A34).
