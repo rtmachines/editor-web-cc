@@ -344,7 +344,7 @@ Marks: `[opus]` is new normative text (Opus). `[sonnet]` is a Sonnet task. `[mec
   - Red test: the `RecipeLoadReleased` entry holds the full `claimed` row and the full `released` row with the release time and the actor.
   - Red test: a release, a lost answer, a late result, and a repeated release with a newer `pending` request give success and no entry.
   - Check: `cargo test -p recipe-app --all-features --locked release_recipe_load`.
-- [ ] 6.8 (recipe-app) [sonnet] Implement `ClaimLoadRequest` with the rules of D7.
+- [x] 6.8 (recipe-app) [sonnet] Implement `ClaimLoadRequest` with the rules of D7.
   - Red test: a claim at the deadline, a claim of a retired version, and a request claimed by another account.
   - Red test: a version with `loadable = false` gets `claimed`, and the journal shows no export permit (decision 11).
   - Red test: a repeated claim after the deadline gives `200` and no audit entry.

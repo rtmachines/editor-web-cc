@@ -285,6 +285,7 @@ operation-report-machine-state = Raport stanu maszyny
 operation-request-recipe-load = Żądanie załadowania receptury
 operation-cancel-recipe-load = Anulowanie załadowania receptury
 operation-release-recipe-load = Zwolnienie żądania załadowania receptury
+operation-claim-load-request = Przejęcie żądania załadowania receptury
 operation-export-plc-connection = Odczyt połączenia ze sterownikiem
 operation-get-own-password-form = Formularz zmiany hasła
 

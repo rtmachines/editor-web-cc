@@ -286,6 +286,7 @@ operation-report-machine-state = Report machine state
 operation-request-recipe-load = Request recipe load
 operation-cancel-recipe-load = Cancel recipe load
 operation-release-recipe-load = Release recipe load
+operation-claim-load-request = Claim load request
 operation-export-plc-connection = Read PLC connection
 
 # Plant model pages (design D13 of web-plant-model)
