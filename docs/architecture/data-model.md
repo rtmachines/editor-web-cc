@@ -2061,6 +2061,49 @@ The trigger checks two rules in this order:
 1. `E-LNK-031`: `state` is not `pending`, or a column outside the identity columns, `state`, `created_at`, and `updated_at` is not `NULL`.
 2. `E-LNK-032`: the recipe of `recipe_version_id` belongs to a machine other than `machine_id`.
 
+```sql
+CREATE FUNCTION load_request_insert() RETURNS trigger
+LANGUAGE plpgsql SET search_path = pg_catalog, public, pg_temp AS $$
+DECLARE
+    v_machine UUID;
+BEGIN
+    IF NEW.state IS DISTINCT FROM 'pending'
+       OR NEW.claimed_by IS NOT NULL
+       OR NEW.claimed_at IS NOT NULL
+       OR NEW.result_deadline IS NOT NULL
+       OR NEW.ended_at IS NOT NULL
+       OR NEW.released_by IS NOT NULL
+       OR NEW.released_at IS NOT NULL
+       OR NEW.reported_at IS NOT NULL
+       OR NEW.received_outcome IS NOT NULL
+       OR NEW.received_sha256 IS NOT NULL
+       OR NEW.received_reason IS NOT NULL
+       OR NEW.received_written IS NOT NULL
+       OR NEW.vendor_code IS NOT NULL
+       OR NEW.reason IS NOT NULL
+       OR NEW.written IS NOT NULL
+    THEN
+        RAISE EXCEPTION 'E-LNK-031 new load request % is not a pending request without a later column', NEW.id
+            USING ERRCODE = 'check_violation';
+    END IF;
+
+    SELECT r.machine_id INTO v_machine
+    FROM recipe_version v JOIN recipe r ON r.id = v.recipe_id
+    WHERE v.id = NEW.recipe_version_id;
+
+    IF v_machine IS DISTINCT FROM NEW.machine_id THEN
+        RAISE EXCEPTION 'E-LNK-032 version % is not a version of machine %', NEW.recipe_version_id, NEW.machine_id
+            USING ERRCODE = 'check_violation';
+    END IF;
+    RETURN NEW;
+END;
+$$;
+
+CREATE TRIGGER load_request_insert
+    BEFORE INSERT ON load_request
+    FOR EACH ROW EXECUTE FUNCTION load_request_insert();
+```
+
 - Rule 1 covers the claimant columns, `result_deadline`, `ended_at`, the release columns, and the result columns. A `pending` row has none of them (4.16).
 - Rule 2 reads `recipe_version.recipe_id` and `recipe.machine_id`. `recipe_app` has no `UPDATE` grant on either column (5.2), so the trigger takes no row lock.
 - The trigger fires before the foreign key check. A `recipe_version_id` that does not exist therefore also gives `E-LNK-032`.
@@ -2792,7 +2835,7 @@ Notes:
   - `0017_machine_string_encoding.sql`: one transaction. It adds the column `machine.string_encoding` of section 3.1 with the constant default `'Latin1'`, so it rewrites no table. It adds both checks as `NOT VALID` and the grant of section 5.2 (ADR-0202 (n), (o)).
   - `0018_machine_string_encoding_validate.sql`: `VALIDATE CONSTRAINT` on the two checks of `0017` (ADR-0202 (o)).
   - `0019_struct_member_transaction.sql`: one transaction. It runs `CREATE OR REPLACE FUNCTION plc_type_immutable` of section 4.6. The file scans and rewrites no table (ADR-0212).
-  - `0020_machine_link.sql`: the tables `machine_link_state` of section 3.19 and `load_request` of section 3.20, their indexes, the trigger `load_request_set_updated_at`, and their grants of section 5.2 (ADR-0227). The tables are new, so the file rewrites and locks no table that exists.
+  - `0020_machine_link.sql`: the tables `machine_link_state` of section 3.19 and `load_request` of section 3.20, their indexes, the trigger `load_request_set_updated_at`, and their grants of section 5.2 (ADR-0227). The file also holds the function and the trigger of 4.15. The tables are new, so the file rewrites and locks no table that exists.
 - Migrations never create roles (section 5.1) and never seed a user. The first administrator is created by `recipe-server create-admin` (ADR-0020). It reads the password from stdin or from a secret file and hashes it with Argon2id. It inserts the row with `must_change_password = true`. It does nothing when an active administrator exists.
 - Runner: the one-shot Compose service `migrate` runs `recipe-server migrate` as `recipe_migrator` after `db` is healthy and before `app` starts. The `app` container never holds the migrator credential. Every migration runs in one transaction. `sqlx::migrate!` gives no hook inside that transaction, so a `SET LOCAL` is not possible. The runner therefore sets `lock_timeout` to `migrate.lock_timeout` at session level on its connection, before the first migration. On `55P03` (lock not available) the runner retries up to `migrate.retries` times with a pause of `migrate.retry_pause`, then exits non-zero (`reliability.md` 7.11). The upgrade stops and `app` keeps the old image.
 - A migration that needs `CREATE INDEX CONCURRENTLY` starts with the line `-- no-transaction` and contains only that statement. A concurrent index on an audit object is not a migration. Section 5.1 gives the runbook procedure and the migration that records the index.

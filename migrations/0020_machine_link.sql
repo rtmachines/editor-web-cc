@@ -115,3 +115,45 @@ GRANT SELECT, INSERT ON load_request TO recipe_app;
 GRANT UPDATE (state, claimed_by, claimed_at, result_deadline, ended_at, released_by, released_at,
               reported_at, received_outcome, received_sha256, received_reason, received_written,
               vendor_code, reason, written) ON load_request TO recipe_app;
+
+-- Trigger load_request_insert: a new load request is pending and has no later column (data-model.md section 4.15).
+CREATE FUNCTION load_request_insert() RETURNS trigger
+LANGUAGE plpgsql SET search_path = pg_catalog, public, pg_temp AS $$
+DECLARE
+    v_machine UUID;
+BEGIN
+    IF NEW.state IS DISTINCT FROM 'pending'
+       OR NEW.claimed_by IS NOT NULL
+       OR NEW.claimed_at IS NOT NULL
+       OR NEW.result_deadline IS NOT NULL
+       OR NEW.ended_at IS NOT NULL
+       OR NEW.released_by IS NOT NULL
+       OR NEW.released_at IS NOT NULL
+       OR NEW.reported_at IS NOT NULL
+       OR NEW.received_outcome IS NOT NULL
+       OR NEW.received_sha256 IS NOT NULL
+       OR NEW.received_reason IS NOT NULL
+       OR NEW.received_written IS NOT NULL
+       OR NEW.vendor_code IS NOT NULL
+       OR NEW.reason IS NOT NULL
+       OR NEW.written IS NOT NULL
+    THEN
+        RAISE EXCEPTION 'E-LNK-031 new load request % is not a pending request without a later column', NEW.id
+            USING ERRCODE = 'check_violation';
+    END IF;
+
+    SELECT r.machine_id INTO v_machine
+    FROM recipe_version v JOIN recipe r ON r.id = v.recipe_id
+    WHERE v.id = NEW.recipe_version_id;
+
+    IF v_machine IS DISTINCT FROM NEW.machine_id THEN
+        RAISE EXCEPTION 'E-LNK-032 version % is not a version of machine %', NEW.recipe_version_id, NEW.machine_id
+            USING ERRCODE = 'check_violation';
+    END IF;
+    RETURN NEW;
+END;
+$$;
+
+CREATE TRIGGER load_request_insert
+    BEFORE INSERT ON load_request
+    FOR EACH ROW EXECUTE FUNCTION load_request_insert();

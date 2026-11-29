@@ -441,7 +441,7 @@ async fn load_request_a_vendor_code_outside_the_u32_range_violates_its_check() {
 
 #[tokio::test]
 async fn load_request_an_unknown_machine_violates_its_foreign_key() {
-    let mut conn = connection().await;
+    let mut conn = connection_without_triggers().await;
     let parents = Parents {
         machine: Uuid::new_v4(),
         ..parents(&mut conn).await

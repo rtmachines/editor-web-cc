@@ -238,7 +238,7 @@ Marks: `[opus]` is new normative text (Opus). `[sonnet]` is a Sonnet task. `[mec
   - Red test: a `received_outcome` other than `succeeded` or `failed`, and a `vendor_code` of -1 or 4294967296, each violate their `CHECK`.
   - Check: `cargo test -p recipe-db --all-features --locked load_request` and `cargo test -p recipe-db --all-features --locked restore_`.
   - Check: the `ste-lint.py` command of `CLAUDE.md` gives 0 hard violations.
-- [ ] 4.3 (recipe-db, docs/architecture) [sonnet] Write the SQL block of `load_request_insert` into `data-model.md` §4 first. Then add the trigger and its codes `E-LNK-031` and `E-LNK-032`. Update `restore-code.expected`.
+- [x] 4.3 (recipe-db, docs/architecture) [sonnet] Write the SQL block of `load_request_insert` into `data-model.md` §4 first. Then add the trigger and its codes `E-LNK-031` and `E-LNK-032`. Update `restore-code.expected`.
   - Red test: an insert in the state `succeeded`, with `claimed_by`, with `released_at`, or of a foreign version gives its code. The SQLSTATE is `23514`. A valid insert passes.
   - Red test: an insert that breaks both rules gives `E-LNK-031`.
   - Check: `cargo test -p recipe-db --all-features --locked load_request_insert`.
