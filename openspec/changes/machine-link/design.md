@@ -418,6 +418,7 @@ Polling:
 - No `hx-*` attribute holds user data. ADR-0227 amends ADR-0037, because this request does not come from a form or a link. A template test requires that `every 5s` equals `ui.link_poll_interval`.
 - A passive request is a `GET` of `/machines/{code}` or `/machines/by-id/{uuid}` with `HX-Request: true` and `HX-Target: machine-link-panel`. Any other method or route with these headers is a normal request.
 - A passive request runs `GetMachineLink` for a live machine whose id equals `machine_id`. It gives only the status part.
+- Each passive request first runs `GetMachine`, which reads every unit, the connection record, and `has_version`. Then it runs `GetMachineLink`. The cost therefore grows with the unit tree and with the number of open machine pages. A lighter read of the machine is a later change.
 - The session layer checks a passive request with the new session port method of `data-model.md` §3.6. It checks expiry, epoch, and account like the normal statement, but it moves neither `last_seen_at` nor `expires_at`. This amends ADR-0014 and `api.md` §7.2.
 - A passive request for an archived or missing machine, or with a missing, malformed, or other `machine_id`, gives `200` with a terminal status part. That part says "The machine changed. Reload the page" and has no `hx-get` and no `hx-trigger`, so the swap ends the polling.
 - A passive request that fails in the error layer gives `204`, so the status part keeps its content and its render time. `E-WEB-004` keeps `HX-Redirect: /login`.
