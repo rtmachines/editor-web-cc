@@ -1,7 +1,8 @@
-//! Helpers that `CancelRecipeLoad` and `ReleaseRecipeLoad` share (ADR-0227, design D7).
+//! Helpers that the commands `RequestRecipeLoad`, `CancelRecipeLoad`, `ReleaseRecipeLoad`,
+//! and `ClaimLoadRequest` share (ADR-0227, design D7).
 //!
-//! Both commands act on a request of a live machine named by the URL. The module solves one
-//! problem: the two commands must resolve the machine, map a vanished machine, and read the active
+//! Each command acts on a live machine named by the URL. The module solves one
+//! problem: the commands must resolve the machine, map a vanished machine, and read the active
 //! request in the same way.
 
 use recipe_domain::machine_link::LoadRequestId;
