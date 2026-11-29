@@ -266,7 +266,7 @@ fn user_state_rows() -> Vec<RouteEntry> {
 
 /// The access of each listed method and path.
 #[derive(Default)]
-struct AccessTable {
+pub(crate) struct AccessTable {
     rows: HashMap<&'static str, Vec<(Method, Access)>>,
 }
 
@@ -303,6 +303,21 @@ impl AccessTable {
             .map_or(Lookup::OtherMethod, |(_listed, access)| {
                 Lookup::Found(*access)
             })
+    }
+
+    /// Return true when the route that `request` matched has the class `Access::Adapter`.
+    ///
+    /// The layer `render_errors` asks it to choose the form of an error answer. The class of the
+    /// row decides and never the text of the path (ADR-0227). A request that matched no route is
+    /// no adapter request.
+    pub(crate) fn is_adapter(&self, request: &Request) -> bool {
+        let Some(matched) = request.extensions().get::<MatchedPath>() else {
+            return false;
+        };
+        matches!(
+            self.lookup(matched.as_str(), request.method()),
+            Lookup::Found(Access::Adapter(_))
+        )
     }
 }
 
@@ -376,13 +391,14 @@ pub(crate) fn assemble(
     // A layer that is added later runs earlier. The order of design D5 is therefore the reverse
     // of this list: render_errors, inner panic layer, request timeout, value body permit, body
     // deadline, client, body limit, DefaultBodyLimit, access, session, csrf, gates, handler.
+    let access = Arc::new(access);
     let routes = routes
         .merge(unlisted)
         .fallback(not_found)
         .layer(from_fn_with_state(state.clone(), gates))
         .layer(from_fn_with_state(state.clone(), csrf_layer))
         .layer(from_fn_with_state(state.clone(), session_layer))
-        .layer(from_fn_with_state(Arc::new(access), resolve_access))
+        .layer(from_fn_with_state(Arc::clone(&access), resolve_access))
         .layer(DefaultBodyLimit::max(largest_limit(&settings)))
         .layer(from_fn_with_state(state.clone(), body_limit))
         .layer(from_fn_with_state(state.clone(), client_address))
@@ -390,7 +406,7 @@ pub(crate) fn assemble(
         .layer(from_fn_with_state(state.clone(), value_body_permit))
         .layer(from_fn_with_state(state.clone(), timeout::request_timeout))
         .layer(panic::inner_layer())
-        .layer(from_fn_with_state(state.clone(), render_errors))
+        .layer(from_fn_with_state((state.clone(), access), render_errors))
         .with_state(state);
     pipeline::wrap(routes, &settings)
 }

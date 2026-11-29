@@ -4,12 +4,14 @@ use std::sync::Arc;
 
 use super::Retry;
 use super::WebError;
+use super::adapter_json::{ADAPTER_LANG, adapter_answer};
 use super::answer::{ErrorContext, answer};
 use super::json::json_answer;
 use crate::export_path::is_export_path;
 use crate::i18n::Lang;
 use crate::panic::PanicCaught;
 use crate::pipeline::{HX_REQUEST, request_id_of};
+use crate::routes::AccessTable;
 use crate::state::WebState;
 use axum::extract::{Request, State};
 use axum::middleware::Next;
@@ -33,14 +35,20 @@ fn take_error(response: &mut Response, request_id: RequestId) -> Option<Arc<WebE
 /// A handler returns `Err(WebError)`. Its `IntoResponse` stores the error in the response
 /// extensions, because only this layer knows the request id, the language, the HTMX header, and
 /// the path. The layer reads them before the handler runs. Then it calls the JSON mapping on a
-/// path of an export route (ADR-0053) and the HTML mapping on every other path. A panic that
+/// path of an export route (ADR-0053), the adapter mapping on a route of the class
+/// `Access::Adapter` (ADR-0227), and the HTML mapping on every other route. A panic that
 /// the inner panic layer caught gets the same answer as `WebError::Internal`.
 pub(crate) async fn render_errors(
-    State(state): State<WebState>,
+    State((state, routes)): State<(WebState, Arc<AccessTable>)>,
     request: Request,
     next: Next,
 ) -> Response {
-    let lang = Lang::from_headers(request.headers());
+    let adapter = routes.is_adapter(&request);
+    let lang = if adapter {
+        ADAPTER_LANG
+    } else {
+        Lang::from_headers(request.headers())
+    };
     let htmx = request
         .headers()
         .get(HX_REQUEST)
@@ -59,7 +67,9 @@ pub(crate) async fn render_errors(
         retry,
         state: &state,
     };
-    if export {
+    if adapter {
+        adapter_answer(&error, &context)
+    } else if export {
         json_answer(&error, &context)
     } else {
         answer(&error, &context)

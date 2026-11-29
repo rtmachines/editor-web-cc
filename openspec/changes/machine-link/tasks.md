@@ -373,7 +373,7 @@ Marks: `[opus]` is new normative text (Opus). `[sonnet]` is a Sonnet task. `[mec
   - Red test: a test lists every route. Each person route without a token gives `403 E-WEB-007`. `POST /adapter/v1x/reports` is not exempt.
   - Red test: `POST /adapter/v1/../users/mhoffman/deactivate` and its encoded forms (`%2e%2e`, `%2F`) reach no handler.
   - Check: `cargo test -p recipe-web --all-features --locked adapter_access`.
-- [ ] 7.2 (recipe-web) [sonnet] Let every layer under `/adapter/v1/` answer the JSON error body of D4.
+- [x] 7.2 (recipe-web) [sonnet] Let every layer under `/adapter/v1/` answer the JSON error body of D4.
   - Red test: the guard, the Basic check, the timeout, the A24 gate, and the handler answer JSON with no `HX-*` header. The backstop panic layer answers `text/plain`.
   - Red test: `path` is present only with `E-LNK-009`. `message` is in `pl`, also with the cookie `recipe_lang=en`. A `401` has the realm `RecipeAdapter`. A `429` and a `503` have `Retry-After`.
   - Red test: pool exhaustion gives `503 E-DB-004`, and an unexpected SQLSTATE gives `500 E-DB-008`.
