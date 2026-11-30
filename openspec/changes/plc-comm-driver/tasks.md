@@ -260,7 +260,7 @@ Marks: `[opus]` is new normative text (Opus). `[sonnet]` is a Sonnet task. `[mec
 
 ## 7. Export schemas and golden files
 
-- [ ] 7.1 (recipe-export) [sonnet] Add the optional property `plc_symbol` with the pattern and `maxLength` of D4 to `export-v1.schema.json` and `export-v2.schema.json`.
+- [x] 7.1 (recipe-export) [sonnet] Add the optional property `plc_symbol` with the pattern and `maxLength` of D4 to `export-v1.schema.json` and `export-v2.schema.json`.
   - Name `plc_symbol` as an exception in the `description` of each file, which says that a new field needs a new `schema_version` (D7).
   - Red test: a document with a symbol passes both files. A document with `plc_symbol` null fails. The test fails before the property exists.
   - Check: `cargo test -p recipe-export --all-features --locked schema`.

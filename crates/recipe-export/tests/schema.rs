@@ -222,6 +222,8 @@ fn v2_loadable_true_with_retired_fails() {
 mod addresses;
 #[path = "schema/platform_rules.rs"]
 mod platform_rules;
+#[path = "schema/plc_symbol.rs"]
+mod plc_symbol;
 #[path = "schema/string_encoding.rs"]
 mod string_encoding;
 #[path = "schema/structure.rs"]
