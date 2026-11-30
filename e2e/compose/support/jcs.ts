@@ -25,6 +25,7 @@ const PARAMETER_FIELDS = [
   'key',
   'type_id',
   's7_address',
+  'plc_symbol',
   'limits',
   'value',
 ] as const;

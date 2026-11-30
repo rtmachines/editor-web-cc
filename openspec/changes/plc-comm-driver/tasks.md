@@ -267,7 +267,7 @@ Marks: `[opus]` is new normative text (Opus). `[sonnet]` is a Sonnet task. `[mec
 - [ ] 7.2 (recipe-export) [sonnet] Write the field in `document.rs` and add golden files of a v1 and a v2 document with a symbol.
   - Red test: the new golden files fail before the writer change. Every existing golden file stays byte for byte equal.
   - Check: `cargo test -p recipe-export --all-features --locked golden`.
-- [ ] 7.3 (e2e, deploy/ci) [sonnet] Add `plc_symbol` to the two hash rebuilders that copy a list of fields (D11).
+- [x] 7.3 (e2e, deploy/ci) [sonnet] Add `plc_symbol` to the two hash rebuilders that copy a list of fields (D11).
   - `e2e/compose/support/jcs.ts`: add `plc_symbol` to `PARAMETER_FIELDS`. The function `pick` copies a field only when it is present.
   - `deploy/ci/upgrade_smoke.py`: copy `plc_symbol` only when the row has it. Keep `row[key]` for the other fields.
   - `check_export` also compares the body with `fixture_body()`. The case with a symbol therefore needs a fixture body with the symbol.

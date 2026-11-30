@@ -449,6 +449,35 @@ class UpgradeSmokeTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.smoke.check_export(document)
 
+    def test_export_with_a_symbol_rebuilds_the_hash_with_the_symbol(self):
+        document = self.smoke.fixture_body(plc_symbol="Speed_Set")
+        document.update(content_sha256=self.smoke.body_hash(document), loadable=True)
+        self.assertEqual(document["parameters"][0]["plc_symbol"], "Speed_Set")
+        self.smoke.check_export(document, plc_symbol="Speed_Set")
+
+    def test_export_without_a_symbol_has_no_symbol_member(self):
+        document = self.smoke.fixture_body()
+        document.update(content_sha256=self.smoke.body_hash(document), loadable=True)
+        self.assertNotIn("plc_symbol", document["parameters"][0])
+        self.smoke.check_export(document)
+
+    def test_export_rejects_a_symbol_that_the_fixture_does_not_expect(self):
+        with_symbol = self.smoke.fixture_body(plc_symbol="Speed_Set")
+        with_symbol.update(content_sha256=self.smoke.body_hash(with_symbol), loadable=True)
+        without_symbol = self.smoke.fixture_body()
+        without_symbol.update(content_sha256=self.smoke.body_hash(without_symbol), loadable=True)
+        null_symbol = copy.deepcopy(without_symbol)
+        null_symbol["parameters"][0]["plc_symbol"] = None
+        null_symbol["content_sha256"] = self.smoke.body_hash(null_symbol)
+        for document, expected in (
+            (with_symbol, None),
+            (without_symbol, "Speed_Set"),
+            (null_symbol, None),
+            (with_symbol, "Other_Name"),
+        ):
+            with self.subTest(expected=expected), self.assertRaises(ValueError):
+                self.smoke.check_export(document, plc_symbol=expected)
+
     def test_export_excludes_display_names_from_the_hash(self):
         document = self.smoke.fixture_body()
         document.update(content_sha256=self.smoke.body_hash(document), loadable=True)
