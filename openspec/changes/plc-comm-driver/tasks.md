@@ -156,7 +156,7 @@ Marks: `[opus]` is new normative text (Opus). `[sonnet]` is a Sonnet task. `[mec
   - Add the pair `("plc_symbol", ...)` next to `("s7_address", ...)` in `crates/recipe-app/src/memory/recipe/parameter_image.rs`.
   - Red test: the in-memory copy of a version with a symbol keeps the symbol. The in-memory diff reports a changed symbol.
   - Check: `cargo test -p recipe-app --all-features --locked memory`.
-- [ ] 3.2 (recipe-app) [sonnet] Map the shapes `S7Comm` and `Endpoint` in the in-memory connection store `crates/recipe-app/src/memory/plc_connection.rs`.
+- [x] 3.2 (recipe-app) [sonnet] Map the shapes `S7Comm` and `Endpoint` in the in-memory connection store `crates/recipe-app/src/memory/plc_connection.rs`.
   - Change three rules of `fits()` and `credentials_fit()`, so that they equal the checks of task 4.2:
   - Rule 1: an S7 platform permits `Endpoint` with `OpcUa`. Red test: the store keeps an `S7_1500` record with `OpcUa` and gives it back with the same fields.
   - Rule 2: `RestApi` has the credential rule of `Ads`. Red test: a `RestApi` row with a login and no password is refused.

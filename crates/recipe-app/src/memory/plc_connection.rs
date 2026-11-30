@@ -34,39 +34,41 @@ fn row_id(serial: u128) -> Uuid {
 /// The type solves one problem: [`PlcConnection`] has no `Clone`, and the state of the
 /// in-memory store must copy at `begin`. The row keeps the values and builds a connection on demand.
 /// An S7 row also keeps `db_number`, the copy of the number of the machine (design D7). The
-/// connection never holds it.
+/// connection never holds it. The shape `Endpoint` on an S7 platform has the copy as well.
 #[derive(Clone, Debug)]
 pub(crate) enum ShapeRow {
-    /// The columns of an S7 row.
-    S7 {
+    /// The columns of a row in the mode `S7Comm`. The database stores `comm_mode` as `NULL`.
+    S7Comm {
         host: PlcHost,
         rack: Rack,
         slot: Slot,
         db_number: DataBlockNumber,
     },
-    /// The columns of an IEC row.
-    Iec {
+    /// The columns of a row with an endpoint. `db_number` is set on an S7 platform only.
+    Endpoint {
         host: PlcHost,
         port: TcpPort,
         address: PlcAddress,
         mode: CommMode,
         login: Option<PlcLogin>,
+        db_number: Option<DataBlockNumber>,
     },
 }
 
 impl ShapeRow {
-    /// Build the row columns of `connection`. An S7 row takes the copy from `machine_number`.
+    /// Build the row columns of `connection`. A row on an S7 platform takes the copy from `machine_number`.
     ///
     /// # Errors
     ///
-    /// Returns a check violation when an S7 connection meets a machine without a number
+    /// Returns a check violation when a row on an S7 platform meets a machine without a number
     /// (`plc_connection_shape` needs `db_number` on an S7 row).
     fn of(
         connection: &PlcConnection,
+        platform: PlcPlatform,
         machine_number: Option<DataBlockNumber>,
     ) -> Result<Self, StorageError> {
         Ok(match connection {
-            PlcConnection::S7Comm { host, rack, slot } => Self::S7 {
+            PlcConnection::S7Comm { host, rack, slot } => Self::S7Comm {
                 host: host.clone(),
                 rack: *rack,
                 slot: *slot,
@@ -78,12 +80,17 @@ impl ShapeRow {
                 address,
                 mode,
                 login,
-            } => Self::Iec {
+            } => Self::Endpoint {
                 host: host.clone(),
                 port: *port,
                 address: address.clone(),
                 mode: *mode,
                 login: login.clone(),
+                db_number: if platform.is_s7() {
+                    Some(machine_number.ok_or_else(check_violation)?)
+                } else {
+                    None
+                },
             },
         })
     }
@@ -91,7 +98,7 @@ impl ShapeRow {
     /// Return the fields of the row for `PlcConnection::for_platform`. The password stays empty.
     fn to_fields(&self) -> ConnectionFields {
         match self {
-            Self::S7 {
+            Self::S7Comm {
                 host, rack, slot, ..
             } => ConnectionFields {
                 host: Some(host.clone()),
@@ -99,12 +106,13 @@ impl ShapeRow {
                 slot: Some(*slot),
                 ..ConnectionFields::default()
             },
-            Self::Iec {
+            Self::Endpoint {
                 host,
                 port,
                 address,
                 mode,
                 login,
+                ..
             } => ConnectionFields {
                 host: Some(host.clone()),
                 port: Some(*port),
@@ -116,16 +124,40 @@ impl ShapeRow {
         }
     }
 
-    /// Return true when the shape fits the platform (`plc_connection_shape`).
-    const fn fits(&self, platform: PlcPlatform) -> bool {
-        matches!(self, Self::S7 { .. }) == platform.is_s7()
+    /// Return the copy of the data block number, or `None` on a row of an IEC platform.
+    fn data_block_mut(&mut self) -> Option<&mut DataBlockNumber> {
+        match self {
+            Self::S7Comm { db_number, .. } => Some(db_number),
+            Self::Endpoint { db_number, .. } => db_number.as_mut(),
+        }
+    }
+
+    /// Return true when the shape and the mode fit the platform (`plc_connection_shape` and
+    /// `plc_connection_mode_value`).
+    ///
+    /// An S7 platform permits `S7Comm` and `Endpoint` with `OpcUa` (design D1, D2). The shape
+    /// `Endpoint` never holds `S7Comm`. An S7 row has the copy `db_number` in both modes.
+    /// An IEC platform permits `Endpoint` with a mode of its list, and no `db_number`.
+    fn fits(&self, platform: PlcPlatform) -> bool {
+        match self {
+            Self::S7Comm { .. } => platform.is_s7(),
+            Self::Endpoint {
+                mode, db_number, ..
+            } => {
+                if platform.is_s7() {
+                    *mode == CommMode::OpcUa && db_number.is_some()
+                } else {
+                    db_number.is_none() && CommMode::permitted_on(platform).contains(mode)
+                }
+            }
+        }
     }
 
     /// Return true when the login and the password follow the mode (`plc_connection_credentials`).
     fn credentials_fit(&self, has_password: bool) -> bool {
         match self {
-            Self::S7 { .. } => !has_password,
-            Self::Iec { mode, login, .. } => match mode {
+            Self::S7Comm { .. } => !has_password,
+            Self::Endpoint { mode, login, .. } => match mode {
                 CommMode::OpcUa | CommMode::CodesysV3 => login.is_some() && has_password,
                 CommMode::Ads | CommMode::RestApi => login.is_some() == has_password,
                 CommMode::S7Comm | CommMode::ModbusTcp => login.is_none() && !has_password,
@@ -133,10 +165,25 @@ impl ShapeRow {
         }
     }
 
+    /// Return true when the address follows the grammar of its mode (`plc_connection_rest_address`).
+    ///
+    /// Only `RestApi` has a grammar here (design D3). The domain method gives the same answers
+    /// as the database check.
+    fn address_fits(&self) -> bool {
+        match self {
+            Self::Endpoint {
+                mode: CommMode::RestApi,
+                address,
+                ..
+            } => address.check_rest_url().is_ok(),
+            Self::S7Comm { .. } | Self::Endpoint { .. } => true,
+        }
+    }
+
     /// Return the columns of the shape for a row image.
     fn columns(&self) -> Vec<(&'static str, Value)> {
         match self {
-            Self::S7 {
+            Self::S7Comm {
                 host,
                 rack,
                 slot,
@@ -151,17 +198,21 @@ impl ShapeRow {
                 ("comm_mode", Value::Null),
                 ("login", Value::Null),
             ],
-            Self::Iec {
+            Self::Endpoint {
                 host,
                 port,
                 address,
                 mode,
                 login,
+                db_number,
             } => vec![
                 ("host", Value::from(host.as_str())),
                 ("rack", Value::Null),
                 ("slot", Value::Null),
-                ("db_number", Value::Null),
+                (
+                    "db_number",
+                    db_number.map_or(Value::Null, |number| Value::from(number.value())),
+                ),
                 ("port", Value::from(port.value())),
                 ("address", Value::from(address.as_str())),
                 ("comm_mode", Value::from(mode.as_str())),
@@ -191,14 +242,14 @@ pub(crate) struct ConnectionRow {
 impl ConnectionRow {
     /// Copy the data block number of the machine into an S7 record and add 1 to `row_version` (design D7).
     ///
-    /// A record of the IEC shape has no data block number, so it stays as it was. A record that
+    /// A record on an IEC platform has no data block number, so it stays as it was. A record that
     /// holds the number already stays as it was, with its `row_version` (ADR-0157 (j)).
     pub(crate) fn copy_data_block(
         &mut self,
         number: DataBlockNumber,
         now: Timestamp,
     ) -> Result<(), StorageError> {
-        let ShapeRow::S7 { db_number, .. } = &mut self.shape else {
+        let Some(db_number) = self.shape.data_block_mut() else {
             return Ok(());
         };
         if *db_number == number {
@@ -258,7 +309,7 @@ fn check_row(
     platform: PlcPlatform,
     has_password: bool,
 ) -> Result<(), StorageError> {
-    if shape.fits(platform) && shape.credentials_fit(has_password) {
+    if shape.fits(platform) && shape.credentials_fit(has_password) && shape.address_fits() {
         Ok(())
     } else {
         Err(check_violation())
@@ -311,7 +362,7 @@ impl MemoryStore {
                 return;
             };
             let machine_number = state.machines.get(&machine).and_then(|row| row.db_number);
-            let Ok(shape) = ShapeRow::of(connection, machine_number) else {
+            let Ok(shape) = ShapeRow::of(connection, platform, machine_number) else {
                 return;
             };
             let Ok(serial) = state.next_connection_serial() else {
@@ -386,7 +437,7 @@ impl PlcConnections for MemoryTransaction {
         if self.state().connections.contains_key(&machine) {
             return Err(duplicate(PLC_CONNECTION_MACHINE_UNIQUE));
         }
-        let shape = ShapeRow::of(connection, self.machine_number(machine))?;
+        let shape = ShapeRow::of(connection, platform, self.machine_number(machine))?;
         check_row(&shape, platform, password.is_some())?;
         let serial = self.state_for_write()?.next_connection_serial()?;
         let now = self.now();
@@ -415,7 +466,7 @@ impl PlcConnections for MemoryTransaction {
         let Some(existing) = self.state().connections.get(&machine) else {
             return Err(missing_row(TABLE));
         };
-        let shape = ShapeRow::of(connection, machine_number)?;
+        let shape = ShapeRow::of(connection, existing.platform, machine_number)?;
         let sealed = match password {
             PasswordWrite::Keep => existing.sealed.clone(),
             PasswordWrite::Set(secret) => Some(secret.clone()),
