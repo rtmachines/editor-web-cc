@@ -313,7 +313,8 @@ The system SHALL accept as the address a text of 1 to 200 characters without a c
 - **GIVEN** the machine `M8` with the platform `TwinCat3`
 - **WHEN** a ProcessEngineer sends the mode `RestApi` and the address `https://adapter:secret@10.0.0.8/api`
 - **THEN** the system rejects the command with `422 E-PLT-055` for the field `address`
-- **AND** the error line of the answer and the error value do not hold the text `adapter:secret`
+- **AND** the body of the answer and the error value do not hold the text `adapter:secret`
+- **AND** the field `address` of the form in the answer is empty, and each other field keeps its sent value
 
 #### Scenario: Address with a query with REST API
 - **GIVEN** the machine `M8` with the platform `TwinCat3`

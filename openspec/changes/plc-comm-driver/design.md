@@ -34,6 +34,9 @@ The owner saw these calls of the plan and did not change them on 2026-11-30:
 - The symbol has 1 to 255 printable ASCII characters (D4).
 - The symbol is unique in one version when case does not count (D4).
 - `RestApi` can hold credentials with an `http://` address (D3).
+- The address grammar of `RestApi` is strict (D3, owner decision 17). It has a lower case scheme and no IPv6 literal.
+- The port of that grammar has no leading zero. The path holds only unreserved characters, `/`, and `%HH`.
+- The repair step also drops a VALID index whose file has no record (D9, owner decision 17).
 
 The owner decided four more points after the plan review on 2026-11-30:
 
@@ -41,6 +44,13 @@ The owner decided four more points after the plan review on 2026-11-30:
 12. The address of `RestApi` holds only a scheme, a host, an optional port, and a path. `E-PLT-055` does not hold the address text (D3, D13).
 13. The unique index of the symbol repairs itself. An INVALID index of an earlier attempt does not stop the migration (D9).
 14. The v2 connection document of each S7 machine holds `db_number` in every mode (D8).
+
+The owner decided four more points on 2026-11-30, in the fourth round:
+
+15. The repair step of D9 in the migrator, under the lock of `sqlx`, is accepted. ADR-0233 records it, and `0023` does not change.
+16. On `E-PLT-055`, the answer clears the field `address`, as it clears the password field. This is an exception to ADR-0041 (D3).
+17. The strict grammar of D3 and the repair of a VALID index without a record stay. The owner saw both calls and kept them.
+18. The findings F14 and F15 of the plan review apply. They change the rollback query of D10, the hash test of D7, and the audit image of D11.
 
 ## Goals / Non-Goals
 
@@ -117,6 +127,8 @@ The form pattern is this POSIX text. It is also a valid pattern of the Rust crat
 - Credentials of `RestApi` follow the rule of `Ads` in ADR-0154 (ea): both the login and the password, or neither.
 - The editor does not compare the host and the port with the URL. The `OpcUa` address has the same rule today.
 - The editor accepts credentials with an `http://` address. The adapter decides the transport. The owner saw this call and did not change it.
+- Owner decision 16: the answer of `E-PLT-055` clears the field `address`, as it clears the password field. The sent address does not come back in the HTML of the answer.
+- This is an exception to ADR-0041, which keeps each sent value in the form. The other fields keep their sent values. ADR-0230 records the exception.
 
 ### D4. Value object of the symbol
 
@@ -180,7 +192,7 @@ The form pattern is this POSIX text. It is also a valid pattern of the Rust crat
 - `0023_parameter_plc_symbol_unique.sql` starts with `-- no-transaction` and holds the one statement `CREATE UNIQUE INDEX CONCURRENTLY` of D4. It is the first `-- no-transaction` file of `migrations/`.
 - The statement has no `IF NOT EXISTS`. With it, an INVALID index of an earlier attempt would make the statement do nothing, and `sqlx` would record the file as applied.
 
-Repair of a concurrent index (owner decision 13). The problem: a lock timeout `55P03` in the wait phase of `CREATE INDEX CONCURRENTLY` leaves an INVALID index. The next attempt then stops on `42P07`.
+Repair of a concurrent index (owner decisions 13 and 15). The problem: a lock timeout `55P03` in the wait phase of `CREATE INDEX CONCURRENTLY` leaves an INVALID index. The next attempt then stops on `42P07`.
 
 1. `sqlx` 0.8.6 records a `-- no-transaction` file only after its statement succeeds. So a failed attempt leaves no record, and the next attempt runs `0023` again.
 2. `crates/recipe-db/src/migrator.rs` gets the list `CONCURRENT_INDEXES` of pairs of a migration version and an index name. Its one entry is `(23, "parameter_plc_symbol_ci_unique")`.
@@ -212,7 +224,9 @@ Release 0.9.0 on the new schema reads the new rows in this way:
 - `CreateVersion` of 0.9.0 copies a version without the symbols. The copy loses them without an error.
 - Rule: the previous image runs on the new schema only when two counts are 0. These are `driver_records` (S7 rows with a mode, and rows with `RestApi`) and `symbol_parameters` (parameter rows with a symbol).
 - When a count is not 0, the operator rolls forward or restores the `_premigrate` set (ADR-0229 (j), ADR-0202 (q4)).
-- The runbook gets one new query with the two counts. The existing queries stay separate (ADR-0229 (h)). A test next to `crates/recipe-db/tests/storage/rollback_query.rs` runs the query.
+- The runbook gets one new query with the two counts. The existing queries stay separate (ADR-0229 (h)).
+- `crates/recipe-db/tests/storage/rollback_query.rs` reads the first SQL block after the heading `#### Roll back on the newer schema`. The new query therefore gets its own heading after the list of ADR-0229.
+- That heading is `##### Counts of a rollback to 0.9.0`. A new test reads the first SQL block after it and runs it. The existing test reads its block as before.
 - The change adds no audit action, so no audit count is needed.
 - Before the two counts, the operator stops each adapter and deletes the `app` container, as ADR-0229 requires for its counts.
 - Owner decision 11: a rollback to 0.9.0 uses only the two counts of this change. The three counts of ADR-0229 apply only to a rollback from 0.9.0 to 0.8.0.
@@ -225,6 +239,8 @@ Each place that reads or writes `s7_address` gets `plc_symbol` in the same way.
 - Domain (`recipe-domain`): `PlcSymbol`, the parameter definition, the draft add and update rules, `DuplicatePlcSymbol`, the definition diff, and the export parameter and its hashed body.
 - Application (`recipe-app`): `AddParameter`, `UpdateParameterDefinition`, `CreateVersion`, `RebindTypeRevision` (keeps the symbol), the approval preview, the parameter queries, the audit diff, and the in-memory adapters.
 - The audit diff of `ParameterDefinitionUpdated` holds the key `plc_symbol` when it changes. The full row of `ParameterAdded` and `ParameterRemoved` holds `plc_symbol`.
+- The database image is `to_jsonb(p)` (`draft_writes.rs`). So a parameter without a symbol gets `"plc_symbol": null` in each new image, and the image fixtures of the tests change.
+- The in-memory image of `crates/recipe-app/src/memory/recipe/parameter_image.rs` also writes a null `plc_symbol`. A test compares the two images of one parameter.
 - Storage (`recipe-db`): the draft writes, the version copy, the parameter reads and rows, and the diff reads. The copy `INSERT ... SELECT` names its columns, so it needs the new column explicitly. The diff adds one `IS DISTINCT FROM` term.
 - Export (`recipe-export`): the document writer, both schema files, and new golden files.
 - Web (`recipe-web`): the parameter forms, the summary, the version parameter table, the diff and preview rows, and the connection form.
@@ -244,6 +260,7 @@ Each place that reads or writes `s7_address` gets `plc_symbol` in the same way.
 New ADRs, one decision each. Task 1.1 confirms the free numbers on `main`.
 
 - ADR-0230: the modes of each platform, `S7Comm` as `NULL`, `OpcUa` on S7, `RestApi` with its URL rule, and the rollback count `driver_records`.
+- ADR-0230 also records the cleared field `address` of the answer of `E-PLT-055`, an exception to ADR-0041.
 - ADR-0231: the PLC symbol of a parameter in the version, its grammar, its uniqueness, its export in v1 and v2, and the rollback count `symbol_parameters`.
 - ADR-0232: the connection document v2 and its route, the refusal `E-PLT-056` on the v1 route, and `db_number` in every S7 mode.
 - ADR-0233: the repair step of the migrator for a concurrent index (D9).
@@ -263,6 +280,7 @@ ADRs that get an "Amended by" note:
 - ADR-0207 (a): the symbol of A53. ADR-0227 (aa): the v1 document holds the symbol for a load.
 - ADR-0050: a changed symbol is a changed definition.
 - ADR-0031: the migrator runs the repair step of D9 before each attempt.
+- ADR-0041: the answer of `E-PLT-055` clears the field `address` (ADR-0230).
 - ADR-0229 (g) to (j): its three counts apply only to a rollback from 0.9.0 to 0.8.0 (D10).
 
 Sections of `docs/architecture/`:

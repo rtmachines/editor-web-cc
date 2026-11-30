@@ -4,7 +4,7 @@ Marks: `[opus]` is new normative text (Opus). `[sonnet]` is a Sonnet task. `[mec
 
 ## Order and shared files
 
-- The owner decided the points 1 to 14 of `design.md` on 2026-11-30. D1 to D14 apply them. `design.md` has no open question.
+- The owner decided the points 1 to 18 of `design.md` on 2026-11-30. D1 to D14 apply them. `design.md` has no open question.
 - Implementation starts only after the owner approves this file. Rebase the branch on `main` first.
 - Task 1.1 confirms the numbers of D12 and D13 on `main`. Every later task uses the numbers of task 1.1.
 - Group 1 comes first, because the ADRs and the documents are the authority of the code. Tasks 1.1, 1.2, 1.3, 1.10, and 1.4 run in this order.
@@ -32,7 +32,8 @@ Marks: `[opus]` is new normative text (Opus). `[sonnet]` is a Sonnet task. `[mec
   - Write the Context and the owner decisions 1 to 3, 7, 11, and 12.
   - Write D1, D2, D3 with its grammar, the `driver_records` count of D10, and the rejected options of D1.
   - Write the scope of owner decision 11: a rollback to 0.9.0 uses only the two counts of this change.
-  - Name the call on `http://` credentials as a call that the owner saw and kept.
+  - Name the call on `http://` credentials and the strict grammar of D3 as calls that the owner saw and kept (owner decision 17).
+  - Write the exception to ADR-0041 of owner decision 16: the answer of `E-PLT-055` clears the field `address`.
   - Confirm on `main` that ADR-0230 to ADR-0233, A56, I29, and the codes of D13 are free. Replace a taken number in this change.
   - Red test: none, because the task writes no code.
   - Check: `grep -c '^Status: Proposed' docs/adr/0230-*.md` gives 1.
@@ -46,7 +47,8 @@ Marks: `[opus]` is new normative text (Opus). `[sonnet]` is a Sonnet task. `[mec
   - Write the order of the v1 route: the check of `E-PLT-056` runs after `E-PLT-027` and before `cipher.open`.
   - Red test: none, because the task writes no code.
   - Check: `grep -c '^Status: Proposed' docs/adr/0232-*.md` gives 1.
-- [ ] 1.4 (docs/adr) [mechanical] Add the "Amended by" notes of D12 to the Status lines of ADR-0019, ADR-0031, ADR-0050, ADR-0109, ADR-0154, ADR-0156, ADR-0202, ADR-0207, ADR-0227, and ADR-0229.
+- [ ] 1.4 (docs/adr) [mechanical] Add the "Amended by" notes of D12 to the Status lines of eleven ADRs.
+  - These are ADR-0019, ADR-0031, ADR-0041, ADR-0050, ADR-0109, ADR-0154, ADR-0156, ADR-0202, ADR-0207, ADR-0227, and ADR-0229.
   - Add the four rows to the index of `docs/adr/README.md`. Add ADR-0230 to ADR-0232 to the decision map rows "Pages of machines, units, and UDT types" and "Export".
   - Add ADR-0233 to the decision map row "Deployment, migrations, backup, panic policy, health", next to ADR-0031.
   - Red test: none, because the task writes no code.
@@ -76,7 +78,7 @@ Marks: `[opus]` is new normative text (Opus). `[sonnet]` is a Sonnet task. `[mec
   - The row `ExportPlcConnection` of §6 gives the order of the v1 route: `E-PLT-027`, then `E-PLT-056`, then `cipher.open`.
   - Red test: none, because the task writes no code.
   - Check: `grep -c 'plc_symbol' docs/architecture/data-model.md` gives at least 3.
-- [ ] 1.10 (docs/adr, docs/architecture) [opus] Write the body of `docs/adr/0233-repair-of-a-concurrent-index.md` with the owner decision 13 and the repair step of D9.
+- [ ] 1.10 (docs/adr, docs/architecture) [opus] Write the body of `docs/adr/0233-repair-of-a-concurrent-index.md` with the owner decisions 13, 15, and 17 and the repair step of D9.
   - Write the rejected options: a second statement in the `-- no-transaction` file, two migration files, and `IF NOT EXISTS`.
   - Add the repair step to the migrator text of `reliability.md` §5, next to the rule on `-- no-transaction` files.
   - Red test: none, because the task writes no code.
@@ -143,7 +145,9 @@ Marks: `[opus]` is new normative text (Opus). `[sonnet]` is a Sonnet task. `[mec
   - Red test: two definitions that differ only in the symbol give one changed definition with the old and the new text.
   - Check: `cargo test -p recipe-domain --all-features --locked diff`.
 - [ ] 2.8 (recipe-domain) [sonnet] Add the optional `plc_symbol` to the export parameter, the hashed body v1, and the scope hashed body v2 of D7.
-  - Red test: the hashed body of a version without a symbol equals the bytes of the golden file of `R-100` v3. A version with a symbol holds the field in both bodies.
+  - Red test: build the hashed body from the golden document of `R-100` v3, which has no symbol. Its SHA-256 equals the `content_sha256` of that document.
+  - Do not compare the hashed body with the bytes of the golden document, because the document holds more fields than the body.
+  - A version with a symbol holds the field in both bodies.
   - Check: `cargo test -p recipe-domain --all-features --locked export`.
 
 ## 3. Ports and in-memory adapters
@@ -211,6 +215,7 @@ Marks: `[opus]` is new normative text (Opus). `[sonnet]` is a Sonnet task. `[mec
   - Check: `cargo test -p recipe-db --all-features --locked plc_connection`.
 - [ ] 5.2 (recipe-db) [sonnet] Write the symbol in `draft_writes.rs` for `AddParameter` and `UpdateParameterDefinition`. Map the unique violation of the index to `DuplicatePlcSymbol` as the second line.
   - Red test: a concurrent insert of a duplicate symbol past the domain check gives `E-RCP-059` and no partial write.
+  - The image `to_jsonb(p)` now holds `"plc_symbol": null` for a parameter without a symbol. Update the image fixtures of the audit tests of `recipe-db`.
   - Check: `cargo test -p recipe-db --all-features --locked draft_writes`.
 - [ ] 5.3 (recipe-db) [sonnet] Add `plc_symbol` to the column lists of the copy `INSERT ... SELECT` in `version_writes.rs`.
   - Red test: `CreateVersion` of a version with a symbol gives a draft with the same symbol. The test fails before the column list changes.
@@ -226,12 +231,15 @@ Marks: `[opus]` is new normative text (Opus). `[sonnet]` is a Sonnet task. `[mec
 ## 6. Use cases
 
 - [ ] 6.1 (recipe-app) [sonnet] Add the field `plc_symbol` to the requests of `AddParameter` and `UpdateParameterDefinition`. An empty text means no symbol.
-  - Red test: the scenarios of three specs: "PLC symbol of a parameter", "Unique PLC symbol in a version", and "Change of the PLC symbol in a draft".
+  - Red test: the scenarios of the specs "PLC symbol of a parameter" and "Unique PLC symbol in a version".
+  - Red test: the scenarios of the spec "Change of the PLC symbol in a draft".
   - The scenario "Symbol without an address on S7_300 in OPC UA" proves that I5 does not read the mode.
   - Check: `cargo test -p recipe-app --all-features --locked add_parameter` and `cargo test -p recipe-app --all-features --locked update_definition`.
 - [ ] 6.2 (recipe-app) [sonnet] Add the key `plc_symbol` to `columns` of `audit/diff.rs` and to the full row of a parameter.
-  - Red test: the three scenarios of the spec "PLC symbol in the audit state of a parameter".
-  - Check: `cargo test -p recipe-app --all-features --locked audit`.
+  - Red test: the four scenarios of the spec "PLC symbol in the audit state of a parameter".
+  - `parameter_image.rs` writes `plc_symbol` null for a parameter without a symbol, as `to_jsonb(p)` does. Update the image fixtures of the audit tests of `recipe-app`.
+  - Add a test in `recipe-db` that compares the database image and the in-memory image of one parameter, with and without a symbol.
+  - Check: `cargo test -p recipe-app --all-features --locked audit` and `cargo test -p recipe-db --all-features --locked audit`.
 - [ ] 6.3 (recipe-app) [sonnet] Keep the symbol in `CreateVersion` and `RebindTypeRevision`.
   - Red test: the scenario "Rebind keeps the symbol" and the scenario "Copy keeps the PLC symbol".
   - Check: `cargo test -p recipe-app --all-features --locked rebind` and `cargo test -p recipe-app --all-features --locked create_version`.
@@ -286,7 +294,8 @@ Marks: `[opus]` is new normative text (Opus). `[sonnet]` is a Sonnet task. `[mec
 - [ ] 8.4 (recipe-web) [sonnet] Show the symbol in the parameter summary and in the parameter table of a version. Also show it in the rows of the diff page and the approval preview.
   - Add the symbol to `templates/parameter-summary.html` next to `field-s7-address`.
   - Update `en-approval.ftl` and `pl-approval.ftl`.
-  - Red test: the spec "PLC symbol on the diff page and the approval preview" and the scenario "Symbol in the parameter table of an approved version".
+  - Red test: the spec "PLC symbol on the diff page and the approval preview".
+  - Red test: the scenario "Symbol in the parameter table of an approved version".
   - Check: `cargo test -p recipe-web --all-features --locked versions`.
 - [ ] 8.5 (recipe-web) [sonnet] Add `plc_symbol` and the address of `RestApi` to `xss_coverage_tests/registry.rs`.
   - Red test: the registry test lists every text field of the forms and fails before the two fields join it.
@@ -296,7 +305,8 @@ Marks: `[opus]` is new normative text (Opus). `[sonnet]` is a Sonnet task. `[mec
   - `machine-connection-saved.html` holds only the toast and the empty error panel. It needs no mode. `i18n/connection_texts_tests.rs` reads it with the form, so run that test.
   - Red test: the scenarios of the spec "Mode field of the connection form". The form of `S7_300` holds the mode list.
   - Red test of HTTP: `POST /machines/M8/connection` with `RestApi` and `https://adapter:secret@10.0.0.8/api` gives `422 E-PLT-055`.
-  - The error line and `#error-panel` hold no `adapter:secret`. The out-of-band form keeps the sent value in the field `address`, as for every field (ADR-0041).
+  - The whole body of the answer holds no `adapter:secret`. The field `address` of the out-of-band form is empty (owner decision 16, ADR-0230).
+  - Each other field of the form keeps its sent value (ADR-0041).
   - The same test covers a query and a fragment in the address.
   - Check: `cargo test -p recipe-web --all-features --locked connection`.
 - [ ] 8.7 (recipe-web) [mechanical] Check the adapter conformance fixtures against the new schema files. Add one fixture of a version with a symbol.
@@ -307,7 +317,7 @@ Marks: `[opus]` is new normative text (Opus). `[sonnet]` is a Sonnet task. `[mec
 ## 9. Operations and guides
 
 - [ ] 9.1 (recipe-db) [sonnet] Add the query of the counts `driver_records` and `symbol_parameters` to `docs/ops/runbook.md`, section "Roll back on the newer schema". Keep it apart from the other count queries.
-  - Owner decision 11: add a new list "For a rollback to 0.9.0". It has these steps:
+  - Owner decision 11: add the heading `##### Counts of a rollback to 0.9.0` after the list of ADR-0229. Below it, write a list with these steps:
     1. Stop each adapter.
     2. Run `docker compose rm -s -f app`.
     3. Run the query of the two counts.
@@ -315,8 +325,10 @@ Marks: `[opus]` is new normative text (Opus). `[sonnet]` is a Sonnet task. `[mec
     5. If both counts are 0, start the image 0.9.0 with the steps below the list.
     6. If a count is not 0, roll forward or restore the `_premigrate` set.
   - The new list does not ask for the three counts of ADR-0229. The current list keeps its scope "for a rollback from 0.9.0 to 0.8.0".
-  - Add a test next to `crates/recipe-db/tests/storage/rollback_query.rs` that reads the query from the runbook.
-  - Red test: on a database with one `S7_1500` record with `OpcUa` and one symbol, the query gives `driver_records` 1 and `symbol_parameters` 1. The test fails before the query exists.
+  - `rollback_query.rs` reads the first SQL block after `#### Roll back on the newer schema`. The new heading keeps that block first, so the existing test does not change.
+  - Add a test in `crates/recipe-db/tests/storage/rollback_query.rs` that reads the first SQL block after the new heading and runs it.
+  - Red test: the result has the two columns `driver_records` and `symbol_parameters`. The test fails before the block exists.
+  - Red test: with one `S7_1500` record in `OpcUa` and one symbol, the query gives `driver_records` 1 and `symbol_parameters` 1.
   - Check: `cargo test -p recipe-db --all-features --locked rollback_query`.
 - [ ] 9.2 (docs/user) [sonnet] Name the field `plc_symbol` in five guides: `how-to-edit-a-parameter-in-a-draft.md`, `how-to-compare-two-versions.md`, and `how-to-approve-a-version.md`.
   - The other two guides are `reference-export-format.md` and `how-to-check-an-export-document.md`. The second says that a missing `plc_symbol` stays missing in the hashed body.

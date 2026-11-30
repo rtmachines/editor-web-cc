@@ -8,6 +8,12 @@ The full row of `ParameterAdded` and `ParameterRemoved` SHALL hold the key `plc_
 - **WHEN** a ProcessEngineer runs `AddParameter` with the symbol `MAIN.Speed`
 - **THEN** the `after_state` of the entry `ParameterAdded` holds `plc_symbol` with the value `MAIN.Speed`
 
+#### Scenario: Parameter added without a symbol
+- **GIVEN** the draft of the recipe `R-100`
+- **WHEN** a ProcessEngineer runs `AddParameter` without a symbol
+- **THEN** the `after_state` of the entry `ParameterAdded` holds `plc_symbol` with the value null
+- **AND** the in-memory adapter writes the same `after_state`
+
 #### Scenario: Symbol deleted in a definition update
 - **GIVEN** the parameter `SPEED` with the symbol `MAIN.Speed` in the draft of the recipe `R-100`
 - **WHEN** a ProcessEngineer runs `UpdateParameterDefinition` on `SPEED` with an empty symbol field
