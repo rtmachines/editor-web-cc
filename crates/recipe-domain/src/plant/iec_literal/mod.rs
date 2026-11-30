@@ -61,12 +61,13 @@ impl TimeType {
 
     /// Return the lowest and the highest count of this type under the rule set `rules`.
     ///
+    /// The ends are counts that the type can hold. The `LDATE` end is the last whole day.
     /// Only `DATE` on `S7_1200` and `S7_1500` (ADR-0120 (a)) and `LDATE` and `LDT` on
     /// `CodesysIec` and `TwinCat3` (ADR-0139 (e)) differ between the two sets.
     /// Returns `None` when the type does not exist on the platform.
     #[must_use]
     pub fn range_under(self, rules: RuleSet) -> Option<(i128, i128)> {
-        range::range(self, rules).map(|allowed| (*allowed.start(), *allowed.end()))
+        range::holdable_ends(self, rules)
     }
 }
 

@@ -340,6 +340,21 @@ fn out_of_limit_on_a_date_writes_the_bounds_of_the_earlier_set_as_literals() {
     );
 }
 
+#[test]
+fn out_of_limit_on_an_ldate_with_only_a_min_shows_the_last_whole_day_as_the_max() {
+    use crate::plant::{PlcPlatform, Primitive};
+    use crate::recipe::value::test_support::time_tree_on;
+    let tree = time_tree_on(PlcPlatform::CodesysIec, Primitive::Ldate);
+    let limits = [range(&tree, "", Some("LD#2000-01-01"), None)];
+    let fault = value(r#""LD#1999-12-31""#, &tree)
+        .check(&tree, &limits)
+        .unwrap_err();
+    assert_eq!(
+        out_of_limit(fault),
+        texts("", "LD#1999-12-31", "LD#2000-01-01", "LD#2262-04-11")
+    );
+}
+
 /// The zone value of `data-model.md` section 9.1 with two faults: `.temp_sp` and `.ramps[2]`.
 fn two_fault_list() -> ValueFaults {
     let tree = zone_tree();
