@@ -67,7 +67,7 @@ Marks: `[opus]` is new normative text (Opus). `[sonnet]` is a Sonnet task. `[mec
 - [x] 1.7 (docs/architecture) [sonnet] Update `api.md` §2.2 (the mode field), §2.6 (the field `plc_symbol`), and §2.7 (the v2 connection route and `E-PLT-056`).
   - Red test: none, because the task writes no code.
   - Check: `grep -c '/export/v2/machines/{code}/connection' docs/architecture/api.md` gives at least 2.
-- [ ] 1.8 (docs/architecture) [sonnet] Update `api.md` §6.1, §6.3, §6.4, §6.5, and §10 with D6, D7, and D8.
+- [x] 1.8 (docs/architecture) [sonnet] Update `api.md` §6.1, §6.3, §6.4, §6.5, and §10 with D6, D7, and D8.
   - §6.1 and §6.4 get the optional field `parameters[].plc_symbol` and its hash rule. §6.5 gets the field table of the document v2. §10 gets the duty of the adapter for a parameter without a symbol.
   - Red test: none, because the task writes no code.
   - Check: `grep -c 'plc_symbol' docs/architecture/api.md` gives at least 4.
