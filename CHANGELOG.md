@@ -4,6 +4,8 @@ This file records the notable changes of the recipe editor. The format follows [
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-11-30
+
 ### Added
 
 - ADR-0198 defines the place of the release notes. The release notes are the body of the GitHub release of the tag.
@@ -29,6 +31,15 @@ This file records the notable changes of the recipe editor. The format follows [
 - The audit log records the entity type `load_request` and seven actions. The actions run from `RecipeLoadRequested` to `RecipeLoadReleased`.
 - `reliability.md` §7.11 gets the settings `adapter.basic_permits`, `machine_link.report_interval`, `machine_link.stale_after`, `machine_link.claim_timeout`, `machine_link.result_timeout`, `machine_link.report_max_machines`, `ui.link_poll_interval`, and `http.body_limit.adapter`.
 - The guide `docs/ops/adapter-account.md` gives the steps to create, restore, and roll back the account of an adapter.
+- A machine has a `STRING` encoding, `Latin1` or `Utf8`, and every stored machine is `Latin1`. Only a `CodesysIec` or `TwinCat3` machine can have `Utf8`, and an S7 machine gives `E-PLT-053` (ADR-0202).
+- `POST /machines/{code}/string-encoding` changes the encoding with the permission `MachineManage`. It gives `E-PLT-054` when the machine has any recipe version, and the audit log records `MachineStringEncodingSet` (ADR-0202).
+- Migrations `0017_machine_string_encoding.sql` and `0018_machine_string_encoding_validate.sql` add the column `machine.string_encoding` and its two checks. The line about the rollback to 0.8.0 gives the rule of the image (ADR-0202, ADR-0229).
+- The export v2 holds `machine.string_encoding` for a `Utf8` machine only, and its scope hashed body holds it too. A v1 document of a `Utf8` machine has `loadable` `false` (ADR-0202).
+- A literal accepts the long prefixes `TIME#`, `LTIME#`, `DATE#`, `LDATE#`, `TIME_OF_DAY#`, `LTIME_OF_DAY#`, `DATE_AND_TIME#`, and `LDATE_AND_TIME#`. A page shows the short prefix after a save (ADR-0205).
+- A type text accepts the aliases `TOD`, `DT`, `LTIME_OF_DAY`, and `LDATE_AND_TIME`. The system stores and exports the catalog names `TIME_OF_DAY`, `DATE_AND_TIME`, `LTOD`, and `LDT` (ADR-0206).
+- Assumption A51 says that every `CodesysIec` machine compiles `LREAL` as an eight-byte binary64 number. The runbook names the check before a plant adds such a machine (ADR-0199).
+- Assumption A52 says that every `CodesysIec` machine runs CODESYS V3.5 SP16 or later. The runbook names the check of the version before a plant adds such a machine (ADR-0200).
+- Assumption A53 says that the transfer system writes each leaf of a `CodesysIec` or `TwinCat3` machine through its symbol. The editor models no layout, no `pack_mode`, and no `EXTENDS` there (ADR-0207).
 
 ### Changed
 
@@ -68,6 +79,19 @@ This file records the notable changes of the recipe editor. The format follows [
   - Each text that has spaces so that the text has more than 256 bytes, also a text with no other character.
   - Each text with bytes that are not UTF-8, when the decoded text has more than 256 bytes. The decoder replaces each invalid sequence with U+FFFD, which has 3 bytes.
   - Each `max_length` text of 257 digits or more in the answers of `fields=1` and `limit_mode`. Before this change, these answers showed such a text again, because only a save checks the 5 digits of `max_length`.
+- A command refuses a `WSTRING` character outside `U+0001` to `U+D7FF` and `U+E000` to `U+FFFF` on `CodesysIec` and `TwinCat3` with `E-RCP-005`. A stored value stays readable, but an approved version with it exports with `loadable` `false` (ADR-0201).
+- On a `Utf8` machine, a `STRING` character is any Unicode scalar except `U+0000`. The length of `STRING(n)` and `max_length` count UTF-8 bytes, and a longer value gives `E-RCP-005` (ADR-0202).
+- On `CodesysIec` and `TwinCat3`, `DefineUdt` refuses 15 more struct names, such as `UNION`, `BIT`, and `PVOID`. It also refuses a member name that is one of 184 keywords, with `E-PLT-013`. A stored struct with such a name stays readable (ADR-0203).
+- A struct on a `CodesysIec` machine has at least 2 members, and one member gives `E-PLT-013` with the reason "too few members". A stored struct with one member stays readable (ADR-0204).
+- The queries `deploy/db/check-platform-ranges.sql` and `deploy/db/check-identifier-rules.sql` list the stored rows that these rules affect. The new parts are `iec_wide_text`, `iec_reserved_struct_name`, `iec_keyword_member_name`, and `codesys_one_member_struct` (ADR-0201, ADR-0203, ADR-0204).
+- The v2 schema file refuses a primitive that the platform lacks, a wrong `string_length`, and more than 1024 members. It also refuses a wrong JSON kind of a value, and no hash changes (ADR-0208).
+- The note of `data-model.md` §7 lists the CODESYS and TwinCAT type families that are not in scope. `api.md` §6.1 states the nesting order of an array value and the UTF-16 code units of a `WSTRING` value (ADR-0209).
+- The leaf grid shows one mode row for each type level and not for each array level. A `limit_mode` with an index segment, such as `[1][*]`, gives one `E-WEB-008` line (ADR-0223).
+- A type level that mixes a `[*]` limit and an index limit shows a limit per element. The edit form copies each `[*]` limit to its element rows, and a save above `budget.limit_rows_per_version` gives `E-RCP-021` (ADR-0223).
+- **BREAKING** An upgrade to 0.9.0 starts only from 0.8.0. A site of 0.7.1 first upgrades to 0.8.0 with the runbook of the tag `v0.8.0` (ADR-0229 (a)).
+- The migrations `0017` to `0020` follow the expand pattern as one release (ADR-0229 (c)).
+- A rollback to 0.8.0 starts the previous `app` on the newer schema only when three counts are 0. The runbook section "Roll back on the newer schema" gives the query. The counts are the `Utf8` machines, the `MachineStringEncodingSet` entries, and the entries of the seven load actions of ADR-0227. A count above 0 leaves two paths. The operator rolls forward or restores the `_premigrate` set (ADR-0229 (g), (j)).
+- Manual superuser step: steps 13 to 17 of the section "Upgrade" run in every upgrade. The audit guard function does not change, so the expected hash equals the value of 0.8.0 (`reliability.md` 7.10, ADR-0229 (d)).
 
 ### Fixed
 
@@ -75,7 +99,7 @@ This file records the notable changes of the recipe editor. The format follows [
 - The runbook section "Check the live S7 machines for a PLC connection record" deletes its old steps 1 to 5.
   These steps needed an earlier release to save a PLC connection record.
 - That section gives the real condition of the stop of migration `0013`. It says that the advice of the message does not apply to 0.7.1.
-- Step 2 of the runbook section "Upgrade" names its three text blocks below step 24. The operator does them before the four checks.
+- Step 2 of the runbook section "Upgrade" names its three text blocks below step 24. The operator does them before the three checks.
 - Part 4 of step 12 of the section "Upgrade" names the case "Step 8 or 9 fails" by its text block.
   That text block is "Recovery after a failure between two steps".
 - `POST .../definition` for an unchanged type without value fields and without limit fields keeps the stored value and limits. It no longer gives `422 E-RCP-005` (V-05).
@@ -95,6 +119,35 @@ This file records the notable changes of the recipe editor. The format follows [
 - `Cargo.lock` holds `url` 2.5.9 in place of 2.5.8 (RUSTSEC-2026-0592) and `form_urlencoded` 1.2.3 in place of 1.2.2.
 - A poll of the link panel from a session with `must_change_password` gets `HX-Redirect: /me/password`. Before, the panel stopped its updates and showed no reason (ADR-0228).
 - An out-of-limit message for an `LDATE` leaf shows the last whole day, `LD#2262-04-11`, as the missing upper bound. Before, it showed a raw count.
+- A refused `DefineUdt` that names a stored struct of a member type links the error to the type input of that member row. Before, the error named no input when it held only the bare struct name (ADR-0041 (e), ADR-0203).
+
+### Known gaps
+
+- The soak test of `reliability.md` section 6 is not implemented. No soak script and no nightly CI job exist. The 2 h local soak run with an RSS chart did not run, so no `docs/ops/soak-<date>.md` exists.
+- When a struct holds a `BOOL` array with three dimensions, the type page shows a guess for the offsets of the later members (ADR-0147, ADR-0187).
+- A write or an approval refuses a parameter with an address on an S7 platform whose type holds a `BOOL` array with three dimensions. It gives `E-RCP-058` until a TIA Portal measurement decides the layout. A stored parameter of this kind stays and gives `loadable` false (ADR-0187).
+- The row A03 of the S7 layout reference table stays `Unverified`. It is a `BOOL` array with three dimensions. Rule S-AR4 of the Siemens documentation has two readings, and only a TIA Portal measurement can decide (ADR-0017, ADR-0147, ADR-0187, Q10).
+- The migration check passes some statements, for example `REINDEX`, `ALTER TABLE ... ATTACH PARTITION`, and `EXECUTE format(...)`. ADR-0136 lists these residual risks. The review of a migration checks them.
+- Some low-severity review items stay open by decision. The project owner did not rename `parse_text` of `TimeStateKey`. Several files of `recipe-app` keep their own copies of the helpers `NEVER` and `epoch_seconds`.
+- The English success toasts use the passive voice, for example "Parameter SPEED is saved." The project owner keeps this one style for all toasts.
+- No test with a real transfer client over HTTPS ran. The tests of the export routes use the HTTP test suite and the Compose stack of CI.
+- No test with a real adapter over HTTPS ran. The e2e client of the adapter routes uses plain HTTP.
+- A client that times out after the commit of a user creation or of a password reset gets no one-time password (ADR-0172 (a)). The Administrator runs `ResetPassword` for that user to get a new one (ADR-0172 (b)).
+- The file `plc_credential_key` has no rotation (section "Create the secret files" of `docs/ops/runbook.md`). A lost key makes every stored PLC password unreadable. A user enters each password again (ADR-0154).
+- The tag of the backup manifest does not stop an online writer of the backup disk. The runbook section "Known gaps" lists this limit (ADR-0174 (b)).
+- ADR-0195 leaves some sites with their old codes for a stored part that breaks the earlier rule set. `CreateVersion` and `ApproveVersion` keep `E-RCP-020`. Some commands and queries give `E-PLT-013` for two kept type rows with one identifier.
+- The GitHub releases up to `v0.7.1` hold no SHA-256 and no image ID. The step "Load the images" in `docs/ops/runbook.md` therefore stops before `docker load` for their image files. This blocks a reload of the 0.7.1 images, for example on the path of an older installation through 0.7.1 or for a rollback image. A later change adds a source for these values.
+- The `plant-model` requirement "Copy of the data block number in the connection record" keeps the scenario "The previous release saves a new data block number". No release shipped that client. A later OpenSpec change fixes it (ADR-0197).
+- A machine with the string encoding `Utf8` gets no load. The load check refuses it with `E-LNK-015` until a later change adds a whole-version v2 path (ADR-0227, decision 12).
+- Any `ExportClient` account can claim the load request of any machine. The owner put the binding of accounts to machines out of scope. A reused machine code can bind a late report to the new machine, because the new machine has no row yet. The configuration of each adapter binds each code to its PLC. A residual risk stays for a wrong adapter configuration (ADR-0227 Risks).
+- A client that closes the connection before the commit can suppress one `forbidden` or one `csrf_rejected` event. No log shows it. A lost `forbidden` on a permission other than `UserManage` never reaches the alert `security_events` (ADR-0216 (a) to (e)).
+- A render fault or a cookie fault after the commit of `ChangeOwnPassword` drops the new session cookie. The user gets `500 E-WEB-010` and logs in again with the new password (ADR-0216 (f) to (h)).
+- A complete backup set with a manifest time ahead of the clock stays untrusted in `backup-health`. The set stays untrusted until the clock passes its manifest time minus `alerts.interval`. A fix of the clock does not clear it sooner (ADR-0216 (i) to (l)).
+- The check of `pitr-volume` does not name a torn last record that crosses into an existing next segment. It refuses the end of the recovery with the `ERROR` line "the recovery ended before the end of the WAL archive". The operator cannot tell this refusal from a gap or a damaged record. The next step is a run with `--target-time` (ADR-0221 (d)).
+- No soak run of `mimalloc` exists, so no run measured its memory on a host that runs 24/7. No run measured `vm.overcommit_memory` and the transparent huge pages of the plant host, so `memory.peak` there can differ from CI (ADR-0224).
+- No CI job proves the unwind of the shipped binary of `recipe-server` with `mimalloc`. The tests of the unwind run in musl test binaries (ADR-0224).
+- The parallel `GET` pages of a large grid have no bound. No run measures them (ADR-0225).
+- The section "Known gaps" of [docs/ops/runbook.md](docs/ops/runbook.md) has the full list of the operations gaps.
 
 ## [0.8.0] - 2026-11-19
 
@@ -795,7 +848,8 @@ This file records the notable changes of the recipe editor. The format follows [
 - The type page does not show the S7 layout of a type.
 - The operations gaps are in the section "Known gaps" of [docs/ops/runbook.md](docs/ops/runbook.md). This file does not repeat them.
 
-[Unreleased]: https://github.com/rtmachines/editor-web-cc/compare/v0.8.0...HEAD
+[Unreleased]: https://github.com/rtmachines/editor-web-cc/compare/v0.9.0...HEAD
+[0.9.0]: https://github.com/rtmachines/editor-web-cc/releases/tag/v0.9.0
 [0.8.0]: https://github.com/rtmachines/editor-web-cc/releases/tag/v0.8.0
 [0.7.1]: https://github.com/rtmachines/editor-web-cc/releases/tag/v0.7.1
 [0.7.0]: https://github.com/rtmachines/editor-web-cc/releases/tag/v0.7.0

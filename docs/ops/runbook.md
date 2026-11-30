@@ -305,10 +305,10 @@ To delete a rule of an old subnet, run its command again with `-D` in place of `
 
 ### Load the images
 
-The Git tag of a release has the form `vX.Y.Z`, for example `v0.8.0`.
-The image tag and the value of `RECIPE_VERSION` have the form `X.Y.Z` without `v`, for example `0.8.0`.
+The Git tag of a release has the form `vX.Y.Z`, for example `v0.9.0`.
+The image tag and the value of `RECIPE_VERSION` have the form `X.Y.Z` without `v`, for example `0.9.0`.
 `compose.yaml` builds the image names `recipe-server:${RECIPE_VERSION}` and `recipe-pgtools:${RECIPE_VERSION}`.
-In this runbook, a release tag such as `<new tag>` or `<previous tag>` is the image tag, for example `0.8.0`.
+In this runbook, a release tag such as `<new tag>` or `<previous tag>` is the image tag, for example `0.9.0`.
 `<version>` below is that image tag too.
 
 1. Run `sha256sum <image file>` for each image file of the release.
@@ -316,7 +316,7 @@ In this runbook, a release tag such as `<new tag>` or `<previous tag>` is the im
 3. Run `docker load -i <image file>` for each file.
 4. Run `docker image inspect --format '{{.Id}}' recipe-server:<version>`. Run the same command for `recipe-pgtools:<version>`.
 5. Compare each image ID with the release notes of the tag.
-6. Set `RECIPE_VERSION` in `.env` to the image tag, for example `0.8.0`. Never write the Git tag `v0.8.0`.
+6. Set `RECIPE_VERSION` in `.env` to the image tag, for example `0.9.0`. Never write the Git tag `v0.9.0`.
 7. Run steps 6 and 7 of the section "Create the environment file".
    Check that the image lines show `recipe-server:<version>` and `recipe-pgtools:<version>`.
 
@@ -1350,8 +1350,9 @@ The output has one column, `code`, ordered by `code`.
 An archived machine and a machine on `CodesysIec` or `TwinCat3` are not in the output.
 
 Release 0.7.1 is the only supported start release of the upgrade to 0.8.0 (ADR-0197).
-On a database of 0.8.0 or later, skip this section. Migration `0013` already ran there (ADR-0197).
-On a database of 0.7.1, do the steps for 0.7.1 below.
+The upgrade to 0.9.0 starts only from 0.8.0, so it skips this section (ADR-0229 (a), (b)). Migration `0013` already ran on a database of 0.8.0.
+On a database of 0.7.1, first upgrade to 0.8.0. Use the directory `deploy/` and the runbook of tag `v0.8.0` for that upgrade (ADR-0229 (a)).
+The text below stays as the reference of ADR-0197. Its steps for 0.7.1 apply only to the upgrade to 0.8.0.
 
 On an upgrade from 0.7.1, migration `0013` stops when it finds a live S7 machine without a PLC connection record.
 Then `migrate` prints this message and stops.
@@ -1365,7 +1366,7 @@ The second sentence of the message does not apply to 0.7.1. Release 0.7.1 cannot
 Do the next paragraph. Then read the steps for 0.7.1 below. Their step 4 applies when the query returns a row.
 
 On a database of 0.7.1, the files `0011` and `0012` stay committed after this stop (ADR-0197 (g1)).
-Do all four parts of step 12 of the section "Upgrade", also the `_premigrate` restore of part 4.
+Do all four parts of step 12 of the section "Upgrade" in the runbook of tag `v0.8.0`, also the `_premigrate` restore of part 4.
 The `app` of 0.7.1 keeps running on this schema until step 1 of [Roll back with the _premigrate set](#roll-back-with-the-_premigrate-set) deletes it.
 The restore loses every write after the `_premigrate` dump, also the writes of that `app`.
 After a failed check in that step 1, `app` keeps running, as [Failed rollback restore after a failed upgrade](#failed-rollback-restore-after-a-failed-upgrade) says.
@@ -1449,21 +1450,25 @@ A rollback needs the images of the previous release. See the section "Keep the i
 
 ### Upgrade
 
-On a database of 0.7.1, start with the section "Check the live S7 machines for a PLC connection record".
-Do its steps for 0.7.1 in the directory `deploy/` of 0.7.1, before each other step and text block of this section.
-If the query returns a row, step 4 there stops the upgrade (ADR-0197).
+An upgrade to 0.9.0 starts only from 0.8.0 (ADR-0229 (a)). Upgrade an older installation to 0.8.0 first.
+For that upgrade, use the directory `deploy/` and the runbook of tag `v0.8.0`. A database of 0.7.1 follows ADR-0197 there.
 
-Before step 1, do the text block "Manifest key file before step 1" and run the "Probe of the previous image". Both are after step 24.
+Before step 1, do the check of the text block "Manifest key file before step 1" and run the "Probe of the previous image".
+Both are after step 24. An upgrade from 0.8.0 creates no secret file (ADR-0229 (e)).
 
 1. Read the release notes. Note whether the migration follows the expand pattern. Note the line "manual superuser step".
-   Note the new release tag. It is the image tag without `v`, for example `0.8.0` for the Git tag `v0.8.0` (section "Load the images").
+   Note the new release tag. It is the image tag without `v`, for example `0.9.0` for the Git tag `v0.9.0` (section "Load the images").
    Only command 1 of [Roll back with the _premigrate set](#roll-back-with-the-_premigrate-set) uses it, as `<new tag>`.
-2. On a database of 0.7.1, start this step only when the query before step 1 returned 0 rows (ADR-0197).
-   An upgrade to 0.8.0 starts only from 0.7.1. Upgrade an older installation to 0.7.1 first.
+2. Check that the running release is 0.8.0. Else stop the upgrade (ADR-0229 (a)). Run the two commands in the directory `deploy/` that started the running `app`.
+   `docker inspect --format '{{.Config.Image}}' "$(docker compose ps -q app)"` prints `recipe-server:0.8.0`.
+   `grep '^RECIPE_VERSION=' .env` prints `RECIPE_VERSION=0.8.0`.
+
+   After [Roll back on the newer schema](#roll-back-on-the-newer-schema), `app` runs 0.8.0, and `.env` holds the new tag (ADR-0083 (c)).
+   In that case, do not start this upgrade. Roll forward with step 7 of that section.
 
    Three text blocks of this step stand below step 24. Do them now, in this order:
    First do "Installation of step 2". Then do "Name check of step 2". Then do "Segment check of step 2".
-   Then run the four checks below.
+   Then run the three checks below.
 
    Avoid the times `backup.time`, `basebackup.time`, and `restore_test.time` of `reliability.md` 7.11 for the whole upgrade.
    1. Run the section "Check the stored data against the platform ranges" from the directory `deploy/` of the new release.
@@ -1477,11 +1482,7 @@ Before step 1, do the text block "Manifest key file before step 1" and run the "
    3. Run the section "Check the stored data against the S7 layout rules" from the directory `deploy/` of the new release.
    Run it after the identifier check and before step 3.
    Continue only when the end criterion of that section holds. If a version to fix cannot get its fix, stop the upgrade.
-   4. Run the section "Check the live S7 machines for a PLC connection record".
-   Run it after the S7 layout check and before step 3.
-   On a database of 0.8.0 or later, skip this part. Migration `0013` already ran there (ADR-0197).
-   On a database of 0.7.1, run the query of the steps for 0.7.1 again. With a row, do step 4 there (ADR-0197).
-   Continue only when the query returns 0 rows.
+   The upgrade from 0.8.0 skips the section "Check the live S7 machines for a PLC connection record" (ADR-0229 (b)).
 3. Run the restore test of the previous image in a new container. `.env` still holds the previous tag. Continue only after the test passes.
    Run only one of the two commands.
 
@@ -1498,7 +1499,7 @@ Before step 1, do the text block "Manifest key file before step 1" and run the "
    ```
 
 4. Load the new images as in the section "Load the images". Do not stop the running stack.
-5. Set `RECIPE_VERSION` in `.env` to the new release tag, for example `0.8.0`. Never write the Git tag `v0.8.0`.
+5. Set `RECIPE_VERSION` in `.env` to the new release tag, for example `0.9.0`. Never write the Git tag `v0.9.0`.
    Run [Leave the file compose.previous.yaml](#leave-the-file-composepreviousyaml) with `<write tag>` as the new release tag.
    The copied `.env` can hold `COMPOSE_FILE` from an earlier rollback. That section deletes it.
 
@@ -1527,10 +1528,9 @@ Before step 1, do the text block "Manifest key file before step 1" and run the "
     4. Run `docker compose up -d --no-deps migrate`. Without `--no-deps`, Compose runs `backup-premigrate` a second time.
 11. Wait for exit code 0 of `migrate` with `docker compose ps -a migrate`.
 12. If `backup-premigrate` or `migrate` fails, stop. Do the parts below in this order.
-    When `0013` stops on a database of 0.7.1, do all four parts. Part 4 is then required (ADR-0197 (g1)).
     1. Set the previous tag in `.env`. Run steps 6 and 7 of the section "Create the environment file".
        Check that the image lines show `recipe-server:<previous tag>` and `recipe-pgtools:<previous tag>`.
-       After a failed upgrade from 0.7.1, they show `recipe-server:0.7.1` and `recipe-pgtools:0.7.1`.
+       After a failed upgrade from 0.8.0, they show `recipe-server:0.8.0` and `recipe-pgtools:0.8.0`.
     2. If the probe of the previous image printed `no-check`, add the line `COMPOSE_FILE=compose.yaml:compose.previous.yaml` to `.env`. Delete each older line `COMPOSE_FILE`.
     3. For the same probe result, run `docker compose up -d --no-deps --force-recreate backup`. The running `backup` then runs the previous image without the key and without the weekly `restore-test`.
     4. Skip this part after a failed `backup-premigrate`. The case "Step 8 or 9 fails" of the text block "Recovery after a failure between two steps" applies then.
@@ -1567,9 +1567,10 @@ Before step 1, do the text block "Manifest key file before step 1" and run the "
 23. Run the four commands of the list below, while the new `app` serves.
 24. Run the [Recovery drill](#recovery-drill) after the four commands pass (ADR-0106 (o)).
 
-Manifest key file before step 1 (ADR-0174):
-The new Compose file mounts the secret `backup_manifest_key` in `backup`, `backup-premigrate`, and `restore-volume`. A release before ADR-0174 has no such file.
-Run steps 2, 7, 9, and 11 to 13 of the section "Create the secret files" for `backup_manifest_key` only. The steps 2 and 13 name the value and the offline copy.
+Manifest key file before step 1 (ADR-0174, ADR-0229 (e)):
+The new Compose file mounts the secret `backup_manifest_key` in `backup`, `backup-premigrate`, and `restore-volume`.
+The file exists since 0.8.0, so an upgrade from 0.8.0 creates no key. Do not run step 2 of the section "Create the secret files".
+Check only that the file exists: stop the upgrade when `test -s "$RECIPE_SECRETS_DIR/backup_manifest_key"` does not end with exit code 0.
 Never replace an existing file. A new key makes a restore refuse each set of the old key (ADR-0174 (x)).
 
 Probe of the previous image (ADR-0174 (aa)):
@@ -1585,6 +1586,7 @@ Each Compose command that runs `backup`, `backup-premigrate`, or `restore-volume
 After a failed upgrade and in a rollback, `COMPOSE_FILE` in `.env` names `compose.yaml` and `compose.previous.yaml` while `.env` holds that tag.
 The file `compose.previous.yaml` also turns off the weekly `restore-test` of the previous `backup` until the next upgrade.
 When the result is `check`, no step adds the file, and the previous image gets the key.
+The image `recipe-pgtools:0.8.0` holds the file, so the probe prints `check` in an upgrade from 0.8.0 (ADR-0229 (e)).
 
 Key file of step 6 (ADR-0154):
 The new `app` refuses to start when the file `plc_credential_key` is missing or has a wrong form.
@@ -1767,7 +1769,6 @@ Recovery after a failure between two steps (ADR-0097 (h2)):
 
 - Step 8 or 9 fails: nothing changed. Set the previous tag in `.env` and stop. If the probe printed `no-check`, also do parts 2 and 3 of step 12.
 - Step 11 fails: follow step 12 and ADR-0083. The guard function stays old. For a `_premigrate` restore, use [Roll back with the _premigrate set](#roll-back-with-the-_premigrate-set).
-  When `0013` stops on a database of 0.7.1, do all four parts of step 12.
 - A step from 13 to 17 fails: the schema is new and the guard function is old. Run steps 13 to 17 again. Run no `backup-now` until step 17 passes.
 - A step of the segment check fails: nothing changed, and the step wrote no file. Read the `ERROR` line. Stop the upgrade, except for the case without a complete segment and without a `.partial` file. The error `the file .system-identifier exists, but the sync of the directory failed` is the exception. The file exists, so a second run prints `The segment check does not run.` Check the disk of the WAL archive before the next step.
 - A command of the list of step 23 fails: keep the new `app` and every set. Read the `ERROR` line (ADR-0083 (f)).
@@ -1802,15 +1803,16 @@ Choose the path before you run a command. This section has two paths:
 
 - [Roll back on the newer schema](#roll-back-on-the-newer-schema) starts the previous `app` on the newer schema. Use it only when the migration follows the expand pattern.
 - [Roll back with the _premigrate set](#roll-back-with-the-_premigrate-set) restores the `_premigrate` dump into a new volume. Use it in every other case.
+  Use it also when a count of [Roll back on the newer schema](#roll-back-on-the-newer-schema) is not 0 (ADR-0229 (j)).
 
-The migrations `0011` to `0016` of 0.8.0 do not follow the expand pattern as one release (ADR-0197).
-A rollback from 0.8.0 to 0.7.1 therefore always uses [Roll back with the _premigrate set](#roll-back-with-the-_premigrate-set). Never use the other path for it.
-After that restore, the database has the schema of 0.7.1, and release 0.7.1 runs on that schema.
-The restore loses every write from the dump to the stop of `app`, of 0.7.1 and of 0.8.0, also the PLC connection records.
+The previous release of 0.9.0 is 0.8.0 (ADR-0229 (a)).
+The migrations `0017` to `0020` of 0.9.0 follow the expand pattern as one release (ADR-0229 (c)).
+A rollback from 0.9.0 to 0.8.0 can use [Roll back on the newer schema](#roll-back-on-the-newer-schema), but only when its three counts are 0 (ADR-0229 (g)).
+Else roll forward, or use [Roll back with the _premigrate set](#roll-back-with-the-_premigrate-set) (ADR-0229 (j)).
 
-After a rollback, the project does not support release 0.7.1 on the schema of 0.8.0.
-On that schema, a check of migration `0013` refuses the `INSERT` of a live S7 machine of 0.7.1 with `E-DB-003` (ADR-0156).
+A rollback from 0.8.0 to 0.7.1 always uses the `_premigrate` restore (ADR-0197 (g)). The runbook of tag `v0.8.0` gives its rules.
 
+A rollback from 0.9.0 to 0.8.0 keeps the trigger of migration `0014`.
 The command `SetPlcConnection` of release 0.8.0 takes no data block number.
 It copies the number of the machine into the PLC connection record.
 The trigger of migration `0014` copies a direct write of `plc_connection.db_number` into the machine (ADR-0157).
@@ -1821,13 +1823,16 @@ The trigger then finds equal values and changes no machine number (ADR-0157 (f))
 
 Use this path only when the migration follows the expand pattern. Never use it for a rollback from 0.8.0 to 0.7.1.
 
-The migrations `0017` and `0018` follow the expand pattern. A rollback from the release with these migrations has one more condition (ADR-0202 (q)).
+The migrations `0017` to `0020` follow the expand pattern. A rollback from 0.9.0 to 0.8.0 has three more conditions (ADR-0229 (g)).
 The previous release does not read `machine.string_encoding`. It can export a `Utf8` machine with `loadable` `true`, and the transfer client then writes Latin-1 bytes.
-The previous release also reads the unknown audit action `MachineStringEncodingSet` as corrupt.
-For a rollback from the release with `0017` and `0018`, do these steps before you start the previous `app`:
+The previous release also reads the unknown audit action `MachineStringEncodingSet` as corrupt (ADR-0202 (q)).
+It reads the seven load actions of ADR-0227 as corrupt too (ADR-0227 (bq)).
+For a rollback from 0.9.0 to 0.8.0, do these steps before you start the previous `app`:
 
-1. Run `docker compose rm -s -f app` to delete the container of `app` (ADR-0176). No user can then change an encoding.
-2. Run the query below. It counts the `Utf8` machines and the audit entries of the encoding command.
+1. At a site with an adapter, do step 1 of [Roll back the code](adapter-account.md#roll-back-the-code). It stops every adapter.
+2. At each site, run `docker compose rm -s -f app` to delete the container of `app` (ADR-0176).
+   No user can then change an encoding or request a load.
+3. Run the query below. It counts the `Utf8` machines and the audit entries of the encoding command.
 
 ```bash
 docker compose exec -T -u postgres db psql -d recipe -v ON_ERROR_STOP=1 <<'SQL'
@@ -1837,14 +1842,18 @@ SELECT
 SQL
 ```
 
-3. Write the result into the [change log of the site](#change-log-of-the-site).
-4. If both counts are 0, start the previous `app` with the steps below.
-5. If a count is not 0, do not use this path. Select one of the two paths of step 6 or step 7.
-6. To roll forward, run `docker compose up -d app`. The new release starts again. Then fix the fault in a newer release.
-7. To go back to the previous release, use [Roll back with the _premigrate set](#roll-back-with-the-_premigrate-set).
+4. Run the query of step 3 of [Roll back the code](adapter-account.md#roll-back-the-code). It counts the audit entries of the seven load actions.
+   Run it at each site, also at a site without an adapter. This count is a safety check (ADR-0229 (i)).
+   An entry can remain from an earlier or a test adapter run, or from an adapter that the site no longer uses.
+5. Write the three results into the [change log of the site](#change-log-of-the-site).
+6. If all three counts are 0, start the previous `app` with the steps below.
+7. If a count is not 0, do not use this path. Select one of the two paths of step 8 or step 9 (ADR-0229 (j)).
+8. To roll forward, run `docker compose up -d app`. The new release starts again. Then fix the fault in a newer release.
+9. To go back to the previous release, use [Roll back with the _premigrate set](#roll-back-with-the-_premigrate-set).
 
-The restore of step 7 loses every write from the dump to the stop of `app`.
+The restore of step 9 loses every write from the dump to the stop of `app`. It also loses each load request and each link state.
 The count includes archived machines. An audit entry of the encoding stays also after a change back to `Latin1`.
+Keep the adapters stopped while the previous `app` runs. Steps 7 and 10 of [Roll back the code](adapter-account.md#roll-back-the-code) give the rule.
 
 Then do the steps below:
 
@@ -1861,7 +1870,10 @@ Warning: `.env` holds the new tag, so a later `docker compose up -d` gives `app`
 
 #### Roll back with the _premigrate set
 
-Use this path when the migration does not follow the expand pattern. Use it also for a `_premigrate` restore after a failed upgrade.
+Use this path when the migration does not follow the expand pattern.
+Use it also when a count of [Roll back on the newer schema](#roll-back-on-the-newer-schema) is not 0 (ADR-0229 (j)).
+Use it also for a `_premigrate` restore after a failed upgrade.
+
 Warning: this restore loses every change and audit entry after the `_premigrate` dump.
 The lost period runs from the `_premigrate` dump to the stop of `app`.
 No test checks the `_premigrate` set. The test before the upgrade checks a set of the same schema (ADR-0083).
@@ -3308,9 +3320,9 @@ The documents do not yet close the gaps below. Each bullet gives the workaround 
 - An online writer defeats the tag of the manifest at three points (ADR-0174 (ag)). It can change a temp file before the hash, write into the dump file after the check, or change the scratch cluster of `restore-test`. No workaround.
 - The key lies in the container where the SQL of a set runs as a superuser (ADR-0174 (ah)). A holder of the key or of a shell as uid 999 in `backup` can sign a crafted set. After such an incident, use the section "Compromise rotation".
 - The tag does not cover the modification time of a file (ADR-0174 (ai)). A writer can delete newer sets and change the times, so the alert `backup_age` gives no proof of a replay. Only the tag check of a restore proves a set.
-- The previous image of the first release with the tag ignores the tag file of each set of its schema (ADR-0174 (aj)). The sections "Upgrade" and "Rollback" give the safeguards.
+- The previous image of the first release with the tag ignores the tag file of each set of its schema (ADR-0174 (aj)). This limit applies to the upgrade from 0.7.1 to 0.8.0 only. The sections "Upgrade" and "Rollback" of the runbook of `v0.8.0` give the safeguards.
   - The retention of that image deletes the four files of an old set and keeps its tag file. Such a tag file has no manifest, so no reader takes it for a set. It is harmless, and the operator can delete it.
-  - The limit ends with the second release that holds the tag check, because its previous image has the check.
+  - The limit ended with 0.9.0, the second release that holds the tag check. Its previous image is `recipe-pgtools:0.8.0`, and the probe of that image prints `check`. An upgrade from 0.8.0 therefore has no open limit (ADR-0229 (e)).
 - The server of `pitr-check` and `pitr-volume` reads the configuration files and the catalog of a base backup (ADR-0174 (ak)). An online writer of `/wal` has the power of the online writer above. An offline writer of `/wal` can change a base backup. The tag adds no check for it. No workaround.
 - No document gives a procedure for the cases below. Each item links the section where the case appears. That section gives the part of the procedure that exists.
   - Alarms: an action for `panics`, `audit_chain_broken`, `export_hash_mismatch`, and `security_events` ([Alarms](#alarms))

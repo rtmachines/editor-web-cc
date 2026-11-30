@@ -4,20 +4,32 @@
 //! runs that query as the superuser, as the runbook does with `-u postgres`, in its own migrated
 //! database.
 
+use std::collections::BTreeSet;
+
 use recipe_app::auth::CurrentUser;
+use recipe_app::machine_link::{
+    RequestPolicy, RequestRecipeLoad, RequestRecipeLoadInput, new_load_request_id,
+};
 use recipe_app::plant::{
     CreateMachine, CreateMachineInput, SetMachineStringEncoding, SetMachineStringEncodingInput,
 };
+use recipe_app::ports::{LinkPolicy, StatusEntry, StatusReport};
 use recipe_app::recipe::{ApproveVersion, ApproveVersionInput, CreateRecipe, CreateRecipeInput};
+use recipe_domain::audit::AuditAction;
 use recipe_domain::identity::{Login, Role};
+use recipe_domain::machine_link::{AdapterRunId, MachineState, ReportSeq};
 use recipe_domain::plant::{MachineCode, PlcPlatform, StringEncoding};
 use recipe_domain::recipe::ReferenceNumber;
+use sqlx::postgres::PgRow;
+use sqlx::{Column, Row};
+use uuid::Uuid;
 
 use crate::atomic::world::{long_text, text};
 use crate::stored_rules::{
     Case, ENGINEER, add_case_parameter, length_limit, new_meta, row_version,
 };
-use crate::support::app::App;
+use crate::support::app::{App, Seeded};
+use crate::support::fixtures::{self, TWIN_CAT};
 use crate::support::identity::PASSWORD;
 
 /// The runbook, from the root of the crate.
@@ -28,25 +40,35 @@ const HEADING: &str = "#### Roll back on the newer schema";
 const BLOCK_START: &str = "<<'SQL'";
 /// The line that ends a block.
 const BLOCK_END: &str = "SQL";
+/// The start of a line that opens or closes a code fence.
+const FENCE: &str = "```";
 
-/// The first SQL block after the heading of the section.
+/// The guide of the adapter account, from the root of the crate.
+const ADAPTER_ACCOUNT: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../docs/ops/adapter-account.md"
+);
+/// The heading of the section with the count of the load actions.
+const LOAD_HEADING: &str = "## Roll back the code";
+/// The text that starts the list of action names in the query.
+const LIST_START: &str = "IN (";
+/// The prefix of the seven load actions (ADR-0227).
+const LOAD_PREFIX: &str = "RecipeLoad";
+/// The seven load actions of ADR-0227, written out so that a new variant fails the test.
+const LOAD_ACTIONS: [AuditAction; 7] = [
+    AuditAction::RecipeLoadRequested,
+    AuditAction::RecipeLoadCancelled,
+    AuditAction::RecipeLoadReleased,
+    AuditAction::RecipeLoadClaimed,
+    AuditAction::RecipeLoadSucceeded,
+    AuditAction::RecipeLoadFailed,
+    AuditAction::RecipeLoadExpired,
+];
+
+/// The first SQL block after the heading of the section, before the next heading.
 fn rollback_query() -> String {
     let runbook = std::fs::read_to_string(RUNBOOK).expect("the runbook is readable");
-    let mut lines = runbook.lines().skip_while(|line| *line != HEADING);
-    assert!(
-        lines.next().is_some(),
-        "the runbook has no heading {HEADING:?}"
-    );
-    let mut block = lines.skip_while(|line| !line.contains(BLOCK_START)).skip(1);
-    let query: Vec<&str> = block
-        .by_ref()
-        .take_while(|line| *line != BLOCK_END)
-        .collect();
-    assert!(
-        !query.is_empty(),
-        "the runbook has no SQL block after {HEADING:?}"
-    );
-    query.join("\n")
+    sql_block(&runbook, HEADING)
 }
 
 /// The two counts of the query.
@@ -170,4 +192,335 @@ async fn adr_0202_rollback_query_counts_utf8_machines_and_encoding_entries_for_a
     approve_utf8_value(&mut app, input.code).await;
 
     assert_eq!(counts(&mut app).await, (1, 0));
+}
+
+/// The first SQL block after `heading` in `text`, before the next heading.
+/// A `#` line inside a code fence is not a heading.
+fn sql_block(text: &str, heading: &str) -> String {
+    let mut lines = text.lines().skip_while(|line| *line != heading);
+    assert!(
+        lines.next().is_some(),
+        "the text has no heading {heading:?}"
+    );
+    let mut in_fence = false;
+    let section = lines.take_while(|line| {
+        if line.trim_start().starts_with(FENCE) {
+            in_fence = !in_fence;
+        }
+        in_fence || !line.starts_with('#')
+    });
+    let query: Vec<&str> = section
+        .skip_while(|line| !line.contains(BLOCK_START))
+        .skip(1)
+        .take_while(|line| *line != BLOCK_END)
+        .collect();
+    assert!(
+        !query.is_empty(),
+        "the text has no SQL block after {heading:?}"
+    );
+    query.join("\n")
+}
+
+/// The action names of the first `IN (...)` list of `sql`.
+fn load_action_names(sql: &str) -> BTreeSet<String> {
+    let (_, after_start) = sql
+        .split_once(LIST_START)
+        .expect("the query has an IN list");
+    let (list, _) = after_start
+        .split_once(')')
+        .expect("the IN list of the query ends");
+    list.split('\'')
+        .skip(1)
+        .step_by(2)
+        .map(str::to_owned)
+        .collect()
+}
+
+/// The names of `actions` as text.
+fn names_of(actions: &[AuditAction]) -> BTreeSet<String> {
+    actions
+        .iter()
+        .map(|action| action.as_str().to_owned())
+        .collect()
+}
+
+/// Compare the action names of the query with `LOAD_ACTIONS`. The error names the difference.
+fn check_load_actions(sql: &str) -> Result<(), String> {
+    let found = load_action_names(sql);
+    let expected = names_of(&LOAD_ACTIONS);
+    let missing: Vec<&String> = expected.difference(&found).collect();
+    let unknown: Vec<&String> = found.difference(&expected).collect();
+    if missing.is_empty() && unknown.is_empty() {
+        Ok(())
+    } else {
+        Err(format!(
+            "the query misses {missing:?} and names the unknown {unknown:?}"
+        ))
+    }
+}
+
+/// The load count of `docs/ops/adapter-account.md`, section "Roll back the code".
+fn load_count_query() -> String {
+    let guide = std::fs::read_to_string(ADAPTER_ACCOUNT).expect("the guide is readable");
+    sql_block(&guide, LOAD_HEADING)
+}
+
+/// The name of the one column of the load count query (design D2 of `release-rollback-count`).
+const LOAD_COLUMN: &str = "load_entries";
+
+/// Check that the query has exactly one column and that it is named `load_entries`.
+fn check_load_columns(names: &[&str]) -> Result<(), String> {
+    if names == [LOAD_COLUMN] {
+        Ok(())
+    } else {
+        Err(format!(
+            "the query has the columns {names:?} and not only {LOAD_COLUMN:?}"
+        ))
+    }
+}
+
+/// The count of the load actions. The query has one column, `load_entries`.
+async fn load_entries(app: &mut App) -> i64 {
+    let row: PgRow = sqlx::query(&load_count_query())
+        .fetch_one(app.admin())
+        .await
+        .unwrap();
+    let names: Vec<&str> = row.columns().iter().map(Column::name).collect();
+    check_load_columns(&names).unwrap();
+    row.try_get(0).unwrap()
+}
+
+/// A query in the shape of the guide with the given action names.
+fn query_with(names: &[&str]) -> String {
+    let list: Vec<String> = names.iter().map(|name| format!("'{name}'")).collect();
+    format!(
+        "SELECT count(*) AS load_entries\nFROM audit_log\nWHERE audit_log.action IN (\n  {}\n);",
+        list.join(", ")
+    )
+}
+
+/// The names of `LOAD_ACTIONS` as `&str`.
+fn load_action_strs() -> Vec<&'static str> {
+    LOAD_ACTIONS.iter().map(|action| action.as_str()).collect()
+}
+
+const GUIDE_SAMPLE: &str = "\
+## Other section
+```bash
+psql <<'SQL'
+SELECT 0;
+SQL
+```
+## Roll back the code
+Text.
+```bash
+docker compose exec psql <<'SQL'
+SELECT 1
+FROM t;
+SQL
+```
+```bash
+psql <<'SQL'
+SELECT 2;
+SQL
+```
+";
+
+#[test]
+fn sql_block_returns_the_first_block_after_the_heading() {
+    assert_eq!(
+        sql_block(GUIDE_SAMPLE, "## Roll back the code"),
+        "SELECT 1\nFROM t;"
+    );
+}
+
+#[test]
+#[should_panic(expected = "no heading")]
+fn sql_block_rejects_a_missing_heading() {
+    sql_block(GUIDE_SAMPLE, "## Missing");
+}
+
+#[test]
+#[should_panic(expected = "no SQL block")]
+fn sql_block_rejects_a_heading_without_a_block() {
+    sql_block("## Empty\nText only.\n", "## Empty");
+}
+
+#[test]
+#[should_panic(expected = "no SQL block")]
+fn sql_block_does_not_take_a_block_of_a_later_section() {
+    let text = "## Empty\nText only.\n## Later\n```bash\npsql <<'SQL'\nSELECT 9;\nSQL\n```\n";
+
+    sql_block(text, "## Empty");
+}
+
+#[test]
+fn sql_block_ignores_a_hash_line_inside_a_fence_before_the_block() {
+    let text = "## Section\n```bash\n# a shell comment\n```\n```bash\npsql <<'SQL'\nSELECT 5;\nSQL\n```\n## Next\n";
+
+    assert_eq!(sql_block(text, "## Section"), "SELECT 5;");
+}
+
+#[test]
+fn load_action_names_returns_the_names_of_the_in_list() {
+    let sql = "SELECT count(*) FROM audit_log WHERE action IN (\n  'A', 'B',\n  'C'\n);";
+
+    let names = load_action_names(sql);
+
+    assert_eq!(names, names_of_strs(&["A", "B", "C"]));
+}
+
+/// A set of owned names.
+fn names_of_strs(names: &[&str]) -> BTreeSet<String> {
+    names.iter().map(|name| (*name).to_owned()).collect()
+}
+
+#[test]
+fn audit_action_all_has_exactly_the_seven_load_actions() {
+    let with_prefix: Vec<AuditAction> = AuditAction::ALL
+        .into_iter()
+        .filter(|action| action.as_str().starts_with(LOAD_PREFIX))
+        .collect();
+
+    assert_eq!(with_prefix.len(), 7);
+    assert_eq!(names_of(&with_prefix), names_of(&LOAD_ACTIONS));
+}
+
+#[test]
+fn load_query_names_the_seven_load_actions() {
+    let result = check_load_actions(&load_count_query());
+
+    assert_eq!(result, Ok(()));
+}
+
+#[test]
+fn comparison_accepts_a_query_with_the_seven_load_actions() {
+    assert_eq!(check_load_actions(&query_with(&load_action_strs())), Ok(()));
+}
+
+#[test]
+fn comparison_fails_when_the_query_lacks_one_load_action() {
+    for missing in load_action_strs() {
+        let kept: Vec<&str> = load_action_strs()
+            .into_iter()
+            .filter(|name| *name != missing)
+            .collect();
+
+        let result = check_load_actions(&query_with(&kept));
+
+        let error = result.expect_err(missing);
+        assert!(error.contains(missing), "{missing}: {error}");
+    }
+}
+
+#[test]
+fn comparison_fails_when_the_query_has_a_misspelled_action() {
+    let mut names = load_action_strs();
+    names.pop();
+    names.push("RecipeLoadExpred");
+
+    let error = check_load_actions(&query_with(&names)).unwrap_err();
+
+    assert!(error.contains("RecipeLoadExpred"), "{error}");
+}
+
+#[test]
+fn column_check_accepts_the_one_load_entries_column() {
+    assert_eq!(check_load_columns(&[LOAD_COLUMN]), Ok(()));
+}
+
+#[test]
+fn column_check_fails_when_the_column_is_renamed() {
+    let error = check_load_columns(&["load_count"]).unwrap_err();
+
+    assert!(error.contains("load_count"), "{error}");
+}
+
+#[test]
+fn column_check_fails_when_the_query_has_a_second_column() {
+    let error = check_load_columns(&[LOAD_COLUMN, "extra"]).unwrap_err();
+
+    assert!(error.contains("extra"), "{error}");
+}
+
+#[test]
+fn column_check_fails_when_the_query_has_no_column() {
+    let error = check_load_columns(&[]).unwrap_err();
+
+    assert!(error.contains(LOAD_COLUMN), "{error}");
+}
+
+/// A report of the administrator of the app with one entry in the state `ready_for_changeover`.
+fn ready_report(app: &App, code: MachineCode) -> StatusReport {
+    StatusReport {
+        account: app.user.user(),
+        run_id: AdapterRunId::from(Uuid::new_v4()),
+        seq: ReportSeq::parse(1).unwrap(),
+        entries: vec![StatusEntry {
+            machine: code,
+            state: MachineState::ReadyForChangeover,
+            loaded: None,
+            claim: None,
+        }],
+    }
+}
+
+/// Insert an approved version 1 of a new recipe of `machine`. Return the reference number.
+async fn seed_approved_version(app: &mut App, machine: &Seeded) -> ReferenceNumber {
+    let user = *app.user.user().as_uuid();
+    let recipe = fixtures::recipe(app.migrator(), machine.id, TWIN_CAT, user).await;
+    let version = fixtures::draft_version(app.migrator(), recipe, TWIN_CAT, 1, user).await;
+    fixtures::approve(app.migrator(), version, user).await;
+    let reference: String = sqlx::query_scalar("SELECT reference_number FROM recipe WHERE id = $1")
+        .bind(recipe)
+        .fetch_one(app.admin())
+        .await
+        .unwrap();
+    ReferenceNumber::parse(&reference).unwrap()
+}
+
+/// Write the fresh link state `ready_for_changeover` of a machine through the store.
+async fn record_ready(app: &App, code: MachineCode) {
+    let store = app.database().machine_link();
+    let outcomes = store
+        .record(&ready_report(app, code), &LinkPolicy::default())
+        .await
+        .unwrap();
+    assert_eq!(outcomes.len(), 1);
+}
+
+/// Request one load of an approved version on a machine with a fresh `ready_for_changeover`.
+async fn request_one_load(app: &mut App) {
+    let machine = app.seed_machine(TWIN_CAT, &["U1"]).await;
+    let reference = seed_approved_version(app, &machine).await;
+    record_ready(app, machine.code).await;
+    let input = RequestRecipeLoadInput {
+        reference,
+        number: 1,
+        request_id: new_load_request_id().unwrap(),
+    };
+    RequestRecipeLoad::new(
+        app.context(),
+        LinkPolicy::default(),
+        RequestPolicy::default(),
+    )
+    .execute(&app.user, &app.meta, input)
+    .await
+    .unwrap();
+}
+
+#[tokio::test]
+async fn adr_0229_load_count_is_0_on_a_fresh_database() {
+    let mut app = App::create().await;
+
+    assert_eq!(load_entries(&mut app).await, 0);
+}
+
+#[tokio::test]
+async fn adr_0229_load_count_is_1_after_one_load_request() {
+    let mut app = App::create().await;
+
+    request_one_load(&mut app).await;
+
+    assert_eq!(load_entries(&mut app).await, 1);
 }

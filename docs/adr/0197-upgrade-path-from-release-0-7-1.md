@@ -1,6 +1,6 @@
 # ADR-0197: Upgrade path from release 0.7.1 to release 0.8.0
 
-Status: Accepted. Amends ADR-0156 (h) and its rollback consequence, and ADR-0157 (the previous release of the expand period). Amends `docs/architecture/data-model.md` §3.18 and §4.13 (one linking sentence each)
+Status: Accepted. Amends ADR-0156 (h) and its rollback consequence, and ADR-0157 (the previous release of the expand period). Amends `docs/architecture/data-model.md` §3.18 and §4.13 (one linking sentence each). Amended by ADR-0229 (the upgrade to 0.9.0 starts only from 0.8.0, the steps for 0.7.1 apply with the runbook of tag `v0.8.0`)
 Date: 2026-11-19
 Deciders: project owner
 
