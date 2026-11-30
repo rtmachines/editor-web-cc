@@ -182,6 +182,14 @@ pub enum RecipeError {
         /// The number of the version.
         number: u32,
     },
+    /// Two parameters of one version have a PLC symbol that differs only in letter case (`E-RCP-059`).
+    #[error("PLC symbol {symbol} is already used in version {number}. Letter case does not count.")]
+    DuplicatePlcSymbol {
+        /// The symbol text that the second parameter uses.
+        symbol: String,
+        /// The number of the version.
+        number: u32,
+    },
     /// A parameter on an S7-300 machine has no address (`E-RCP-003`).
     #[error("Parameter {tag} needs a PLC address. The machine uses an S7-300 controller.")]
     S7AddressRequired {
@@ -461,6 +469,7 @@ impl RecipeError {
             Self::RecipeHasRetiredVersion { .. } => ErrorCode::RCP_026,
             Self::VersionNotEditable { .. } => ErrorCode::RCP_002,
             Self::DuplicateTag { .. } => ErrorCode::RCP_014,
+            Self::DuplicatePlcSymbol { .. } => ErrorCode::RCP_059,
             Self::ValueOutOfLimit { .. } => ErrorCode::RCP_004,
             Self::ValueShapeMismatch { .. } => ErrorCode::RCP_005,
             Self::LimitOutsideTypeRange { .. } => ErrorCode::RCP_006,

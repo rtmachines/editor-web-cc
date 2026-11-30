@@ -619,7 +619,20 @@ fn connection_samples_machine() -> Vec<(PlantError, Vec<(&'static str, String)>)
             PlantError::StringEncodingFrozen {
                 code: machine_code(),
             },
-            vec![code],
+            vec![code.clone()],
+        ),
+        (
+            PlantError::AddressNotHttpUrl {
+                code: machine_code(),
+            },
+            vec![code.clone()],
+        ),
+        (
+            PlantError::ConnectionNeedsDocumentV2 {
+                code: machine_code(),
+                mode: CommMode::OpcUa,
+            },
+            vec![code, ("mode", CommMode::OpcUa.to_string())],
         ),
     ]
 }
@@ -629,11 +642,11 @@ fn registry_matches_reliability() {
     let rows = plant_doc_rows();
     let expected: Vec<String> = (1..=6)
         .chain(8..=29)
-        .chain(50..=54)
+        .chain(50..=56)
         .map(|number| format!("E-PLT-{number:03}"))
         .collect();
 
-    // Assertion 1: the doc has the 31 domain rows, in order.
+    // Assertion 1: the doc has the 33 domain rows, in order.
     let doc_codes: Vec<String> = rows.iter().map(|row| row.0.clone()).collect();
     assert_eq!(doc_codes, expected);
 
@@ -715,4 +728,35 @@ fn adr_0202_string_encoding_errors_have_their_code_registry_row_and_text() {
         assert!(REGISTRY.contains(&expected), "{text}");
         assert_eq!(error.to_string(), message);
     }
+}
+
+#[test]
+fn adr_0230_and_adr_0232_errors_have_their_code_status_and_text() {
+    let code = MachineCode::parse("M8").unwrap();
+    let address = PlantError::AddressNotHttpUrl { code };
+    assert_eq!(address.code(), ErrorCode::PLT_055);
+    assert_eq!(address.code().as_str(), "E-PLT-055");
+    assert!(REGISTRY.contains(&ErrorCode::PLT_055));
+    let needs_v2 = PlantError::ConnectionNeedsDocumentV2 {
+        code,
+        mode: CommMode::OpcUa,
+    };
+    assert_eq!(needs_v2.code(), ErrorCode::PLT_056);
+    assert_eq!(needs_v2.code().as_str(), "E-PLT-056");
+    assert!(REGISTRY.contains(&ErrorCode::PLT_056));
+}
+
+/// The message of `E-PLT-055` holds the machine code and no address text, because a refused
+/// address can hold a secret (owner decision 12).
+#[test]
+fn address_not_http_url_message_holds_the_machine_code_only() {
+    let error = PlantError::AddressNotHttpUrl {
+        code: MachineCode::parse("M8").unwrap(),
+    };
+    let message = error.to_string();
+    assert!(message.contains("machine M8"), "{message}");
+    assert!(
+        format!("{error:?}").starts_with("AddressNotHttpUrl { code: "),
+        "{error:?}"
+    );
 }

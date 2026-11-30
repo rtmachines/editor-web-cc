@@ -109,6 +109,8 @@ Message templates are English, ASD-STE100. `{…}` marks a value from the varian
 | `E-PLT-052` | `PlantError::RevisionUnchanged { type_name, revision }` | 409 | Revision {revision} of type {type_name} has the same members. Change a member before you create the revision. |
 | `E-PLT-053` | `PlantError::StringEncodingNotOnPlatform { code, encoding, platform }` | 422 | Platform {platform} of machine {code} has no STRING encoding {encoding}. Select Latin1. |
 | `E-PLT-054` | `PlantError::StringEncodingFrozen { code }` | 409 | The STRING encoding of machine {code} cannot change, because the machine has a recipe version. |
+| `E-PLT-055` | `PlantError::AddressNotHttpUrl { code }` | 422 | The address of machine {code} is not an HTTP address. Use the form http://host/path or https://host:port/path. Do not enter a login, a query, or a fragment. |
+| `E-PLT-056` | `PlantError::ConnectionNeedsDocumentV2 { code, mode }` | 409 | The connection document v1 cannot hold machine {code}, because it uses the mode {mode}. Use the route of the connection document v2. |
 | `E-RCP-001` | `RecipeError::DuplicateReference { reference }` | 409 | Reference number {reference} is already in use. |
 | `E-RCP-002` | `RecipeError::VersionNotEditable { reference, number, status }` | 409 | Version {number} of recipe {reference} is {status}. Create a new draft to make changes. |
 | `E-RCP-003` | `RecipeError::S7AddressRequired { tag }` | 422 | Parameter {tag} needs a PLC address. The machine uses an S7-300 controller. |
@@ -155,6 +157,7 @@ Message templates are English, ASD-STE100. `{…}` marks a value from the varian
 | `E-RCP-056` | `RecipeError::S7AddressPastBlockEnd { tag, address, size }` | 422 | Parameter {tag} at {address} needs {size} bytes. It ends after byte 65535 of the data block. |
 | `E-RCP-057` | `RecipeError::S7DataBlockOutOfRange { tag, address, max }` | 422 | Address {address} of {tag} uses a data block above {max}. The controller of the machine has no such data block. |
 | `E-RCP-058` | `RecipeError::S7TypeNotAddressable { tag, address, reason }` | 422 | Parameter {tag} at {address} has a type that a data block with standard access cannot hold: {reason}. Change the type. |
+| `E-RCP-059` | `RecipeError::DuplicatePlcSymbol { symbol, number }` | 409 | PLC symbol {symbol} is already used in version {number}. Letter case does not count. |
 | `E-IDN-001` | `IdentityError::DuplicateLogin { login }` | 409 | Login {login} is already in use. |
 | `E-IDN-002` | `IdentityError::LastAdministrator { login }` | 409 | {login} is the last active administrator. Add another administrator first. |
 | `E-IDN-003` | `IdentityError::InvalidCredentials` | 401 | Login or password is not correct. (An unknown login and an inactive user get the same message on purpose, A42. The Basic check of an export route and the refusal of an `ExportClient` account at `Login` return it too.) |

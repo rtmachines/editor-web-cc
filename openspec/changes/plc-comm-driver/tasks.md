@@ -86,7 +86,7 @@ Marks: `[opus]` is new normative text (Opus). `[sonnet]` is a Sonnet task. `[mec
 
 ## 2. Domain
 
-- [ ] 2.1 (recipe-domain) [sonnet] Add the rows `E-PLT-055`, `E-PLT-056`, and `E-RCP-059` of D13 to `reliability.md` §1.2. Then add the three variants and their rows in `error_codes.rs`.
+- [x] 2.1 (recipe-domain) [sonnet] Add the rows `E-PLT-055`, `E-PLT-056`, and `E-RCP-059` of D13 to `reliability.md` §1.2. Then add the three variants and their rows in `error_codes.rs`.
   - Red test: the test that compares `error_codes.rs` with `reliability.md` §1.2 names the three new codes. It fails before the variants exist.
   - Check: `cargo test -p recipe-domain --all-features --locked error_codes`.
 - [ ] 2.2 (recipe-domain) [sonnet] Add `S7Comm` and `RestApi` to `CommMode` and the mode list of each platform of D1 and D2.

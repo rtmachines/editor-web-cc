@@ -11,8 +11,8 @@ use crate::recipe::{
 };
 use std::collections::BTreeSet;
 
-/// The number of `E-RCP` domain rows: `E-RCP-001..029` and `E-RCP-050..058`.
-const DOC_ROW_COUNT: usize = 38;
+/// The number of `E-RCP` domain rows: `E-RCP-001..029` and `E-RCP-050..059`.
+const DOC_ROW_COUNT: usize = 39;
 
 /// One domain row of `reliability.md` section 1.2 that an owner `RecipeError::` names.
 struct DocRow {
@@ -377,6 +377,16 @@ fn parameter_samples() -> Vec<Sample> {
                 ("tag", tag().to_string()),
                 ("address", address().to_string()),
                 ("reason", S7AccessReason::ArrayBoundOutsideInt.to_string()),
+            ],
+        ),
+        (
+            RecipeError::DuplicatePlcSymbol {
+                symbol: "MAIN.Speed".to_owned(),
+                number: 3,
+            },
+            vec![
+                ("symbol", "MAIN.Speed".to_owned()),
+                ("number", "3".to_owned()),
             ],
         ),
         (

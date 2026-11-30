@@ -386,6 +386,26 @@ pub enum PlantError {
         /// The code of the machine.
         code: MachineCode,
     },
+    /// The address of the mode `RestApi` is outside the grammar of an HTTP address (`E-PLT-055`).
+    ///
+    /// The variant holds no address text, because a refused address can hold a secret.
+    #[error(
+        "The address of machine {code} is not an HTTP address. Use the form http://host/path or https://host:port/path. Do not enter a login, a query, or a fragment."
+    )]
+    AddressNotHttpUrl {
+        /// The code of the machine.
+        code: MachineCode,
+    },
+    /// The route of the connection document v1 got a record in a new mode (`E-PLT-056`).
+    #[error(
+        "The connection document v1 cannot hold machine {code}, because it uses the mode {mode}. Use the route of the connection document v2."
+    )]
+    ConnectionNeedsDocumentV2 {
+        /// The code of the machine.
+        code: MachineCode,
+        /// The mode of the connection record.
+        mode: CommMode,
+    },
 }
 
 impl PlantError {
@@ -427,6 +447,8 @@ impl PlantError {
             Self::RevisionUnchanged { .. } => ErrorCode::PLT_052,
             Self::StringEncodingNotOnPlatform { .. } => ErrorCode::PLT_053,
             Self::StringEncodingFrozen { .. } => ErrorCode::PLT_054,
+            Self::AddressNotHttpUrl { .. } => ErrorCode::PLT_055,
+            Self::ConnectionNeedsDocumentV2 { .. } => ErrorCode::PLT_056,
         }
     }
 }
