@@ -43,7 +43,7 @@ Marks: `[opus]` is new normative text (Opus). `[sonnet]` is a Sonnet task. `[mec
   - Name the ASCII grammar, the limit 255, and the case rule as calls that the owner saw and kept.
   - Red test: none, because the task writes no code.
   - Check: `grep -c '^Status: Proposed' docs/adr/0231-*.md` gives 1.
-- [ ] 1.3 (docs/adr) [opus] Write the body of `docs/adr/0232-connection-document-v2.md` with the owner decisions 9 and 14, D8, and the code `E-PLT-056`.
+- [x] 1.3 (docs/adr) [opus] Write the body of `docs/adr/0232-connection-document-v2.md` with the owner decisions 9 and 14, D8, and the code `E-PLT-056`.
   - Write the order of the v1 route: the check of `E-PLT-056` runs after `E-PLT-027` and before `cipher.open`.
   - Red test: none, because the task writes no code.
   - Check: `grep -c '^Status: Proposed' docs/adr/0232-*.md` gives 1.
