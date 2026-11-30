@@ -135,7 +135,7 @@ Marks: `[opus]` is new normative text (Opus). `[sonnet]` is a Sonnet task. `[mec
 - [ ] 2.13 (recipe-db) [mechanical] Add `plc_symbol: None` to each struct literal of `StoredParameter` in `recipe-db` after task 2.12. Repair also each other site that task 2.6 breaks. Group 5 reads the column later.
   - Red test: none, because the task changes no behavior.
   - Check: `cargo check -p recipe-db --all-targets`.
-- [ ] 2.14 (recipe-export) [mechanical] Add `plc_symbol: None` to each struct literal of `StoredParameter` in `recipe-export` after task 2.13. Repair also each other site that task 2.6 breaks.
+- [x] 2.14 (recipe-export) [mechanical] Add `plc_symbol: None` to each struct literal of `StoredParameter` in `recipe-export` after task 2.13. Repair also each other site that task 2.6 breaks.
   - Red test: none, because the task changes no behavior.
   - Check: `cargo check -p recipe-export --all-targets`.
 - [ ] 2.15 (recipe-web) [mechanical] Add `plc_symbol: None` to each struct literal of `StoredParameter` in `recipe-web` after task 2.14. Repair also each other site that task 2.6 breaks.

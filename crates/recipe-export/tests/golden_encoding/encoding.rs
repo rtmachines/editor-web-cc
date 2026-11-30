@@ -123,6 +123,7 @@ fn latin1_parameter(
         translations: Vec::new(),
         plc_type: type_id(plc_type),
         s7_address: None,
+        plc_symbol: None,
         limits: Vec::new(),
         value: stored,
         ordinal: Ordinal::parse(n).unwrap(),

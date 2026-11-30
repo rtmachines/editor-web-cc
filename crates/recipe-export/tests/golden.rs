@@ -232,6 +232,7 @@ fn parameter(spec: Spec) -> Parameter {
         s7_address: spec
             .address
             .map(|address| S7Address::parse(address).unwrap()),
+        plc_symbol: None,
         limits: spec.limits,
         value: StoredValue::from(json),
         ordinal: Ordinal::parse(spec.n).unwrap(),
