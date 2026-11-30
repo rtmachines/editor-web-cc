@@ -141,7 +141,7 @@ Marks: `[opus]` is new normative text (Opus). `[sonnet]` is a Sonnet task. `[mec
 - [x] 2.15 (recipe-web) [mechanical] Add `plc_symbol: None` to each struct literal of `StoredParameter` in `recipe-web` after task 2.14. Repair also each other site that task 2.6 breaks.
   - Red test: none, because the task changes no behavior.
   - Check: `cargo check --workspace --all-targets` is green.
-- [ ] 2.7 (recipe-domain) [sonnet] Add the symbol to the definition diff of ADR-0050.
+- [x] 2.7 (recipe-domain) [sonnet] Add the symbol to the definition diff of ADR-0050.
   - Red test: two definitions that differ only in the symbol give one changed definition with the old and the new text.
   - Check: `cargo test -p recipe-domain --all-features --locked diff`.
 - [ ] 2.8 (recipe-domain) [sonnet] Add the optional `plc_symbol` to the export parameter, the hashed body v1, and the scope hashed body v2 of D7.

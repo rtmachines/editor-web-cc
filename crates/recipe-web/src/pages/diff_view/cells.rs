@@ -188,6 +188,15 @@ fn definition_cells(ctx: &RowContext<'_, '_>, change: &DefinitionChange) -> Vec<
                 side_cell(t, "data", new.as_ref().map(ToString::to_string)),
             ];
         }
+        DefinitionChange::PlcSymbol { old, new } => {
+            // Task 8.4 replaces the field name with a text of the UI language.
+            let t = ctx.t;
+            return vec![
+                text_cell("", "plc_symbol".to_owned()),
+                side_cell(t, "data", old.as_ref().map(ToString::to_string)),
+                side_cell(t, "data", new.as_ref().map(ToString::to_string)),
+            ];
+        }
         DefinitionChange::Ordinal { old, new } => (
             "diff-field-ordinal",
             "num",
