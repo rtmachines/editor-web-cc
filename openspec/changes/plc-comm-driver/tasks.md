@@ -300,7 +300,7 @@ Marks: `[opus]` is new normative text (Opus). `[sonnet]` is a Sonnet task. `[mec
 - [ ] 8.5 (recipe-web) [sonnet] Add `plc_symbol` and the address of `RestApi` to `xss_coverage_tests/registry.rs`.
   - Red test: the registry test lists every text field of the forms and fails before the two fields join it.
   - Check: `cargo test -p recipe-web --all-features --locked xss`.
-- [ ] 8.6 (recipe-web) [sonnet] Show the mode list and the fields of each mode in `machine-connection.html`. Show the mode on the machine page. Add the texts of the modes to both `.ftl` bundles.
+- [x] 8.6 (recipe-web) [sonnet] Show the mode list and the fields of each mode in `machine-connection.html`. Show the mode on the machine page. Add the texts of the modes to both `.ftl` bundles.
   - The block `form` of `machine-connection.html` is also the out-of-band form of an error answer.
   - `machine-connection-saved.html` holds only the toast and the empty error panel. It needs no mode. `i18n/connection_texts_tests.rs` reads it with the form, so run that test.
   - Red test: the scenarios of the spec "Mode field of the connection form". The form of `S7_300` holds the mode list.

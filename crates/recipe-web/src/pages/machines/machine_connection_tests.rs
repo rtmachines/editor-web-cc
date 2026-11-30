@@ -5,7 +5,8 @@
 use axum::http::StatusCode;
 use recipe_app::ports::SealedSecret;
 use recipe_domain::plant::{
-    CommMode, MachineId, PlcAddress, PlcConnection, PlcHost, PlcPlatform, Rack, Slot, TcpPort,
+    CommMode, MachineId, PlcAddress, PlcConnection, PlcHost, PlcLogin, PlcPlatform, Rack, Slot,
+    TcpPort,
 };
 
 use super::connection_tests::{ads_record, seed};
@@ -66,6 +67,10 @@ async fn machine_page_shows_the_s7_record_without_a_password_state() {
         assert_eq!(value_of(main, &text(lang, "field-plc-host")), "10.0.0.5");
         assert_eq!(value_of(main, &text(lang, "field-plc-rack")), "0");
         assert_eq!(value_of(main, &text(lang, "field-plc-slot")), "2");
+        assert_eq!(
+            value_of(main, &text(lang, "field-plc-comm-mode")),
+            text(lang, "connection-mode-s7comm")
+        );
         // The data block number is a fact of the machine, so it shows once and not in the record
         // (ADR-0156, design D8).
         let label = format!("<dt>{}</dt>", text(lang, "field-db-number"));
@@ -122,6 +127,65 @@ async fn machine_page_shows_the_iec_record_and_a_stored_password_state() {
             assert!(!main.contains(&text(lang, "machine-connection-password-none")));
             assert_no_secret_surface(&reply.body);
         }
+    }
+}
+
+#[tokio::test]
+async fn machine_page_shows_the_mode_opcua_of_an_s7_record() {
+    let world = world();
+    let record = PlcConnection::Endpoint {
+        host: PlcHost::parse("10.0.0.9").unwrap(),
+        port: TcpPort::parse("4840").unwrap(),
+        address: PlcAddress::parse("opc.tcp://10.0.0.9:4840").unwrap(),
+        mode: CommMode::OpcUa,
+        login: Some(PlcLogin::parse("opc_user").unwrap()),
+    };
+    let sealed = SealedSecret::from_bytes(SEALED_TEXT.as_bytes().to_vec());
+    world
+        .fixture
+        .store
+        .seed_connection(MachineId::from(M7_ID), &record, Some(sealed));
+    for lang in [Lang::En, Lang::Pl] {
+        let reply = world
+            .get(&world.operator, "/machines/M7", &[cookie_of(lang)])
+            .await;
+        assert_eq!(reply.status, StatusCode::OK, "{}", reply.body);
+        let main = main_of(&reply.body);
+        assert_eq!(
+            value_of(main, &text(lang, "field-plc-comm-mode")),
+            text(lang, "connection-mode-opcua")
+        );
+        assert_eq!(value_of(main, &text(lang, "field-plc-host")), "10.0.0.9");
+        assert_no_secret_surface(&reply.body);
+    }
+}
+
+#[tokio::test]
+async fn machine_page_shows_the_mode_restapi_and_its_base_url() {
+    let world = world();
+    let id = seed(&world, 108, PlcPlatform::CodesysIec);
+    let record = PlcConnection::Endpoint {
+        host: PlcHost::parse("adapter.example").unwrap(),
+        port: TcpPort::parse("8443").unwrap(),
+        address: PlcAddress::parse("https://adapter.example:8443/api").unwrap(),
+        mode: CommMode::RestApi,
+        login: None,
+    };
+    world.fixture.store.seed_connection(id, &record, None);
+    for lang in [Lang::En, Lang::Pl] {
+        let reply = world
+            .get(&world.operator, "/machines/M108", &[cookie_of(lang)])
+            .await;
+        assert_eq!(reply.status, StatusCode::OK, "{}", reply.body);
+        let main = main_of(&reply.body);
+        assert_eq!(
+            value_of(main, &text(lang, "field-plc-comm-mode")),
+            text(lang, "connection-mode-restapi")
+        );
+        assert_eq!(
+            value_of(main, &text(lang, "field-plc-address")),
+            "https://adapter.example:8443/api"
+        );
     }
 }
 

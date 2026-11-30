@@ -22,7 +22,7 @@ use recipe_app::plant::{SetPlcConnection, SetPlcConnectionInput};
 use recipe_app::ports::NonEmpty;
 use recipe_domain::plant::{MachineCode, PlantError, PlantErrors};
 
-use super::connection::{refuse, saved_form, shows_input};
+use super::connection::{InputTexts, refuse, saved_form, shows_input};
 use super::connection_request::ConnectionRequest;
 use crate::error::{FieldError, WebError};
 use crate::pages::draft_reply::with_row_version;
@@ -78,6 +78,22 @@ fn plant_lines(errors: &PlantErrors, is_s7: bool) -> NonEmpty<FieldError> {
     lines
 }
 
+/// Return the texts for the form of a refused save.
+///
+/// An address that the grammar of `RestApi` refuses (`E-PLT-055`) can hold a secret, so the form
+/// shows no address then (owner decision 16, ADR-0230 (k)). Every other field keeps its sent text.
+fn sent_texts(fields: &ConnectionRequest, errors: &PlantErrors) -> InputTexts {
+    let texts = fields.input_texts();
+    let refused_address = errors
+        .iter()
+        .any(|error| matches!(error, PlantError::AddressNotHttpUrl { .. }));
+    if refused_address {
+        texts.without_address()
+    } else {
+        texts
+    }
+}
+
 /// `POST /machines/{code}/connection`: save the connection record of the live machine.
 pub(super) async fn save(
     State(state): State<WebState>,
@@ -115,7 +131,7 @@ pub(super) async fn save(
         Ok(output) => output,
         Err(AppError::Plants(errors)) => {
             let sent = (
-                fields.input_texts(),
+                sent_texts(&fields, &errors),
                 expected_row_version,
                 fields.password.is_some(),
             );

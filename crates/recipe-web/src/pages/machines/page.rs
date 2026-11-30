@@ -13,7 +13,7 @@ use recipe_app::auth::Operation;
 use recipe_app::machine_link::{GetMachineLink, GetMachineLinkInput, MachineLinkStatus};
 use recipe_app::plant::{GetMachine, GetMachineInput, MachineConnection, MachineRef, MachineView};
 use recipe_app::ports::LinkPolicy;
-use recipe_domain::plant::{Machine, PlcConnection};
+use recipe_domain::plant::{CommMode, Machine, PlcConnection};
 use serde::Deserialize;
 
 use super::commands::RenameForm;
@@ -61,6 +61,7 @@ impl ConnectionRows {
                 row("field-plc-host", host.to_string()),
                 row("field-plc-rack", rack.value().to_string()),
                 row("field-plc-slot", slot.value().to_string()),
+                row("field-plc-comm-mode", t.get(mode_key(CommMode::S7Comm))),
             ],
             PlcConnection::Endpoint {
                 host,

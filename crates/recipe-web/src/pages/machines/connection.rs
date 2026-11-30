@@ -1,8 +1,10 @@
 //! `GET /machines/{code}/connection/edit`: the form of the PLC connection of a machine
 //! (`api.md` section 2.2, ADR-0154, design D8).
 //!
-//! The form shows only the fields of the platform of the machine. The password input never has a
-//! `value`, because the query `GetPlcConnectionForm` holds no password (R31, A47).
+//! The platform of the machine decides the fields of the form and the list of modes (ADR-0230).
+//! An S7 platform shows the fields of both of its modes, and the server refuses a field of the
+//! other mode with `E-PLT-028`. The password input never has a `value`, because the query
+//! `GetPlcConnectionForm` holds no password (R31, A47).
 
 use askama::Template;
 use axum::extract::rejection::PathRejection;
@@ -13,7 +15,7 @@ use recipe_app::plant::{
     GetPlcConnectionForm, PlcConnectionForm, PlcConnectionFormInput, SetPlcConnectionOutput,
 };
 use recipe_app::ports::NonEmpty;
-use recipe_domain::plant::{CommMode, MachineCode, PlcConnection, PlcPlatform};
+use recipe_domain::plant::{CommMode, MachineCode, PlcConnection};
 
 use crate::error::{FieldError, FormErrors, WebError};
 use crate::layout::{Layout, NavTarget};
@@ -24,20 +26,9 @@ use crate::pages::request::PageRequest;
 use crate::pages::texts::Texts;
 use crate::state::WebState;
 
-/// The communication modes that a platform with an IEC connection permits, in the order of the
-/// list. The domain rule is `PlcConnection::for_platform` (`E-PLT-025`). An S7 platform has none.
-const fn modes_of(platform: PlcPlatform) -> &'static [CommMode] {
-    match platform {
-        PlcPlatform::CodesysIec => &[CommMode::OpcUa, CommMode::CodesysV3, CommMode::ModbusTcp],
-        PlcPlatform::TwinCat3 => &[CommMode::Ads, CommMode::OpcUa, CommMode::ModbusTcp],
-        PlcPlatform::S7_300 | PlcPlatform::S7_1200 | PlcPlatform::S7_1500 => &[],
-    }
-}
-
 /// Return the key of the text of a communication mode in the bundles.
 pub(super) const fn mode_key(mode: CommMode) -> &'static str {
     match mode {
-        // The keys of `S7Comm` and `RestApi` get their texts in task 8.6. `modes_of` lists neither.
         CommMode::S7Comm => "connection-mode-s7comm",
         CommMode::RestApi => "connection-mode-restapi",
         CommMode::Ads => "connection-mode-ads",
@@ -69,6 +60,8 @@ struct ConnectionFormView {
     address: String,
     modes: Vec<ModeOption>,
     mode: String,
+    /// The hint of the mode list. On an S7 platform it names the fields of each mode.
+    mode_hint: String,
     login: String,
     /// The hint of the password input. It tells whether the record holds a password.
     password_hint: String,
@@ -96,6 +89,17 @@ pub(super) struct InputTexts {
 }
 
 impl InputTexts {
+    /// Return the texts without the address (owner decision 16, ADR-0230 (k)).
+    ///
+    /// An address that the grammar of `RestApi` refuses can hold a secret, for example userinfo.
+    /// The refused form therefore never shows it. This is the one exception to ADR-0041 (e).
+    pub(super) fn without_address(self) -> Self {
+        Self {
+            address: String::new(),
+            ..self
+        }
+    }
+
     /// Turn the stored record into the texts of the inputs.
     fn of(connection: Option<&PlcConnection>) -> Self {
         match connection {
@@ -104,6 +108,7 @@ impl InputTexts {
                 host: host.to_string(),
                 rack: rack.value().to_string(),
                 slot: slot.value().to_string(),
+                mode: CommMode::S7Comm.as_str().to_owned(),
                 ..Self::default()
             },
             Some(PlcConnection::Endpoint {
@@ -128,16 +133,29 @@ impl ConnectionFormView {
     /// Build the form from the answer of the query.
     fn new(t: Texts<'_>, form: &PlcConnectionForm, csrf_token: String, blocked: bool) -> Self {
         let stored = InputTexts::of(form.connection.as_ref());
-        // The empty first option is selected, so the user chooses the mode on a first save.
-        let modes = std::iter::once(ModeOption {
+        // An IEC form starts with the empty prompt, so the user chooses the mode on a first save.
+        // An S7 form has no prompt, because an empty mode means `S7Comm` (D1 of `plc-comm-driver`).
+        let prompt = (!form.platform.is_s7()).then(|| ModeOption {
             value: "",
             text: t.get("connection-mode-choose"),
-        })
-        .chain(modes_of(form.platform).iter().map(|mode| ModeOption {
-            value: mode.as_str(),
-            text: t.get(mode_key(*mode)),
-        }))
-        .collect();
+        });
+        let modes = prompt
+            .into_iter()
+            .chain(
+                CommMode::permitted_on(form.platform)
+                    .iter()
+                    .map(|mode| ModeOption {
+                        value: mode.as_str(),
+                        text: t.get(mode_key(*mode)),
+                    }),
+            )
+            .collect();
+        let mode = match stored.mode {
+            empty if empty.is_empty() && form.platform.is_s7() => {
+                CommMode::S7Comm.as_str().to_owned()
+            }
+            stored_mode => stored_mode,
+        };
         let password_key = if form.password_set {
             "connection-password-stored"
         } else {
@@ -154,7 +172,12 @@ impl ConnectionFormView {
             port: stored.port,
             address: stored.address,
             modes,
-            mode: stored.mode,
+            mode,
+            mode_hint: t.get(if form.platform.is_s7() {
+                "connection-mode-s7-hint"
+            } else {
+                "connection-mode-hint"
+            }),
             login: stored.login,
             password_hint: t.get(password_key),
             password_reenter: false,
@@ -202,8 +225,17 @@ impl ConnectionFormView {
     }
 }
 
-/// The inputs of the S7 shape of the form, by their `id`.
-const S7_INPUTS: [&str; 3] = ["host", "rack", "slot"];
+/// The inputs of the S7 shape of the form, by their `id`. The shape holds the fields of both modes.
+const S7_INPUTS: [&str; 8] = [
+    "host",
+    "rack",
+    "slot",
+    "port",
+    "address",
+    "comm_mode",
+    "login",
+    "password",
+];
 /// The inputs of the IEC shape of the form, by their `id`.
 const IEC_INPUTS: [&str; 6] = ["host", "port", "address", "comm_mode", "login", "password"];
 

@@ -33,8 +33,20 @@ const ALLOWED_HX: [(&str, &str); 5] = [
     ("hx-sync", "closest form:drop"),
 ];
 
-/// The ids of the inputs of the S7 shape.
-const S7_FIELDS: [&str; 3] = ["host", "rack", "slot"];
+/// The ids of the inputs of the S7 shape. The platform decides the fields, so the form of an S7
+/// machine holds the fields of both modes (ADR-0230).
+const S7_FIELDS: [&str; 8] = [
+    "host",
+    "rack",
+    "slot",
+    "port",
+    "address",
+    "comm_mode",
+    "login",
+    "password",
+];
+/// The ids of the text inputs of the S7 shape, without the mode list and the password.
+const S7_TEXT_FIELDS: [&str; 6] = ["host", "rack", "slot", "port", "address", "login"];
 /// The ids of the inputs of the IEC shape.
 const IEC_FIELDS: [&str; 6] = ["host", "port", "address", "comm_mode", "login", "password"];
 
@@ -124,7 +136,7 @@ pub(super) fn ads_record() -> PlcConnection {
 // --- Spec "Connection of a machine": the fields of the platform --------------------------------
 
 #[tokio::test]
-async fn connection_form_of_an_s7_machine_shows_the_s7_fields_only() {
+async fn connection_form_of_an_s7_machine_shows_the_fields_of_both_modes() {
     let world = world();
     for session in [&world.engineer, &world.admin] {
         let reply = world.get_en(session, "/machines/M7/connection/edit").await;
@@ -155,29 +167,56 @@ async fn connection_form_of_a_twincat_machine_shows_the_iec_fields_only() {
     );
 }
 
+/// Return the values of the options of the mode list of the form.
+fn mode_values(select: &str) -> Vec<&str> {
+    select
+        .split("<option value=\"")
+        .skip(1)
+        .map(|option| option.split('"').next().unwrap())
+        .collect()
+}
+
 #[tokio::test]
 async fn connection_form_offers_the_modes_of_the_platform() {
     let world = world();
     seed(&world, 101, PlcPlatform::TwinCat3);
     seed(&world, 102, PlcPlatform::CodesysIec);
     let expected = [
-        ("M101", vec!["", "Ads", "OpcUa", "ModbusTcp"]),
-        ("M102", vec!["", "OpcUa", "CodesysV3", "ModbusTcp"]),
+        ("M101", vec!["", "Ads", "OpcUa", "ModbusTcp", "RestApi"]),
+        (
+            "M102",
+            vec!["", "OpcUa", "CodesysV3", "ModbusTcp", "RestApi"],
+        ),
     ];
     for (code, modes) in expected {
         let path = format!("/machines/{code}/connection/edit");
         let reply = world.get_en(&world.engineer, &path).await;
         assert_eq!(reply.status, StatusCode::OK, "{}", reply.body);
         let select = mode_select(form_of(main_of(&reply.body)));
-        let values: Vec<&str> = select
-            .split("<option value=\"")
-            .skip(1)
-            .map(|option| option.split('"').next().unwrap())
-            .collect();
-        assert_eq!(values, modes, "{code}: {select}");
+        assert_eq!(mode_values(select), modes, "{code}: {select}");
         // Only the empty first option is selected, so the user chooses the mode.
         assert_eq!(select.matches(" selected").count(), 1, "{select}");
         assert!(select.contains("<option value=\"\" selected>"), "{select}");
+    }
+}
+
+#[tokio::test]
+async fn connection_form_of_each_s7_platform_offers_s7comm_and_opcua() {
+    let world = world();
+    seed(&world, 111, PlcPlatform::S7_300);
+    seed(&world, 112, PlcPlatform::S7_1200);
+    seed(&world, 113, PlcPlatform::S7_1500);
+    for code in ["M111", "M112", "M113"] {
+        let path = format!("/machines/{code}/connection/edit");
+        let reply = world.get_en(&world.engineer, &path).await;
+        assert_eq!(reply.status, StatusCode::OK, "{}", reply.body);
+        let select = mode_select(form_of(main_of(&reply.body)));
+        // An empty mode means `S7Comm` (ADR-0230), so the list has no prompt and shows it first.
+        assert_eq!(mode_values(select), ["S7Comm", "OpcUa"], "{code}: {select}");
+        assert!(
+            select.contains("<option value=\"S7Comm\" selected>"),
+            "{select}"
+        );
     }
 }
 
@@ -259,7 +298,7 @@ async fn connection_form_without_a_record_is_empty_and_carries_row_version_0() {
         form.contains("<input type=\"hidden\" name=\"row_version\" value=\"0\">"),
         "{form}"
     );
-    for id in S7_FIELDS {
+    for id in S7_TEXT_FIELDS {
         let input = input_of(form, id).unwrap();
         assert!(!input.contains("value="), "{id} is empty: {input}");
     }
@@ -340,6 +379,92 @@ async fn connection_form_of_an_s7_machine_has_no_data_block_input_with_or_withou
         assert!(input_of(form, "db_number").is_none(), "{stored}: {form}");
         assert!(!form.contains("name=\"db_number\""), "{stored}: {form}");
     }
+}
+
+#[tokio::test]
+async fn connection_form_of_an_s7_record_in_the_mode_opcua_shows_its_values_and_mode() {
+    let world = world();
+    let id = seed(&world, 105, PlcPlatform::S7_1500);
+    let record = PlcConnection::Endpoint {
+        host: PlcHost::parse("10.0.0.9").unwrap(),
+        port: TcpPort::parse("4840").unwrap(),
+        address: PlcAddress::parse("opc.tcp://10.0.0.9:4840").unwrap(),
+        mode: CommMode::OpcUa,
+        login: Some(PlcLogin::parse("opc_user").unwrap()),
+    };
+    let sealed = SealedSecret::from_bytes(b"sealed".to_vec());
+    world
+        .fixture
+        .store
+        .seed_connection(id, &record, Some(sealed));
+    let reply = world
+        .get_en(&world.engineer, "/machines/M105/connection/edit")
+        .await;
+    assert_eq!(reply.status, StatusCode::OK, "{}", reply.body);
+    let form = form_of(main_of(&reply.body));
+    for (field, value) in [
+        ("host", "10.0.0.9"),
+        ("port", "4840"),
+        ("address", "opc.tcp://10.0.0.9:4840"),
+        ("login", "opc_user"),
+    ] {
+        let input = input_of(form, field).unwrap();
+        assert!(input.contains(&format!(" value=\"{value}\"")), "{input}");
+    }
+    let select = mode_select(form);
+    assert!(
+        select.contains("<option value=\"OpcUa\" selected>"),
+        "{select}"
+    );
+    assert_eq!(select.matches(" selected").count(), 1, "{select}");
+}
+
+#[tokio::test]
+async fn connection_form_of_an_s7_record_in_the_mode_s7comm_selects_that_mode() {
+    let world = world();
+    let id = seed(&world, 106, PlcPlatform::S7_300);
+    let record = PlcConnection::S7Comm {
+        host: PlcHost::parse("plc-1.plant.local").unwrap(),
+        rack: Rack::parse("0").unwrap(),
+        slot: Slot::parse("2").unwrap(),
+    };
+    world.fixture.store.seed_connection(id, &record, None);
+    let reply = world
+        .get_en(&world.engineer, "/machines/M106/connection/edit")
+        .await;
+    let select = mode_select(form_of(main_of(&reply.body)));
+    assert!(
+        select.contains("<option value=\"S7Comm\" selected>"),
+        "{select}"
+    );
+    assert_eq!(select.matches(" selected").count(), 1, "{select}");
+}
+
+#[tokio::test]
+async fn connection_form_of_a_record_in_the_mode_restapi_shows_the_base_url() {
+    let world = world();
+    let id = seed(&world, 107, PlcPlatform::TwinCat3);
+    let record = PlcConnection::Endpoint {
+        host: PlcHost::parse("adapter.example").unwrap(),
+        port: TcpPort::parse("8443").unwrap(),
+        address: PlcAddress::parse("https://adapter.example:8443/api/v1").unwrap(),
+        mode: CommMode::RestApi,
+        login: None,
+    };
+    world.fixture.store.seed_connection(id, &record, None);
+    let reply = world
+        .get_en(&world.engineer, "/machines/M107/connection/edit")
+        .await;
+    let form = form_of(main_of(&reply.body));
+    let input = input_of(form, "address").unwrap();
+    assert!(
+        input.contains(" value=\"https://adapter.example:8443/api/v1\""),
+        "{input}"
+    );
+    assert!(
+        mode_select(form).contains("<option value=\"RestApi\" selected>"),
+        "{form}"
+    );
 }
 
 // --- Texts, markup, and refusals ---------------------------------------------------------------

@@ -136,7 +136,7 @@ async fn an_empty_port_on_an_s7_1500_machine_has_no_effect() {
 }
 
 #[tokio::test]
-async fn a_port_with_a_value_on_an_s7_1500_machine_gives_e_plt_022() {
+async fn a_port_with_a_value_on_an_s7_1500_machine_gives_e_plt_028() {
     let world = world();
     seed(&world, 105, PlcPlatform::S7_1500);
     let body = "row_version=0&host=10.0.0.5&rack=0&slot=1&port=4840";
@@ -146,7 +146,7 @@ async fn a_port_with_a_value_on_an_s7_1500_machine_gives_e_plt_022() {
     assert_error(
         &reply,
         StatusCode::UNPROCESSABLE_ENTITY,
-        "E-PLT-022",
+        "E-PLT-028",
         "port on S7",
     );
 }

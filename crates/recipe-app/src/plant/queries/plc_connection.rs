@@ -19,6 +19,9 @@ pub struct PlcConnectionFormInput {
 
 /// The data of the page that edits the connection of a machine.
 ///
+/// The platform decides the fields of the form and the modes of its list. An S7 platform shows the
+/// fields of both of its modes (ADR-0230).
+///
 /// The type has no password and no ciphertext, so a template cannot show either one.
 /// The type has no `Clone` and no `PartialEq`, because [`PlcConnection`] has none.
 #[derive(Debug)]
