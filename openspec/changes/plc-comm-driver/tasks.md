@@ -64,7 +64,7 @@ Marks: `[opus]` is new normative text (Opus). `[sonnet]` is a Sonnet task. `[mec
   - §5 of `SetPlcConnection`: the modes `S7Comm` and `ModbusTcp` give the password plan `Clear`.
   - Red test: none, because the task writes no code.
   - Check: `grep -c 'I29' docs/architecture/domain-model.md` gives at least 2.
-- [ ] 1.7 (docs/architecture) [sonnet] Update `api.md` §2.2 (the mode field), §2.6 (the field `plc_symbol`), and §2.7 (the v2 connection route and `E-PLT-056`).
+- [x] 1.7 (docs/architecture) [sonnet] Update `api.md` §2.2 (the mode field), §2.6 (the field `plc_symbol`), and §2.7 (the v2 connection route and `E-PLT-056`).
   - Red test: none, because the task writes no code.
   - Check: `grep -c '/export/v2/machines/{code}/connection' docs/architecture/api.md` gives at least 2.
 - [ ] 1.8 (docs/architecture) [sonnet] Update `api.md` §6.1, §6.3, §6.4, §6.5, and §10 with D6, D7, and D8.
