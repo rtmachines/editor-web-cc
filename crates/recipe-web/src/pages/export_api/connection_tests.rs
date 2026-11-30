@@ -116,7 +116,7 @@ fn seed_recipe(fixture: &Fixture, machine: MachineId, number: u32, reference: &s
 
 /// Return the record of `M8`: a `TwinCat3` record with the mode `Ads` and a login.
 fn ads_record() -> PlcConnection {
-    PlcConnection::Iec {
+    PlcConnection::Endpoint {
         host: PlcHost::parse("192.168.1.10").unwrap(),
         port: TcpPort::parse("48898").unwrap(),
         address: PlcAddress::parse("192.168.1.10.1.1").unwrap(),
@@ -128,7 +128,7 @@ fn ads_record() -> PlcConnection {
 /// Return the record of `M9`: an S7 record. The data block number `100` comes from the machine
 /// (ADR-0156 (g)).
 fn s7_record() -> PlcConnection {
-    PlcConnection::S7 {
+    PlcConnection::S7Comm {
         host: PlcHost::parse("plc-1.plant.local").unwrap(),
         rack: Rack::parse("0").unwrap(),
         slot: Slot::parse("2").unwrap(),
@@ -215,7 +215,7 @@ async fn connection_route_of_an_iec_record_without_credentials_omits_login_and_p
     fixture.seed_account(1, Role::ExportClient, ACCOUNT_PASSWORD, false);
     let machine = seed_machine(&fixture, 8, PlcPlatform::TwinCat3);
     seed_recipe(&fixture, machine, 8, "R-300");
-    let record = PlcConnection::Iec {
+    let record = PlcConnection::Endpoint {
         host: PlcHost::parse("192.168.1.10").unwrap(),
         port: TcpPort::parse("4840").unwrap(),
         address: PlcAddress::parse("192.168.1.10.1.1").unwrap(),

@@ -100,13 +100,13 @@ impl InputTexts {
     fn of(connection: Option<&PlcConnection>) -> Self {
         match connection {
             None => Self::default(),
-            Some(PlcConnection::S7 { host, rack, slot }) => Self {
+            Some(PlcConnection::S7Comm { host, rack, slot }) => Self {
                 host: host.to_string(),
                 rack: rack.value().to_string(),
                 slot: slot.value().to_string(),
                 ..Self::default()
             },
-            Some(PlcConnection::Iec {
+            Some(PlcConnection::Endpoint {
                 host,
                 port,
                 address,

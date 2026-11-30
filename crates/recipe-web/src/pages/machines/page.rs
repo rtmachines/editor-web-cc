@@ -57,12 +57,12 @@ impl ConnectionRows {
     fn new(t: Texts<'_>, stored: &MachineConnection) -> Self {
         let row = |key: &str, value: String| (t.get(key), value);
         let rows = match &stored.connection {
-            PlcConnection::S7 { host, rack, slot } => vec![
+            PlcConnection::S7Comm { host, rack, slot } => vec![
                 row("field-plc-host", host.to_string()),
                 row("field-plc-rack", rack.value().to_string()),
                 row("field-plc-slot", slot.value().to_string()),
             ],
-            PlcConnection::Iec {
+            PlcConnection::Endpoint {
                 host,
                 port,
                 address,

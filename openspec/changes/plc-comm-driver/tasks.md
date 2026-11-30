@@ -109,7 +109,7 @@ Marks: `[opus]` is new normative text (Opus). `[sonnet]` is a Sonnet task. `[mec
   - Keep the behavior. A row with a mode on S7 still gives `E-DB-008` until task 5.1.
   - Red test: none, because the task changes no behavior.
   - Check: `cargo check -p recipe-db --all-targets`.
-- [ ] 2.11 (recipe-web) [mechanical] Repair each use of the two old shapes in `recipe-web` after task 2.10. There are about 15 sites.
+- [x] 2.11 (recipe-web) [mechanical] Repair each use of the two old shapes in `recipe-web` after task 2.10. There are about 15 sites.
   - Keep the behavior. Task 8.6 changes the form later.
   - Red test: none, because the task changes no behavior.
   - Check: `cargo check --workspace --all-targets` is green.

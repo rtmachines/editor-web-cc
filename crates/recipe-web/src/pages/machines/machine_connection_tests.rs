@@ -43,7 +43,7 @@ fn assert_no_row(main: &str, lang: Lang, key: &str) {
 
 /// A record of an S7 machine.
 fn s7_record() -> PlcConnection {
-    PlcConnection::S7 {
+    PlcConnection::S7Comm {
         host: PlcHost::parse("10.0.0.5").unwrap(),
         rack: Rack::parse("0").unwrap(),
         slot: Slot::parse("2").unwrap(),
@@ -130,7 +130,7 @@ async fn machine_page_shows_no_password_when_the_record_holds_none() {
     let world = world();
     let id = seed(&world, 101, PlcPlatform::TwinCat3);
     // `Ads` without a login holds no password (`plc_connection_credentials`).
-    let record = PlcConnection::Iec {
+    let record = PlcConnection::Endpoint {
         host: PlcHost::parse("192.168.1.10").unwrap(),
         port: TcpPort::parse("48898").unwrap(),
         address: PlcAddress::parse("192.168.1.10.1.1").unwrap(),

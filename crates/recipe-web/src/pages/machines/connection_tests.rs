@@ -112,7 +112,7 @@ fn others<'a>(all: &[&'a str], shown: &[&str]) -> Vec<&'a str> {
 
 /// A record of a `TwinCat3` machine with the mode `Ads` and a login.
 pub(super) fn ads_record() -> PlcConnection {
-    PlcConnection::Iec {
+    PlcConnection::Endpoint {
         host: PlcHost::parse("192.168.1.10").unwrap(),
         port: TcpPort::parse("48898").unwrap(),
         address: PlcAddress::parse("192.168.1.10.1.1").unwrap(),
@@ -301,7 +301,7 @@ async fn connection_form_with_a_record_shows_its_values_and_its_row_version() {
 async fn connection_form_of_an_s7_record_shows_host_rack_and_slot() {
     let world = world();
     let id = seed(&world, 103, PlcPlatform::S7_1500);
-    let record = PlcConnection::S7 {
+    let record = PlcConnection::S7Comm {
         host: PlcHost::parse("plc-1.plant.local").unwrap(),
         rack: Rack::parse("0").unwrap(),
         slot: Slot::parse("2").unwrap(),
@@ -323,7 +323,7 @@ async fn connection_form_of_an_s7_machine_has_no_data_block_input_with_or_withou
     // The data block number belongs to the machine (ADR-0156, design D8).
     let world = world();
     let id = seed(&world, 104, PlcPlatform::S7_1500);
-    let record = PlcConnection::S7 {
+    let record = PlcConnection::S7Comm {
         host: PlcHost::parse("plc-1.plant.local").unwrap(),
         rack: Rack::parse("0").unwrap(),
         slot: Slot::parse("2").unwrap(),

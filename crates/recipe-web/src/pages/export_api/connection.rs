@@ -94,7 +94,7 @@ fn connection_body<'a>(
     password: Option<&'a str>,
 ) -> ConnectionBody<'a> {
     match &exported.connection {
-        PlcConnection::S7 { host, rack, slot } => ConnectionBody {
+        PlcConnection::S7Comm { host, rack, slot } => ConnectionBody {
             host: host.as_str(),
             rack: Some(rack.value()),
             slot: Some(slot.value()),
@@ -105,7 +105,7 @@ fn connection_body<'a>(
             login: None,
             password: None,
         },
-        PlcConnection::Iec {
+        PlcConnection::Endpoint {
             host,
             port,
             address,
