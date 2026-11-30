@@ -214,8 +214,8 @@ fn assert_stored(world: &World, shape: &Shape) {
 /// The full page of the wide shape in `pl`.
 const WIDE_PAGE_PL: Pin = Pin {
     name: "wide_shape_page_pl",
-    len: 22_222_695,
-    sha256: "75e3d47bdfcb15bb3240c145b91b5bb7bc956e181b990aa2c18dbbd58e2697ca",
+    len: 22_222_905,
+    sha256: "9183f5b8c444a142882705275f75576730c1e31372213c9f448e0f43211b8f94",
     request_peak: 46_706_614,
     render_peak: 42_972_860,
 };
@@ -259,8 +259,8 @@ async fn wide_shape_page_pl() {
 /// The full page of the deep shape in `pl`.
 const DEEP_PAGE_PL: Pin = Pin {
     name: "deep_shape_page_pl",
-    len: 29_362_342,
-    sha256: "b05337f36e0f12b62cb88f0ecbc7117849f51aca1374aa2d7044ca6176c87d19",
+    len: 29_362_552,
+    sha256: "e4e9c601dc8906ac461aa1cd61f7048f2a80551e827ed546590e5b121799de9f",
     request_peak: 183_996_723,
     render_peak: 57_989_683,
 };
@@ -402,8 +402,8 @@ async fn assert_string_refusal(world: &World, headers: &[(&str, &str)], body: &s
 /// The refused page without `HX-Request` in `pl`.
 const STRING_PAGE_PL: Pin = Pin {
     name: "string_shape_page_pl",
-    len: 27_510_269,
-    sha256: "d0d3cb79cd89f0e2db9fc4b043a7c7db69346270d1b3b56afc6a2ebdf9ed710c",
+    len: 27_510_479,
+    sha256: "0e38f61b580b06f4dab338893358ec4bfef0256eb23eb75b3f9b5d17cab90ce5",
     request_peak: 55_039_011,
     render_peak: 55_022_647,
 };

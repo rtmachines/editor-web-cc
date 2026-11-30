@@ -269,8 +269,8 @@ const REDIRECT_PL: RedirectPin = RedirectPin {
 /// The HTMX success of the save.
 const HTMX_PL: Pin = Pin {
     name: "largest_save_htmx_pl",
-    len: 22_515_938,
-    sha256: "66e972ad8bd9ef1f8ba90f8ef5f8c3dd6ab1fd1e2eba4cec158b189244c6b8d9",
+    len: 22_516_148,
+    sha256: "824a4920b8d126163f47e778734fdfebf6c9724edfdfbdd505d9a792b2acb362",
     request_peak: 314_521_796,
     render_peak: 22_516_579,
 };
