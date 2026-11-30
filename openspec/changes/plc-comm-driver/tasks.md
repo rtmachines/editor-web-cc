@@ -57,7 +57,7 @@ Marks: `[opus]` is new normative text (Opus). `[sonnet]` is a Sonnet task. `[mec
   - Copy the three rows into `domain-model.md` §8 with the same text.
   - Red test: none, because the task writes no code.
   - Check: `grep -c '^| A56 ' docs/architecture/overview.md` gives 1. The `ste-lint.py` command of `CLAUDE.md` gives 0 hard violations.
-- [ ] 1.6 (docs/architecture) [sonnet] Update `domain-model.md` §2.1, §2.2, §3, §5.1, §5.2, and §7 with D1, D3, D4, D5, and D13.
+- [x] 1.6 (docs/architecture) [sonnet] Update `domain-model.md` §2.1, §2.2, §3, §5.1, §5.2, and §7 with D1, D3, D4, D5, and D13.
   - §2.1: the mode table of each platform, the shapes `S7Comm` and `Endpoint`, the order of the `for_platform` checks, and `PlcSymbol`.
   - §3: the symbol in I3 and the new invariant I29. §5: the new errors of `SetPlcConnection`, `AddParameter`, `UpdateParameterDefinition`, and `ExportPlcConnection`. §7: the terms "PLC symbol" and "communication mode".
   - §5 of `ExportPlcConnection`: the v1 call checks `E-PLT-056` after `E-PLT-027` and before `cipher.open`.

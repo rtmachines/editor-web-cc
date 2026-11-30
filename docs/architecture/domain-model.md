@@ -328,9 +328,9 @@ Value objects of the record. Each one has one `parse`. A reason type owns no cod
 | `Rack` | `0..=7` | `RangeReason` |
 | `Slot` | `0..=31` | `RangeReason` |
 | `TcpPort` | `1..=65535` | `RangeReason` |
-| `PlcAddress` | 1 to 200 characters, no control character | `ConnectionTextReason` |
+| `PlcAddress` | 1 to 200 characters, no control character. With `RestApi`, the grammar of the `RestApi` address below also applies | `ConnectionTextReason` |
 | `AmsNetId` | Six numbers `0..=255` with a dot between two numbers. A number has no leading zero | `AmsNetIdReason` |
-| `CommMode` | `Ads`, `OpcUa`, `CodesysV3`, `ModbusTcp` | `ModeReason` |
+| `CommMode` | `S7Comm`, `Ads`, `OpcUa`, `CodesysV3`, `ModbusTcp`, `RestApi` | `ModeReason` |
 | `PlcLogin` | 1 to 64 characters, no control character | `ConnectionTextReason` |
 | `PlcPassword` | 1 to 128 characters | `ConnectionTextReason` |
 
@@ -338,6 +338,19 @@ Rules of the value objects:
 
 - `PlcHost` refuses an IPv6 address and an IPv4 number with a leading zero (`010.0.0.1`). It also refuses fewer than four numbers (`1.2.3`) and a trailing dot (`plc.local.`).
 - A label of a host name has at most 63 characters. It does not start or end with a hyphen.
+- The address of `RestApi` is the base URL of the API (ADR-0230 (i)). Its form is `scheme "://" host [":" port] [path]`.
+  - The scheme is `http` or `https` in lower case only.
+  - The host follows `PlcHost`. An IPv6 literal is not in the grammar.
+  - The port is optional. It is a decimal number from 1 to 65535 without a leading zero.
+  - The path is optional. It starts with `/` and holds only letters, digits, `-`, `.`, `_`, `~`, `/`, and `%` with two hex digits.
+  - The characters `@`, `?`, and `#` are not in the grammar. The address holds no userinfo, no query, and no fragment.
+  - An address outside the grammar is `E-PLT-055 AddressNotHttpUrl`. The variant and its message hold no address text.
+  - `PlcAddress` holds the form as one `static` regex and parses its first group with `PlcHost::parse`:
+
+```text
+^https?://([^:/]+)(:(6553[0-5]|655[0-2][0-9]|65[0-4][0-9]{2}|6[0-4][0-9]{3}|[1-5][0-9]{4}|[1-9][0-9]{0,3}))?(/([A-Za-z0-9._~/-]|%[0-9A-Fa-f]{2})*)?$
+```
+
 - `PlcLogin` is not a secret. The page and the audit entry show it.
 - `PlcPassword` has a hand-written `Debug` that prints `PlcPassword(<redacted>)`. It has no `Display`, no `Serialize`, and no `Clone`. It clears its buffer on drop.
 - The password never appears in HTML, a form value, an audit entry, a log line, an error, or `Debug` output (ADR-0154 (h)). Only the connection document of `api.md` 6.5 holds it.
@@ -346,37 +359,57 @@ Rules of the value objects:
 
 | Shape | Platforms | Fields |
 |---|---|---|
-| `S7` | `S7_300`, `S7_1200`, `S7_1500` | `host`, `rack`, `slot` |
-| `Iec` | `CodesysIec`, `TwinCat3` | `host`, `port`, `address`, `mode`, optional `login`, and the password |
+| `S7Comm` | `S7_300`, `S7_1200`, `S7_1500`, with the mode `S7Comm` | `host`, `rack`, `slot` |
+| `Endpoint` | Every platform, with a mode other than `S7Comm` | `host`, `port`, `address`, `mode`, optional `login`, and the password |
+
+`Endpoint` never holds the mode `S7Comm`. The shape `S7Comm` holds no mode field, because its mode is always `S7Comm`.
 
 `PlcConnection::for_platform(machine, platform, fields, stored)` is the one constructor. `machine` names the machine in each error. `fields` holds an optional parsed value of each field. `stored` tells whether the record holds a password. The result holds the `PlcConnection` and a `PasswordPlan`.
 
-The constructor checks in this order and lists every fault in one `PlantErrors` (ADR-0041):
+The constructor checks in this order and lists every fault in one `PlantErrors` (ADR-0041, ADR-0230 (e)):
 
-1. A field with a value that the platform does not use is `E-PLT-022 ConnectionFieldNotOnPlatform`.
+1. A field with a value that no mode of the platform uses is `E-PLT-022 ConnectionFieldNotOnPlatform`. This is a rack or a slot on `CodesysIec` or `TwinCat3`.
 2. A required field without a value is `E-PLT-023 ConnectionFieldMissing`.
-3. A mode that the platform does not permit is `E-PLT-025 CommModeNotOnPlatform`. The mode `Ads` with an address that is not an `AmsNetId` is `E-PLT-026 AddressNotAmsNetId`.
-4. A login or a password that the mode does not permit is `E-PLT-028 ConnectionFieldNotInMode`.
+3. A mode that the platform does not permit is `E-PLT-025 CommModeNotOnPlatform`. The mode `Ads` with an address that is not an `AmsNetId` is `E-PLT-026 AddressNotAmsNetId`. The mode `RestApi` with an address outside its grammar is `E-PLT-055 AddressNotHttpUrl`.
+4. A field that the platform has and the mode does not use is `E-PLT-028 ConnectionFieldNotInMode`. On an S7 platform, the rack and the slot with `OpcUa` give it. The port, the address, the login, and the password with `S7Comm` also give it. On every platform, a login or a password that the mode does not permit gives it.
+
+`OpcUa` on an S7 platform never gives `E-PLT-025`.
 
 Rules of the platform shape:
 
-- An empty field text is no value. `recipe-web` turns it into no value before `parse`. An empty field of the other shape has no effect.
+- An empty field text is no value. `recipe-web` turns it into no value before `parse`. An empty field that the mode does not use gives no error.
+- The request field `comm_mode` on an S7 platform accepts `S7Comm`, `OpcUa`, or an empty text. An empty text means `S7Comm`, so a form of release 0.9.0 still works (ADR-0230 (c)).
+- The database stores `S7Comm` as `comm_mode` `NULL` on an S7 row. The system reads such a row as a record in `S7Comm`. No row of release 0.9.0 changes.
 - The record holds no data block number. The machine holds it (ADR-0156 (f)). The data block rule of the machine part applies.
-- Modes of the platform (ADR-0154 (e)). `CodesysIec` permits `OpcUa`, `CodesysV3`, and `ModbusTcp`. `TwinCat3` permits `Ads`, `OpcUa`, and `ModbusTcp`.
+- Modes of the platform (ADR-0154 (e), ADR-0230 (b)). The table below lists them. The three S7 platforms have the same modes and the same fields.
+
+| Platform | Modes |
+|---|---|
+| `S7_300`, `S7_1200`, `S7_1500` | `S7Comm`, `OpcUa` |
+| `CodesysIec` | `OpcUa`, `CodesysV3`, `ModbusTcp`, `RestApi` |
+| `TwinCat3` | `Ads`, `OpcUa`, `ModbusTcp`, `RestApi` |
+
+- The mode list only grows. The platform `Generic` is not in this table.
+- I5 and A31 do not change. An `S7_300` parameter still needs `s7_address`, also when the record has the mode `OpcUa`. No draft rule reads the mode.
 
 Credentials of the mode (ADR-0154 (ea)):
 
-| Platform and mode | Login | Password |
+The rules follow the mode and not the platform (ADR-0230 (f)).
+
+| Mode | Login | Password |
 |---|---|---|
-| `S7_300`, `S7_1200`, `S7_1500` | Refused, `E-PLT-022` | Refused, `E-PLT-022` |
+| `S7Comm` | Refused, `E-PLT-028` | Refused, `E-PLT-028` |
 | `OpcUa`, `CodesysV3` | Required, `E-PLT-023` | Required: a new password or a stored one, `E-PLT-023` |
-| `Ads` | Optional | With a login: as `OpcUa`. Without a login: refused, `E-PLT-023` for `login` |
+| `Ads`, `RestApi` | Optional | With a login: as `OpcUa`. Without a login: refused, `E-PLT-023` for `login` |
 | `ModbusTcp` | Refused, `E-PLT-028` | Refused, `E-PLT-028` |
+
+An S7 record in `OpcUa` reads, keeps, replaces, and clears its password like an IEC record. The editor accepts credentials with an `http://` address of `RestApi`. The adapter decides the transport.
 
 `PasswordPlan` (value object, enum) is `Keep`, `Replace(PlcPassword)`, or `Clear`:
 
 - An empty password field with a stored password gives `Keep`. A new password gives `Replace`.
-- A mode without credentials gives `Clear`. The command then deletes the stored ciphertext. An S7 record never holds a password.
+- A mode without credentials gives `Clear`. These modes are `S7Comm` and `ModbusTcp`. The command then deletes the stored ciphertext.
+- A change of an S7 record from `OpcUa` to `S7Comm` therefore deletes the stored password. A record in `S7Comm` never holds a password.
 
 ### 2.2 Recipe Management
 
@@ -432,11 +465,30 @@ Immutable views of a version and its parameters. They carry `row_version` so `Re
 | `plc_type` | `PlcTypeId` | Type MUST exist on the platform of the machine. The request names it with a `TypeExpr` (section 2.1) |
 | `outdated_type` | `bool` | Derived, not stored. A parameter is outdated when any `plc_type` in its resolved type tree has a successor revision. The tree holds the type itself, every member, and every element type, at any depth |
 | `s7_address` | `Option<S7Address>` | Required on `S7_300`. Optional on `S7_1200` and `S7_1500`. Not allowed on `CodesysIec` and `TwinCat3` (Assumption A31) |
+| `plc_symbol` | `Option<PlcSymbol>` | Optional on every platform. Unique inside one version when case does not count (I29, Assumption A56) |
 | `limits` | `Vec<ProcessLimit>` | At most one per `leaf_path` |
 | `value` | `ParameterValue` | JSON tree that matches the `TypeTree` |
 | `ordinal` | `u32` | Sort order of the UI inside the unit, `0..=100000`. Not unique. UI only, not exported (`api.md` 6.3) |
 
 `LangCode` (value object): `^[a-z]{2,3}(-[A-Z]{2})?$`, not `en` (Assumption A17). The grammar is the same in every document.
+
+**PlcSymbol** (value object, ADR-0231)
+
+A `PlcSymbol` is the name of the PLC variable of one parameter. The adapter uses it with the modes that address a variable by name, such as `OpcUa` and `Ads`. The editor never checks it against a PLC (R03).
+
+Grammar: 1 to 255 characters. Each character is printable ASCII, from 0x20 to 0x7E. The first character and the last character are not a space. This is the pattern:
+
+```text
+^[!-~](?:[ -~]{0,253}[!-~])?$
+```
+
+- The reason type is `SymbolReason`. A bad text gives `422 E-WEB-008` for the field `plc_symbol`, as for every value object.
+- An empty field text means no symbol. `recipe-web` turns it into no value before `parse`.
+- The editor does not parse the parts of a symbol. The grammar holds an ADS symbol such as `MAIN.fbRecipe.nSpeed`. It also holds an OPC UA node text such as `ns=4;s=MAIN.Recipe.Speed`.
+- A parameter has one symbol. The adapter derives the member names and the array indexes below it (Assumption A53).
+- The symbol is ASCII, so the case rule of the domain equals `lower()` of the unique index (I29).
+- No draft rule and no approval rule reads the mode of the connection record. The mode is mutable and outside the version (ADR-0154 (k)).
+- `AddParameter` sets the symbol. `UpdateParameterDefinition` sets, changes, or deletes it in a live draft. An empty field text deletes it. `CreateVersion` copies it and `RebindTypeRevision` keeps it.
 
 **ProcessLimit** (value object)
 
@@ -659,9 +711,9 @@ Result of a load:
 |---|---|---|---|
 | I1 | A recipe has at most one `Approved` version | `Recipe::approve()` retires the current approved header in the same call | Partial unique index `recipe_version_one_approved` on `(recipe_id) WHERE status = 'approved'` |
 | I2 | `Approved -> Retired` when another version becomes `Approved` | Same call as I1. One domain operation | Both updates and the audit rows are in one transaction |
-| I3 | A change of type, limit, revision, address, unit, translation, or value happens only in a live `Draft` | `Draft` is the only aggregate with parameter methods. A command on a non-draft version returns `VersionNotEditable` | Trigger function `enforce_version_mutable` on `parameter`, `parameter_limit`, `parameter_translation` (`E-RCP-030`, `E-RCP-031`). It takes `FOR SHARE` on the version |
+| I3 | A change of type, limit, revision, address, PLC symbol, unit, translation, or value happens only in a live `Draft` | `Draft` is the only aggregate with parameter methods. A command on a non-draft version returns `VersionNotEditable` | Trigger function `enforce_version_mutable` on `parameter`, `parameter_limit`, `parameter_translation` (`E-RCP-030`, `E-RCP-031`). It takes `FOR SHARE` on the version |
 | I4 | A new version is a live `Draft`. A version that is not `Draft` changes only its status fields | `Recipe::create_version()` adds a live draft with `row_version` 1. `Recipe::retire()` changes `status` and `retired_at` only | Trigger function `recipe_version_insert_draft` (`E-RCP-037`, ADR-0169) refuses a new version with a status other than `draft`, a `row_version` other than 1, or a `deleted_at`. Trigger function `recipe_version_transition` (`E-RCP-033`): allows `draft -> approved`, `approved -> retired`, `deleted_at` on a draft. It always freezes `id`, `recipe_id`, `plc_platform`, `number`, `based_on_version_id`, `created_by`, `created_at`. After approval it also freezes `approved_by`, `approved_at`, `change_note`, `content_sha256` |
-| I5 | An `S7_300` parameter has an address. An `S7_1200` or `S7_1500` parameter may have one. A `CodesysIec` or `TwinCat3` parameter has none | `Draft::add_parameter()` and `Draft::set_definition()` return `S7AddressRequired` or `S7AddressNotAllowed` (ADR-0028) | `CHECK parameter_s7_address_platform` enforces the three cases. Composite FK `parameter_version_platform` copies the platform |
+| I5 | An `S7_300` parameter has an address. An `S7_1200` or `S7_1500` parameter may have one. A `CodesysIec` or `TwinCat3` parameter has none. A PLC symbol does not change this rule (I29) | `Draft::add_parameter()` and `Draft::set_definition()` return `S7AddressRequired` or `S7AddressNotAllowed` (ADR-0028) | `CHECK parameter_s7_address_platform` enforces the three cases. Composite FK `parameter_version_platform` copies the platform |
 | I6 | The type of a parameter exists on the platform of the machine | `EnsureDerivedType` returns `E-PLT-013 DerivedTypeInvalid` for a `TypeExpr` that is not on the platform. `DefineUdt` is the exception: it reports a member type that is not on the platform as `E-PLT-006 MemberTypeNotOnPlatform`. ADR-0148 and ADR-0177 refuse an array of an array on the S7 platforms. The rule runs only on a type text that a command writes (ADR-0148 (c)). The nesting limit of ADR-0179 and the Siemens reserved names of ADR-0186 run the same way. `EnsureDerivedType`, the snapshot check, and the export accept a stored type of this kind (ADR-0148 (e) to (g)). `E-RCP-013 TypeNotOnPlatform` is only an item inside `E-RCP-020 ValidationFailed`: the snapshot check reports a stored parameter whose type is no longer on the platform | Trigger function `enforce_type_platform` on `parameter` (`E-PLT-031`, `E-PLT-032`) |
 | I7 | A value matches its type tree and its limits | `ParameterValue::parse(json, &TypeTree)` builds the value. `ParameterValue::check(&TypeTree, &[ProcessLimit])` checks the limits | Not enforced. JSONB is opaque. `CHECK parameter_value_size` bounds the size |
 | I8 | A struct has no cycle. Two revisions of one struct are the same type (ADR-0038) | `TypeTree::resolve()` returns `TypeCycle` for a cycle of identifiers. `DefineUdt` also returns it when a struct name occurs twice on one path of the new tree | Not enforced |
@@ -685,6 +737,7 @@ Result of a load:
 | I26 | A load request is business history. Its identity columns (`data-model.md` 3.20) never change. Its claimant columns never change after the claim, and its release columns never change after the release | No command deletes a request or writes an identity column. `ClaimLoadRequest` sets the claimant columns once. `ReleaseRecipeLoad` sets the release columns once, and a late result keeps them | No `DELETE` grant on `load_request` and no `UPDATE` grant on an identity column for `recipe_app`, so such an update gives `42501`. Trigger function `load_request_transition` covers a writer with the grant (`E-LNK-033`, `E-LNK-037`) |
 | I27 | The columns of a load request fit its stored state. A stored outcome fits its received body. A lease never makes `result_deadline` earlier | Each transition of section 5.6 sets only the columns of its new state. `ReportLoadResult` stores a success with another `content_sha256` as a failure with `HashMismatch` and `WrittenExtent::All` (section 2.5). A lease writes `GREATEST(result_deadline, now() + machine_link.result_timeout)` | Trigger function `load_request_insert` (`E-LNK-031`). Trigger function `load_request_transition` (`E-LNK-034`, `E-LNK-035`, `E-LNK-036`). `CHECK` constraints limit `reason`, `written`, and the received body (`data-model.md` 3.20) |
 | I28 | The version of a load request belongs to a recipe of the machine of the request | `RequestRecipeLoad` takes the machine of the request from the recipe of the version (section 5.6) | Trigger function `load_request_insert` (`E-LNK-032`). It runs after the check of `E-LNK-031` (`data-model.md` 4.15) |
+| I29 | Two parameters of one version never have the same PLC symbol when case does not count (ADR-0231 (d), (e)) | `Draft::add_parameter()` and `Draft::set_definition()` return `DuplicatePlcSymbol` (`E-RCP-059`). The check ignores the case of the letters `A` to `Z` | Unique index `parameter_plc_symbol_ci_unique` on `parameter (recipe_version_id, lower(plc_symbol)) WHERE plc_symbol IS NOT NULL`. `CHECK parameter_plc_symbol_format` holds the grammar of `PlcSymbol` |
 
 Transition table of a load request (I25, ADR-0227). Section 2.5 defines the stored states and the effective states. `data-model.md` 4.16 gives the columns of each stored state and the order of the trigger rules.
 
@@ -822,9 +875,9 @@ Each port has an in-memory adapter for the tests. Each job is one iteration `run
 | `RenameUnit` | Machine | New `name`. Locks: `machine FOR NO KEY UPDATE`, then the unit `FOR UPDATE` | `E-PLT-009 UnitArchived` |
 | `ArchiveUnit` | Machine | `archived_at` on the unit and its descendants. Locks: `machine FOR NO KEY UPDATE`, then the unit rows `FOR UPDATE` in `id` order. Two archives on one machine therefore run one after the other | `E-PLT-008 LastMainUnit`, `E-PLT-009 UnitArchived` (the unit is already archived, ADR-0029), `E-PLT-012 UnitReferencedByDraft`, `E-PLT-014 UnitReferencedByApproved` |
 | `DefineUdt` | PlcType | New struct, or new revision with `supersedes`. Each member carries a `TypeExpr` in `members[i].type`. Locks: `machine FOR SHARE`, then the advisory locks of class 2 in the order below | `E-PLT-005 TypeCycle`, `E-PLT-006 MemberTypeNotOnPlatform`, `E-PLT-013 DerivedTypeInvalid`, `E-PLT-015 DuplicateTypeName`, `E-PLT-016 StructHasNoMembers`, `E-PLT-018 TypeTooLarge`, `E-PLT-021 DuplicateMemberName`, `E-PLT-052 RevisionUnchanged` |
-| `SetPlcConnection` | Machine | New or changed PLC connection record (section 2.1). The `row_version` compare treats no record as 0. Locks: `machine FOR NO KEY UPDATE`, then `plc_connection FOR UPDATE`. Audit entry `PlcConnectionSet` without the password and the ciphertext | `E-PLT-010 MachineArchived`, `E-PLT-022 ConnectionFieldNotOnPlatform`, `E-PLT-023 ConnectionFieldMissing`, `E-PLT-025 CommModeNotOnPlatform`, `E-PLT-026 AddressNotAmsNetId`, `E-PLT-028 ConnectionFieldNotInMode`, `E-WEB-011 TaskFailed` (seal of the password), `E-WEB-013 ConnectionConcurrentEdit` |
+| `SetPlcConnection` | Machine | New or changed PLC connection record (section 2.1). The `row_version` compare treats no record as 0. Locks: `machine FOR NO KEY UPDATE`, then `plc_connection FOR UPDATE`. Audit entry `PlcConnectionSet` without the password and the ciphertext | `E-PLT-010 MachineArchived`, `E-PLT-022 ConnectionFieldNotOnPlatform`, `E-PLT-023 ConnectionFieldMissing`, `E-PLT-025 CommModeNotOnPlatform`, `E-PLT-026 AddressNotAmsNetId`, `E-PLT-028 ConnectionFieldNotInMode`, `E-PLT-055 AddressNotHttpUrl`, `E-WEB-011 TaskFailed` (seal of the password), `E-WEB-013 ConnectionConcurrentEdit` |
 
-`SetPlcConnection` runs `PlcConnection::for_platform` and seals a new password before its transaction (`reliability.md` 7.4). It reads the platform and the password state without a lock, because the platform of a machine never changes. The `row_version` compare inside the transaction proves that the password state did not change (ADR-0154 (i)).
+`SetPlcConnection` runs `PlcConnection::for_platform` and seals a new password before its transaction (`reliability.md` 7.4). The modes `S7Comm` and `ModbusTcp` give the password plan `Clear`, so the command deletes a stored password. It reads the platform and the password state without a lock, because the platform of a machine never changes. The `row_version` compare inside the transaction proves that the password state did not change (ADR-0154 (i)).
 
 `CreateMachine` and `SetMachineStringEncoding` check the encoding against the platform before their transaction. `SetMachineStringEncoding` checks the version rows under its machine lock. The lock conflicts with the `FOR SHARE` lock of `CreateRecipe`, `RestoreRecipe`, and `CreateVersion` (ADR-0202 (d3)).
 
@@ -854,8 +907,8 @@ A command first parses every `TypeExpr` that it carries and collects the keys th
 | `DiscardDraft` | Draft | `deleted_at` set | `E-RCP-007 VersionNotDraft`, `E-RCP-012 RecipeDeleted`, `E-WEB-001 ConcurrentEdit` |
 | `ApproveVersion` | Recipe, Draft | `Approved`, previous approved `Retired`, `content_sha256` set. The request carries the flag `allow_outdated` | `E-RCP-007 VersionNotDraft`, `E-RCP-008 DraftHasNoParameters`, `E-RCP-012 RecipeDeleted`, `E-RCP-015 ApproverEditedDraft`, `E-RCP-016 LimitMissing`, `E-RCP-020 ValidationFailed`, `E-RCP-022 S7AddressOverlap`, `E-RCP-023 S7AddressMisaligned`, `E-RCP-024 TypeRevisionOutdated` (only when `allow_outdated` is false), `E-RCP-056 S7AddressPastBlockEnd`, `E-RCP-057 S7DataBlockOutOfRange`, `E-RCP-058 S7TypeNotAddressable`, `E-EXP-004 Serialize` (hashed body), `E-WEB-001 ConcurrentEdit`, `E-WEB-009 Timeout` (validation), `E-WEB-011 TaskFailed` (validation) |
 | `RetireVersion` | Recipe | `Retired` without replacement | `E-RCP-009 VersionNotApproved`, `E-RCP-012 RecipeDeleted`, `E-WEB-001 ConcurrentEdit` |
-| `AddParameter` | Draft | New parameter row. The server generates `key` (Assumption A40). `EnsureDerivedType` resolves the `TypeExpr` of `type`. The request carries the required `value` and the list `limits[]`, which can be empty | `E-RCP-002 VersionNotEditable`, `E-RCP-003 S7AddressRequired`, `E-RCP-004 ValueOutOfLimit`, `E-RCP-005 ValueShapeMismatch`, `E-RCP-006 LimitOutsideTypeRange`, `E-RCP-012 RecipeDeleted`, `E-RCP-014 DuplicateTag`, `E-RCP-017 LeafPathNotFound`, `E-RCP-018 MinGreaterThanMax`, `E-RCP-019 LimitNotApplicable`, `E-RCP-021 SizeBudgetExceeded`, `E-RCP-022 S7AddressOverlap`, `E-RCP-023 S7AddressMisaligned`, `E-RCP-053 S7AddressNotAllowed`, `E-RCP-054 S7AddressWidthMismatch`, `E-RCP-055 PrecisionExceeded`, `E-RCP-056 S7AddressPastBlockEnd`, `E-RCP-057 S7DataBlockOutOfRange`, `E-RCP-058 S7TypeNotAddressable`, `E-PLT-009 UnitArchived`, `E-PLT-013 DerivedTypeInvalid`, `E-PLT-018 TypeTooLarge`, `E-PLT-020 UnitNotFound` (`unit_path`), `E-WEB-001 ConcurrentEdit` |
-| `UpdateParameterDefinition` | Draft | New unit, tag, name, description, type, address, ordinal. When the type changes, the request carries a new `value` and a new `limits[]`, and both are required. Without a type change, the request can carry both, and they replace the value and the limits. Without them, the value and the limits stay unchanged (ADR-0029) | `E-RCP-002 VersionNotEditable`, `E-RCP-003 S7AddressRequired`, `E-RCP-004 ValueOutOfLimit`, `E-RCP-005 ValueShapeMismatch`, `E-RCP-006 LimitOutsideTypeRange`, `E-RCP-012 RecipeDeleted`, `E-RCP-014 DuplicateTag`, `E-RCP-017 LeafPathNotFound`, `E-RCP-018 MinGreaterThanMax`, `E-RCP-019 LimitNotApplicable`, `E-RCP-021 SizeBudgetExceeded`, `E-RCP-022 S7AddressOverlap`, `E-RCP-023 S7AddressMisaligned`, `E-RCP-051 ParameterNotFound`, `E-RCP-053 S7AddressNotAllowed`, `E-RCP-054 S7AddressWidthMismatch`, `E-RCP-055 PrecisionExceeded`, `E-RCP-056 S7AddressPastBlockEnd`, `E-RCP-057 S7DataBlockOutOfRange`, `E-RCP-058 S7TypeNotAddressable`, `E-PLT-009 UnitArchived`, `E-PLT-013 DerivedTypeInvalid`, `E-PLT-018 TypeTooLarge`, `E-PLT-020 UnitNotFound` (`unit_path`), `E-WEB-001 ConcurrentEdit`. A missing `value` after a type change is `E-RCP-005` |
+| `AddParameter` | Draft | New parameter row, with an optional `plc_symbol`. The server generates `key` (Assumption A40). `EnsureDerivedType` resolves the `TypeExpr` of `type`. The request carries the required `value` and the list `limits[]`, which can be empty | `E-RCP-002 VersionNotEditable`, `E-RCP-003 S7AddressRequired`, `E-RCP-004 ValueOutOfLimit`, `E-RCP-005 ValueShapeMismatch`, `E-RCP-006 LimitOutsideTypeRange`, `E-RCP-012 RecipeDeleted`, `E-RCP-014 DuplicateTag`, `E-RCP-017 LeafPathNotFound`, `E-RCP-018 MinGreaterThanMax`, `E-RCP-019 LimitNotApplicable`, `E-RCP-021 SizeBudgetExceeded`, `E-RCP-022 S7AddressOverlap`, `E-RCP-023 S7AddressMisaligned`, `E-RCP-053 S7AddressNotAllowed`, `E-RCP-054 S7AddressWidthMismatch`, `E-RCP-055 PrecisionExceeded`, `E-RCP-056 S7AddressPastBlockEnd`, `E-RCP-057 S7DataBlockOutOfRange`, `E-RCP-058 S7TypeNotAddressable`, `E-RCP-059 DuplicatePlcSymbol`, `E-PLT-009 UnitArchived`, `E-PLT-013 DerivedTypeInvalid`, `E-PLT-018 TypeTooLarge`, `E-PLT-020 UnitNotFound` (`unit_path`), `E-WEB-001 ConcurrentEdit` |
+| `UpdateParameterDefinition` | Draft | New unit, tag, name, description, type, address, PLC symbol, ordinal. When the type changes, the request carries a new `value` and a new `limits[]`, and both are required. Without a type change, the request can carry both, and they replace the value and the limits. Without them, the value and the limits stay unchanged (ADR-0029). | `E-RCP-002 VersionNotEditable`, `E-RCP-003 S7AddressRequired`, `E-RCP-004 ValueOutOfLimit`, `E-RCP-005 ValueShapeMismatch`, `E-RCP-006 LimitOutsideTypeRange`, `E-RCP-012 RecipeDeleted`, `E-RCP-014 DuplicateTag`, `E-RCP-017 LeafPathNotFound`, `E-RCP-018 MinGreaterThanMax`, `E-RCP-019 LimitNotApplicable`, `E-RCP-021 SizeBudgetExceeded`, `E-RCP-022 S7AddressOverlap`, `E-RCP-023 S7AddressMisaligned`, `E-RCP-051 ParameterNotFound`, `E-RCP-053 S7AddressNotAllowed`, `E-RCP-054 S7AddressWidthMismatch`, `E-RCP-055 PrecisionExceeded`, `E-RCP-056 S7AddressPastBlockEnd`, `E-RCP-057 S7DataBlockOutOfRange`, `E-RCP-058 S7TypeNotAddressable`, `E-PLT-009 UnitArchived`, `E-PLT-013 DerivedTypeInvalid`, `E-PLT-018 TypeTooLarge`, `E-PLT-020 UnitNotFound` (`unit_path`), `E-WEB-001 ConcurrentEdit`. A missing `value` after a type change is `E-RCP-005`. Another parameter with the same symbol is `E-RCP-059 DuplicatePlcSymbol` |
 | `SetParameterValue` | Draft | New value. Limits and translations unchanged. The stored limits are checked with the earlier rule set (ADR-0120 (d)) | `E-RCP-002 VersionNotEditable`, `E-RCP-004 ValueOutOfLimit`, `E-RCP-005 ValueShapeMismatch`, `E-RCP-012 RecipeDeleted`, `E-RCP-021 SizeBudgetExceeded`, `E-RCP-022 S7AddressOverlap` (a stored overlap with the parameter, ADR-0149), `E-RCP-051 ParameterNotFound`, `E-RCP-055 PrecisionExceeded`, `E-WEB-001 ConcurrentEdit`. `E-PLT-013 DerivedTypeInvalid` covers a parameter type, or a type in its tree, that is not on the platform of the draft (ADR-0028) |
 | `ReplaceLimits` | Draft | The limit set of one parameter replaced. Value and translations unchanged. The stored value is checked with the earlier rule set (ADR-0120 (d)) | `E-RCP-002 VersionNotEditable`, `E-RCP-004 ValueOutOfLimit` (the current value is outside the new limit), `E-RCP-006 LimitOutsideTypeRange`, `E-RCP-012 RecipeDeleted`, `E-RCP-017 LeafPathNotFound`, `E-RCP-018 MinGreaterThanMax`, `E-RCP-019 LimitNotApplicable`, `E-RCP-021 SizeBudgetExceeded`, `E-RCP-022 S7AddressOverlap` (a stored overlap with the parameter, ADR-0149), `E-RCP-051 ParameterNotFound`, `E-RCP-055 PrecisionExceeded`, `E-WEB-001 ConcurrentEdit`. `E-PLT-013 DerivedTypeInvalid` covers a parameter type, or a type in its tree, that is not on the platform of the draft (ADR-0028) |
 | `UpsertTranslation` | Draft | One translation set | `E-RCP-002 VersionNotEditable`, `E-RCP-012 RecipeDeleted`, `E-RCP-027 InvalidLangCode`, `E-RCP-051 ParameterNotFound`, `E-WEB-001 ConcurrentEdit` |
@@ -899,7 +952,7 @@ A command first parses every `TypeExpr` that it carries and collects the keys th
 | Command | Aggregate | Result | Errors |
 |---|---|---|---|
 | `ExportVersion` | read model | Export document. `loadable` is `true` only when the version is `Approved` and no value, limit, or address breaks a current rule (ADR-0119 (c)). Audit entry `VersionExported` | `E-EXP-001 NoApprovedVersion`, `E-EXP-002 ContentHashMismatch`, `E-EXP-003 VersionNotExportable` (draft or discarded), `E-EXP-004 Serialize`, `E-EXP-005 EmptyScope` (unit scope, ADR-0109 (x)), `E-RCP-012 RecipeDeleted` (`/versions/{n}` of a deleted recipe), `E-WEB-009 Timeout` (export), `E-WEB-011 TaskFailed` (export) |
-| `ExportPlcConnection` | read model | Connection document with the password (`api.md` 6.5). The recipe must belong to the machine. The audit entry `PlcConnectionExported` commits before the answer and holds no password (ADR-0154 (j) to (jb)) | `E-PLT-010 MachineArchived`, `E-PLT-027 ConnectionNotConfigured`, `E-PLT-029 ConnectionRecipeMismatch`, `E-WEB-009 Timeout` (export), `E-WEB-014 SecretUnreadable` |
+| `ExportPlcConnection` | read model | Connection document with the password (`api.md` 6.5). The recipe must belong to the machine. The audit entry `PlcConnectionExported` commits before the answer and holds no password (ADR-0154 (j) to (jb)). The v1 call checks `E-PLT-056` after `E-PLT-027` and before `cipher.open`, so a refused record never opens its ciphertext and writes no audit entry. The v2 call never gives `E-PLT-056` (ADR-0232) | `E-PLT-010 MachineArchived`, `E-PLT-027 ConnectionNotConfigured`, `E-PLT-029 ConnectionRecipeMismatch`, `E-PLT-056 ConnectionNeedsDocumentV2`, `E-WEB-009 Timeout` (export), `E-WEB-014 SecretUnreadable` |
 
 ### 5.5 Queries
 
@@ -1072,6 +1125,8 @@ pub fn diff_pairs(pairs: &[DiffPair], trees: &TypeTrees, leaf_rows: u32) -> Diff
 | PLC platform | The controller family that defines which data types exist |
 | Data block number | The default data block of a machine on `S7_300`, `S7_1200`, or `S7_1500`. The adapter uses it for a parameter without `s7_address` (A48, ADR-0156) |
 | PLC connection record | The settings that an external adapter needs for the controller of one machine. At most one per machine. The editor stores them and never connects to a PLC (ADR-0154) |
+| Communication mode | The way that the adapter reaches the PLC of one machine, a stored setting of the PLC connection record (`CommMode`). The editor opens no connection in any mode (ADR-0230) |
+| PLC symbol | The name of the PLC variable of one parameter (`PlcSymbol`). The adapter uses it with the modes that address a variable by name (A56, ADR-0231) |
 | Struct (UDT) | User-defined type. Immutable per revision |
 | Derived type | A sized string or an array type created on demand for one machine |
 | Revision | One immutable version of a struct. A new revision supersedes the old one |
