@@ -167,6 +167,7 @@ fn update_to(tag_text: &str, type_n: u128, address_text: &str) -> DefinitionUpda
         description_en: LongText::parse("Description").unwrap(),
         plc_type: id(type_n),
         s7_address: Some(address(address_text)),
+        plc_symbol: None,
         ordinal: Ordinal::parse(1).unwrap(),
     }
 }

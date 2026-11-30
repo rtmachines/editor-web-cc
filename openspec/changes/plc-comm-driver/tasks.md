@@ -125,7 +125,7 @@ Marks: `[opus]` is new normative text (Opus). `[sonnet]` is a Sonnet task. `[mec
 - [x] 2.5 (recipe-domain) [sonnet] Add the value object `PlcSymbol` with one `parse` and the grammar of D4.
   - Red test: the cases of the spec "PLC symbol of a parameter", the limits 255 and 256, and a leading space. A `proptest` case compares the case fold with the ASCII rule of `lower()`.
   - Check: `cargo test -p recipe-domain --all-features --locked plc_symbol`.
-- [ ] 2.6 (recipe-domain) [sonnet] Add the optional symbol to the parameter definition and to the draft add and update rules. Two symbols that differ only in case give `DuplicatePlcSymbol` (I29).
+- [x] 2.6 (recipe-domain) [sonnet] Add the optional symbol to the parameter definition and to the draft add and update rules. Two symbols that differ only in case give `DuplicatePlcSymbol` (I29).
   - The field `plc_symbol: Option<PlcSymbol>` goes into `StoredParameter` of `crates/recipe-domain/src/recipe/draft/parameter.rs`. Repair the struct literals of `recipe-domain` in this task.
   - Red test: a draft with `MAIN.Speed` refuses `main.speed` on add and on update with `E-RCP-059`. A deleted symbol frees the text.
   - Check: `cargo test -p recipe-domain --all-features --locked draft`.

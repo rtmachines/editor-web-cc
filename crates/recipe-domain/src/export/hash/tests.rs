@@ -124,6 +124,7 @@ fn names_and_ordinals_are_not_inputs_of_the_hash() {
                 translations: Vec::new(),
                 plc_type: parameter.plc_type(),
                 s7_address: parameter.s7_address(),
+                plc_symbol: parameter.plc_symbol().cloned(),
                 limits: parameter.limits().to_vec(),
                 value: parameter.value().clone(),
                 ordinal: Ordinal::parse(99).unwrap(),

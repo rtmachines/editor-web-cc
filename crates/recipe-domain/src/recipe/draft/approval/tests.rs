@@ -608,6 +608,7 @@ fn adr_0140_the_fix_path_moves_speed_to_db59999_and_then_the_approval_gives_a_to
         description_en: LongText::parse("Speed of the drive").unwrap(),
         plc_type: id(INT),
         s7_address: Some(address("DB59999.DBW0")),
+        plc_symbol: None,
         ordinal: Ordinal::parse(1).unwrap(),
     };
     draft.set_definition(key(1), update, None, &trees).unwrap();

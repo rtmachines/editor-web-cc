@@ -5,8 +5,8 @@ use std::collections::BTreeMap;
 use super::{DefinitionUpdate, NewParameter};
 use crate::plant::{PlcTypeId, S7Address, UnitId};
 use crate::recipe::{
-    LangCode, Ordinal, ParameterId, ParameterKey, ParameterTag, StoredLimit, StoredValue,
-    Translation,
+    LangCode, Ordinal, ParameterId, ParameterKey, ParameterTag, PlcSymbol, StoredLimit,
+    StoredValue, Translation,
 };
 use crate::text::{LongText, Text};
 
@@ -34,6 +34,8 @@ pub struct StoredParameter {
     pub plc_type: PlcTypeId,
     /// The S7 address, or `None` when the parameter has none.
     pub s7_address: Option<S7Address>,
+    /// The PLC symbol, or `None` when the parameter has none (I29).
+    pub plc_symbol: Option<PlcSymbol>,
     /// The process limits in their stored form.
     pub limits: Vec<StoredLimit>,
     /// The value in its stored form.
@@ -57,6 +59,7 @@ pub struct Parameter {
     translations: BTreeMap<LangCode, Translation>,
     plc_type: PlcTypeId,
     s7_address: Option<S7Address>,
+    plc_symbol: Option<PlcSymbol>,
     limits: Vec<StoredLimit>,
     value: StoredValue,
     ordinal: Ordinal,
@@ -80,6 +83,7 @@ impl From<StoredParameter> for Parameter {
             translations,
             plc_type: stored.plc_type,
             s7_address: stored.s7_address,
+            plc_symbol: stored.plc_symbol,
             limits: stored.limits,
             value: stored.value,
             ordinal: stored.ordinal,
@@ -106,6 +110,7 @@ impl Parameter {
             translations: BTreeMap::new(),
             plc_type: new.plc_type,
             s7_address: new.s7_address,
+            plc_symbol: new.plc_symbol,
             limits,
             value,
             ordinal: new.ordinal,
@@ -129,6 +134,7 @@ impl Parameter {
             description_en: update.description_en,
             plc_type: update.plc_type,
             s7_address: update.s7_address,
+            plc_symbol: update.plc_symbol,
             ordinal: update.ordinal,
             value,
             limits,
@@ -241,6 +247,12 @@ impl Parameter {
     #[must_use]
     pub const fn s7_address(&self) -> Option<S7Address> {
         self.s7_address
+    }
+
+    /// Return the PLC symbol, or `None` when the parameter has none.
+    #[must_use]
+    pub const fn plc_symbol(&self) -> Option<&PlcSymbol> {
+        self.plc_symbol.as_ref()
     }
 
     /// Return the process limits in their stored form.

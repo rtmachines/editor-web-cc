@@ -19,6 +19,8 @@ mod edit_support;
 mod guard;
 mod load;
 mod parameter;
+#[cfg(test)]
+mod plc_symbol_tests;
 mod replace;
 mod s7;
 #[cfg(test)]

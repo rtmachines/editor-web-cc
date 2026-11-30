@@ -117,6 +117,7 @@ pub(in crate::recipe::draft) fn new_parameter(
         description_en: LongText::parse("Description").unwrap(),
         plc_type: id(type_n),
         s7_address: None,
+        plc_symbol: None,
         ordinal: Ordinal::parse(u32::try_from(n).unwrap()).unwrap(),
         value: ValueInput::Json(value_json.to_owned()),
         limits: LimitList::parse(Vec::new()).unwrap(),
