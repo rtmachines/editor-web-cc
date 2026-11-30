@@ -2,6 +2,7 @@
 
 import importlib.util
 import pathlib
+import re
 import unittest
 from unittest import mock
 
@@ -15,6 +16,7 @@ runbook_deleted_service_starts = runbook.runbook_deleted_service_starts
 runbook_inline_code_spans = runbook.runbook_inline_code_spans
 runbook_bash_blocks = runbook.runbook_bash_blocks
 runbook_heading_section = runbook.runbook_heading_section
+runbook_fence_lines = runbook.runbook_fence_lines
 
 
 class RunbookDeletedServiceStartsTests(unittest.TestCase):
@@ -362,6 +364,237 @@ class RunbookHeadingSectionTests(unittest.TestCase):
         with self.assertRaisesRegex(AssertionError, "exactly once, found 2"):
             self.section(text)
 
+
+ROLLBACK_HEADING = "Roll back on the newer schema"
+LOAD_COUNT_LINK = "adapter-account.md#roll-back-the-code"
+DELETE_COMMAND = "docker compose rm -s -f app"
+ADAPTER_WORD = re.compile(r"\badapter", re.IGNORECASE)
+STOP_TEXT = "stops every adapter"
+COUNT_MARKERS = ("utf8_machines", "seven load actions")
+COUNT_NOT_ZERO_TEXT = "a count is not 0"
+ROLL_FORWARD_COMMAND = "docker compose up -d app"
+RESTORE_LINK = "#roll-back-with-the-_premigrate-set"
+
+
+def runbook_numbered_steps(section):
+    """Split a section into numbered steps.
+
+    A step keeps its indented lines, its blank lines, and its fenced blocks.
+    An unindented prose line or an unindented fence ends the step.
+    """
+    steps = []
+    open_step = False
+    for line, previous, _ in runbook_fence_lines(section.splitlines()):
+        if previous is not None:
+            if open_step:
+                steps[-1].append(line)
+        elif re.match(r"^\d+\. ", line):
+            steps.append([line])
+            open_step = True
+        elif open_step and (not line.strip() or line[0] in " \t"):
+            steps[-1].append(line)
+        else:
+            open_step = False
+    return ["\n".join(step) for step in steps]
+
+
+class RunbookNumberedStepsTests(unittest.TestCase):
+    def test_trailing_unindented_paragraph_is_not_in_the_last_step(self):
+        section = "1. First.\n2. Last.\n   Indented continuation.\n\nThen do the steps below:\n"
+        steps = runbook_numbered_steps(section)
+        self.assertEqual(len(steps), 2)
+        self.assertIn("Indented continuation.", steps[1])
+        self.assertNotIn("Then do the steps below", steps[1])
+
+    def test_numbered_line_inside_a_fence_does_not_start_a_step(self):
+        section = "1. First.\n\n```bash\n2. not a step\n```\n\n3. Real.\n"
+        steps = runbook_numbered_steps(section)
+        self.assertEqual(len(steps), 2)
+        self.assertNotIn("not a step", "\n".join(steps))
+
+    def test_numbered_line_inside_an_indented_fence_stays_in_its_step(self):
+        section = "1. First.\n   ```bash\n   2. not a step\n   ```\n2. Second.\n"
+        steps = runbook_numbered_steps(section)
+        self.assertEqual(len(steps), 2)
+        self.assertIn("2. not a step", steps[0])
+        self.assertTrue(steps[1].startswith("2. Second."))
+
+    def test_indented_fenced_block_stays_in_its_step(self):
+        section = "1. First.\n   ```bash\n   docker compose up\n   ```\n   After the block.\n2. Second.\n"
+        steps = runbook_numbered_steps(section)
+        self.assertEqual(len(steps), 2)
+        self.assertIn("docker compose up", steps[0])
+        self.assertIn("After the block.", steps[0])
+        self.assertNotIn("docker compose up", steps[1])
+
+
+class RollbackCountRunbookTests(unittest.TestCase):
+    def section(self, text=None):
+        if text is None:
+            return runbook_heading_section(ROLLBACK_HEADING, 4)
+        with mock.patch.object(pathlib.Path, "read_text", return_value=text):
+            return runbook_heading_section(ROLLBACK_HEADING, 4)
+
+    def require_count_text(self, section):
+        for text in ("utf8_machines", "encoding_entries", "three counts"):
+            self.assertIn(text, section, f"the section {ROLLBACK_HEADING!r} lacks {text!r}")
+
+    def require_link_in_load_step(self, section):
+        steps = [step for step in runbook_numbered_steps(section) if "seven load actions" in step]
+        self.assertTrue(steps, "no step names the seven load actions")
+        for step in steps:
+            self.assertIn(LOAD_COUNT_LINK, step,
+                          f"the step that names the seven load actions lacks the link "
+                          f"{LOAD_COUNT_LINK!r}: {' '.join(step.split())!r}")
+
+    def require_unconditional_delete_step(self, section):
+        steps = [step for step in runbook_numbered_steps(section) if DELETE_COMMAND in step]
+        self.assertTrue(steps, f"no step runs {DELETE_COMMAND!r}")
+        for step in steps:
+            self.assertIsNone(ADAPTER_WORD.search(step),
+                              f"the step that runs {DELETE_COMMAND!r} has an adapter condition: "
+                              f"{' '.join(step.split())!r}")
+
+    def require_stop_and_delete_before_counts(self, section):
+        steps = runbook_numbered_steps(section)
+        count_steps = [i for i, step in enumerate(steps) if any(m in step for m in COUNT_MARKERS)]
+        self.assertTrue(count_steps, f"no step holds a count marker {COUNT_MARKERS!r}")
+        first_count = count_steps[0]
+        stop_steps = [i for i, step in enumerate(steps) if STOP_TEXT in step.lower()]
+        self.assertTrue(stop_steps, f"no step stops the adapters (text {STOP_TEXT!r})")
+        self.assertLess(stop_steps[0], first_count,
+                        f"the step with {STOP_TEXT!r} does not come before the first count step")
+        delete_steps = [i for i, step in enumerate(steps) if DELETE_COMMAND in step]
+        self.assertTrue(delete_steps, f"no step runs {DELETE_COMMAND!r}")
+        for index in delete_steps:
+            self.assertLess(index, first_count,
+                            f"the step that runs {DELETE_COMMAND!r} does not come before "
+                            "the first count step")
+
+    def require_decision_and_both_paths(self, section):
+        steps = runbook_numbered_steps(section)
+        self.assertTrue(any(COUNT_NOT_ZERO_TEXT in step.lower() for step in steps),
+                        f"no step has the condition {COUNT_NOT_ZERO_TEXT!r}")
+        self.assertTrue(any(ROLL_FORWARD_COMMAND in step for step in steps),
+                        f"no step rolls forward with {ROLL_FORWARD_COMMAND!r}")
+        self.assertTrue(any(RESTORE_LINK in step for step in steps),
+                        f"no step holds the link {RESTORE_LINK!r}")
+
+    def runbook_text(self, load_step_link=True, delete_condition=False,
+                     stop_step=True, delete_after_counts=False,
+                     roll_forward_step=True, restore_link_step=True, decision_step=True):
+        link = f" Run the query of [Roll back the code]({LOAD_COUNT_LINK})." if load_step_link else ""
+        condition = "At a site with an adapter, run" if delete_condition else "At each site, run"
+        stop = (f"At a site with an adapter, do step 1 of [Roll back the code]({LOAD_COUNT_LINK}). "
+                f"It {STOP_TEXT}.") if stop_step else "Read the site notes."
+        delete = f"{condition} `{DELETE_COMMAND}`."
+        counts = [
+            "Run the query below. It gives `utf8_machines` and `encoding_entries`.",
+            "Count the audit entries of the seven load actions." + link,
+        ]
+        steps = [stop, *counts, delete] if delete_after_counts else [stop, delete, *counts]
+        steps.append("If all three counts are 0, start the previous `app`.")
+        if decision_step:
+            steps.append(f"If {COUNT_NOT_ZERO_TEXT}, do not use this path. Select one of the two paths.")
+        if roll_forward_step:
+            steps.append(f"To roll forward, run `{ROLL_FORWARD_COMMAND}`.")
+        if restore_link_step:
+            steps.append(f"To go back, use [Roll back with the _premigrate set]({RESTORE_LINK}).")
+        numbered = "".join(f"{number}. {step}\n" for number, step in enumerate(steps, 1))
+        return f"#### {ROLLBACK_HEADING}\n\n{numbered}\n#### Next\n"
+
+    def test_negative_case_missing_third_count_and_link_fails(self):
+        text = self.runbook_text(load_step_link=False).replace("three counts", "two counts")
+        section = self.section(text)
+        with self.assertRaisesRegex(AssertionError, "three counts"):
+            self.require_count_text(section)
+        with self.assertRaisesRegex(AssertionError, "adapter-account.md#roll-back-the-code"):
+            self.require_link_in_load_step(section)
+
+    def test_negative_case_link_in_another_step_does_not_count(self):
+        section = self.section(self.runbook_text(load_step_link=False))
+        self.assertIn(LOAD_COUNT_LINK, runbook_numbered_steps(section)[0])
+        with self.assertRaisesRegex(AssertionError, "seven load actions"):
+            self.require_link_in_load_step(section)
+
+    def test_negative_case_second_load_step_without_the_link_fails(self):
+        text = self.runbook_text().replace(
+            "\n#### Next\n", "9. Count the seven load actions a second time.\n\n#### Next\n")
+        section = self.section(text)
+        steps = [step for step in runbook_numbered_steps(section) if "seven load actions" in step]
+        self.assertEqual(len(steps), 2)
+        self.assertIn(LOAD_COUNT_LINK, steps[0])
+        with self.assertRaisesRegex(AssertionError, "Count the seven load actions a second time"):
+            self.require_link_in_load_step(section)
+
+    def test_negative_case_delete_step_with_adapter_condition_fails(self):
+        section = self.section(self.runbook_text(delete_condition=True))
+        with self.assertRaisesRegex(AssertionError, "At a site with an adapter"):
+            self.require_unconditional_delete_step(section)
+
+    def test_negative_case_delete_step_with_reworded_adapter_condition_fails(self):
+        text = self.runbook_text().replace("At each site, run", "Where an adapter runs, run")
+        section = self.section(text)
+        with self.assertRaisesRegex(AssertionError, "Where an adapter runs"):
+            self.require_unconditional_delete_step(section)
+
+    def test_negative_case_missing_delete_step_fails(self):
+        section = self.section(self.runbook_text().replace(DELETE_COMMAND, "docker compose stop app"))
+        with self.assertRaisesRegex(AssertionError, "docker compose rm -s -f app"):
+            self.require_unconditional_delete_step(section)
+
+    def test_negative_case_missing_count_names_fail(self):
+        section = self.section(self.runbook_text().replace("encoding_entries", "entries"))
+        with self.assertRaisesRegex(AssertionError, "encoding_entries"):
+            self.require_count_text(section)
+
+    def test_negative_case_missing_stop_step_fails(self):
+        section = self.section(self.runbook_text(stop_step=False))
+        with self.assertRaisesRegex(AssertionError, "stops every adapter"):
+            self.require_stop_and_delete_before_counts(section)
+
+    def test_negative_case_delete_step_after_the_count_steps_fails(self):
+        section = self.section(self.runbook_text(delete_after_counts=True))
+        with self.assertRaisesRegex(AssertionError, "docker compose rm -s -f app.*before"):
+            self.require_stop_and_delete_before_counts(section)
+
+    def test_negative_case_missing_decision_step_fails(self):
+        section = self.section(self.runbook_text(decision_step=False))
+        with self.assertRaisesRegex(AssertionError, "a count is not 0"):
+            self.require_decision_and_both_paths(section)
+
+    def test_negative_case_missing_roll_forward_step_fails(self):
+        section = self.section(self.runbook_text(roll_forward_step=False))
+        with self.assertRaisesRegex(AssertionError, "docker compose up -d app"):
+            self.require_decision_and_both_paths(section)
+
+    def test_negative_case_missing_restore_link_fails(self):
+        section = self.section(self.runbook_text(restore_link_step=False))
+        with self.assertRaisesRegex(AssertionError, "#roll-back-with-the-_premigrate-set"):
+            self.require_decision_and_both_paths(section)
+
+    def test_positive_case_synthetic_section_passes_every_check(self):
+        section = self.section(self.runbook_text())
+        self.require_count_text(section)
+        self.require_link_in_load_step(section)
+        self.require_unconditional_delete_step(section)
+        self.require_stop_and_delete_before_counts(section)
+        self.require_decision_and_both_paths(section)
+
+    def test_runbook_names_three_counts(self):
+        self.require_count_text(self.section())
+
+    def test_runbook_links_the_load_count_query_in_the_load_step(self):
+        self.require_link_in_load_step(self.section())
+
+    def test_runbook_deletes_app_at_each_site(self):
+        self.require_unconditional_delete_step(self.section())
+
+    def test_runbook_stops_adapters_and_deletes_app_before_the_counts(self):
+        self.require_stop_and_delete_before_counts(self.section())
+
+    def test_runbook_decides_between_roll_forward_and_premigrate_restore(self):
+        self.require_decision_and_both_paths(self.section())
 
 
 if __name__ == "__main__":
