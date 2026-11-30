@@ -109,6 +109,7 @@ impl ParameterRow {
                 .collect(),
             plc_type: self.plc_type,
             s7_address: self.s7_address,
+            plc_symbol: None,
             limits: self.limits.values().map(|row| row.limit.clone()).collect(),
             value: self.value.clone(),
             ordinal: self.ordinal,

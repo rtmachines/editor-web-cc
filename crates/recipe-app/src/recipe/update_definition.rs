@@ -184,6 +184,7 @@ async fn stage_definition(
         description_en: input.description_en,
         plc_type: resolved.type_id,
         s7_address: input.s7_address,
+        plc_symbol: None,
         ordinal: input.ordinal,
     };
     let has_retype = input.retype.is_some();

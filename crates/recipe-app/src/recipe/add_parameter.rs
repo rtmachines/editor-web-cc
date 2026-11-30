@@ -183,6 +183,7 @@ fn new_parameter(
         description_en: input.description_en,
         plc_type,
         s7_address: input.s7_address,
+        plc_symbol: None,
         ordinal: input.ordinal,
         value: input.value,
         limits: input.limits,

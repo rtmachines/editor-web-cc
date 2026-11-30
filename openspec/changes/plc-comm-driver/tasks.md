@@ -129,7 +129,7 @@ Marks: `[opus]` is new normative text (Opus). `[sonnet]` is a Sonnet task. `[mec
   - The field `plc_symbol: Option<PlcSymbol>` goes into `StoredParameter` of `crates/recipe-domain/src/recipe/draft/parameter.rs`. Repair the struct literals of `recipe-domain` in this task.
   - Red test: a draft with `MAIN.Speed` refuses `main.speed` on add and on update with `E-RCP-059`. A deleted symbol frees the text.
   - Check: `cargo test -p recipe-domain --all-features --locked draft`.
-- [ ] 2.12 (recipe-app) [mechanical] Add `plc_symbol: None` to each struct literal of `StoredParameter` in `recipe-app` after task 2.6. Repair also each other site that task 2.6 breaks. Keep the behavior. Task 3.1 and group 6 set real values later.
+- [x] 2.12 (recipe-app) [mechanical] Add `plc_symbol: None` to each struct literal of `StoredParameter` in `recipe-app` after task 2.6. Repair also each other site that task 2.6 breaks. Keep the behavior. Task 3.1 and group 6 set real values later.
   - Red test: none, because the task changes no behavior.
   - Check: `cargo check -p recipe-app --all-targets`.
 - [ ] 2.13 (recipe-db) [mechanical] Add `plc_symbol: None` to each struct literal of `StoredParameter` in `recipe-db` after task 2.12. Repair also each other site that task 2.6 breaks. Group 5 reads the column later.
