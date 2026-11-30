@@ -122,7 +122,7 @@ Marks: `[opus]` is new normative text (Opus). `[sonnet]` is a Sonnet task. `[mec
   - The `Display` text and the `Debug` text of the error hold no part of the address.
   - Red test of the credentials: a login without a password gives `E-PLT-023`. Neither login nor password stores a record.
   - Check: `cargo test -p recipe-domain --all-features --locked connection`.
-- [ ] 2.5 (recipe-domain) [sonnet] Add the value object `PlcSymbol` with one `parse` and the grammar of D4.
+- [x] 2.5 (recipe-domain) [sonnet] Add the value object `PlcSymbol` with one `parse` and the grammar of D4.
   - Red test: the cases of the spec "PLC symbol of a parameter", the limits 255 and 256, and a leading space. A `proptest` case compares the case fold with the ASCII rule of `lower()`.
   - Check: `cargo test -p recipe-domain --all-features --locked plc_symbol`.
 - [ ] 2.6 (recipe-domain) [sonnet] Add the optional symbol to the parameter definition and to the draft add and update rules. Two symbols that differ only in case give `DuplicatePlcSymbol` (I29).

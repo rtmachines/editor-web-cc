@@ -10,6 +10,7 @@ mod lang_code;
 mod limit;
 mod optimistic;
 mod ordinal;
+mod plc_symbol;
 mod read_check;
 mod rebind;
 mod reference_number;
@@ -36,6 +37,7 @@ pub use limit::{LimitFault, LimitInput, LimitList, LimitListReason, ProcessLimit
 
 pub use optimistic::Optimistic;
 pub use ordinal::{Ordinal, OrdinalReason};
+pub use plc_symbol::{PlcSymbol, SymbolReason};
 pub use read_check::{RuleFault, RuleField, StoredDefect, StructureFault, check_stored_parameter};
 pub use rebind::{
     ArrayShape, MemberValue, RebindLeaves, RebindPlan, RebindRequest, RebindTargetReason,
