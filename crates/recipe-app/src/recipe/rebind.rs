@@ -198,6 +198,8 @@ mod stored_s7_tests;
 #[cfg(test)]
 mod stored_value_tests;
 #[cfg(test)]
+mod symbol_tests;
+#[cfg(test)]
 mod tests;
 #[cfg(test)]
 mod texts_tests;

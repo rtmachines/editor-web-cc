@@ -459,6 +459,8 @@ mod earlier_range_tests;
 
 #[cfg(test)]
 mod stored_limit_tests;
+#[cfg(test)]
+mod symbol_tests;
 
 #[cfg(test)]
 mod tests;

@@ -240,7 +240,7 @@ Marks: `[opus]` is new normative text (Opus). `[sonnet]` is a Sonnet task. `[mec
   - `parameter_image.rs` writes `plc_symbol` null for a parameter without a symbol, as `to_jsonb(p)` does. Update the image fixtures of the audit tests of `recipe-app`.
   - Add a test in `recipe-db` that compares the database image and the in-memory image of one parameter, with and without a symbol.
   - Check: `cargo test -p recipe-app --all-features --locked audit` and `cargo test -p recipe-db --all-features --locked audit`.
-- [ ] 6.3 (recipe-app) [sonnet] Keep the symbol in `CreateVersion` and `RebindTypeRevision`.
+- [x] 6.3 (recipe-app) [sonnet] Keep the symbol in `CreateVersion` and `RebindTypeRevision`.
   - Red test: the scenario "Rebind keeps the symbol" and the scenario "Copy keeps the PLC symbol".
   - Check: `cargo test -p recipe-app --all-features --locked rebind` and `cargo test -p recipe-app --all-features --locked create_version`.
 - [ ] 6.4 (recipe-app) [sonnet] Give the symbol in the approval preview and in the parameter queries.
