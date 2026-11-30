@@ -41,6 +41,7 @@ async fn approved_with_alias() -> Fixture {
                     max_length: None,
                 }])
                 .unwrap(),
+                plc_symbol: None,
             },
         )
         .await

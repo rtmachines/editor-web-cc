@@ -12,7 +12,9 @@ use recipe_domain::plant::{
     PlcHost, PlcLogin, PlcPassword, PlcPlatform, Rack, Slot, TcpPort,
 };
 
-use super::{ExportPlcConnection, ExportPlcConnectionInput, ExportedPlcConnection};
+use super::{
+    ConnectionSchema, ExportPlcConnection, ExportPlcConnectionInput, ExportedPlcConnection,
+};
 use crate::auth::RequestMeta;
 use crate::auth::{Operation, Requirement};
 use crate::context::UseCase;
@@ -590,4 +592,176 @@ async fn a_refused_request_writes_no_entry() {
             .unwrap_err();
     }
     assert!(fixture.store.audit_entries().is_empty());
+}
+
+/// The record of a REST API on an IEC platform. It needs the document v2.
+fn rest_api_record() -> PlcConnection {
+    PlcConnection::Endpoint {
+        host: PlcHost::parse("plc.local").unwrap(),
+        port: TcpPort::parse("8443").unwrap(),
+        address: PlcAddress::parse("https://plc.local:8443/api").unwrap(),
+        mode: CommMode::RestApi,
+        login: Some(PlcLogin::parse("transfer").unwrap()),
+    }
+}
+
+/// Store machine `M1` on `platform`, the recipe `R-1`, and `record` with a sealed password.
+///
+/// The password is sealed for the machine `sealed_for`.
+fn sealed_fixture(
+    cipher: &MemoryCredentialCipher,
+    platform: PlcPlatform,
+    record: &PlcConnection,
+    sealed_for: u128,
+) -> Fixture {
+    let fixture = Fixture::new();
+    let machine = machine_with_recipe(&fixture, platform);
+    let password = PlcPassword::parse(PASSWORD).unwrap();
+    let sealed = cipher.seal(mid(sealed_for), &password).unwrap();
+    fixture
+        .store
+        .seed_connection(machine.id(), record, Some(sealed));
+    fixture
+}
+
+async fn export_as(
+    schema: ConnectionSchema,
+    fixture: &Fixture,
+    cipher: &MemoryCredentialCipher,
+) -> Result<ExportedPlcConnection, AppError> {
+    use_case(fixture, cipher)
+        .execute_with_schema(
+            schema,
+            &actor(Role::ExportClient),
+            &meta(),
+            input("M1", "R-1"),
+        )
+        .await
+}
+
+#[tokio::test]
+async fn the_v1_call_refuses_an_s7_record_in_opc_ua_and_writes_no_entry() {
+    let cipher = MemoryCredentialCipher::default();
+    let fixture = sealed_fixture(&cipher, PlcPlatform::S7_1500, &opc_ua_record(), 1);
+    let error = export_as(ConnectionSchema::V1, &fixture, &cipher)
+        .await
+        .unwrap_err();
+    assert_eq!(error.code(), ErrorCode::PLT_056);
+    assert!(matches!(
+        error,
+        AppError::Plant(PlantError::ConnectionNeedsDocumentV2 { code, mode })
+            if code == MachineCode::parse("M1").unwrap() && mode == CommMode::OpcUa
+    ));
+    assert!(fixture.store.audit_entries().is_empty());
+    assert_eq!(cipher.calls(), vec![CipherCall::Seal(mid(1))]);
+}
+
+#[tokio::test]
+async fn the_default_call_is_the_v1_call() {
+    let cipher = MemoryCredentialCipher::default();
+    let fixture = sealed_fixture(&cipher, PlcPlatform::S7_1500, &opc_ua_record(), 1);
+    let error = export(&fixture, &cipher, Role::ExportClient, input("M1", "R-1"))
+        .await
+        .unwrap_err();
+    assert_eq!(error.code(), ErrorCode::PLT_056);
+}
+
+#[tokio::test]
+async fn the_v1_call_refuses_a_rest_api_record_with_its_mode() {
+    let cipher = MemoryCredentialCipher::default();
+    let fixture = sealed_fixture(&cipher, PlcPlatform::TwinCat3, &rest_api_record(), 1);
+    let error = export_as(ConnectionSchema::V1, &fixture, &cipher)
+        .await
+        .unwrap_err();
+    assert!(matches!(
+        error,
+        AppError::Plant(PlantError::ConnectionNeedsDocumentV2 {
+            mode: CommMode::RestApi,
+            ..
+        })
+    ));
+    assert!(fixture.store.audit_entries().is_empty());
+}
+
+#[tokio::test]
+async fn the_v1_call_serves_an_iec_record_in_opc_ua_with_the_schema_version_1() {
+    let cipher = MemoryCredentialCipher::default();
+    let fixture = iec_fixture(&cipher);
+    export_as(ConnectionSchema::V1, &fixture, &cipher)
+        .await
+        .unwrap();
+    let entries = fixture.store.audit_entries();
+    let after = entries.first().unwrap().after().unwrap();
+    assert_eq!(after.get("schema_version"), Some(&json!("1")));
+}
+
+#[tokio::test]
+async fn the_v2_call_writes_one_entry_with_the_schema_version_2() {
+    for (platform, record) in [
+        (PlcPlatform::S7_1500, opc_ua_record()),
+        (PlcPlatform::S7_1500, s7_record()),
+        (PlcPlatform::TwinCat3, rest_api_record()),
+        (PlcPlatform::TwinCat3, opc_ua_record()),
+    ] {
+        let cipher = MemoryCredentialCipher::default();
+        let fixture = sealed_fixture(&cipher, platform, &record, 1);
+        let exported = export_as(ConnectionSchema::V2, &fixture, &cipher)
+            .await
+            .unwrap();
+        assert!(exported.password.is_some());
+        let entries = fixture.store.audit_entries();
+        assert_eq!(entries.len(), 1);
+        let entry = entries.first().unwrap();
+        assert_eq!(entry.action(), AuditAction::PlcConnectionExported);
+        assert_eq!(
+            entry.after(),
+            Some(&json!({
+                "machine_id": mid(1).to_string(),
+                "row_version": 1,
+                "schema_version": "2",
+                "reference_number": "R-1",
+            }))
+        );
+    }
+}
+
+#[tokio::test]
+async fn the_mode_check_runs_before_the_open() {
+    let cipher = MemoryCredentialCipher::default();
+    let fixture = sealed_fixture(&cipher, PlcPlatform::S7_1500, &opc_ua_record(), 2);
+    let v1 = export_as(ConnectionSchema::V1, &fixture, &cipher)
+        .await
+        .unwrap_err();
+    assert_eq!(v1.code(), ErrorCode::PLT_056);
+    assert!(!cipher.calls().contains(&CipherCall::Open(mid(1))));
+    let v2 = export_as(ConnectionSchema::V2, &fixture, &cipher)
+        .await
+        .unwrap_err();
+    assert_eq!(v2.code(), ErrorCode::WEB_014);
+}
+
+#[tokio::test]
+async fn the_mode_check_follows_the_archive_check_and_the_record_check() {
+    let cipher = MemoryCredentialCipher::default();
+    let fixture = Fixture::new();
+    let machine = machine_with_recipe(&fixture, PlcPlatform::TwinCat3);
+    let sealed = cipher
+        .seal(machine.id(), &PlcPassword::parse(PASSWORD).unwrap())
+        .unwrap();
+    fixture
+        .store
+        .seed_connection(machine.id(), &rest_api_record(), Some(sealed));
+    let mut archived = machine_on(PlcPlatform::TwinCat3, 1, "M1");
+    archived.archive(timestamp(), None).unwrap();
+    fixture.store.seed_machine(&archived);
+    let error = export_as(ConnectionSchema::V1, &fixture, &cipher)
+        .await
+        .unwrap_err();
+    assert_eq!(error.code(), ErrorCode::PLT_010);
+    let empty = Fixture::new();
+    machine_with_recipe(&empty, PlcPlatform::S7_1500);
+    let error = export_as(ConnectionSchema::V1, &empty, &cipher)
+        .await
+        .unwrap_err();
+    assert_eq!(error.code(), ErrorCode::PLT_027);
 }

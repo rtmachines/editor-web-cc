@@ -246,7 +246,7 @@ Marks: `[opus]` is new normative text (Opus). `[sonnet]` is a Sonnet task. `[mec
 - [ ] 6.4 (recipe-app) [sonnet] Give the symbol in the approval preview and in the parameter queries.
   - Red test: the preview of a draft with a changed symbol holds the old and the new text.
   - Check: `cargo test -p recipe-app --all-features --locked approval_preview`.
-- [ ] 6.5 (recipe-app) [sonnet] Add the schema version to `ExportPlcConnection`. The v1 call refuses a record in a new mode with `E-PLT-056` before the audit insert.
+- [x] 6.5 (recipe-app) [sonnet] Add the schema version to `ExportPlcConnection`. The v1 call refuses a record in a new mode with `E-PLT-056` before the audit insert.
   - The check runs in `crates/recipe-app/src/export/plc_connection.rs` after the read of the record and its `E-PLT-027`, and before `cipher.open`. Update the order in the doc comment of the use case.
   - Red test: a v1 read of an `S7_1500` record with `OpcUa` gives `E-PLT-056` and writes no audit entry. A v2 read writes one entry with the schema version `"2"`.
   - Red test of the order: a v1 read of that record with a ciphertext of another key gives `E-PLT-056`, not `E-WEB-014`.
