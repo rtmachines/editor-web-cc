@@ -228,6 +228,7 @@ fn seed_due(world: &World, (version, id): (Uuid, u128), max: i64) {
         translations: Vec::new(),
         plc_type: PlcTypeId::from(RULE_DATE),
         s7_address: None,
+        plc_symbol: None,
         limits: vec![limit],
         value: StoredValue::from(json!(10_000)),
         ordinal: Ordinal::parse(1).unwrap(),

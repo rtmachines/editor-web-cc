@@ -130,6 +130,7 @@ fn seed_second_parameter(world: &World) {
             translations: Vec::new(),
             plc_type: seed_type_id(Primitive::Ldt, None).unwrap(),
             s7_address: None,
+            plc_symbol: None,
             limits: Vec::new(),
             value: StoredValue::from(json!(1)),
             ordinal: Ordinal::parse(1).unwrap(),

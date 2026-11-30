@@ -105,6 +105,7 @@ fn seed_dint(world: &World, (n, tag, address): (u32, &str, &str)) {
         translations: Vec::new(),
         plc_type: type_id,
         s7_address: Some(S7Address::parse(address).unwrap()),
+        plc_symbol: None,
         limits: Vec::new(),
         value,
         ordinal: Ordinal::parse(n.checked_add(100).unwrap()).unwrap(),

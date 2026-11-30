@@ -179,6 +179,7 @@ fn overlap_parameter(
         translations: Vec::new(),
         plc_type,
         s7_address: Some(S7Address::parse(address).unwrap()),
+        plc_symbol: None,
         limits: Vec::new(),
         value: StoredValue::from(value),
         ordinal: Ordinal::parse(n).unwrap(),

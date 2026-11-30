@@ -759,6 +759,7 @@ fn seed_payload(world: &World, tree: &TypeTree, payload: &str) -> bool {
         translations: Vec::new(),
         plc_type: PlcTypeId::from(STRING_254_ID),
         s7_address: None,
+        plc_symbol: None,
         limits: Vec::new(),
         value: value.to_stored(),
         ordinal: Ordinal::parse(101).unwrap(),

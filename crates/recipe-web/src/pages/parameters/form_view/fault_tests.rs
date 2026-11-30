@@ -155,6 +155,7 @@ fn seed_stored(
         translations: Vec::new(),
         plc_type,
         s7_address: address.map(|text| S7Address::parse(text).unwrap()),
+        plc_symbol: None,
         limits,
         value,
         ordinal: Ordinal::parse(u32::try_from(n).unwrap()).unwrap(),

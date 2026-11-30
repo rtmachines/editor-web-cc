@@ -171,6 +171,7 @@ pub(super) fn seed_approved_use(fixture: &Fixture, unit_text: &str) {
         translations: Vec::new(),
         plc_type: seed_type_id(Primitive::Int, None).unwrap(),
         s7_address: None,
+        plc_symbol: None,
         limits: Vec::new(),
         value: value.to_stored(),
         ordinal: Ordinal::parse(0).unwrap(),
