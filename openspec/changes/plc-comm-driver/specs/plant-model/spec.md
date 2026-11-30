@@ -43,16 +43,16 @@ The database SHALL store the mode `S7Comm` as `comm_mode` null. The system SHALL
 - **THEN** the system stores the record in the mode `S7Comm`
 
 ### Requirement: Database rule of the communication modes
-The database SHALL refuse a connection row whose mode the platform does not permit. It SHALL refuse an S7 row in `OpcUa` with a rack or a slot, or without a port, an address, or `db_number`. It SHALL refuse a row in `RestApi` whose address does not start with `http://` or `https://` (R15, R38, A47, I21).
+The database SHALL refuse a connection row whose mode the platform does not permit. It SHALL refuse an S7 row in `OpcUa` with a rack or a slot, or without a port, an address, or `db_number`. It SHALL refuse a row in `RestApi` whose address breaks the address rule of `RestApi`. An address with userinfo, a query, or a fragment breaks it (R15, R38, A47, I21).
 
 #### Scenario: OPC UA row of an S7-1500 machine
 - **GIVEN** the machine `M5` with the platform `S7_1500` and the data block number `100`
-- **WHEN** an `INSERT` statement as `recipe_app` writes a row of `M5` with the mode `OpcUa`, a port, an address, `db_number` `100`, a login, a ciphertext, and no rack
+- **WHEN** an `INSERT` as `recipe_app` writes a row of `M5` in `OpcUa` with a port, an address, `db_number` `100`, a login, a ciphertext, and no rack
 - **THEN** the database stores the row
 
 #### Scenario: OPC UA row of an S7-300 machine
 - **GIVEN** the machine `M3` with the platform `S7_300` and the data block number `10`
-- **WHEN** an `INSERT` statement as `recipe_app` writes a row of `M3` with the mode `OpcUa`, a port, an address, `db_number` `10`, a login, a ciphertext, and no rack
+- **WHEN** an `INSERT` as `recipe_app` writes a row of `M3` in `OpcUa` with a port, an address, `db_number` `10`, a login, a ciphertext, and no rack
 - **THEN** the database stores the row
 
 #### Scenario: REST row of an S7 machine
@@ -68,6 +68,16 @@ The database SHALL refuse a connection row whose mode the platform does not perm
 #### Scenario: REST row with an OPC UA address
 - **GIVEN** the machine `M8` with the platform `TwinCat3`
 - **WHEN** an `INSERT` statement as `recipe_app` writes a row of `M8` with the mode `RestApi` and the address `opc.tcp://10.0.0.8:4840`
+- **THEN** the database rejects the statement with a check violation
+
+#### Scenario: REST row with userinfo in the address
+- **GIVEN** the machine `M8` with the platform `TwinCat3`
+- **WHEN** an `INSERT` statement as `recipe_app` writes a row of `M8` with the mode `RestApi` and the address `https://adapter:secret@10.0.0.8/api`
+- **THEN** the database rejects the statement with a check violation
+
+#### Scenario: REST row with a query in the address
+- **GIVEN** the machine `M8` with the platform `TwinCat3`
+- **WHEN** an `INSERT` statement as `recipe_app` writes a row of `M8` with the mode `RestApi` and the address `https://10.0.0.8/api?token=abc`
 - **THEN** the database rejects the statement with a check violation
 
 ### Requirement: Record in a new mode on the connection route v1
@@ -101,10 +111,10 @@ The database SHALL refuse a connection row whose mode the platform does not perm
 - **AND** the document holds the host, the rack, the slot, and `db_number` `100`, and no port and no address
 
 #### Scenario: OPC UA record of an S7 machine in the document v2
-- **GIVEN** the record of `M5` with the platform `S7_1500`, the mode `OpcUa`, a login, and a stored password
+- **GIVEN** the record of `M5` with the platform `S7_1500`, the mode `OpcUa`, a login, a stored password, and the data block number `100`
 - **WHEN** the `ExportClient` account sends the request of the v2 route for `M5` and `R-200`
-- **THEN** the document holds the host, the port, the address, `comm_mode` `"OpcUa"`, the login, and the password
-- **AND** the document holds no rack, no slot, and no `db_number`
+- **THEN** the document holds the host, the port, the address, `comm_mode` `"OpcUa"`, the login, the password, and `db_number` `100`
+- **AND** the document holds no rack and no slot
 
 #### Scenario: REST record in the document v2
 - **GIVEN** the record of `M8` with the platform `TwinCat3`, the mode `RestApi`, and the address `https://10.0.0.8/api`
@@ -252,8 +262,18 @@ The system SHALL accept the modes `S7Comm` and `OpcUa` on `S7_300`, `S7_1200`, a
 - **WHEN** a ProcessEngineer sends the mode `RestApi`
 - **THEN** the system accepts the mode
 
+#### Scenario: ADS on an S7 platform
+- **GIVEN** the machine `M5` with the platform `S7_1500`
+- **WHEN** a ProcessEngineer sends the mode `Ads`
+- **THEN** the system rejects the command with `422 E-PLT-025` for the field `comm_mode`
+
+#### Scenario: REST API on an S7 platform
+- **GIVEN** the machine `M5` with the platform `S7_1500`
+- **WHEN** a ProcessEngineer sends the mode `RestApi`
+- **THEN** the system rejects the command with `422 E-PLT-025` for the field `comm_mode`
+
 ### Requirement: Connection address
-The system SHALL accept as the address a text of 1 to 200 characters without a control character. With the mode `Ads`, the address MUST be an AMS Net ID. An AMS Net ID has six numbers from 0 to 255 with a dot between two numbers. With the mode `RestApi`, the address MUST start with `http://` or `https://` and have at least one more character (R38, A47).
+The system SHALL accept as the address a text of 1 to 200 characters without a control character. With the mode `Ads`, the address MUST be an AMS Net ID: six numbers from 0 to 255 with a dot between two numbers. With the mode `RestApi`, the address MUST be `http` or `https` in lower case, `://`, a host, an optional port, and an optional path. It MUST NOT hold userinfo, a query, or a fragment (R38, A47).
 
 #### Scenario: AMS Net ID with ADS
 - **GIVEN** the machine `M8` with the platform `TwinCat3`
@@ -287,6 +307,27 @@ The system SHALL accept as the address a text of 1 to 200 characters without a c
 #### Scenario: Address without a URL scheme with REST API
 - **GIVEN** the machine `M8` with the platform `TwinCat3`
 - **WHEN** a ProcessEngineer sends the mode `RestApi` and the address `10.0.0.8/api`
+- **THEN** the system rejects the command with `422 E-PLT-055` for the field `address`
+
+#### Scenario: Address with userinfo with REST API
+- **GIVEN** the machine `M8` with the platform `TwinCat3`
+- **WHEN** a ProcessEngineer sends the mode `RestApi` and the address `https://adapter:secret@10.0.0.8/api`
+- **THEN** the system rejects the command with `422 E-PLT-055` for the field `address`
+- **AND** the error line of the answer and the error value do not hold the text `adapter:secret`
+
+#### Scenario: Address with a query with REST API
+- **GIVEN** the machine `M8` with the platform `TwinCat3`
+- **WHEN** a ProcessEngineer sends the mode `RestApi` and the address `https://10.0.0.8/api?token=abc`
+- **THEN** the system rejects the command with `422 E-PLT-055` for the field `address`
+
+#### Scenario: Address with a fragment with REST API
+- **GIVEN** the machine `M8` with the platform `TwinCat3`
+- **WHEN** a ProcessEngineer sends the mode `RestApi` and the address `https://10.0.0.8/api#main`
+- **THEN** the system rejects the command with `422 E-PLT-055` for the field `address`
+
+#### Scenario: Upper case scheme with REST API
+- **GIVEN** the machine `M8` with the platform `TwinCat3`
+- **WHEN** a ProcessEngineer sends the mode `RestApi` and the address `HTTPS://10.0.0.8/api`
 - **THEN** the system rejects the command with `422 E-PLT-055` for the field `address`
 
 ### Requirement: Connection login
@@ -449,7 +490,7 @@ The system SHALL accept as the password a text of 1 to 128 characters in every m
 - **AND** the system writes no audit entry
 
 ### Requirement: Data block number in the connection document
-The connection document of an S7 record in the mode `S7Comm` SHALL hold the data block number of the machine in the field `connection.db_number`. The document v2 of an S7 record in the mode `OpcUa` SHALL NOT hold that field (A47, A48).
+The connection document of every S7 record SHALL hold the data block number of the machine in the field `connection.db_number`. This applies to the mode `S7Comm` and to the mode `OpcUa` in the document v2 (A47, A48).
 
 #### Scenario: Read after a change of the number
 - **GIVEN** the machine `M5` with a PLC connection record and the recipe `R-200`
@@ -460,4 +501,5 @@ The connection document of an S7 record in the mode `S7Comm` SHALL hold the data
 #### Scenario: Document v2 of an OPC UA record
 - **GIVEN** the machine `M5` with the data block number `200` and a record in the mode `OpcUa`
 - **WHEN** the `ExportClient` account reads the connection of `M5` for `R-200` through the v2 route
-- **THEN** the answer holds no field `connection.db_number`
+- **THEN** the field `connection.db_number` of the answer is `200`
+- **AND** the answer holds no rack and no slot

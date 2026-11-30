@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: Rollback counts of the modes and the PLC symbols
-The previous image 0.9.0 SHALL run on the schema of this change only when two counts are 0. The counts are `driver_records` and `symbol_parameters`. The runbook SHALL give their query apart from the other count queries. Before the counts, the operator SHALL stop each adapter and delete the `app` container. When a count is not 0, the operator SHALL roll forward or restore the `_premigrate` set (R31, ADR-0229, A56).
+The image 0.9.0 SHALL run on the schema of this change only when the counts `driver_records` and `symbol_parameters` are 0. A rollback to 0.9.0 SHALL use only these two counts. The three counts of ADR-0229 SHALL apply only to a rollback to 0.8.0. Before the counts, the operator SHALL stop each adapter and delete the `app` container. When a count is not 0, the operator SHALL roll forward or restore the `_premigrate` set (R31, ADR-0229, A56).
 
 #### Scenario: Rollback with no new mode and no symbol
 - **GIVEN** a database after the migrations of this change with S7 records in `S7Comm` only, no record in `RestApi`, and no parameter with a symbol
@@ -21,6 +21,12 @@ The previous image 0.9.0 SHALL run on the schema of this change only when two co
 - **THEN** the query gives `symbol_parameters` 1
 - **AND** the runbook does not permit the previous image on the newer schema
 
+#### Scenario: Rollback to 0.9.0 with a Utf8 machine
+- **GIVEN** a database after the migrations of this change with one `Utf8` machine, no record in a new mode, and no symbol
+- **WHEN** the operator follows the runbook for a rollback to 0.9.0
+- **THEN** the runbook asks only for the two counts of this change, and both are 0
+- **AND** the runbook permits the image 0.9.0 on the newer schema
+
 #### Scenario: Stop before the two counts
 - **GIVEN** the runbook section "Roll back on the newer schema"
 - **WHEN** the operator reads the steps before the two counts
@@ -34,13 +40,20 @@ The previous image 0.9.0 SHALL run on the schema of this change only when two co
 - **AND** the image writes nothing
 
 ### Requirement: Migrations of the modes and the PLC symbols
-The migrations of this change SHALL change no existing row and SHALL rewrite no table. They SHALL add each changed or new check as `NOT VALID` and validate it in a later file. The unique index of the symbol SHALL use `CREATE UNIQUE INDEX CONCURRENTLY` in its own file (R31, A56).
+The migrations of this change SHALL change no existing row and SHALL rewrite no table. They SHALL add each changed or new check as `NOT VALID` and validate it in a later file. The unique index of the symbol SHALL use `CREATE UNIQUE INDEX CONCURRENTLY` in its own file. Before each attempt, the migrator SHALL drop an INVALID index of that name, so a retry builds the index again (R31, A56).
 
 #### Scenario: Upgrade of a volume of 0.9.0
 - **GIVEN** a volume of 0.9.0 with S7 records, IEC records, and approved versions
 - **WHEN** the operator runs the migrations of this change
 - **THEN** each S7 record shows the mode `S7Comm`, and each IEC record keeps its mode
 - **AND** each approved version exports with its stored `content_sha256`
+
+#### Scenario: Retry after a lock timeout of the index build
+- **GIVEN** an attempt of the migrator that failed in the build of the index, for example on `55P03`
+- **AND** the INVALID index `parameter_plc_symbol_ci_unique` that the attempt left
+- **WHEN** the cause of the failure ends and the migrator runs again
+- **THEN** the migration passes and records the file of the index
+- **AND** `pg_index.indisvalid` of `parameter_plc_symbol_ci_unique` is true
 
 #### Scenario: Migration check of CI
 - **GIVEN** the migration files of this change
