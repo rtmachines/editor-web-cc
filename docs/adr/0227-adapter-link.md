@@ -1,6 +1,6 @@
 # ADR-0227: Adapter link of the machines
 
-Status: Accepted. Amended by ADR-0228 (items (bh) and (cb): a failed passive request with `E-IDN-007` gets `204` with `HX-Redirect: /me/password`). Amended by ADR-0229 (item (bq): with a count above 0, the operator rolls forward or restores the `_premigrate` set)
+Status: Accepted. Amended by ADR-0228 (items (bh) and (cb): a failed passive request with `E-IDN-007` gets `204` with `HX-Redirect: /me/password`). Amended by ADR-0229 (item (bq): with a count above 0, the operator rolls forward or restores the `_premigrate` set). Amended by ADR-0231 (item (aa): a load gets the symbol through the v1 document).
 Date: 2026-11-28
 Deciders: project owner
 

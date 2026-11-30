@@ -47,7 +47,7 @@ Marks: `[opus]` is new normative text (Opus). `[sonnet]` is a Sonnet task. `[mec
   - Write the order of the v1 route: the check of `E-PLT-056` runs after `E-PLT-027` and before `cipher.open`.
   - Red test: none, because the task writes no code.
   - Check: `grep -c '^Status: Proposed' docs/adr/0232-*.md` gives 1.
-- [ ] 1.4 (docs/adr) [mechanical] Add the "Amended by" notes of D12 to the Status lines of eleven ADRs.
+- [x] 1.4 (docs/adr) [mechanical] Add the "Amended by" notes of D12 to the Status lines of eleven ADRs.
   - These are ADR-0019, ADR-0031, ADR-0041, ADR-0050, ADR-0109, ADR-0154, ADR-0156, ADR-0202, ADR-0207, ADR-0227, and ADR-0229.
   - Add the four rows to the index of `docs/adr/README.md`. Add ADR-0230 to ADR-0232 to the decision map rows "Pages of machines, units, and UDT types" and "Export".
   - Add ADR-0233 to the decision map row "Deployment, migrations, backup, panic policy, health", next to ADR-0031.
@@ -78,7 +78,7 @@ Marks: `[opus]` is new normative text (Opus). `[sonnet]` is a Sonnet task. `[mec
   - The row `ExportPlcConnection` of §6 gives the order of the v1 route: `E-PLT-027`, then `E-PLT-056`, then `cipher.open`.
   - Red test: none, because the task writes no code.
   - Check: `grep -c 'plc_symbol' docs/architecture/data-model.md` gives at least 3.
-- [x] 1.10 (docs/adr, docs/architecture) [opus] Write the body of `docs/adr/0233-repair-of-a-concurrent-index.md` with the owner decisions 13, 15, and 17 and the repair step of D9.
+- [x] 1.10 (docs/adr, docs/architecture) [opus] Write the body of `docs/adr/0233-drop-of-an-invalid-leftover-concurrent-index.md` with the owner decisions 13, 15, and 17 and the repair step of D9.
   - Write the rejected options: a second statement in the `-- no-transaction` file, two migration files, and `IF NOT EXISTS`.
   - Add the repair step to the migrator text of `reliability.md` §5, next to the rule on `-- no-transaction` files.
   - Red test: none, because the task writes no code.

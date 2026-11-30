@@ -1,6 +1,6 @@
-# ADR-0233: Repair of a concurrent index
+# ADR-0233: Drop of an invalid leftover concurrent index
 
-Status: Proposed
+Status: Proposed. Amends ADR-0031 (the migrator drops an invalid leftover index before a concurrent index file)
 Date: 2026-11-30
 Deciders: project owner
 

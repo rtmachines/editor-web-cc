@@ -1,6 +1,6 @@
 # ADR-0229: Upgrade path from release 0.8.0 to release 0.9.0
 
-Status: Accepted. Amends ADR-0197 (the runbook of tag `v0.8.0` holds the steps for 0.7.1). Amends ADR-0227 (bq) (a count above 0 also permits the `_premigrate` restore)
+Status: Accepted. Amends ADR-0197 (the runbook of tag `v0.8.0` holds the steps for 0.7.1). Amends ADR-0227 (bq) (a count above 0 also permits the `_premigrate` restore). Amended by ADR-0230 (items (g) to (j): its three counts apply only to a rollback to 0.8.0).
 Date: 2026-11-30
 Deciders: project owner
 
