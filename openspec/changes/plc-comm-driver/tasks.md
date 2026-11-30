@@ -28,7 +28,7 @@ Marks: `[opus]` is new normative text (Opus). `[sonnet]` is a Sonnet task. `[mec
 
 ## 1. ADR and documents
 
-- [ ] 1.1 (docs/adr) [opus] Write the body of `docs/adr/0230-communication-modes-of-a-plc-connection.md` in the shape of ADR-0154. Its status is "Proposed" until task 11.2.
+- [x] 1.1 (docs/adr) [opus] Write the body of `docs/adr/0230-communication-modes-of-a-plc-connection.md` in the shape of ADR-0154. Its status is "Proposed" until task 11.2.
   - Write the Context and the owner decisions 1 to 3, 7, 11, and 12.
   - Write D1, D2, D3 with its grammar, the `driver_records` count of D10, and the rejected options of D1.
   - Write the scope of owner decision 11: a rollback to 0.9.0 uses only the two counts of this change.
