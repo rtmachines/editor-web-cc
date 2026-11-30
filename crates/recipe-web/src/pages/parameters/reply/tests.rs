@@ -59,6 +59,17 @@ fn lines_of(
         .collect()
 }
 
+/// The code `E-RCP-059` stands under the input `plc_symbol`, as `E-RCP-014` stands under `tag`.
+#[test]
+fn reply_e_rcp_059_stands_under_the_input_plc_symbol() {
+    let fault = RecipeError::DuplicatePlcSymbol {
+        symbol: "Speed".to_owned(),
+        number: 3,
+    };
+    let found = lines_of(fault, &|_fault| None);
+    assert_eq!(found, [(ErrorCode::RCP_059, Some("plc_symbol".to_owned()))]);
+}
+
 #[test]
 fn reply_e_rcp_056_stands_under_the_input_s7_address() {
     let found = lines_of(past_block_end(), &|_fault| None);

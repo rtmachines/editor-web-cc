@@ -12,7 +12,7 @@ use super::{FieldReason, RowField, WebError};
 use crate::i18n::{Bundles, Lang};
 
 /// The field ids of the recipe forms of design D6 that have an input with that `id`.
-const D6_INPUT_IDS: [&str; 16] = [
+const D6_INPUT_IDS: [&str; 17] = [
     "recipe_q",
     "recipe_machine",
     "recipe_status",
@@ -28,6 +28,7 @@ const D6_INPUT_IDS: [&str; 16] = [
     "description_en",
     "type",
     "s7_address",
+    "plc_symbol",
     "ordinal",
 ];
 

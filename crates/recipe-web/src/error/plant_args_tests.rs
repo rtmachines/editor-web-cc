@@ -61,7 +61,7 @@ async fn body_of(error: PlantError, lang: Lang) -> String {
     String::from_utf8(bytes.to_vec()).unwrap()
 }
 
-/// The 6 samples of the errors about a machine.
+/// The 8 samples of the errors about a machine.
 fn machine_samples() -> Vec<Sample> {
     vec![
         (
@@ -103,6 +103,19 @@ fn machine_samples() -> Vec<Sample> {
             PlantError::StringEncodingFrozen { code: code() },
             "The STRING encoding of machine M7 cannot change, because the machine has a recipe version.",
             "Kodowania STRING maszyny M7 nie można zmienić, ponieważ maszyna ma wersję receptury.",
+        ),
+        (
+            PlantError::AddressNotHttpUrl { code: code() },
+            "The address of machine M7 is not an HTTP address. Use the form http://host/path or https://host:port/path. Do not enter a login, a query, or a fragment.",
+            "Adres maszyny M7 nie jest adresem HTTP. Użyj postaci http://host/ścieżka albo https://host:port/ścieżka. Nie wpisuj loginu, zapytania ani fragmentu.",
+        ),
+        (
+            PlantError::ConnectionNeedsDocumentV2 {
+                code: code(),
+                mode: CommMode::ModbusTcp,
+            },
+            "The connection document v1 cannot hold machine M7, because it uses the mode ModbusTcp. Use the route of the connection document v2.",
+            "Dokument połączenia v1 nie może objąć maszyny M7, ponieważ używa ona trybu ModbusTcp. Użyj trasy dokumentu połączenia v2.",
         ),
     ]
 }
@@ -220,7 +233,7 @@ fn type_samples() -> Vec<Sample> {
     ]
 }
 
-/// One sample of each of the 21 variants with a message, the English and the Polish sentence.
+/// One sample of each of the 23 variants with a message, the English and the Polish sentence.
 fn samples() -> Vec<Sample> {
     [machine_samples(), unit_samples(), type_samples()].concat()
 }
@@ -237,7 +250,7 @@ fn assert_sentence(body: &str, sentence: &str, what: &str) {
 #[tokio::test]
 async fn plant_error_args_give_every_placeable_a_value_in_both_languages() {
     let samples = samples();
-    assert_eq!(samples.len(), 21);
+    assert_eq!(samples.len(), 23);
     for (error, english, polish) in samples {
         let what = error.code().as_str();
         assert_sentence(&body_of(error.clone(), Lang::En).await, english, what);

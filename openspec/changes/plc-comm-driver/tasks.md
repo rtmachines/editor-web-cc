@@ -276,7 +276,7 @@ Marks: `[opus]` is new normative text (Opus). `[sonnet]` is a Sonnet task. `[mec
 
 ## 8. Web
 
-- [ ] 8.1 (recipe-web) [sonnet] Map `E-PLT-055`, `E-PLT-056`, and `E-RCP-059` to their status, their fragment, and their field. Add their messages to both `.ftl` bundles.
+- [x] 8.1 (recipe-web) [sonnet] Map `E-PLT-055`, `E-PLT-056`, and `E-RCP-059` to their status, their fragment, and their field. Add their messages to both `.ftl` bundles.
   - `DuplicatePlcSymbol` gets the field `plc_symbol` in `pages/parameters/reply.rs`, as `DuplicateTag` gets `tag`.
   - Add `plc_symbol` to `INPUT_FIELDS` in `crates/recipe-web/src/error/view.rs`. The count goes from 46 to 47. Add the field label `field-plc-symbol` to both `.ftl` bundles.
   - Red test: the error mapping tests of the three codes fail before the mapping.
