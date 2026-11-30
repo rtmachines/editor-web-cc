@@ -243,7 +243,7 @@ Marks: `[opus]` is new normative text (Opus). `[sonnet]` is a Sonnet task. `[mec
 - [x] 6.3 (recipe-app) [sonnet] Keep the symbol in `CreateVersion` and `RebindTypeRevision`.
   - Red test: the scenario "Rebind keeps the symbol" and the scenario "Copy keeps the PLC symbol".
   - Check: `cargo test -p recipe-app --all-features --locked rebind` and `cargo test -p recipe-app --all-features --locked create_version`.
-- [ ] 6.4 (recipe-app) [sonnet] Give the symbol in the approval preview and in the parameter queries.
+- [x] 6.4 (recipe-app) [sonnet] Give the symbol in the approval preview and in the parameter queries.
   - Red test: the preview of a draft with a changed symbol holds the old and the new text.
   - Check: `cargo test -p recipe-app --all-features --locked approval_preview`.
 - [x] 6.5 (recipe-app) [sonnet] Add the schema version to `ExportPlcConnection`. The v1 call refuses a record in a new mode with `E-PLT-056` before the audit insert.
