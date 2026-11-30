@@ -346,7 +346,7 @@ Marks: `[opus]` is new normative text (Opus). `[sonnet]` is a Sonnet task. `[mec
   - The cases include an `S7_300` record with `OpcUa`.
   - Red test: the first run fails at the missing mode list, before task 8.6. Record the failed run in the task. Task 8.6 makes it pass.
   - Check: `cd e2e && npm ci && npm test -- connection`, with `E2E_PASSWORD` exported.
-- [ ] 10.2 (e2e) [sonnet] Add a parameter flow with a symbol to `e2e/tests/version-pages.spec.ts`. The flow covers add, duplicate refusal, and the symbol in the table of the version.
+- [x] 10.2 (e2e) [sonnet] Add a parameter flow with a symbol to `e2e/tests/version-pages.spec.ts`. The flow covers add, duplicate refusal, and the symbol in the table of the version.
   - Red test: the first run fails at the missing field `plc_symbol`, before task 8.3. Record the failed run in the task. Tasks 8.3 and 8.4 make it pass.
   - Check: `cd e2e && npm ci && npm test -- version-pages`, with `E2E_PASSWORD` exported.
 
