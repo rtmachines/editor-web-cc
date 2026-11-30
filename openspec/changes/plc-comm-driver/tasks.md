@@ -230,7 +230,7 @@ Marks: `[opus]` is new normative text (Opus). `[sonnet]` is a Sonnet task. `[mec
 
 ## 6. Use cases
 
-- [ ] 6.1 (recipe-app) [sonnet] Add the field `plc_symbol` to the requests of `AddParameter` and `UpdateParameterDefinition`. An empty text means no symbol.
+- [x] 6.1 (recipe-app) [sonnet] Add the field `plc_symbol` to the requests of `AddParameter` and `UpdateParameterDefinition`. An empty text means no symbol.
   - Red test: the scenarios of the specs "PLC symbol of a parameter" and "Unique PLC symbol in a version".
   - Red test: the scenarios of the spec "Change of the PLC symbol in a draft".
   - The scenario "Symbol without an address on S7_300 in OPC UA" proves that I5 does not read the mode.

@@ -177,6 +177,7 @@ fn add_input(world: &World, expected: i64) -> AddParameterInput {
         description_en: long_text("Label of the zone"),
         type_expr: TypeExpr::parse("STRING(20)").unwrap(),
         s7_address: None,
+        plc_symbol: None,
         ordinal: Ordinal::parse(1).unwrap(),
         value: ValueInput::Json("\"abc\"".to_owned()),
         limits: LimitList::parse(Vec::<LimitInput>::new()).unwrap(),

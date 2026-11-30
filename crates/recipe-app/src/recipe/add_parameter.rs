@@ -3,8 +3,8 @@
 use recipe_domain::audit::{AuditEntry, AuditTarget, RowAction, RowChange};
 use recipe_domain::plant::{LiveUnit, PlcTypeId, S7Address, TypeExpr, TypeTrees, UnitPath};
 use recipe_domain::recipe::{
-    LimitList, NewParameter, Ordinal, ParameterId, ParameterKey, ParameterTag, ReferenceNumber,
-    ValueInput,
+    LimitList, NewParameter, Ordinal, ParameterId, ParameterKey, ParameterTag, PlcSymbol,
+    ReferenceNumber, ValueInput,
 };
 use recipe_domain::text::{LongText, Text};
 
@@ -41,6 +41,8 @@ pub struct AddParameterInput {
     pub type_expr: TypeExpr,
     /// The S7 address, or `None` when the parameter has none.
     pub s7_address: Option<S7Address>,
+    /// The PLC symbol, or `None` when the parameter has none (ADR-0231).
+    pub plc_symbol: Option<PlcSymbol>,
     /// The position of the parameter in its draft.
     pub ordinal: Ordinal,
     /// The value as JSON text or as one text per leaf. The domain checks it against the type tree.
@@ -183,7 +185,7 @@ fn new_parameter(
         description_en: input.description_en,
         plc_type,
         s7_address: input.s7_address,
-        plc_symbol: None,
+        plc_symbol: input.plc_symbol,
         ordinal: input.ordinal,
         value: input.value,
         limits: input.limits,

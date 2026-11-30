@@ -276,6 +276,7 @@ async fn measure_refused_render(world: &World, headers: &[(&str, &str)], body: &
             value: ValueInput::Texts(value),
             limits,
         }),
+        plc_symbol: None,
     };
     let user = loaded
         .request

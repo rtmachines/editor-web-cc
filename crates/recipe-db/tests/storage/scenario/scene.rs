@@ -143,6 +143,7 @@ impl Scene {
             description_en: long_text("Speed of the belt"),
             type_expr: TypeExpr::parse("DINT").unwrap(),
             s7_address: None,
+            plc_symbol: None,
             ordinal: Ordinal::parse(1).unwrap(),
             value: ValueInput::Json("5".to_owned()),
             limits: speed_limits(),

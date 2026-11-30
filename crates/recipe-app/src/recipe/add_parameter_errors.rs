@@ -36,6 +36,7 @@ fn int_request(value: &str, limits: Vec<LimitInput>) -> AddParameterInput {
         ordinal: Ordinal::parse(1).unwrap(),
         value: ValueInput::Json(value.to_owned()),
         limits: LimitList::parse(limits).unwrap(),
+        plc_symbol: None,
     }
 }
 

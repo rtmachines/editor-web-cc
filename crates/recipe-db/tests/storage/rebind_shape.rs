@@ -124,6 +124,7 @@ async fn add_label(app: &mut App, draft: &Draft) {
         description_en: LongText::parse("Label of the text").unwrap(),
         type_expr: TypeExpr::parse("ST_Text@1").unwrap(),
         s7_address: None,
+        plc_symbol: None,
         ordinal: Ordinal::parse(1).unwrap(),
         value: ValueInput::Json("{\"label\": \"ABC\", \"count\": 1}".to_owned()),
         limits: LimitList::parse(vec![limit]).unwrap(),

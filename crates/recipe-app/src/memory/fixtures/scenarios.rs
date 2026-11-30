@@ -344,6 +344,7 @@ pub(crate) fn add_parameter_input() -> AddParameterInput {
         ordinal: Ordinal::parse(1).unwrap(),
         value: ValueInput::Json("120".to_owned()),
         limits: LimitList::parse(vec![bounds("10", "250")]).unwrap(),
+        plc_symbol: None,
     }
 }
 
@@ -362,6 +363,7 @@ pub(crate) fn update_definition_input() -> UpdateParameterDefinitionInput {
         s7_address: None,
         ordinal: Ordinal::parse(0).unwrap(),
         retype: None,
+        plc_symbol: None,
     }
 }
 

@@ -3,8 +3,8 @@
 use recipe_domain::audit::{AuditEntry, DiffAction};
 use recipe_domain::plant::{S7Address, TypeExpr, UnitPath};
 use recipe_domain::recipe::{
-    DefinitionUpdate, LimitList, Ordinal, ParameterId, ParameterKey, ParameterTag, ReferenceNumber,
-    Retype, ValueInput,
+    DefinitionUpdate, LimitList, Ordinal, ParameterId, ParameterKey, ParameterTag, PlcSymbol,
+    ReferenceNumber, Retype, ValueInput,
 };
 use recipe_domain::text::{LongText, Text};
 
@@ -65,6 +65,8 @@ pub struct UpdateParameterDefinitionInput {
     pub type_expr: TypeExpr,
     /// The S7 address, or `None` when the parameter has none.
     pub s7_address: Option<S7Address>,
+    /// The new PLC symbol. `None` deletes the symbol (ADR-0231).
+    pub plc_symbol: Option<PlcSymbol>,
     /// The position of the parameter in its draft.
     pub ordinal: Ordinal,
     /// The new value and limits, or `None` to keep them. A type change requires them.
@@ -184,7 +186,7 @@ async fn stage_definition(
         description_en: input.description_en,
         plc_type: resolved.type_id,
         s7_address: input.s7_address,
-        plc_symbol: None,
+        plc_symbol: input.plc_symbol,
         ordinal: input.ordinal,
     };
     let has_retype = input.retype.is_some();
@@ -243,6 +245,8 @@ mod errors;
 mod leaf_limit_tests;
 #[cfg(test)]
 mod nested_array_tests;
+#[cfg(test)]
+mod plc_symbol_tests;
 #[cfg(test)]
 mod requests;
 #[cfg(test)]

@@ -88,6 +88,7 @@ fn nested_array_input(fixture: &Fixture, expected: i64) -> UpdateParameterDefini
         description_en: long_text("Speed of the belt"),
         type_expr: TypeExpr::parse(NESTED_ARRAY).unwrap(),
         s7_address: None,
+        plc_symbol: None,
         ordinal: Ordinal::parse(0).unwrap(),
         retype: Some(RetypeInput {
             value: ValueInput::Json("[[1,2,3],[1,2,3]]".to_owned()),

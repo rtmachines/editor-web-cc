@@ -144,6 +144,7 @@ fn add_input(
         ordinal: definition.ordinal,
         value: ValueInput::Texts(value),
         limits,
+        plc_symbol: None,
     }
 }
 

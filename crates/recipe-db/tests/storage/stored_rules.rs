@@ -315,6 +315,7 @@ pub(crate) async fn add_case_parameter(
         s7_address: case
             .address
             .map(|address| S7Address::parse(address).unwrap()),
+        plc_symbol: None,
         ordinal: Ordinal::parse(1).unwrap(),
         value: ValueInput::Json(case.value.clone()),
         limits: LimitList::parse(case.limits.clone()).unwrap(),

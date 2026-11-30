@@ -41,6 +41,7 @@ mod adr_0204;
 mod adr_0206;
 mod leaf_limit;
 mod line_break;
+mod plc_symbol;
 
 fn limit(min: &str, max: &str) -> LimitInput {
     LimitInput {
@@ -65,6 +66,7 @@ fn input(type_text: &str, value: &str, limits: Vec<LimitInput>) -> AddParameterI
         ordinal: Ordinal::parse(1).unwrap(),
         value: ValueInput::Json(value.to_owned()),
         limits: LimitList::parse(limits).unwrap(),
+        plc_symbol: None,
     }
 }
 
