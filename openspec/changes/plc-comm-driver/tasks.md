@@ -281,7 +281,7 @@ Marks: `[opus]` is new normative text (Opus). `[sonnet]` is a Sonnet task. `[mec
   - Add `plc_symbol` to `INPUT_FIELDS` in `crates/recipe-web/src/error/view.rs`. The count goes from 46 to 47. Add the field label `field-plc-symbol` to both `.ftl` bundles.
   - Red test: the error mapping tests of the three codes fail before the mapping.
   - Check: `cargo test -p recipe-web --all-features --locked error`.
-- [ ] 8.2 (recipe-web) [sonnet] Add the route `GET /export/v2/machines/{code}/connection` to `pages/export_api.rs`. Write the v2 body of D8 in `connection.rs`.
+- [x] 8.2 (recipe-web) [sonnet] Add the route `GET /export/v2/machines/{code}/connection` to `pages/export_api.rs`. Write the v2 body of D8 in `connection.rs`.
   - Red test: the scenarios of the specs "Connection document v2" and "Record in a new mode on the connection route v1".
   - The tests of the guard, of the read-only mode, and of `document_leak_tests.rs` cover the v2 route too.
   - Check: `cargo test -p recipe-web --all-features --locked export_api`.

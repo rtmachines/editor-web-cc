@@ -1,4 +1,4 @@
-//! The four machine routes of the transfer client (`api.md` section 2.7, ADR-0109 (g), (h), (j),
+//! The five machine routes of the transfer client (`api.md` section 2.7, ADR-0109 (g), (h), (j),
 //! (w) to (ab)).
 //!
 //! All rows use HTTP Basic of an `ExportClient` account (`Access::Basic`). The layer
@@ -29,7 +29,7 @@ use crate::error::WebError;
 use crate::routes::{RouteEntry, basic_row};
 use crate::state::WebState;
 
-/// Return the route rows of the four machine routes.
+/// Return the route rows of the five machine routes.
 ///
 /// Each row accepts only `GET`. The access table gives a `HEAD` request on these paths the answer
 /// of an unlisted method (ADR-0054).
@@ -58,6 +58,12 @@ pub(crate) fn rows() -> Vec<RouteEntry> {
             "/export/v1/machines/{code}/connection",
             Operation::ExportPlcConnection,
             get(connection::connection),
+        ),
+        basic_row(
+            Method::GET,
+            "/export/v2/machines/{code}/connection",
+            Operation::ExportPlcConnection,
+            get(connection::connection_v2),
         ),
     ]
 }
@@ -146,6 +152,8 @@ async fn approved_unit(
 mod connection;
 #[cfg(test)]
 mod connection_tests;
+#[cfg(test)]
+mod connection_v2_tests;
 #[cfg(test)]
 mod document_leak_tests;
 #[cfg(test)]
