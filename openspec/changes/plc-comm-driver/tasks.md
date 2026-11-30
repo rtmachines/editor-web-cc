@@ -89,7 +89,7 @@ Marks: `[opus]` is new normative text (Opus). `[sonnet]` is a Sonnet task. `[mec
 - [x] 2.1 (recipe-domain) [sonnet] Add the rows `E-PLT-055`, `E-PLT-056`, and `E-RCP-059` of D13 to `reliability.md` §1.2. Then add the three variants and their rows in `error_codes.rs`.
   - Red test: the test that compares `error_codes.rs` with `reliability.md` §1.2 names the three new codes. It fails before the variants exist.
   - Check: `cargo test -p recipe-domain --all-features --locked error_codes`.
-- [ ] 2.2 (recipe-domain) [sonnet] Add `S7Comm` and `RestApi` to `CommMode` and the mode list of each platform of D1 and D2.
+- [x] 2.2 (recipe-domain) [sonnet] Add `S7Comm` and `RestApi` to `CommMode` and the mode list of each platform of D1 and D2.
   - Red test: `CommMode::parse("RestApi")` gives `RestApi`. The mode list of each S7 platform, `S7_300` included, holds `S7Comm` and `OpcUa`. Both fail before the change.
   - Check: `cargo test -p recipe-domain --all-features --locked comm_mode`.
 - [ ] 2.3 (recipe-domain) [sonnet] Change `PlcConnection` to the shapes `S7Comm` and `Endpoint`, and apply the mode rules of D1 in `for_platform`.

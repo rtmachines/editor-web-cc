@@ -112,12 +112,7 @@ impl Faults {
 
     /// Record `E-PLT-025` when the platform does not permit the mode.
     fn check_mode(&mut self, mode: CommMode) {
-        let permitted = match self.platform {
-            PlcPlatform::CodesysIec => mode != CommMode::Ads,
-            PlcPlatform::TwinCat3 => mode != CommMode::CodesysV3,
-            PlcPlatform::S7_300 | PlcPlatform::S7_1200 | PlcPlatform::S7_1500 => false,
-        };
-        if !permitted {
+        if !CommMode::permitted_on(self.platform).contains(&mode) {
             self.errors.push(PlantError::CommModeNotOnPlatform {
                 code: self.machine,
                 mode,
@@ -149,15 +144,17 @@ impl Faults {
     ) {
         let has_password = has_new_password || stored == PasswordState::Stored;
         match mode {
-            CommMode::ModbusTcp => {}
+            CommMode::S7Comm | CommMode::ModbusTcp => {}
             CommMode::OpcUa | CommMode::CodesysV3 => {
                 self.require_flag("login", has_login);
                 self.require_flag("password", has_password);
             }
             // A password without a login is a fault on the login. A login without a password
             // is a fault on the password. The two cases cannot occur together.
-            CommMode::Ads if has_login => self.require_flag("password", has_password),
-            CommMode::Ads => self.require_flag("login", !has_new_password),
+            CommMode::Ads | CommMode::RestApi if has_login => {
+                self.require_flag("password", has_password);
+            }
+            CommMode::Ads | CommMode::RestApi => self.require_flag("login", !has_new_password),
         }
     }
 
@@ -250,8 +247,8 @@ fn password_plan(
 ) -> PasswordPlan {
     let uses_password = match mode {
         CommMode::OpcUa | CommMode::CodesysV3 => true,
-        CommMode::Ads => has_login,
-        CommMode::ModbusTcp => false,
+        CommMode::Ads | CommMode::RestApi => has_login,
+        CommMode::S7Comm | CommMode::ModbusTcp => false,
     };
     match (uses_password, new, stored) {
         (true, Some(new), _) => PasswordPlan::Replace(new),

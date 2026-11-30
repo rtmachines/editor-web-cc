@@ -37,6 +37,9 @@ const fn modes_of(platform: PlcPlatform) -> &'static [CommMode] {
 /// Return the key of the text of a communication mode in the bundles.
 pub(super) const fn mode_key(mode: CommMode) -> &'static str {
     match mode {
+        // The keys of `S7Comm` and `RestApi` get their texts in task 8.6. `modes_of` lists neither.
+        CommMode::S7Comm => "connection-mode-s7comm",
+        CommMode::RestApi => "connection-mode-restapi",
         CommMode::Ads => "connection-mode-ads",
         CommMode::OpcUa => "connection-mode-opcua",
         CommMode::CodesysV3 => "connection-mode-codesysv3",

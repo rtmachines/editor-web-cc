@@ -201,10 +201,12 @@ fn with_credentials(mode: CommMode) -> ConnectionFields {
 fn credentials_of(mode: CommMode) -> ConnectionFields {
     match mode {
         CommMode::OpcUa | CommMode::CodesysV3 => with_credentials(mode),
-        CommMode::Ads | CommMode::ModbusTcp => ConnectionFields {
-            mode: Some(mode),
-            ..iec_fields()
-        },
+        CommMode::S7Comm | CommMode::Ads | CommMode::ModbusTcp | CommMode::RestApi => {
+            ConnectionFields {
+                mode: Some(mode),
+                ..iec_fields()
+            }
+        }
     }
 }
 

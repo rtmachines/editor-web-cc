@@ -127,8 +127,8 @@ impl ShapeRow {
             Self::S7 { .. } => !has_password,
             Self::Iec { mode, login, .. } => match mode {
                 CommMode::OpcUa | CommMode::CodesysV3 => login.is_some() && has_password,
-                CommMode::Ads => login.is_some() == has_password,
-                CommMode::ModbusTcp => login.is_none() && !has_password,
+                CommMode::Ads | CommMode::RestApi => login.is_some() == has_password,
+                CommMode::S7Comm | CommMode::ModbusTcp => login.is_none() && !has_password,
             },
         }
     }
