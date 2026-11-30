@@ -252,7 +252,7 @@ Marks: `[opus]` is new normative text (Opus). `[sonnet]` is a Sonnet task. `[mec
   - Red test of the order: a v1 read of that record with a ciphertext of another key gives `E-PLT-056`, not `E-WEB-014`.
   - Check: `cargo test -p recipe-app --all-features --locked plc_connection`.
 
-- [ ] 6.6 (recipe-app) [sonnet] Apply the password plan of D1 by the mode in `SetPlcConnection` and `GetPlcConnectionForm`. An S7 record in `OpcUa` keeps, replaces, and clears its password.
+- [x] 6.6 (recipe-app) [sonnet] Apply the password plan of D1 by the mode in `SetPlcConnection` and `GetPlcConnectionForm`. An S7 record in `OpcUa` keeps, replaces, and clears its password.
   - Red test: the scenario "Change of an S7 record from OPC UA to S7 comm". An empty password field of an `OpcUa` record of `S7_1500` keeps the stored password.
   - Make each test that task 2.9 recorded green again.
   - Change the comment of `crates/recipe-app/src/plant/set_plc_connection.rs` that says that an S7 record has no plan. The new text names the plan `Clear` of the modes without credentials.

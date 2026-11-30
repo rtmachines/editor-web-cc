@@ -203,6 +203,29 @@ async fn a_record_with_a_password_gives_password_set_true_and_no_password_text()
 }
 
 #[tokio::test]
+async fn an_s7_record_in_opcua_with_a_password_gives_password_set_true() {
+    let fixture = Fixture::new();
+    fixture.seed_machine_on(PlcPlatform::S7_1500, 1, "M1");
+    fixture
+        .store
+        .seed_connection(mid(1), &opcua_record(), Some(sealed()));
+
+    let form = run(&fixture, Role::Administrator, input("M1"))
+        .await
+        .unwrap();
+
+    assert!(form.password_set);
+    assert!(matches!(
+        form.connection,
+        Some(PlcConnection::Endpoint {
+            mode: CommMode::OpcUa,
+            ..
+        })
+    ));
+    assert!(!format!("{form:?}").contains("SEALED"));
+}
+
+#[tokio::test]
 async fn the_query_reads_in_one_read_only_transaction_and_writes_nothing() {
     let fixture = Fixture::new();
     fixture.seed_machine_on(PlcPlatform::S7_1500, 1, "M1");

@@ -286,7 +286,7 @@ async fn a_field_fault_gives_the_plant_errors_before_the_command_transaction() {
         .execute(&actor(Role::Administrator), &meta(), save("M1", 0, fields))
         .await
         .unwrap_err();
-    assert_eq!(error.code(), ErrorCode::PLT_022);
+    assert_eq!(error.code(), ErrorCode::PLT_028);
     assert!(matches!(error, AppError::Plants(_)));
     assert_eq!(
         fixture.store.journal(),
