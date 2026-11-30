@@ -40,7 +40,7 @@ The image 0.9.0 SHALL run on the schema of this change only when the counts `dri
 - **AND** the image writes nothing
 
 ### Requirement: Migrations of the modes and the PLC symbols
-The migrations of this change SHALL change no existing row and SHALL rewrite no table. They SHALL add each changed or new check as `NOT VALID` and validate it in a later file. The unique index of the symbol SHALL use `CREATE UNIQUE INDEX CONCURRENTLY` in its own file. Before each attempt, the migrator SHALL drop an INVALID index of that name, so a retry builds the index again (R31, A56).
+The migrations of this change SHALL change no existing row and SHALL rewrite no table. They SHALL add each changed or new check as `NOT VALID` and make it valid in a later file. The unique index of the symbol SHALL use `CREATE UNIQUE INDEX CONCURRENTLY` in its own file. Before each attempt, the migrator SHALL drop an INVALID index of that name, so a retry builds the index again (R31, A56).
 
 #### Scenario: Upgrade of a volume of 0.9.0
 - **GIVEN** a volume of 0.9.0 with S7 records, IEC records, and approved versions

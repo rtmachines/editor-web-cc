@@ -6,7 +6,7 @@ Marks: `[opus]` is new normative text (Opus). `[sonnet]` is a Sonnet task. `[mec
 
 - The owner decided the points 1 to 18 of `design.md` on 2026-11-30. D1 to D14 apply them. `design.md` has no open question.
 - Implementation starts only after the owner approves this file. Rebase the branch on `main` first.
-- Task 1.1 confirms the numbers of D12 and D13 on `main`. Every later task uses the numbers of task 1.1.
+- Task 1.1 checks the numbers of D12 and D13 on `main`. Every later task uses the numbers of task 1.1.
 - Group 1 comes first, because the ADRs and the documents are the authority of the code. Tasks 1.1, 1.2, 1.3, 1.10, and 1.4 run in this order.
 - A test of the workspace compares some document rows with the code. Such a row goes into the task of its code, and that task writes the document first.
 - These rows are §1.2 of `reliability.md` (task 2.1) and the SQL blocks of `data-model.md` §3.12, §3.18, §5.2, and §8 (tasks 4.1 to 4.5).
@@ -22,7 +22,7 @@ Marks: `[opus]` is new normative text (Opus). `[sonnet]` is a Sonnet task. `[mec
 - Tasks 6.1 to 6.4 share the parameter use cases of `recipe-app`. Run them one after the other. Tasks 6.5 and 6.6 share the connection use cases. They can run in parallel to tasks 6.1 to 6.4.
 - Group 7 needs task 2.8. Task 7.3 needs task 7.2. Group 8 needs groups 6 and 7.
 - Tasks 8.1 and 8.2 share `crates/recipe-web/src/pages/export_api/`. Tasks 8.3 to 8.5 share the parameter pages and templates. Tasks 8.1, 8.3, 8.4, and 8.6 share both `.ftl` bundles. Run each shared set one after the other.
-- Task 9.1 needs group 4. Task 9.2 runs after task 1.8, because `how-to-check-an-export-document.md` is correct only after `api.md` §6.1 names the field.
+- Task 9.1 needs group 4. Task 9.2 runs after task 1.8, because `how-to-check-an-export-document.md` is accurate only after `api.md` §6.1 names the field.
 - Each browser task of group 10 runs before the web task that makes it pass, so its first run fails. Task 10.1 runs before task 8.6, and task 10.2 runs before task 8.3.
 - The browser tests create their own machines and parameters through the forms. No browser task needs the seed of `examples/dev_server.rs`.
 
@@ -34,7 +34,7 @@ Marks: `[opus]` is new normative text (Opus). `[sonnet]` is a Sonnet task. `[mec
   - Write the scope of owner decision 11: a rollback to 0.9.0 uses only the two counts of this change.
   - Name the call on `http://` credentials and the strict grammar of D3 as calls that the owner saw and kept (owner decision 17).
   - Write the exception to ADR-0041 of owner decision 16: the answer of `E-PLT-055` clears the field `address`.
-  - Confirm on `main` that ADR-0230 to ADR-0233, A56, I29, and the codes of D13 are free. Replace a taken number in this change.
+  - Check on `main` that ADR-0230 to ADR-0233, A56, I29, and the codes of D13 are free. Replace a taken number in this change.
   - Red test: none, because the task writes no code.
   - Check: `grep -c '^Status: Proposed' docs/adr/0230-*.md` gives 1.
 - [ ] 1.2 (docs/adr) [opus] Write the body of `docs/adr/0231-plc-symbol-of-a-parameter.md`.
@@ -183,8 +183,8 @@ Marks: `[opus]` is new normative text (Opus). `[sonnet]` is a Sonnet task. `[mec
   - Red test: the seven scenarios of the spec "Database rule of the communication modes". The OPC UA rows of `S7_300` and `S7_1500` fail before the migration.
   - Red test: the table of cases of task 2.4 gives the same answers as the domain. A row of each old shape stays valid.
   - Check: `cargo test -p recipe-db --all-features --locked plc_connection` and `cargo test -p recipe-db --all-features --locked schema`.
-- [ ] 4.3 (recipe-db) [sonnet] Write `migrations/0022_plc_comm_driver_validate.sql`, which validates the five checks. Update the list of `data-model.md` §8.
-  - Update the five rows of `deploy/pgtools/restore-code.expected` again. Take the final hashes from the validated state, without `NOT VALID`.
+- [ ] 4.3 (recipe-db) [sonnet] Write `migrations/0022_plc_comm_driver_validate.sql`, which makes the five checks valid. Update the list of `data-model.md` §8.
+  - Update the five rows of `deploy/pgtools/restore-code.expected` again. Take the final hashes from the valid state, without `NOT VALID`.
   - Do not edit the migrations `0001` to `0020`.
   - Red test: a test reads `pg_constraint.convalidated` of the five checks and requires `true`. It fails before the file.
   - Check: `cargo test -p recipe-db --all-features --locked convalidated` and `python3 -I -B deploy/ci/migration_rewrite.py migrations`.
@@ -346,7 +346,7 @@ Marks: `[opus]` is new normative text (Opus). `[sonnet]` is a Sonnet task. `[mec
   - The cases include an `S7_300` record with `OpcUa`.
   - Red test: the first run fails at the missing mode list, before task 8.6. Record the failed run in the task. Task 8.6 makes it pass.
   - Check: `cd e2e && npm ci && npm test -- connection`, with `E2E_PASSWORD` exported.
-- [ ] 10.2 (e2e) [sonnet] Add a parameter flow with a symbol to `e2e/tests/version-pages.spec.ts`: add, duplicate refusal, and the symbol in the table of the version.
+- [ ] 10.2 (e2e) [sonnet] Add a parameter flow with a symbol to `e2e/tests/version-pages.spec.ts`. The flow covers add, duplicate refusal, and the symbol in the table of the version.
   - Red test: the first run fails at the missing field `plc_symbol`, before task 8.3. Record the failed run in the task. Tasks 8.3 and 8.4 make it pass.
   - Check: `cd e2e && npm ci && npm test -- version-pages`, with `E2E_PASSWORD` exported.
 
@@ -363,5 +363,5 @@ Marks: `[opus]` is new normative text (Opus). `[sonnet]` is a Sonnet task. `[mec
 
 ## Workflow follow-up
 
-- Run `code-review` (Opus, and Codex in parallel) after group 10, and correct every CRITICAL, HIGH, and MEDIUM finding.
+- Run `code-review` (Opus, and Codex in parallel) after group 10, and resolve every CRITICAL, HIGH, and MEDIUM finding.
 - Archive with `openspec-archive-change` after `cargo test` and `openspec validate` pass.

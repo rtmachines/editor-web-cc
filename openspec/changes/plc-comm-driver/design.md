@@ -146,7 +146,7 @@ The form pattern is this POSIX text. It is also a valid pattern of the Rust crat
 - The symbol is optional on every platform. It can stand next to `s7_address` on each S7 platform.
 - On `S7_300`, `s7_address` stays required next to a symbol (I5, A31). The mode of the record does not change this rule.
 - No draft rule and no approval rule reads the mode of the record. The mode is mutable and outside the version (ADR-0154 (k)). A version never changes after its approval (I3).
-- An empty field text means no symbol. `UpdateParameterDefinition` can set, change, or remove the symbol of a parameter of a draft.
+- An empty field text means no symbol. `UpdateParameterDefinition` can set, change, or delete the symbol of a parameter of a draft.
 
 ### D6. Load rule
 
@@ -162,7 +162,7 @@ The form pattern is this POSIX text. It is also a valid pattern of the Rust crat
 - Both schema files get the optional property with the pattern of D4 and `maxLength` 255. Both keep `additionalProperties: false`.
 - The description of each schema file says that a new field needs a new `schema_version`. Each description names `plc_symbol` as an exception, as ADR-0202 (j5) did for `string_encoding`.
 - An old consumer fails closed on a document with a symbol. The old schema refuses the extra field. A rebuilt hashed body without the field also differs from `content_sha256` (`api.md` §6.3). This is the reasoning of ADR-0202 (j4), (j5).
-- The symbol is needed in v1, because a load uses only v1 (ADR-0227 (aa)). This amends ADR-0202 (k), the v1 rule of `api.md` §6.4, and ADR-0109 for this one optional field. It is no breaking change under ADR-0019 and ADR-0189.
+- The symbol must be in v1, because a load uses only v1 (ADR-0227 (aa)). This amends ADR-0202 (k), the v1 rule of `api.md` §6.4, and ADR-0109 for this one optional field. It is no breaking change under ADR-0019 and ADR-0189.
 - Rejected: the field in v2 only. No load would get the symbol.
 - Rejected: a field `null` in every document. It changes the hashed body of every version and gives `E-EXP-002` for each stored hash.
 
@@ -188,7 +188,7 @@ The form pattern is this POSIX text. It is also a valid pattern of the Rust crat
 - `plc_connection_shape` gets a second S7 form. In it, `comm_mode`, the port, the address, and `db_number` are not null. The rack and the slot are null.
 - `plc_connection_mode_value` permits `NULL` or `OpcUa` on `S7_300`, `S7_1200`, and `S7_1500`. It adds `RestApi` on `CodesysIec` and `TwinCat3`.
 - `plc_connection_credentials` gives `RestApi` the rule of `Ads`. A new check `plc_connection_rest_address` requires the grammar of D3 with `RestApi`, as `NOT VALID`.
-- `0022_plc_comm_driver_validate.sql` validates the five checks, as `0015` does for `0013`.
+- `0022_plc_comm_driver_validate.sql` makes the five checks valid, as `0015` does for `0013`.
 - `0023_parameter_plc_symbol_unique.sql` starts with `-- no-transaction` and holds the one statement `CREATE UNIQUE INDEX CONCURRENTLY` of D4. It is the first `-- no-transaction` file of `migrations/`.
 - The statement has no `IF NOT EXISTS`. With it, an INVALID index of an earlier attempt would make the statement do nothing, and `sqlx` would record the file as applied.
 
@@ -252,16 +252,16 @@ Each place that reads or writes `s7_address` gets `plc_symbol` in the same way.
   - `crates/recipe-web/tests/adapter_conformance.rs` copies each parameter field except `name_en`. It keeps `plc_symbol` without a code change.
   - `e2e/compose/support/jcs.ts` copies only the fields of its list `PARAMETER_FIELDS`. The list gets `plc_symbol`. The function `pick` copies a field only when it is present.
   - `deploy/ci/upgrade_smoke.py` copies the fields of its tuple `PARAMETER_FIELDS` with `row[key]`. It gets `plc_symbol` only when the row has it, because `row[key]` fails on a missing key.
-  - `docs/user/how-to-check-an-export-document.md` describes the rebuild. It is correct only after the task of `api.md` §6.1 adds the field.
+  - `docs/user/how-to-check-an-export-document.md` describes the rebuild. It is accurate only after the task of `api.md` §6.1 adds the field.
 - `docs/ops/transfer-client.md` names the v1 connection route. It gets the v2 route and the duty to read `plc_symbol`.
 
 ### D12. Documents
 
-New ADRs, one decision each. Task 1.1 confirms the free numbers on `main`.
+New ADRs, one decision each. Task 1.1 checks the free numbers on `main`.
 
 - ADR-0230: the modes of each platform, `S7Comm` as `NULL`, `OpcUa` on S7, `RestApi` with its URL rule, and the rollback count `driver_records`.
 - ADR-0230 also records the cleared field `address` of the answer of `E-PLT-055`, an exception to ADR-0041.
-- ADR-0231: the PLC symbol of a parameter in the version, its grammar, its uniqueness, its export in v1 and v2, and the rollback count `symbol_parameters`.
+- ADR-0231: the PLC symbol of a parameter in the version, its grammar, and its uniqueness. It also covers its export in v1 and v2, and the rollback count `symbol_parameters`.
 - ADR-0232: the connection document v2 and its route, the refusal `E-PLT-056` on the v1 route, and `db_number` in every S7 mode.
 - ADR-0233: the repair step of the migrator for a concurrent index (D9).
 
