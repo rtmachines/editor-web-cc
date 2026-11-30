@@ -53,7 +53,7 @@ Marks: `[opus]` is new normative text (Opus). `[sonnet]` is a Sonnet task. `[mec
   - Add ADR-0233 to the decision map row "Deployment, migrations, backup, panic policy, health", next to ADR-0031.
   - Red test: none, because the task writes no code.
   - Check: `grep -c 'ADR-023[0123]' docs/adr/README.md` gives at least 4.
-- [ ] 1.5 (docs/architecture) [sonnet] Write the new row A56 and the changed rows A31 and A53 of D12 in `overview.md` §9. Update the rows R03 and R14 of §7.
+- [x] 1.5 (docs/architecture) [sonnet] Write the new row A56 and the changed rows A31 and A53 of D12 in `overview.md` §9. Update the rows R03 and R14 of §7.
   - Copy the three rows into `domain-model.md` §8 with the same text.
   - Red test: none, because the task writes no code.
   - Check: `grep -c '^| A56 ' docs/architecture/overview.md` gives 1. The `ste-lint.py` command of `CLAUDE.md` gives 0 hard violations.

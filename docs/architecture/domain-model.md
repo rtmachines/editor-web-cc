@@ -1116,7 +1116,7 @@ pub fn diff_pairs(pairs: &[DiffPair], trees: &TypeTrees, leaf_rows: u32) -> Diff
 | A28 | A Draft can be discarded. An Administrator can retire an Approved version without a replacement |
 | A29 | A new UDT revision does not create versions. It marks parameters as outdated. The engineer rebinds them in a new Draft. An approval with outdated parameters needs the request flag `allow_outdated`, and the audit entry records the flag |
 | A30 | A unit path has at most five segments. The draft example `U1.2.4.5.6` has five |
-| A31 | A parameter on S7-1200 or S7-1500 may have an address. Only S7-300 requires one. A CODESYS or TwinCAT 3 parameter has no address |
+| A31 | A parameter on S7-1200 or S7-1500 may have an address. Only S7-300 requires one. A CODESYS or TwinCAT 3 parameter has no address. The PLC symbol is optional on every platform and is not an address |
 | A32 | A machine code is unique among live machines. After archive the code can be used for a new machine with a new controller. The draft term "PLC controller" is the `plc_platform` value of the machine |
 | A33 | Authentication and authorization failures (failed login, inactive login, throttling, CSRF rejection, Forbidden, unlock, audit chain break) are recorded in `security_event`. A successful login and a logout are audit actions `UserLoggedIn` and `UserLoggedOut`. A setting change is the audit action `SettingChanged` |
 | A34 | Separation of duties on approval is on by default and can be turned off per plant through an audited configuration value |
@@ -1134,5 +1134,6 @@ pub fn diff_pairs(pairs: &[DiffPair], trees: &TypeTrees, leaf_rows: u32) -> Diff
 | A50 | The editor models the standard program of an S7 CPU only. A recipe parameter never targets an F-DB. F data types, F-UDTs, F arrays, F open arrays, and F named value types are not in scope |
 | A51 | Every `CodesysIec` machine compiles `LREAL` as an eight-byte binary64 number. The 15 significant digits of `LREAL` need it. The editor does not check the compiler. The runbook names the check before a plant adds a `CodesysIec` machine |
 | A52 | Every `CodesysIec` machine runs CODESYS V3.5 SP16 or later. `LDATE`, `LTOD`, and `LDT` need this version. The editor does not check the version. The runbook names the check before a plant adds a `CodesysIec` machine |
-| A53 | On `CodesysIec` and `TwinCat3`, the transfer system writes each leaf through its symbol. The editor therefore models no layout, no `pack_mode`, and no `EXTENDS` on these platforms |
+| A53 | On `CodesysIec` and `TwinCat3`, the transfer system writes each leaf below the PLC symbol of a parameter (A56). It derives the member names and the array indexes. The editor therefore models no layout, no `pack_mode`, and no `EXTENDS` on these platforms |
 | A55 | An external adapter sends the state of each machine and claims the load requests of the editor over HTTPS. The adapter starts every connection. The PLC interlock decides each load |
+| A56 | A parameter may hold one PLC symbol. The adapter uses it with the communication modes that address a variable by name |
