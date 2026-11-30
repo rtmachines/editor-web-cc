@@ -352,6 +352,7 @@ impl DraftRepository for MemoryTransaction {
         row.description_en = parameter.description_en().clone();
         row.plc_type = parameter.plc_type();
         row.s7_address = parameter.s7_address();
+        row.plc_symbol = parameter.plc_symbol().cloned();
         row.ordinal = parameter.ordinal();
         self.record_draft_write(WriteKind::Definition, parameter.key());
         Ok(())

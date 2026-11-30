@@ -201,6 +201,53 @@ async fn change_flags_give_one_row_per_key_and_part() {
 }
 
 #[tokio::test]
+async fn a_changed_plc_symbol_counts_as_one_changed_definition() {
+    let fixture = fixture();
+    let old = param(1, 101, "A");
+    let new = StoredParameter {
+        plc_symbol: Some(recipe_domain::recipe::PlcSymbol::parse("Main.Zone1").unwrap()),
+        ..copy(&old)
+    };
+    seed(&fixture, &[old], &[new]);
+    let mut tx = begin(&fixture);
+
+    let rows = tx
+        .diff_reads()
+        .change_flags(Some(vid(OLD)), vid(NEW))
+        .await
+        .unwrap();
+
+    let mut definition = [false; 6];
+    *definition.first_mut().unwrap() = true;
+    assert_eq!(
+        rows.iter().map(compact).collect::<Vec<_>>(),
+        vec![("A".into(), definition, (0, 1, 0))]
+    );
+}
+
+#[tokio::test]
+async fn pairs_give_the_plc_symbol_of_each_side() {
+    let fixture = fixture();
+    let old = param(1, 101, "A");
+    let symbol = recipe_domain::recipe::PlcSymbol::parse("Main.Zone1").unwrap();
+    let new = StoredParameter {
+        plc_symbol: Some(symbol.clone()),
+        ..copy(&old)
+    };
+    seed(&fixture, &[old], &[new]);
+    let mut tx = begin(&fixture);
+
+    let sides = tx
+        .diff_reads()
+        .pairs(Some(vid(OLD)), Some(vid(NEW)), &[pkey(1)])
+        .await
+        .unwrap();
+
+    assert_eq!(sides.old.first().unwrap().plc_symbol, None);
+    assert_eq!(sides.new.first().unwrap().plc_symbol, Some(symbol));
+}
+
+#[tokio::test]
 async fn a_first_approval_gives_every_key_only_in_the_new_version() {
     let fixture = fixture();
     seed(

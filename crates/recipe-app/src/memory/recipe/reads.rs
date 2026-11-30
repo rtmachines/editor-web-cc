@@ -245,6 +245,7 @@ fn table_row(row: &StoredRow, unit: &UnitRow, lang: Option<&LangCode>) -> Parame
         ordinal: row.ordinal,
         plc_type: row.plc_type,
         s7_address: row.s7_address,
+        plc_symbol: row.plc_symbol.clone(),
     }
 }
 

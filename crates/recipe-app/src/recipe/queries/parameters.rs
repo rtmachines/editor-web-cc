@@ -243,7 +243,7 @@ fn checked_parameter(row: &ParameterRow, value: &StoredValue) -> Result<Paramete
         translations: Vec::new(),
         plc_type: row.plc_type,
         s7_address: row.s7_address,
-        plc_symbol: None,
+        plc_symbol: row.plc_symbol.clone(),
         limits: Vec::new(),
         value: value.clone(),
         ordinal: row.ordinal,

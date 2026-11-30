@@ -121,6 +121,8 @@ fn table_row(record: PageRecord) -> Result<ParameterRow, StorageError> {
             .map(S7Address::parse)
             .transpose()
             .map_err(|error| corrupt("parameter", error))?,
+        // Task 5.x reads the column `plc_symbol`.
+        plc_symbol: None,
     })
 }
 

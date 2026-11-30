@@ -105,6 +105,7 @@ async fn parameter_rows_come_in_the_order_of_unit_numbers_ordinal_and_tag(h: &dy
             ordinal: expected.ordinal,
             plc_type: plant.dint,
             s7_address: None,
+            plc_symbol: expected.plc_symbol,
         }
     );
 }

@@ -36,13 +36,14 @@ fn count(value: usize) -> Result<u32, StorageError> {
     u32::try_from(value).map_err(|_| corrupt_rows(&"a diff count does not fit u32"))
 }
 
-/// Count the changed fields of the definition: the seven fields of ADR-0050 (c).
+/// Count the changed fields of the definition: the eight fields of ADR-0050 (c) with the symbol.
 fn definition_rows(old: &ParameterRow, new: &ParameterRow) -> usize {
     [
         old.tag != new.tag,
         old.unit != new.unit,
         old.plc_type != new.plc_type,
         old.s7_address != new.s7_address,
+        old.plc_symbol != new.plc_symbol,
         old.ordinal != new.ordinal,
         old.name_en != new.name_en,
         old.description_en != new.description_en,

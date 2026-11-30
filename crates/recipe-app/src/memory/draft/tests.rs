@@ -1,7 +1,8 @@
 use recipe_domain::error_codes::ErrorCode;
 use recipe_domain::plant::{LeafPath, PlcPlatform, Primitive, StringEncoding};
 use recipe_domain::recipe::{
-    Draft, Parameter, StoredLimit, StoredParameter, StoredValue, Translation, VersionState,
+    Draft, Parameter, PlcSymbol, StoredLimit, StoredParameter, StoredValue, Translation,
+    VersionState,
 };
 use serde_json::{Value, json};
 
@@ -336,6 +337,64 @@ async fn update_definition_writes_only_the_columns_and_keeps_value_limits_and_tr
             key: pkey(1)
         }]
     );
+}
+
+#[tokio::test]
+async fn insert_parameter_writes_the_plc_symbol_into_the_row_and_its_image() {
+    let store = store_with_draft();
+    let mut tx = begin(&store);
+    let parameter = Parameter::from(StoredParameter {
+        plc_symbol: Some(PlcSymbol::parse("Main.Zone1").unwrap()),
+        ..param(3, 103, "C")
+    });
+    let image = tx
+        .drafts()
+        .insert_parameter(vid(11), &parameter)
+        .await
+        .unwrap();
+    assert_eq!(field(image.as_value(), "plc_symbol"), json!("Main.Zone1"));
+    assert_eq!(
+        stored(tx.state(), 3).plc_symbol,
+        Some(PlcSymbol::parse("Main.Zone1").unwrap())
+    );
+}
+
+#[tokio::test]
+async fn insert_parameter_without_a_symbol_has_a_null_plc_symbol_in_its_image() {
+    let store = store_with_draft();
+    let mut tx = begin(&store);
+    let parameter = Parameter::from(param(3, 103, "C"));
+    let image = tx
+        .drafts()
+        .insert_parameter(vid(11), &parameter)
+        .await
+        .unwrap();
+    assert_eq!(field(image.as_value(), "plc_symbol"), Value::Null);
+}
+
+#[tokio::test]
+async fn update_definition_sets_and_clears_the_plc_symbol() {
+    let store = store_with_draft();
+    let mut tx = begin(&store);
+    let with_symbol = Parameter::from(StoredParameter {
+        plc_symbol: Some(PlcSymbol::parse("Main.Speed").unwrap()),
+        ..param(1, 101, "A")
+    });
+    tx.drafts()
+        .update_definition(vid(11), &with_symbol)
+        .await
+        .unwrap();
+    assert_eq!(
+        stored(tx.state(), 1).plc_symbol,
+        Some(PlcSymbol::parse("Main.Speed").unwrap())
+    );
+
+    let cleared = Parameter::from(param(1, 101, "A"));
+    tx.drafts()
+        .update_definition(vid(11), &cleared)
+        .await
+        .unwrap();
+    assert_eq!(stored(tx.state(), 1).plc_symbol, None);
 }
 
 #[tokio::test]

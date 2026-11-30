@@ -78,6 +78,7 @@ pub(crate) fn parameter_image(row: &ParameterRow) -> RowImage {
         ("description_en", text(row.description_en.as_str())),
         ("plc_type_id", text(row.plc_type)),
         ("s7_address", optional_text(row.s7_address)),
+        ("plc_symbol", optional_text(row.plc_symbol.as_ref())),
         ("value", row.value.as_json().clone()),
         ("ordinal", Value::from(row.ordinal.value())),
         ("created_at", time_value(row.created_at)),

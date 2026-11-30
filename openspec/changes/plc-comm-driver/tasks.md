@@ -152,7 +152,7 @@ Marks: `[opus]` is new normative text (Opus). `[sonnet]` is a Sonnet task. `[mec
 
 ## 3. Ports and in-memory adapters
 
-- [ ] 3.1 (recipe-app) [sonnet] Add the symbol to the parameter rows of the ports and to the in-memory adapters. These are the draft writes, the copy, the reads, and the diff reads.
+- [x] 3.1 (recipe-app) [sonnet] Add the symbol to the parameter rows of the ports and to the in-memory adapters. These are the draft writes, the copy, the reads, and the diff reads.
   - Add the pair `("plc_symbol", ...)` next to `("s7_address", ...)` in `crates/recipe-app/src/memory/recipe/parameter_image.rs`.
   - Red test: the in-memory copy of a version with a symbol keeps the symbol. The in-memory diff reports a changed symbol.
   - Check: `cargo test -p recipe-app --all-features --locked memory`.
