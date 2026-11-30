@@ -264,7 +264,7 @@ Marks: `[opus]` is new normative text (Opus). `[sonnet]` is a Sonnet task. `[mec
   - Name `plc_symbol` as an exception in the `description` of each file, which says that a new field needs a new `schema_version` (D7).
   - Red test: a document with a symbol passes both files. A document with `plc_symbol` null fails. The test fails before the property exists.
   - Check: `cargo test -p recipe-export --all-features --locked schema`.
-- [ ] 7.2 (recipe-export) [sonnet] Write the field in `document.rs` and add golden files of a v1 and a v2 document with a symbol.
+- [x] 7.2 (recipe-export) [sonnet] Write the field in `document.rs` and add golden files of a v1 and a v2 document with a symbol.
   - Red test: the new golden files fail before the writer change. Every existing golden file stays byte for byte equal.
   - Check: `cargo test -p recipe-export --all-features --locked golden`.
 - [x] 7.3 (e2e, deploy/ci) [sonnet] Add `plc_symbol` to the two hash rebuilders that copy a list of fields (D11).

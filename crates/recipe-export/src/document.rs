@@ -13,7 +13,7 @@ use recipe_domain::export::{
     utc_text,
 };
 use recipe_domain::plant::{MachineCode, StringEncoding, UnitPath};
-use recipe_domain::recipe::ParameterKey;
+use recipe_domain::recipe::{ParameterKey, PlcSymbol};
 use recipe_domain::text::Text;
 use serde::ser::Error as _;
 use serde::{Serialize, Serializer};
@@ -93,6 +93,8 @@ struct VersionFields<'a> {
 }
 
 /// One entry of `parameters[]`: the fields of the hashed entry with `name_en` after `key`.
+///
+/// `plc_symbol` follows `s7_address` and is present only when the parameter has a symbol.
 #[derive(Serialize)]
 struct ParameterFields<'a> {
     #[serde(serialize_with = "display_text")]
@@ -103,6 +105,9 @@ struct ParameterFields<'a> {
     name_en: &'a str,
     type_id: TypeReference,
     s7_address: Option<String>,
+    /// Only a parameter with a symbol holds the field. It is never null (ADR-0231 (q)).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    plc_symbol: Option<&'a str>,
     limits: &'a [LimitEntry],
     value: &'a OrderedValue,
 }
@@ -239,6 +244,7 @@ fn parameter_fields<'a>(
         name_en: name_en.as_str(),
         type_id: entry.type_id(),
         s7_address: entry.s7_address().map(|address| address.to_string()),
+        plc_symbol: entry.plc_symbol().map(PlcSymbol::as_str),
         limits: entry.limits(),
         value: entry.value(),
     })

@@ -35,6 +35,8 @@ use uuid::Uuid;
 
 #[path = "golden_encoding/encoding.rs"]
 mod encoding;
+#[path = "golden_symbol/symbol.rs"]
+mod symbol;
 
 /// Directory of the golden files.
 const GOLDEN_DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/golden/");
