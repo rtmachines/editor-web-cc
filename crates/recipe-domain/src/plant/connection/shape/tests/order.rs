@@ -13,7 +13,7 @@ fn s7_request_without_any_field_lists_every_missing_field_in_order() {
 }
 
 #[test]
-fn s7_request_lists_a_foreign_field_before_a_missing_field() {
+fn s7_comm_request_lists_a_missing_field_before_a_refused_field() {
     let fields = ConnectionFields {
         port: Some(TcpPort::parse("102").unwrap()),
         rack: None,
@@ -21,7 +21,20 @@ fn s7_request_lists_a_foreign_field_before_a_missing_field() {
     };
     assert_eq!(
         faults(run(PlcPlatform::S7_1500, fields)),
-        vec![(ErrorCode::PLT_022, "port"), (ErrorCode::PLT_023, "rack")]
+        vec![(ErrorCode::PLT_023, "rack"), (ErrorCode::PLT_028, "port")]
+    );
+}
+
+#[test]
+fn s7_opc_ua_request_lists_a_missing_field_before_a_refused_field() {
+    let fields = ConnectionFields {
+        rack: Some(Rack::parse("0").unwrap()),
+        port: None,
+        ..s7_opc_ua_fields()
+    };
+    assert_eq!(
+        faults(run(PlcPlatform::S7_1500, fields)),
+        vec![(ErrorCode::PLT_023, "port"), (ErrorCode::PLT_028, "rack")]
     );
 }
 

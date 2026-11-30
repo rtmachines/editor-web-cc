@@ -53,19 +53,19 @@ fn s7_request_with_all_fields_passes_on_every_s7_platform() {
         assert!(
             matches!(
                 &plan.connection,
-                PlcConnection::S7 { rack, slot, host }
+                PlcConnection::S7Comm { rack, slot, host }
                     if rack.value() == 0
                         && slot.value() == 2
                         && host.as_str() == "192.168.1.20"
             ),
             "{platform}: {plan:?}"
         );
-        assert!(plan.password.is_none(), "{platform}");
+        assert!(matches!(plan.password, PasswordPlan::Clear), "{platform}");
     }
 }
 
 #[test]
-fn s7_request_with_a_port_gives_e_plt_022() {
+fn s7_request_with_a_port_gives_e_plt_028() {
     for platform in S7_PLATFORMS {
         let fields = ConnectionFields {
             port: Some(TcpPort::parse("102").unwrap()),
@@ -73,49 +73,56 @@ fn s7_request_with_a_port_gives_e_plt_022() {
         };
         assert_eq!(
             faults(run(platform, fields)),
-            vec![(ErrorCode::PLT_022, "port")],
+            vec![(ErrorCode::PLT_028, "port")],
             "{platform}"
         );
     }
 }
 
 #[test]
-fn s7_request_with_each_iec_field_gives_e_plt_022_for_that_field() {
-    let cases: [(&str, ConnectionFields); 4] = [
-        (
-            "address",
-            ConnectionFields {
-                address: Some(PlcAddress::parse("PLC1").unwrap()),
-                ..s7_fields()
-            },
-        ),
-        (
-            "comm_mode",
-            ConnectionFields {
-                mode: Some(CommMode::OpcUa),
-                ..s7_fields()
-            },
-        ),
-        (
-            "login",
-            ConnectionFields {
-                login: Some(PlcLogin::parse("adapter").unwrap()),
-                ..s7_fields()
-            },
-        ),
-        (
-            "password",
-            ConnectionFields {
-                password: Some(PlcPassword::parse("secret").unwrap()),
-                ..s7_fields()
-            },
-        ),
-    ];
-    for (name, fields) in cases {
-        assert_eq!(
-            faults(run(PlcPlatform::S7_1500, fields)),
-            vec![(ErrorCode::PLT_022, name)]
-        );
+fn s7_comm_request_with_each_endpoint_field_gives_e_plt_028_for_that_field() {
+    for mode in [None, Some(CommMode::S7Comm)] {
+        let base = || ConnectionFields {
+            mode,
+            ..s7_fields()
+        };
+        let cases: [(&str, ConnectionFields); 4] = [
+            (
+                "port",
+                ConnectionFields {
+                    port: Some(TcpPort::parse("102").unwrap()),
+                    ..base()
+                },
+            ),
+            (
+                "address",
+                ConnectionFields {
+                    address: Some(PlcAddress::parse("PLC1").unwrap()),
+                    ..base()
+                },
+            ),
+            (
+                "login",
+                ConnectionFields {
+                    login: Some(PlcLogin::parse("adapter").unwrap()),
+                    ..base()
+                },
+            ),
+            (
+                "password",
+                ConnectionFields {
+                    password: Some(PlcPassword::parse("secret").unwrap()),
+                    ..base()
+                },
+            ),
+        ];
+        for (name, fields) in cases {
+            assert_eq!(
+                faults(run(PlcPlatform::S7_1500, fields)),
+                vec![(ErrorCode::PLT_028, name)],
+                "{mode:?}"
+            );
+        }
     }
 }
 
@@ -154,7 +161,202 @@ fn stored_password_state_does_not_change_the_s7_result() {
         PasswordState::Stored,
     )
     .unwrap();
-    assert!(plan.password.is_none());
+    assert!(matches!(plan.password, PasswordPlan::Clear));
+}
+
+/// A request of the mode `OpcUa` with all fields of the mode and no rack and no slot.
+fn s7_opc_ua_fields() -> ConnectionFields {
+    ConnectionFields {
+        host: Some(PlcHost::parse("10.0.0.5").unwrap()),
+        port: Some(TcpPort::parse("4840").unwrap()),
+        address: Some(PlcAddress::parse("opc.tcp://10.0.0.5:4840").unwrap()),
+        mode: Some(CommMode::OpcUa),
+        login: Some(login()),
+        password: Some(password()),
+        ..ConnectionFields::default()
+    }
+}
+
+#[test]
+fn s7_comm_with_an_explicit_mode_builds_the_same_shape_as_an_empty_mode() {
+    for platform in S7_PLATFORMS {
+        let fields = ConnectionFields {
+            mode: Some(CommMode::S7Comm),
+            ..s7_fields()
+        };
+        let plan = run(platform, fields).unwrap();
+        assert!(
+            matches!(&plan.connection, PlcConnection::S7Comm { .. }),
+            "{platform}: {plan:?}"
+        );
+    }
+}
+
+#[test]
+fn opc_ua_request_on_each_s7_platform_builds_an_endpoint() {
+    for platform in S7_PLATFORMS {
+        let plan = run(platform, s7_opc_ua_fields()).unwrap();
+        assert!(
+            matches!(
+                &plan.connection,
+                PlcConnection::Endpoint { host, port, address, mode, login: Some(login) }
+                    if host.as_str() == "10.0.0.5"
+                        && port.value() == 4840
+                        && address.as_str() == "opc.tcp://10.0.0.5:4840"
+                        && *mode == CommMode::OpcUa
+                        && login.as_str() == "adapter"
+            ),
+            "{platform}: {plan:?}"
+        );
+        assert!(
+            matches!(&plan.password, PasswordPlan::Replace(new) if new.expose() == "s3cret-word"),
+            "{platform}: {plan:?}"
+        );
+    }
+}
+
+#[test]
+fn opc_ua_request_on_an_s7_platform_with_a_stored_password_gives_keep() {
+    let fields = ConnectionFields {
+        password: None,
+        ..s7_opc_ua_fields()
+    };
+    let plan = password_plan(PlcPlatform::S7_300, fields, PasswordState::Stored);
+    assert!(matches!(plan, PasswordPlan::Keep), "{plan:?}");
+}
+
+#[test]
+fn opc_ua_request_on_an_s7_platform_without_credentials_gives_e_plt_023() {
+    let fields = ConnectionFields {
+        login: None,
+        password: None,
+        ..s7_opc_ua_fields()
+    };
+    assert_eq!(
+        faults(run(PlcPlatform::S7_1500, fields)),
+        vec![
+            (ErrorCode::PLT_023, "login"),
+            (ErrorCode::PLT_023, "password")
+        ]
+    );
+}
+
+#[test]
+fn opc_ua_request_on_an_s7_platform_without_a_port_gives_e_plt_023() {
+    let fields = ConnectionFields {
+        port: None,
+        ..s7_opc_ua_fields()
+    };
+    assert_eq!(
+        faults(run(PlcPlatform::S7_1200, fields)),
+        vec![(ErrorCode::PLT_023, "port")]
+    );
+}
+
+#[test]
+fn opc_ua_request_on_an_s7_platform_with_a_rack_gives_e_plt_028_with_the_mode() {
+    for platform in S7_PLATFORMS {
+        let fields = ConnectionFields {
+            rack: Some(Rack::parse("0").unwrap()),
+            ..s7_opc_ua_fields()
+        };
+        let errors = run(platform, fields).unwrap_err();
+        assert_eq!(errors.len(), 1, "{platform}");
+        assert!(
+            matches!(
+                errors.first(),
+                PlantError::ConnectionFieldNotInMode { code, field, mode }
+                    if *code == machine() && *field == "rack" && *mode == CommMode::OpcUa
+            ),
+            "{platform}: {errors:?}"
+        );
+        assert_eq!(errors.first().code(), ErrorCode::PLT_028);
+    }
+}
+
+#[test]
+fn opc_ua_request_on_an_s7_platform_with_a_rack_and_a_slot_lists_both_fields() {
+    let fields = ConnectionFields {
+        rack: Some(Rack::parse("0").unwrap()),
+        slot: Some(Slot::parse("2").unwrap()),
+        ..s7_opc_ua_fields()
+    };
+    assert_eq!(
+        faults(run(PlcPlatform::S7_1500, fields)),
+        vec![(ErrorCode::PLT_028, "rack"), (ErrorCode::PLT_028, "slot")]
+    );
+}
+
+#[test]
+fn s7_comm_request_with_a_port_gives_e_plt_028_with_the_mode() {
+    let fields = ConnectionFields {
+        port: Some(TcpPort::parse("102").unwrap()),
+        ..s7_fields()
+    };
+    let errors = run(PlcPlatform::S7_300, fields).unwrap_err();
+    assert_eq!(errors.len(), 1);
+    assert!(
+        matches!(
+            errors.first(),
+            PlantError::ConnectionFieldNotInMode { code, field, mode }
+                if *code == machine() && *field == "port" && *mode == CommMode::S7Comm
+        ),
+        "{errors:?}"
+    );
+    assert_eq!(errors.first().code(), ErrorCode::PLT_028);
+}
+
+#[test]
+fn s7_comm_on_an_iec_platform_gives_e_plt_025() {
+    for platform in IEC_PLATFORMS {
+        let fields = ConnectionFields {
+            mode: Some(CommMode::S7Comm),
+            ..iec_fields()
+        };
+        assert_eq!(
+            faults(run(platform, fields)),
+            vec![(ErrorCode::PLT_025, "comm_mode")],
+            "{platform}"
+        );
+    }
+}
+
+#[test]
+fn ads_and_rest_api_on_an_s7_platform_give_e_plt_025() {
+    for platform in S7_PLATFORMS {
+        let rest_api = ConnectionFields {
+            mode: Some(CommMode::RestApi),
+            ..iec_fields()
+        };
+        for fields in [ads_fields("192.168.1.10.1.1"), rest_api] {
+            assert_eq!(
+                faults(run(platform, fields)),
+                vec![(ErrorCode::PLT_025, "comm_mode")],
+                "{platform}"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_slot_on_twincat_3_gives_e_plt_022() {
+    let fields = ConnectionFields {
+        slot: Some(Slot::parse("1").unwrap()),
+        ..ads_fields("192.168.1.10.1.1")
+    };
+    assert_eq!(
+        faults(run(PlcPlatform::TwinCat3, fields)),
+        vec![(ErrorCode::PLT_022, "slot")]
+    );
+}
+
+/// Scenario "Change of an S7 record from OPC UA to S7 comm" (ADR-0230 (f)).
+#[test]
+fn modes_without_credentials_give_clear_when_the_record_holds_a_password() {
+    let s7_comm = password_plan(PlcPlatform::S7_1500, s7_fields(), PasswordState::Stored);
+    assert!(matches!(s7_comm, PasswordPlan::Clear), "{s7_comm:?}");
+    let modbus = password_plan(PlcPlatform::CodesysIec, iec_fields(), PasswordState::Stored);
+    assert!(matches!(modbus, PasswordPlan::Clear), "{modbus:?}");
 }
 
 const IEC_PLATFORMS: [PlcPlatform; 2] = [PlcPlatform::CodesysIec, PlcPlatform::TwinCat3];
@@ -224,7 +426,7 @@ fn iec_request_with_all_fields_passes_on_both_iec_platforms() {
         assert!(
             matches!(
                 &plan.connection,
-                PlcConnection::Iec { host, port, address, mode, login }
+                PlcConnection::Endpoint { host, port, address, mode, login }
                     if host.as_str() == "192.168.1.30"
                         && port.value() == 502
                         && address.as_str() == "PLC1"
@@ -321,7 +523,7 @@ fn modes_of_each_iec_platform_are_permitted() {
         };
         let plan = run(platform, fields).unwrap();
         assert!(
-            matches!(&plan.connection, PlcConnection::Iec { mode: kept, .. } if *kept == mode),
+            matches!(&plan.connection, PlcConnection::Endpoint { mode: kept, .. } if *kept == mode),
             "{platform} {mode}: {plan:?}"
         );
     }
@@ -356,7 +558,7 @@ fn ads_with_an_ams_net_id_passes_on_twincat_3() {
     assert!(
         matches!(
             &plan.connection,
-            PlcConnection::Iec { address, mode, .. }
+            PlcConnection::Endpoint { address, mode, .. }
                 if address.as_str() == "192.168.1.10.1.1" && *mode == CommMode::Ads
         ),
         "{plan:?}"
@@ -454,7 +656,7 @@ fn opc_ua_with_a_login_and_a_new_password_passes() {
     assert!(
         matches!(
             &plan.connection,
-            PlcConnection::Iec { login: Some(kept), .. } if kept.as_str() == "adapter"
+            PlcConnection::Endpoint { login: Some(kept), .. } if kept.as_str() == "adapter"
         ),
         "{plan:?}"
     );
@@ -570,7 +772,7 @@ fn password_plan(
     platform: PlcPlatform,
     fields: ConnectionFields,
     stored: PasswordState,
-) -> Option<PasswordPlan> {
+) -> PasswordPlan {
     PlcConnection::for_platform(machine(), platform, fields, stored)
         .unwrap()
         .password
@@ -593,10 +795,7 @@ fn empty_password_field_with_a_stored_password_gives_keep() {
         };
         let platform = PlcPlatform::CodesysIec;
         let plan = password_plan(platform, fields, PasswordState::Stored);
-        assert!(
-            matches!(plan, Some(PasswordPlan::Keep)),
-            "{mode:?}: {plan:?}"
-        );
+        assert!(matches!(plan, PasswordPlan::Keep), "{mode:?}: {plan:?}");
     }
 }
 
@@ -607,7 +806,7 @@ fn ads_with_a_login_and_a_stored_password_gives_keep() {
         ..ads_fields("192.168.1.10.1.1")
     };
     let plan = password_plan(PlcPlatform::TwinCat3, fields, PasswordState::Stored);
-    assert!(matches!(plan, Some(PasswordPlan::Keep)), "{plan:?}");
+    assert!(matches!(plan, PasswordPlan::Keep), "{plan:?}");
 }
 
 #[test]
@@ -631,7 +830,7 @@ fn a_new_password_gives_replace_with_that_password() {
             stored,
         );
         assert!(
-            matches!(&plan, Some(PasswordPlan::Replace(new)) if new.expose() == "s3cret-word"),
+            matches!(&plan, PasswordPlan::Replace(new) if new.expose() == "s3cret-word"),
             "{stored:?}: {plan:?}"
         );
     }
@@ -645,17 +844,14 @@ fn ads_with_a_login_and_a_new_password_gives_replace() {
         ..ads_fields("192.168.1.10.1.1")
     };
     let plan = password_plan(PlcPlatform::TwinCat3, fields, PasswordState::Absent);
-    assert!(matches!(plan, Some(PasswordPlan::Replace(_))), "{plan:?}");
+    assert!(matches!(plan, PasswordPlan::Replace(_)), "{plan:?}");
 }
 
 #[test]
 fn modbus_tcp_gives_clear_with_and_without_a_stored_password() {
     for stored in [PasswordState::Absent, PasswordState::Stored] {
         let plan = password_plan(PlcPlatform::CodesysIec, iec_fields(), stored);
-        assert!(
-            matches!(plan, Some(PasswordPlan::Clear)),
-            "{stored:?}: {plan:?}"
-        );
+        assert!(matches!(plan, PasswordPlan::Clear), "{stored:?}: {plan:?}");
     }
 }
 
@@ -667,19 +863,19 @@ fn ads_without_a_login_gives_clear_with_and_without_a_stored_password() {
             ads_fields("192.168.1.10.1.1"),
             stored,
         );
-        assert!(
-            matches!(plan, Some(PasswordPlan::Clear)),
-            "{stored:?}: {plan:?}"
-        );
+        assert!(matches!(plan, PasswordPlan::Clear), "{stored:?}: {plan:?}");
     }
 }
 
 #[test]
-fn s7_record_gives_no_password_plan_with_and_without_a_stored_password() {
+fn s7_comm_record_gives_clear_with_and_without_a_stored_password() {
     for platform in S7_PLATFORMS {
         for is_stored in [false, true] {
             let plan = password_plan(platform, s7_fields(), with_stored_state(is_stored));
-            assert!(plan.is_none(), "{platform} {is_stored}: {plan:?}");
+            assert!(
+                matches!(plan, PasswordPlan::Clear),
+                "{platform} {is_stored}: {plan:?}"
+            );
         }
     }
 }

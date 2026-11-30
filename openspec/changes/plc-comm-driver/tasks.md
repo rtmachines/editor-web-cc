@@ -92,7 +92,7 @@ Marks: `[opus]` is new normative text (Opus). `[sonnet]` is a Sonnet task. `[mec
 - [x] 2.2 (recipe-domain) [sonnet] Add `S7Comm` and `RestApi` to `CommMode` and the mode list of each platform of D1 and D2.
   - Red test: `CommMode::parse("RestApi")` gives `RestApi`. The mode list of each S7 platform, `S7_300` included, holds `S7Comm` and `OpcUa`. Both fail before the change.
   - Check: `cargo test -p recipe-domain --all-features --locked comm_mode`.
-- [ ] 2.3 (recipe-domain) [sonnet] Change `PlcConnection` to the shapes `S7Comm` and `Endpoint`, and apply the mode rules of D1 in `for_platform`.
+- [x] 2.3 (recipe-domain) [sonnet] Change `PlcConnection` to the shapes `S7Comm` and `Endpoint`, and apply the mode rules of D1 in `for_platform`.
   - Red test: an `S7_300` request and an `S7_1500` request with all fields of `OpcUa` build an `Endpoint`. A rack with `OpcUa` gives `E-PLT-028`.
   - A port with `S7Comm` on `S7_300` gives `E-PLT-028`. A slot on `TwinCat3` gives `E-PLT-022`.
   - The test also covers an empty mode on S7 (`S7Comm`) and `S7Comm` on `TwinCat3` (`E-PLT-025`).

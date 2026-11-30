@@ -6,24 +6,24 @@ use super::{CommMode, PlcAddress, PlcHost, PlcLogin, PlcPassword, Rack, Slot, Tc
 ///
 /// `recipe-web` turns an empty field text into `None` before it parses a value.
 /// The request holds the fields of both shapes. `PlcConnection::for_platform` refuses
-/// a value that the platform does not use.
+/// a value that the platform or the mode does not use.
 /// The type has no `Clone`, because [`PlcPassword`] has none.
 #[derive(Debug, Default)]
 pub struct ConnectionFields {
     /// Host of the PLC. Every platform uses it.
     pub host: Option<PlcHost>,
-    /// Rack of an S7 PLC.
+    /// Rack of an S7 PLC in the mode `S7Comm`.
     pub rack: Option<Rack>,
-    /// Slot of an S7 PLC.
+    /// Slot of an S7 PLC in the mode `S7Comm`.
     pub slot: Option<Slot>,
-    /// TCP port of an IEC PLC.
+    /// TCP port of a PLC in a mode other than `S7Comm`.
     pub port: Option<TcpPort>,
-    /// Address of an IEC PLC.
+    /// Address of a PLC in a mode other than `S7Comm`.
     pub address: Option<PlcAddress>,
-    /// Communication mode of an IEC PLC.
+    /// Communication mode. `None` on an S7 platform means `S7Comm`.
     pub mode: Option<CommMode>,
-    /// Login of an IEC PLC.
+    /// Login of a PLC in a mode with credentials.
     pub login: Option<PlcLogin>,
-    /// New password of an IEC PLC. `None` means that the field is empty.
+    /// New password of a PLC in a mode with credentials. `None` means that the field is empty.
     pub password: Option<PlcPassword>,
 }
