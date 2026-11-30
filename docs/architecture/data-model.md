@@ -899,6 +899,8 @@ CREATE TABLE parameter (
     description_en     TEXT NOT NULL,
     plc_type_id        UUID NOT NULL REFERENCES plc_type (id),
     s7_address         TEXT,
+    -- Name of the PLC variable (ADR-0231). NULL means no symbol.
+    plc_symbol         TEXT,
     -- JSON tree with the shape of the type tree. Numeric, duration, and instant leaves are
     -- canonical decimals (domain-model.md 2.2). See section 9.
     value              JSONB COMPRESSION lz4 NOT NULL,
@@ -929,6 +931,10 @@ CREATE TABLE parameter (
         OR plc_platform IN ('S7_1200', 'S7_1500')
         OR (plc_platform IN ('CodesysIec', 'TwinCat3') AND s7_address IS NULL)
     ),
+    -- PlcSymbol (ADR-0231): 1 to 255 printable ASCII characters, no space at either end.
+    CONSTRAINT parameter_plc_symbol_format CHECK (
+        plc_symbol IS NULL OR plc_symbol ~ '^[!-~](?:[ -~]{0,253}[!-~])?$'
+    ),
     CONSTRAINT parameter_ordinal_range CHECK (ordinal BETWEEN 0 AND 100000),
     CONSTRAINT parameter_value_size CHECK (pg_column_size(value) <= 1048576)
 );
@@ -939,6 +945,8 @@ CREATE INDEX parameter_key_idx ON parameter (parameter_key);
 ```
 
 The domain checks the numeric range of `db` and `offset` (both at most 65535) and the width letter against the type size. It also checks the alignment and overlap rules of `S7Address` in `domain-model.md` 2.1. The regular expression checks the shape only. `parameter_s7_address_platform` enforces the platform rule (I5). The end rule and the data block rule of ADR-0116 are in `domain-model.md` 2.1.
+
+The column `plc_symbol` holds the name of the PLC variable of the parameter (ADR-0231). `NULL` means no symbol. The regular expression of `parameter_plc_symbol_format` is the grammar of `PlcSymbol` in `domain-model.md` 2.1. It also gives the length limit of section 1.3. Migration `0021_plc_comm_driver.sql` adds the column without a default and adds the check as `NOT VALID`.
 
 ### 3.13 `parameter_limit`
 
@@ -2550,6 +2558,12 @@ GRANT UPDATE (state, claimed_by, claimed_at, result_deadline, ended_at, released
 - The `UPDATE` grant lets `recipe_app` lock a `load_request` row `FOR UPDATE` (section 6).
 - `load_request` is business history, so `recipe_app` gets no `DELETE` on it (ADR-0227). `recipe_app` gets no `DELETE` on `machine_link_state` either (3.19).
 - `crates/recipe-db/tests/grants.expected` gets one row for each grant of the table above (5.3).
+
+The migration `0021_plc_comm_driver.sql` adds the column `plc_symbol` to the `UPDATE` grant of `recipe_app` on `parameter` (section 3.12, ADR-0231). The updatable columns of `parameter` are then `unit_id`, `tag`, `name_en`, `description_en`, `plc_type_id`, `s7_address`, `plc_symbol`, `value`, and `ordinal`. `crates/recipe-db/tests/grants.expected` gets the row `parameter.plc_symbol|UPDATE`.
+
+```sql
+GRANT UPDATE (plc_symbol) ON parameter TO recipe_app;
+```
 
 ### 5.3 Grant test
 

@@ -507,10 +507,11 @@ pub(crate) async fn restored_and_upgraded_from(
 pub(crate) type StoredRows = (Vec<String>, Vec<String>);
 
 /// The rows of `parameter` and `plc_type` as text. A stored type text and a stored value do not
-/// change in the upgrade, so the text is equal before and after.
+/// change in the upgrade, so the text is equal before and after. The column `plc_symbol` of
+/// migration 0021 stays out of the text, because a stored row has no symbol before the upgrade.
 pub(crate) async fn stored_rows(session: &mut PgConnection, reference: &str) -> StoredRows {
     let parameters = sqlx::query_scalar(
-        "SELECT to_jsonb(p)::text FROM parameter p \
+        "SELECT (to_jsonb(p) - 'plc_symbol')::text FROM parameter p \
          JOIN recipe_version v ON v.id = p.recipe_version_id \
          JOIN recipe r ON r.id = v.recipe_id \
          WHERE r.reference_number = $1 ORDER BY v.number, p.tag",

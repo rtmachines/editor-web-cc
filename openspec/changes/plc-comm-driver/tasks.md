@@ -165,7 +165,7 @@ Marks: `[opus]` is new normative text (Opus). `[sonnet]` is a Sonnet task. `[mec
 
 ## 4. Migrations
 
-- [ ] 4.1 (recipe-db) [sonnet] Write the parameter part of `migrations/0021_plc_comm_driver.sql` of D9: the column, the check `parameter_plc_symbol_format` as `NOT VALID`, and the column grant.
+- [x] 4.1 (recipe-db) [sonnet] Write the parameter part of `migrations/0021_plc_comm_driver.sql` of D9: the column, the check `parameter_plc_symbol_format` as `NOT VALID`, and the column grant.
   - Write the blocks of `data-model.md` §3.12 and §5.2 first. Update `grants.expected` and `deploy/pgtools/restore-roles.expected`.
   - Add the row of `parameter_plc_symbol_format` to `deploy/pgtools/restore-code.expected`. Its hash covers the text with `NOT VALID` until task 4.3.
   - §3.12 is in the comparison with `0001`. Add two pieces to `PIECES_AFTER_0001` in `crates/recipe-db/tests/storage/support/document.rs`: the column and the check. The count goes from 9 to 11.

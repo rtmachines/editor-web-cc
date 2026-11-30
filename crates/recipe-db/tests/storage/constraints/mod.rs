@@ -12,6 +12,7 @@ mod identity;
 mod parameter;
 mod plant;
 mod plc_connection;
+mod plc_symbol;
 mod recipe;
 mod type_rules;
 mod types;
@@ -97,6 +98,7 @@ async fn covered_names_exist_in_the_catalog() {
         parameter::COVERED,
         audit::COVERED,
         plc_connection::COVERED,
+        plc_symbol::COVERED,
         crate::machine_link_state::COVERED,
         crate::load_request::COVERED,
     ]
@@ -134,6 +136,7 @@ fn every_named_constraint_and_unique_index_of_section_3_is_covered_or_exempt() {
         parameter::COVERED,
         audit::COVERED,
         plc_connection::COVERED,
+        plc_symbol::COVERED,
         crate::machine_link_state::COVERED,
         crate::load_request::COVERED,
     ]
