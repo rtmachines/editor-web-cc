@@ -342,7 +342,7 @@ Marks: `[opus]` is new normative text (Opus). `[sonnet]` is a Sonnet task. `[mec
 
 ## 10. Browser tests
 
-- [ ] 10.1 (e2e) [sonnet] Add the mode cases to `e2e/tests/connection.spec.ts`: an `S7_1500` record with `OpcUa`, a `RestApi` record, and a field of another mode.
+- [x] 10.1 (e2e) [sonnet] Add the mode cases to `e2e/tests/connection.spec.ts`: an `S7_1500` record with `OpcUa`, a `RestApi` record, and a field of another mode.
   - The cases include an `S7_300` record with `OpcUa`.
   - Red test: the first run fails at the missing mode list, before task 8.6. Record the failed run in the task. Task 8.6 makes it pass.
   - Check: `cd e2e && npm ci && npm test -- connection`, with `E2E_PASSWORD` exported.
