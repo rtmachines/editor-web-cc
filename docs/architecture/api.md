@@ -11,7 +11,7 @@ This document defines the HTTP surface of `recipe-web`. It is a hypermedia API (
 - A full page request returns `text/html`.
 - An HTMX request (`HX-Request: true`) returns an HTML fragment.
 - The export endpoints and the adapter endpoints return `application/json`. No other public endpoint returns JSON.
-- The six export endpoints use two schemes. Two use the session cookie. Four use HTTP Basic (section 2.7).
+- The seven export endpoints use two schemes. Two use the session cookie. Five use HTTP Basic (section 2.7).
 - The three adapter endpoints use HTTP Basic of an `ExportClient` account (section 2.11, ADR-0227).
 - The health endpoints live on a separate internal listener (section 2.10). They are not part of the public surface.
 
@@ -54,19 +54,19 @@ Line ends. A browser sends each line end of a `textarea` as CRLF. `recipe-web` c
 
 The use case names in the tables are the commands from `domain-model.md` section 5 and ADR-0016, and the queries of `domain-model.md` 5.5. A query is also a use case. It checks its permission first, in the same way as a command (R28). `ReportMachineState` of section 2.11 is an adapter report, not a command. It also checks its permission first (ADR-0227).
 
-Every `GET` row of the tables of section 2 names its query use case, except the export rows. Four of them run the command `ExportVersion`. One runs the query `ListExportableRecipes`, and one runs the command `ExportPlcConnection`. The row `GET /recipes/{ref}/compare` names no use case, because it only redirects to the diff route, which runs `DiffVersions` (ADR-0108 (e)). A form or preview query has the permission of the command that it prepares.
+Every `GET` row of the tables of section 2 names its query use case, except the export rows. Four of them run the command `ExportVersion`. One runs the query `ListExportableRecipes`, and two run the command `ExportPlcConnection`. The row `GET /recipes/{ref}/compare` names no use case, because it only redirects to the diff route, which runs `DiffVersions` (ADR-0108 (e)). A form or preview query has the permission of the command that it prepares.
 
 ## 2. Endpoints
 
 Columns: Method, Path, Use case, Permission, Request, Success, Errors. The error column lists the HTTP status and the error code from `reliability.md` section 1.2. Every endpoint can also return these codes:
 
-- `401 E-WEB-004` (no session), `403 E-WEB-002` (no permission), `403 E-WEB-007` (CSRF). The four transfer routes of section 2.7 and the three adapter routes of section 2.11 return `401 E-WEB-012` or `401 E-IDN-003` in place of `E-WEB-004`.
+- `401 E-WEB-004` (no session), `403 E-WEB-002` (no permission), `403 E-WEB-007` (CSRF). The five transfer routes of section 2.7 and the three adapter routes of section 2.11 return `401 E-WEB-012` or `401 E-IDN-003` in place of `E-WEB-004`.
 - `413 E-WEB-003` (request too large), `422 E-WEB-008` (malformed field). The adapter routes return `422 E-LNK-009` in place of `E-WEB-008` (ADR-0227).
 - `503 E-WEB-006` (read-only mode), `503 E-WEB-009` (timeout), `500 E-WEB-010` (internal error), `500 E-WEB-011` (a failed task or a failed read of random bytes, `reliability.md` 1.1 lists the causes).
 - The storage codes `503 E-DB-001`, `503 E-DB-002`, `409 E-DB-003`, `503 E-DB-004`, `503 E-DB-005`, `409 E-DB-006`, `409 E-DB-007`, `500 E-DB-008`.
 - The code of a bad path value (section 1).
 
-The tables do not repeat these codes. In read-only mode every command route returns `E-WEB-006`, except `POST /login`, `POST /logout`, the six export routes of section 2.7, and two adapter routes (section 5.1). These are `POST /adapter/v1/reports` and `POST /adapter/v1/load-requests/{request_id}/result` (ADR-0227). In that mode a page shows no control of a blocked command. A form route shows a notice in place of the form (`design-system.md` section 10.1, ADR-0113).
+The tables do not repeat these codes. In read-only mode every command route returns `E-WEB-006`, except `POST /login`, `POST /logout`, the seven export routes of section 2.7, and two adapter routes (section 5.1). These are `POST /adapter/v1/reports` and `POST /adapter/v1/load-requests/{request_id}/result` (ADR-0227). In that mode a page shows no control of a blocked command. A form route shows a notice in place of the form (`design-system.md` section 10.1, ADR-0113).
 
 ### 2.1 Auth and language
 
