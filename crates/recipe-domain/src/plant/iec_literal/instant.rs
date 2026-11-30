@@ -7,7 +7,7 @@ use crate::plant::Primitive;
 const NANOS_PER_MILLI: i128 = 1_000_000;
 const NANOS_PER_SECOND: i128 = 1_000_000_000;
 const SECONDS_PER_DAY: i128 = 86_400;
-const NANOS_PER_DAY: i128 = 86_400_000_000_000;
+pub(super) const NANOS_PER_DAY: i128 = 86_400_000_000_000;
 const FIRST_YEAR: i64 = 0;
 const LAST_YEAR: i64 = 9999;
 

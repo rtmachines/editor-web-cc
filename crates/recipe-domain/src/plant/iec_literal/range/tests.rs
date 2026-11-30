@@ -8,6 +8,8 @@ const I63_MAX: i128 = 9_223_372_036_854_775_807;
 const DAY_NS: i128 = 86_400_000_000_000;
 /// 2262-04-11 in nanoseconds: the last whole day of `LDATE` (ADR-0139 (b)).
 const LDATE_LAST_DAY_NS: i128 = 106_751 * DAY_NS;
+/// The last whole day of `LDATE` in the earlier rule set: 213 503 days (ADR-0139 (e)).
+const LDATE_LAST_DAY_EARLIER_NS: i128 = 213_503 * DAY_NS;
 /// 2262-04-12 in nanoseconds: the first whole day above the current `LDATE` range.
 const LDATE_FIRST_DAY_AFTER_NS: i128 = 106_752 * DAY_NS;
 const ALL: [PlcPlatform; 5] = [
@@ -264,15 +266,26 @@ fn ldate_range_per_platform() {
     let p = Primitive::Ldate;
     for &platform in &IEC {
         let t = ty(p, platform);
-        assert_eq!(t.range(), Some((0, I63_MAX)), "{platform:?}");
+        // The public ends are whole days. The table ends are not (ADR-0139 (b)).
+        assert_eq!(t.range(), Some((0, LDATE_LAST_DAY_NS)), "{platform:?}");
         assert_eq!(
             t.range_under(RuleSet::Current),
-            Some((0, I63_MAX)),
+            Some((0, LDATE_LAST_DAY_NS)),
             "{platform:?}"
         );
         assert_eq!(
             t.range_under(RuleSet::Earlier),
-            Some((0, U64_MAX)),
+            Some((0, LDATE_LAST_DAY_EARLIER_NS)),
+            "{platform:?}"
+        );
+        assert_eq!(
+            range(t, RuleSet::Current),
+            Some(0..=I63_MAX),
+            "{platform:?}"
+        );
+        assert_eq!(
+            range(t, RuleSet::Earlier),
+            Some(0..=U64_MAX),
             "{platform:?}"
         );
         assert_eq!(try_count(p, platform, 0), Ok(()));
@@ -292,6 +305,32 @@ fn ldate_range_per_platform() {
         );
     }
     assert_absent(Primitive::Ldate, &S7);
+}
+
+/// Each end that `range_under` returns is a count that the type can hold.
+#[test]
+fn range_under_ends_are_counts_that_the_type_accepts() {
+    let mut failures = Vec::new();
+    for primitive in Primitive::ALL {
+        for platform in PlcPlatform::ALL {
+            for rules in [RuleSet::Current, RuleSet::Earlier] {
+                let Some(t) = TimeType::of(primitive, platform) else {
+                    continue;
+                };
+                let Some((low, high)) = t.range_under(rules) else {
+                    continue;
+                };
+                for (name, end) in [("low", low), ("high", high)] {
+                    if let Err(reason) = IecLiteral::from_count(t, end, rules) {
+                        failures.push(format!(
+                            "{primitive:?} {platform:?} {rules:?} {name} {end}: {reason:?}"
+                        ));
+                    }
+                }
+            }
+        }
+    }
+    assert_eq!(failures, Vec::<String>::new());
 }
 
 #[test]

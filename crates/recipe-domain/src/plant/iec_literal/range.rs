@@ -5,6 +5,7 @@
 
 use std::ops::RangeInclusive;
 
+use super::instant::NANOS_PER_DAY;
 use super::{IecLiteralReason, TimeType};
 use crate::plant::{PlcPlatform, Primitive};
 
@@ -96,6 +97,20 @@ pub(super) fn range(ty: TimeType, rules: RuleSet) -> Option<RangeInclusive<i128>
         (Primitive::Dtl, S7_1200 | S7_1500) => Some(DTL),
         _ => None,
     }
+}
+
+/// Return the lowest and the highest count that a literal of the type can hold.
+///
+/// The ends are the ends of the table, except for `LDATE`. A literal of `LDATE` is a whole day,
+/// so its high end is the last whole day inside the table range.
+pub(super) fn holdable_ends(ty: TimeType, rules: RuleSet) -> Option<(i128, i128)> {
+    let allowed = range(ty, rules)?;
+    let (low, high) = (*allowed.start(), *allowed.end());
+    if ty.primitive() != Primitive::Ldate {
+        return Some((low, high));
+    }
+    let whole_days = high.checked_sub(high.checked_rem(NANOS_PER_DAY)?)?;
+    Some((low, whole_days))
 }
 
 /// Check that a count is inside the range of its type.
