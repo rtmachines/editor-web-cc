@@ -486,3 +486,131 @@ fn corpus_test_refuses_a_name_that_a_probe_reads_outside_an_assertion() {
 
     assert_eq!(faults_of_login_test(body), [PASSWORD_NOT_SUBMITTED]);
 }
+
+// --- The key lists of the pair readers and the corpus tests of one field --------------------------
+
+/// A pair reader with a key list over two lines and a key list on one line.
+const KEY_LISTS: &str = "const PLAIN_KEYS: [&str; 2] = [\n    \"first\",\n    \"second\", // a comment\n];\nconst OTHER_KEYS: [&str; 1] = [\"third\"];\nconst PREFIX: &str = \"value\";\n";
+
+/// The file of the key lists. `KEY_LIST_FILES` names it.
+const KEY_LIST_FILE: &str = "pages/parameters/fields.rs";
+
+#[test]
+fn xss_coverage_key_list_entries_name_each_key_without_an_entry() {
+    let sources = [source(KEY_LIST_FILE, KEY_LISTS)];
+
+    let faults = coverage_faults(&sources, &[]);
+
+    assert_eq!(
+        faults,
+        [
+            "field without an entry: pages/parameters/fields.rs OTHER_KEYS.third",
+            "field without an entry: pages/parameters/fields.rs PLAIN_KEYS.first",
+            "field without an entry: pages/parameters/fields.rs PLAIN_KEYS.second",
+        ]
+    );
+}
+
+#[test]
+fn xss_coverage_key_list_in_another_file_is_no_list_of_a_pair_reader() {
+    let sources = [source("pages/other.rs", KEY_LISTS)];
+
+    assert_eq!(coverage_faults(&sources, &[]), Vec::<String>::new());
+}
+
+#[test]
+fn xss_coverage_key_list_key_needs_a_corpus_test_and_no_kind() {
+    let sources = [
+        source(
+            KEY_LIST_FILE,
+            "const PLAIN_KEYS: [&str; 2] = [\"first\", \"second\"];\n",
+        ),
+        source(
+            "pages/parameters/fields_tests.rs",
+            "#[test]\nfn xss_covers_first() {\n    post(&[(\"first\", payload)]);\n}",
+        ),
+    ];
+    let table: &[Entry] = &[
+        (
+            KEY_LIST_FILE,
+            "PLAIN_KEYS",
+            "first",
+            Cover::Corpus("xss_covers_first"),
+        ),
+        (
+            KEY_LIST_FILE,
+            "PLAIN_KEYS",
+            "second",
+            Cover::NoText(Kind::Typed),
+        ),
+    ];
+
+    let faults = coverage_faults(&sources, table);
+
+    assert_eq!(
+        faults,
+        [
+            "the entry pages/parameters/fields.rs PLAIN_KEYS.second is a key of a list, so only a corpus test can cover it"
+        ]
+    );
+}
+
+/// A test file with two corpus tests. Only the first one sends the field `address`.
+const TWO_CORPUS_TESTS: &str = "#[test]\nfn xss_covers_opc() {\n    post(\"address={payload}\");\n}\n#[test]\nfn xss_covers_rest() {\n    post(\"host={payload}\");\n}\n";
+
+/// Return the faults of the field `text` of `REQUEST` with the covers `names`.
+fn faults_of_corpora(names: &'static [&'static str]) -> Vec<String> {
+    let sources = [
+        source("pages/form.rs", REQUEST),
+        source(
+            "pages/form_tests.rs",
+            &TWO_CORPUS_TESTS.replace("address", "text"),
+        ),
+    ];
+    let table: &[Entry] = &[("pages/form.rs", "Form", "text", Cover::Corpora(names))];
+    coverage_faults(&sources, table)
+}
+
+#[test]
+fn xss_coverage_corpora_cover_a_field_when_each_test_sends_it() {
+    assert_eq!(faults_of_corpora(&["xss_covers_opc"]), Vec::<String>::new());
+}
+
+#[test]
+fn xss_coverage_corpora_name_a_test_that_does_not_send_the_field() {
+    let faults = faults_of_corpora(&["xss_covers_opc", "xss_covers_rest"]);
+
+    assert_eq!(
+        faults,
+        ["the corpus test of pages/form.rs Form.text does not submit the field: xss_covers_rest"]
+    );
+}
+
+#[test]
+fn xss_coverage_corpora_name_a_test_that_does_not_exist() {
+    let faults = faults_of_corpora(&["xss_covers_opc", "xss_covers_gone"]);
+
+    assert_eq!(
+        faults,
+        ["the corpus test of pages/form.rs Form.text has no fn: xss_covers_gone"]
+    );
+}
+
+#[test]
+fn xss_coverage_corpus_test_reaches_a_table_fn_with_a_signature_over_several_lines() {
+    let sources = [
+        source("pages/form.rs", REQUEST),
+        source(
+            "pages/form_tests.rs",
+            "fn cases(\n    route: &str,\n) -> Vec<Case> {\n    vec![(route, \"text\")]\n}\n#[test]\nfn xss_covers_text() {\n    for case in cases(\"/form\") {}\n}\n",
+        ),
+    ];
+    let table: &[Entry] = &[(
+        "pages/form.rs",
+        "Form",
+        "text",
+        Cover::Corpus("xss_covers_text"),
+    )];
+
+    assert_eq!(coverage_faults(&sources, table), Vec::<String>::new());
+}

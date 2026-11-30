@@ -7,16 +7,22 @@
 //! compares each field with the table `TABLE`. A new request struct without an entry fails the
 //! test.
 //!
-//! The guard reads structs only. Two pair readers take keys that no struct names, and the corpus
-//! tests of `recipe_xss_tests.rs`, `approval_text_xss_tests.rs`, and `plant_xss_tests.rs` cover
-//! them. A new pair reader is outside the guard, so the review of its handler checks its corpus
-//! test.
+//! The guard reads structs and the key lists of `KEY_LIST_FILES`. Two pair readers take keys that
+//! no struct names. The plain keys of the parameter forms are in `*_KEYS` constants, so the guard
+//! reads them like fields, and only a corpus test can cover such a key. The prefix keys of a leaf
+//! stay outside, and the corpus tests of `recipe_xss_tests.rs`, `approval_text_xss_tests.rs`, and
+//! `plant_xss_tests.rs` cover them. A new pair reader is outside the guard, so the review of its
+//! handler checks its corpus test.
+//!
+//! One field can have more than one mode. An entry with `Cover::Corpora` names one corpus test for
+//! each mode, for example the free text address and the URL address of the connection form.
 //!
 //! The module `registry` holds the table, `scan` reads the structs of one source text, and
 //! `compare` matches the scan with the table. This file holds the guard and the tests of the scan and of the comparison.
 
 mod compare;
 mod corpus_field;
+mod key_lists;
 mod kind_tests;
 mod registry;
 mod scan;

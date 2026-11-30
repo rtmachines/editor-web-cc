@@ -297,7 +297,7 @@ Marks: `[opus]` is new normative text (Opus). `[sonnet]` is a Sonnet task. `[mec
   - Red test: the spec "PLC symbol on the diff page and the approval preview".
   - Red test: the scenario "Symbol in the parameter table of an approved version".
   - Check: `cargo test -p recipe-web --all-features --locked versions`.
-- [ ] 8.5 (recipe-web) [sonnet] Add `plc_symbol` and the address of `RestApi` to `xss_coverage_tests/registry.rs`.
+- [x] 8.5 (recipe-web) [sonnet] Add `plc_symbol` and the address of `RestApi` to `xss_coverage_tests/registry.rs`.
   - Red test: the registry test lists every text field of the forms and fails before the two fields join it.
   - Check: `cargo test -p recipe-web --all-features --locked xss`.
 - [x] 8.6 (recipe-web) [sonnet] Show the mode list and the fields of each mode in `machine-connection.html`. Show the mode on the machine page. Add the texts of the modes to both `.ftl` bundles.

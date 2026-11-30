@@ -20,6 +20,8 @@ use recipe_domain::recipe::{
 use recipe_domain::text::{LongText, Text};
 use uuid::Uuid;
 
+mod plc_symbol;
+
 use super::recipe_sweep_tests::{TOKEN_ONLY_ROUTES, attribute_values, post_endpoints, sweep_pages};
 use super::recipes::test_world::recipe_world;
 use super::xss_kit::{assert_error_panel, assert_refused, assert_safe, has_control};
@@ -344,6 +346,7 @@ fn definition_cases(
         (route, "type", Fate::Refused("E-PLT-013"), ""),
         (route, "value_type", web, ""),
         (route, "s7_address", web, ""),
+        (route, "plc_symbol", text, ""),
         (route, "ordinal", web, ""),
         (route, "fields", web, ""),
         (route, "limit_mode", web, ""),
@@ -590,6 +593,7 @@ async fn recipe_xss_sent_texts_of_a_refused_parameter_form_are_echoed_escaped() 
         "description_en",
         "type",
         "s7_address",
+        "plc_symbol",
         "ordinal",
     ];
     for route in [ADD, DEFINITION] {

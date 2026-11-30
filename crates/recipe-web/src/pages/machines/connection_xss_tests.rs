@@ -5,9 +5,13 @@
 //! domain refuses gives the line `E-WEB-008` and shows again escaped in the refused form. A text that
 //! the domain accepts shows escaped in the saved form and on the machine page. No answer holds the
 //! raw payload, no `hx-*` attribute holds it, and each `<svg` is a fixed icon tag.
+//!
+//! The address of the mode `RestApi` is no free text (task 8.5 of `plc-comm-driver`, ADR-0230 (k)).
+//! A payload that is no URL gives `E-PLT-055`, and the refused form shows no address. The corpus
+//! holds no payload that fits the grammar, so no `RestApi` payload is stored.
 
 use axum::http::StatusCode;
-use recipe_domain::plant::PlcPlatform;
+use recipe_domain::plant::{PlcAddress, PlcPlatform};
 
 use super::connection_tests::seed;
 use crate::pages::test_helpers::{askama_escape, encode, payloads};
@@ -30,6 +34,14 @@ const IEC_FIELDS: [(&str, &str); 7] = [
     ("comm_mode", "OpcUa"),
     ("login", "adapter"),
     ("password", "S3cret-PLC"),
+];
+/// A valid form of the mode `RestApi` on the machine `M102`. A test replaces the address.
+const REST_FIELDS: [(&str, &str); 5] = [
+    ("row_version", "0"),
+    ("host", "10.0.0.7"),
+    ("port", "443"),
+    ("address", "https://adapter.example/api"),
+    ("comm_mode", "RestApi"),
 ];
 /// A valid form of the S7 machine `M7`. A test replaces the host.
 const S7_FIELDS: [(&str, &str); 4] = [
@@ -113,6 +125,38 @@ async fn connection_xss_address_and_login_are_stored_and_shown_escaped_on_both_p
     }
     assert!(accepted > 0, "no payload was accepted");
     assert!(refused > 0, "no payload was refused");
+}
+
+#[tokio::test]
+async fn connection_xss_rest_api_address_payloads_are_refused_and_never_shown_again() {
+    let (mut grammar, mut text) = (0_usize, 0_usize);
+    for payload in payloads() {
+        let world = world();
+        seed(&world, IEC_NUMBER, PlcPlatform::CodesysIec);
+        let before = world.fixture.snapshot();
+        let reply = save(&world, "M102", &body_of(&REST_FIELDS, "address", &payload)).await;
+        if is_refused(&payload, MAX_ADDRESS_CHARS) {
+            // A control character or a long text fails before the grammar (`E-WEB-008`).
+            text = text.checked_add(1).unwrap();
+            assert_refused_form(&reply, "address", &payload, !has_control(&payload));
+        } else {
+            grammar = grammar.checked_add(1).unwrap();
+            let fits =
+                PlcAddress::parse(&payload).is_ok_and(|address| address.check_rest_url().is_ok());
+            assert!(!fits, "the corpus payload is a valid URL: {payload}");
+            let what = "POST connection RestApi address";
+            assert_eq!(reply.status, StatusCode::UNPROCESSABLE_ENTITY, "{what}");
+            assert_refused(&reply, "E-PLT-055", &payload, what);
+            assert_error_panel(&reply, what);
+            assert!(!reply.body.contains(&payload), "{what}: {}", reply.body);
+            let (_before, rest) = reply.body.split_once("<input id=\"address\"").unwrap();
+            let input = rest.split('>').next().unwrap();
+            assert!(!input.contains("value="), "the address is empty: {input}");
+        }
+        assert_eq!(world.fixture.snapshot(), before, "nothing is saved");
+    }
+    assert!(grammar > 0, "no payload reached the grammar");
+    assert!(text > 0, "no payload was refused as text");
 }
 
 /// Assert that the edit form and the machine page show the saved text escaped.
