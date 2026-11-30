@@ -235,7 +235,7 @@ Marks: `[opus]` is new normative text (Opus). `[sonnet]` is a Sonnet task. `[mec
   - Red test: the scenarios of the spec "Change of the PLC symbol in a draft".
   - The scenario "Symbol without an address on S7_300 in OPC UA" proves that I5 does not read the mode.
   - Check: `cargo test -p recipe-app --all-features --locked add_parameter` and `cargo test -p recipe-app --all-features --locked update_definition`.
-- [ ] 6.2 (recipe-app) [sonnet] Add the key `plc_symbol` to `columns` of `audit/diff.rs` and to the full row of a parameter.
+- [x] 6.2 (recipe-app) [sonnet] Add the key `plc_symbol` to `columns` of `audit/diff.rs` and to the full row of a parameter.
   - Red test: the four scenarios of the spec "PLC symbol in the audit state of a parameter".
   - `parameter_image.rs` writes `plc_symbol` null for a parameter without a symbol, as `to_jsonb(p)` does. Update the image fixtures of the audit tests of `recipe-app`.
   - Add a test in `recipe-db` that compares the database image and the in-memory image of one parameter, with and without a symbol.

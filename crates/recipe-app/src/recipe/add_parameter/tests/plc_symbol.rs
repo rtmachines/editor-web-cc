@@ -5,6 +5,7 @@ use recipe_domain::plant::{
     CommMode, PlcAddress, PlcConnection, PlcHost, PlcPlatform, S7Address, TcpPort,
 };
 use recipe_domain::recipe::{ParameterTag, PlcSymbol, StoredParameter};
+use serde_json::{Value, json};
 
 use super::{
     AddParameterInput, assert_nothing_added, assert_nothing_written, empty_draft, found, input,
@@ -142,4 +143,22 @@ async fn a_second_parameter_without_a_symbol_is_no_duplicate() {
         .unwrap();
     assert_eq!(found(&fixture, "FEED").plc_symbol, None);
     assert_eq!(stored_parameters(&fixture).len(), 2);
+}
+
+#[tokio::test]
+async fn the_added_entry_holds_the_symbol_in_its_full_row() {
+    let fixture = empty_draft(PlcPlatform::TwinCat3);
+    run(&fixture, with_symbol("MAIN.Speed")).await.unwrap();
+    let entries = fixture.store.audit_entries();
+    let after = entries.first().and_then(|entry| entry.after()).unwrap();
+    assert_eq!(after.get("plc_symbol"), Some(&json!("MAIN.Speed")));
+}
+
+#[tokio::test]
+async fn the_added_entry_without_a_symbol_holds_the_key_with_null() {
+    let fixture = empty_draft(PlcPlatform::TwinCat3);
+    run(&fixture, int_input()).await.unwrap();
+    let entries = fixture.store.audit_entries();
+    let after = entries.first().and_then(|entry| entry.after()).unwrap();
+    assert_eq!(after.get("plc_symbol"), Some(&Value::Null));
 }

@@ -3,10 +3,11 @@
 use recipe_domain::error_codes::ErrorCode;
 use recipe_domain::plant::PlcPlatform;
 use recipe_domain::recipe::{ParameterTag, PlcSymbol, StoredParameter};
+use serde_json::{Value, json};
 
 use super::UpdateParameterDefinitionInput;
 use super::requests::{run, speed_request};
-use crate::memory::fixtures::{Fixture, parameter_on, pkey, uid, vid};
+use crate::memory::fixtures::{Fixture, parameter_on, pkey, text, uid, vid};
 use crate::recipe::test_support::{
     DRAFT_VERSION, DraftSnapshot, s7_draft, seed_speed_draft, stored_parameters,
 };
@@ -128,4 +129,37 @@ async fn a_symbol_without_an_address_on_s7_300_gives_rcp_003() {
         .unwrap_err();
     assert_eq!(error.code(), ErrorCode::RCP_003);
     before.assert_unchanged(&fixture);
+}
+
+/// The `before_state` and the `after_state` of the only audit entry of the fixture.
+fn entry_states(fixture: &Fixture) -> (Value, Value) {
+    let entries = fixture.store.audit_entries();
+    let entry = entries.first().unwrap();
+    (
+        entry.before().unwrap().clone(),
+        entry.after().unwrap().clone(),
+    )
+}
+
+#[tokio::test]
+async fn a_deleted_symbol_gives_the_old_text_before_and_null_after() {
+    let fixture = draft_with_two();
+    run(&fixture, with_symbol(None)).await.unwrap();
+    let (before, after) = entry_states(&fixture);
+    assert_eq!(before.get("plc_symbol"), Some(&json!("MAIN.Speed")));
+    assert_eq!(after.get("plc_symbol"), Some(&Value::Null));
+}
+
+#[tokio::test]
+async fn an_equal_symbol_gives_no_symbol_key_next_to_a_new_name() {
+    let fixture = draft_with_two();
+    let request = UpdateParameterDefinitionInput {
+        name_en: text("Other"),
+        ..with_symbol(Some("MAIN.Speed"))
+    };
+    run(&fixture, request).await.unwrap();
+    let (before, after) = entry_states(&fixture);
+    assert_eq!(before.get("name_en"), Some(&json!("Name")));
+    assert_eq!(before.get("plc_symbol"), None);
+    assert_eq!(after.get("plc_symbol"), None);
 }
