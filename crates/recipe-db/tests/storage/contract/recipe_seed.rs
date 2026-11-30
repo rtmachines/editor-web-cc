@@ -188,6 +188,7 @@ pub fn parameter(plant: &Plant, n: u128, tag: &str) -> StoredParameter {
         translations: Vec::new(),
         plc_type: plant.dint,
         s7_address: None,
+        plc_symbol: None,
         limits: Vec::new(),
         value: StoredValue::from(json!(5)),
         ordinal: Ordinal::parse(0).unwrap(),

@@ -155,6 +155,7 @@ pub(super) fn stored_parameter(
             .map(S7Address::parse)
             .transpose()
             .map_err(|error| corrupt("parameter", error))?,
+        plc_symbol: None,
         limits,
         value: StoredValue::from(record.value),
         ordinal: Ordinal::parse(
