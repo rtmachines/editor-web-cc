@@ -133,6 +133,16 @@ impl Faults {
         }
     }
 
+    /// Record `E-PLT-055` when the address of a `RestApi` request is outside the grammar of D3.
+    ///
+    /// The error holds the machine code only, because a refused address can hold a secret.
+    fn check_rest_url(&mut self, address: &PlcAddress) {
+        if address.check_rest_url().is_err() {
+            self.errors
+                .push(PlantError::AddressNotHttpUrl { code: self.machine });
+        }
+    }
+
     /// Record `E-PLT-023` for the login and the password that the mode needs.
     ///
     /// `OpcUa` and `CodesysV3` need a login and a password. `Ads` needs both or neither.
@@ -293,8 +303,10 @@ fn endpoint_plan(
         faults.check_missing_credentials(mode, has_login, has_new_password, stored);
         faults.check_mode(mode);
     }
-    if let (Some(CommMode::Ads), Some(address)) = (mode, &address) {
-        faults.check_ams_net_id(address);
+    match (mode, &address) {
+        (Some(CommMode::Ads), Some(address)) => faults.check_ams_net_id(address),
+        (Some(CommMode::RestApi), Some(address)) => faults.check_rest_url(address),
+        _ => {}
     }
     if let Some(mode) = mode {
         if faults.platform.is_s7() {

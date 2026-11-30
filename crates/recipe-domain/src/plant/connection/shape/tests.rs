@@ -4,6 +4,8 @@ use crate::plant::PlcPassword;
 
 mod order;
 
+use crate::plant::connection::plc_address::tests::REST_ADDRESS_CASES;
+
 const S7_PLATFORMS: [PlcPlatform; 3] = [
     PlcPlatform::S7_300,
     PlcPlatform::S7_1200,
@@ -38,7 +40,9 @@ fn faults(result: Result<ConnectionPlan, PlantErrors>) -> Vec<(ErrorCode, &'stat
                 | PlantError::ConnectionFieldMissing { field, .. }
                 | PlantError::ConnectionFieldNotInMode { field, .. } => *field,
                 PlantError::CommModeNotOnPlatform { .. } => "comm_mode",
-                PlantError::AddressNotAmsNetId { .. } => "address",
+                PlantError::AddressNotAmsNetId { .. } | PlantError::AddressNotHttpUrl { .. } => {
+                    "address"
+                }
                 _ => "other error",
             };
             (error.code(), field)
@@ -324,10 +328,7 @@ fn s7_comm_on_an_iec_platform_gives_e_plt_025() {
 #[test]
 fn ads_and_rest_api_on_an_s7_platform_give_e_plt_025() {
     for platform in S7_PLATFORMS {
-        let rest_api = ConnectionFields {
-            mode: Some(CommMode::RestApi),
-            ..iec_fields()
-        };
+        let rest_api = rest_api_fields("https://10.0.0.8/api");
         for fields in [ads_fields("192.168.1.10.1.1"), rest_api] {
             assert_eq!(
                 faults(run(platform, fields)),
@@ -377,6 +378,15 @@ fn ads_fields(address: &str) -> ConnectionFields {
         port: Some(TcpPort::parse("48898").unwrap()),
         address: Some(PlcAddress::parse(address).unwrap()),
         mode: Some(CommMode::Ads),
+        ..iec_fields()
+    }
+}
+
+fn rest_api_fields(address: &str) -> ConnectionFields {
+    ConnectionFields {
+        port: Some(TcpPort::parse("8443").unwrap()),
+        address: Some(PlcAddress::parse(address).unwrap()),
+        mode: Some(CommMode::RestApi),
         ..iec_fields()
     }
 }
@@ -891,4 +901,165 @@ fn opc_ua_with_a_rack_and_no_login_on_twincat_3_gives_both_faults_in_one_error_l
         faults(run(PlcPlatform::TwinCat3, fields)),
         vec![(ErrorCode::PLT_022, "rack"), (ErrorCode::PLT_023, "login")]
     );
+}
+
+/// The cases of design decision D3 give the same answers through `for_platform`.
+#[test]
+fn rest_api_address_cases_give_e_plt_055_for_a_refused_address() {
+    for platform in IEC_PLATFORMS {
+        for (text, is_accepted) in REST_ADDRESS_CASES {
+            let result = run(platform, rest_api_fields(text));
+            if *is_accepted {
+                assert!(result.is_ok(), "{platform} {text}");
+            } else {
+                assert_eq!(
+                    faults(result),
+                    vec![(ErrorCode::PLT_055, "address")],
+                    "{platform} {text}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn rest_api_accepted_address_keeps_its_text_and_mode() {
+    let plan = run(
+        PlcPlatform::CodesysIec,
+        rest_api_fields("https://10.0.0.9:8443/api"),
+    )
+    .unwrap();
+    assert!(
+        matches!(
+            &plan.connection,
+            PlcConnection::Endpoint { address, mode, login: None, .. }
+                if address.as_str() == "https://10.0.0.9:8443/api" && *mode == CommMode::RestApi
+        ),
+        "{plan:?}"
+    );
+    assert!(matches!(plan.password, PasswordPlan::Clear), "{plan:?}");
+}
+
+/// The rule of `E-PLT-055` applies to `RestApi` only. Another mode keeps a free text address.
+#[test]
+fn a_free_text_address_passes_in_the_modes_other_than_rest_api() {
+    for mode in [CommMode::ModbusTcp, CommMode::OpcUa, CommMode::CodesysV3] {
+        let fields = ConnectionFields {
+            address: Some(PlcAddress::parse("https://adapter:secret@10.0.0.8/api?x#y").unwrap()),
+            ..credentials_of(mode)
+        };
+        assert!(run(PlcPlatform::CodesysIec, fields).is_ok(), "{mode}");
+    }
+}
+
+#[test]
+fn rest_api_address_fault_stands_after_the_mode_fault_and_the_missing_field_fault() {
+    let fields = ConnectionFields {
+        host: None,
+        ..rest_api_fields("10.0.0.8/api")
+    };
+    let codes: Vec<ErrorCode> = run(PlcPlatform::CodesysIec, fields)
+        .unwrap_err()
+        .iter()
+        .map(PlantError::code)
+        .collect();
+    assert_eq!(codes, vec![ErrorCode::PLT_023, ErrorCode::PLT_055]);
+    let on_s7 = run(PlcPlatform::S7_1500, rest_api_fields("10.0.0.8/api"));
+    assert_eq!(
+        faults(on_s7),
+        vec![
+            (ErrorCode::PLT_025, "comm_mode"),
+            (ErrorCode::PLT_055, "address")
+        ]
+    );
+}
+
+/// A refused address can hold a secret. Neither the message nor `Debug` shows it.
+#[test]
+fn e_plt_055_shows_no_part_of_the_refused_address() {
+    let secret = "hunter2-token";
+    let address = format!("https://adapter:{secret}@10.0.0.8/api?token={secret}#{secret}");
+    let errors = run(PlcPlatform::TwinCat3, rest_api_fields(&address)).unwrap_err();
+    assert_eq!(errors.len(), 1);
+    assert_eq!(errors.first().code(), ErrorCode::PLT_055);
+    for text in [
+        errors.first().to_string(),
+        format!("{:?}", errors.first()),
+        format!("{errors:?}"),
+    ] {
+        for part in [secret, "adapter", "10.0.0.8", "token="] {
+            assert!(!text.contains(part), "{part} in {text}");
+        }
+    }
+}
+
+#[test]
+fn rest_api_without_credentials_gives_clear() {
+    for stored in [PasswordState::Absent, PasswordState::Stored] {
+        let plan = PlcConnection::for_platform(
+            machine(),
+            PlcPlatform::CodesysIec,
+            rest_api_fields("https://10.0.0.8/api"),
+            stored,
+        )
+        .unwrap();
+        assert!(
+            matches!(plan.connection, PlcConnection::Endpoint { login: None, .. }),
+            "{plan:?}"
+        );
+        assert!(matches!(plan.password, PasswordPlan::Clear), "{plan:?}");
+    }
+}
+
+#[test]
+fn rest_api_with_a_login_and_no_password_gives_e_plt_023_for_the_password() {
+    for platform in IEC_PLATFORMS {
+        let fields = ConnectionFields {
+            login: Some(login()),
+            ..rest_api_fields("https://10.0.0.8/api")
+        };
+        assert_eq!(
+            faults(run(platform, fields)),
+            vec![(ErrorCode::PLT_023, "password")],
+            "{platform}"
+        );
+    }
+}
+
+#[test]
+fn rest_api_with_a_password_and_no_login_gives_e_plt_023_for_the_login() {
+    let fields = ConnectionFields {
+        password: Some(password()),
+        ..rest_api_fields("https://10.0.0.8/api")
+    };
+    assert_eq!(
+        faults(run(PlcPlatform::CodesysIec, fields)),
+        vec![(ErrorCode::PLT_023, "login")]
+    );
+}
+
+#[test]
+fn rest_api_with_a_login_and_a_password_gives_replace_also_on_an_http_address() {
+    for address in ["https://10.0.0.8/api", "http://10.0.0.8/api"] {
+        let fields = ConnectionFields {
+            login: Some(login()),
+            password: Some(password()),
+            ..rest_api_fields(address)
+        };
+        let plan = run(PlcPlatform::TwinCat3, fields).unwrap();
+        assert!(
+            matches!(&plan.password, PasswordPlan::Replace(new) if new.expose() == "s3cret-word"),
+            "{address}: {plan:?}"
+        );
+    }
+}
+
+#[test]
+fn rest_api_with_a_login_and_a_stored_password_gives_keep() {
+    let fields = ConnectionFields {
+        login: Some(login()),
+        ..rest_api_fields("https://10.0.0.8/api")
+    };
+    let plan = run_stored(PlcPlatform::CodesysIec, fields).unwrap();
+    assert!(matches!(plan.password, PasswordPlan::Keep), "{plan:?}");
 }

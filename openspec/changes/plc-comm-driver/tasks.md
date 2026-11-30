@@ -113,7 +113,7 @@ Marks: `[opus]` is new normative text (Opus). `[sonnet]` is a Sonnet task. `[mec
   - Keep the behavior. Task 8.6 changes the form later.
   - Red test: none, because the task changes no behavior.
   - Check: `cargo check --workspace --all-targets` is green.
-- [ ] 2.4 (recipe-domain) [sonnet] Add the address grammar of `RestApi` of D3 (`E-PLT-055`) and its credential rule.
+- [x] 2.4 (recipe-domain) [sonnet] Add the address grammar of `RestApi` of D3 (`E-PLT-055`) and its credential rule.
   - The form pattern of D3 is one `static` regex. A unit test compiles it. The host part goes through `PlcHost::parse`.
   - Write the table of cases of D3 in the test. Tasks 3.2 and 4.2 run the same cases.
   - Red test, accepted: `https://10.0.0.9:8443/api`, `https://10.0.0.8/api`, `http://plc-8.local`, and a path with `%2F`.
