@@ -100,7 +100,7 @@ struct Columns<'a> {
 impl<'a> From<&'a PlcConnection> for Columns<'a> {
     fn from(connection: &'a PlcConnection) -> Self {
         match connection {
-            PlcConnection::S7 { host, rack, slot } => Self {
+            PlcConnection::S7Comm { host, rack, slot } => Self {
                 host: host.as_str(),
                 rack: Some(i16::from(rack.value())),
                 slot: Some(i16::from(slot.value())),
@@ -109,7 +109,7 @@ impl<'a> From<&'a PlcConnection> for Columns<'a> {
                 comm_mode: None,
                 login: None,
             },
-            PlcConnection::Iec {
+            PlcConnection::Endpoint {
                 host,
                 port,
                 address,

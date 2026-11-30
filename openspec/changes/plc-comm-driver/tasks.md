@@ -105,7 +105,7 @@ Marks: `[opus]` is new normative text (Opus). `[sonnet]` is a Sonnet task. `[mec
   - Map `S7` to `S7Comm` and `Iec` to `Endpoint`. Keep the behavior. Tasks 3.2 and 6.6 change the behavior later.
   - Red test: none, because the task changes no behavior. A test of the old S7 plan can fail after task 2.3. Record its name for task 6.6.
   - Check: `cargo check -p recipe-app --all-targets`.
-- [ ] 2.10 (recipe-db) [mechanical] Repair each use of the two old shapes in `recipe-db` after task 2.9. There are about 4 sites.
+- [x] 2.10 (recipe-db) [mechanical] Repair each use of the two old shapes in `recipe-db` after task 2.9. There are about 4 sites.
   - Keep the behavior. A row with a mode on S7 still gives `E-DB-008` until task 5.1.
   - Red test: none, because the task changes no behavior.
   - Check: `cargo check -p recipe-db --all-targets`.

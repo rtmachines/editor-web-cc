@@ -36,7 +36,7 @@ pub async fn save_machine(
 
 /// An S7 connection from the text of its fields.
 pub fn s7_connection(host: &str, rack: &str, slot: &str) -> PlcConnection {
-    PlcConnection::S7 {
+    PlcConnection::S7Comm {
         host: PlcHost::parse(host).unwrap(),
         rack: Rack::parse(rack).unwrap(),
         slot: Slot::parse(slot).unwrap(),
@@ -51,7 +51,7 @@ pub fn iec_connection(
     mode: &str,
     login: Option<&str>,
 ) -> PlcConnection {
-    PlcConnection::Iec {
+    PlcConnection::Endpoint {
         host: PlcHost::parse(host).unwrap(),
         port: TcpPort::parse(port).unwrap(),
         address: PlcAddress::parse(address).unwrap(),
