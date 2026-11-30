@@ -78,7 +78,7 @@ Marks: `[opus]` is new normative text (Opus). `[sonnet]` is a Sonnet task. `[mec
   - The row `ExportPlcConnection` of §6 gives the order of the v1 route: `E-PLT-027`, then `E-PLT-056`, then `cipher.open`.
   - Red test: none, because the task writes no code.
   - Check: `grep -c 'plc_symbol' docs/architecture/data-model.md` gives at least 3.
-- [ ] 1.10 (docs/adr, docs/architecture) [opus] Write the body of `docs/adr/0233-repair-of-a-concurrent-index.md` with the owner decisions 13, 15, and 17 and the repair step of D9.
+- [x] 1.10 (docs/adr, docs/architecture) [opus] Write the body of `docs/adr/0233-repair-of-a-concurrent-index.md` with the owner decisions 13, 15, and 17 and the repair step of D9.
   - Write the rejected options: a second statement in the `-- no-transaction` file, two migration files, and `IF NOT EXISTS`.
   - Add the repair step to the migrator text of `reliability.md` §5, next to the rule on `-- no-transaction` files.
   - Red test: none, because the task writes no code.
