@@ -70,6 +70,7 @@ fn big_parts(
             description_en: "A big parameter".to_owned(),
             type_text: "ARRAY[1..1200] OF INT".to_owned(),
             s7_address: None,
+            plc_symbol: None,
             ordinal: "0".to_owned(),
             toast: "Parameter BIG is saved.".to_owned(),
             address_lines: Vec::new(),

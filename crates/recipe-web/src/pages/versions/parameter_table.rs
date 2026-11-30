@@ -40,6 +40,8 @@ pub(crate) struct ParameterRowView {
     pub(crate) address_id: String,
     /// The lines of the rule faults of the address (ADR-0118), in the UI language. Mostly empty.
     pub(crate) address_lines: Vec<LineView>,
+    /// The PLC symbol, or an empty text when the parameter has none.
+    pub(crate) plc_symbol: String,
     /// True when the type of the parameter uses an older struct revision (ADR-0043 (j)).
     pub(crate) outdated: bool,
 }
@@ -245,8 +247,8 @@ pub(crate) const fn has_address(platform: PlcPlatform) -> bool {
     platform.is_s7()
 }
 
-/// The columns without the address: tag, name, type, value, unit, and state.
-const BASE_COLUMNS: usize = 6;
+/// The columns without the address: tag, name, type, value, unit, PLC symbol, and state.
+const BASE_COLUMNS: usize = 7;
 
 /// The setting `table.value_chars` of `reliability.md` section 7.11, in characters.
 pub(crate) const VALUE_CHARS: usize = 64;
@@ -328,6 +330,11 @@ fn row_view(
             .unwrap_or_default(),
         address_id: format!("address-{}", row.key),
         address_lines: fault_lines(t, list, &row.key, is_address),
+        plc_symbol: row
+            .plc_symbol
+            .as_ref()
+            .map(ToString::to_string)
+            .unwrap_or_default(),
         outdated: outdated.contains(&row.key),
     }
 }

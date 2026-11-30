@@ -50,6 +50,7 @@ fn row_named(name: ShownName) -> ParameterRowView {
         address: "DB2.DBW0".to_owned(),
         address_id: String::new(),
         address_lines: Vec::new(),
+        plc_symbol: String::new(),
         outdated: false,
     }
 }

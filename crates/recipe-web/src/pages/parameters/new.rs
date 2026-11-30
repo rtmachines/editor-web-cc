@@ -109,6 +109,11 @@ fn added(
             .unwrap_or_default(),
         address_id: String::new(),
         address_lines: Vec::new(),
+        plc_symbol: definition
+            .plc_symbol
+            .as_ref()
+            .map(ToString::to_string)
+            .unwrap_or_default(),
         outdated: false,
     };
     let fragment = ParameterRowFragment {

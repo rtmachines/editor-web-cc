@@ -291,7 +291,7 @@ Marks: `[opus]` is new normative text (Opus). `[sonnet]` is a Sonnet task. `[mec
   - Add the field to `templates/parameter-form.html` next to `field-s7-address`.
   - Red test: the scenarios "Symbol field on a TwinCAT machine", "Symbol field on an S7-300 machine", and "Duplicate symbol in the edit form".
   - Check: `cargo test -p recipe-web --all-features --locked parameters`.
-- [ ] 8.4 (recipe-web) [sonnet] Show the symbol in the parameter summary and in the parameter table of a version. Also show it in the rows of the diff page and the approval preview.
+- [x] 8.4 (recipe-web) [sonnet] Show the symbol in the parameter summary and in the parameter table of a version. Also show it in the rows of the diff page and the approval preview.
   - Add the symbol to `templates/parameter-summary.html` next to `field-s7-address`.
   - Update `en-approval.ftl` and `pl-approval.ftl`.
   - Red test: the spec "PLC symbol on the diff page and the approval preview".

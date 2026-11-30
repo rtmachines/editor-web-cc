@@ -185,6 +185,8 @@ mod page_tests;
 #[cfg(test)]
 mod parameter_table_address_tests;
 #[cfg(test)]
+mod parameter_table_symbol_tests;
+#[cfg(test)]
 mod parameter_table_tests;
 #[cfg(test)]
 mod parameter_table_value_tests;
