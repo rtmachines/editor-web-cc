@@ -71,7 +71,7 @@ Marks: `[opus]` is new normative text (Opus). `[sonnet]` is a Sonnet task. `[mec
   - §6.1 and §6.4 get the optional field `parameters[].plc_symbol` and its hash rule. §6.5 gets the field table of the document v2. §10 gets the duty of the adapter for a parameter without a symbol.
   - Red test: none, because the task writes no code.
   - Check: `grep -c 'plc_symbol' docs/architecture/api.md` gives at least 4.
-- [ ] 1.9 (docs/architecture) [sonnet] Update `data-model.md` §1.2, §1.3, §6, and §10 with D1, D4, and D11.
+- [x] 1.9 (docs/architecture) [sonnet] Update `data-model.md` §1.2, §1.3, §6, and §10 with D1, D4, and D11.
   - §1.2 maps `PlcSymbol` and the new shape names. §1.3 gets the limit 255. §6 gets the new errors of the rows of D11. §10 names the key `plc_symbol`.
   - Replace the rollback sentence of §3.18 on `plc_connection_shape` with a link to D10 of ADR-0230.
   - The row `SetPlcConnection` of §6 reads and writes `password_sealed` by the mode, not by the platform (D1).
