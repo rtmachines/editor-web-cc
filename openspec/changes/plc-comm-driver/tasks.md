@@ -37,7 +37,7 @@ Marks: `[opus]` is new normative text (Opus). `[sonnet]` is a Sonnet task. `[mec
   - Check on `main` that ADR-0230 to ADR-0233, A56, I29, and the codes of D13 are free. Replace a taken number in this change.
   - Red test: none, because the task writes no code.
   - Check: `grep -c '^Status: Proposed' docs/adr/0230-*.md` gives 1.
-- [ ] 1.2 (docs/adr) [opus] Write the body of `docs/adr/0231-plc-symbol-of-a-parameter.md`.
+- [x] 1.2 (docs/adr) [opus] Write the body of `docs/adr/0231-plc-symbol-of-a-parameter.md`.
   - Write the owner decisions 4 to 6 and 8, and D4 to D7.
   - Write the `symbol_parameters` count of D10 and the rejected options of D6 and D7.
   - Name the ASCII grammar, the limit 255, and the case rule as calls that the owner saw and kept.
