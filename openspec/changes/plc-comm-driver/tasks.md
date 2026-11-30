@@ -101,7 +101,7 @@ Marks: `[opus]` is new normative text (Opus). `[sonnet]` is a Sonnet task. `[mec
   - Red test: the domain case of the scenario "Change of an S7 record from OPC UA to S7 comm". An `S7_1500` request in `S7Comm` gives `Clear`, so the stored password of the `OpcUa` record goes.
   - The same test covers a `ModbusTcp` request on `CodesysIec`, which also gives `Clear`.
   - Check: `cargo test -p recipe-domain --all-features --locked connection`.
-- [ ] 2.9 (recipe-app) [mechanical] Repair each use of `PlcConnection::S7` and `PlcConnection::Iec` in `recipe-app` after task 2.3. There are about 26 sites.
+- [x] 2.9 (recipe-app) [mechanical] Repair each use of `PlcConnection::S7` and `PlcConnection::Iec` in `recipe-app` after task 2.3. There are about 26 sites.
   - Map `S7` to `S7Comm` and `Iec` to `Endpoint`. Keep the behavior. Tasks 3.2 and 6.6 change the behavior later.
   - Red test: none, because the task changes no behavior. A test of the old S7 plan can fail after task 2.3. Record its name for task 6.6.
   - Check: `cargo check -p recipe-app --all-targets`.

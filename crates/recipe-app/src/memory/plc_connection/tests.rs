@@ -41,7 +41,7 @@ fn seeded() -> MemoryStore {
 }
 
 fn s7() -> PlcConnection {
-    PlcConnection::S7 {
+    PlcConnection::S7Comm {
         host: PlcHost::parse("10.0.0.5").unwrap(),
         rack: Rack::parse("0").unwrap(),
         slot: Slot::parse("2").unwrap(),
@@ -56,7 +56,7 @@ fn iec(mode: CommMode, login: Option<&str>) -> PlcConnection {
     } else {
         "opc.tcp://plc.local:4840"
     };
-    PlcConnection::Iec {
+    PlcConnection::Endpoint {
         host: PlcHost::parse("plc.local").unwrap(),
         port: TcpPort::parse("4840").unwrap(),
         address: PlcAddress::parse(address).unwrap(),
@@ -176,7 +176,7 @@ async fn a_read_gives_the_record_and_the_password_state_and_never_the_sealed_byt
     assert_eq!(stored.password, PasswordState::Stored);
     assert!(matches!(
         stored.connection,
-        PlcConnection::Iec { mode: CommMode::OpcUa, ref login, .. }
+        PlcConnection::Endpoint { mode: CommMode::OpcUa, ref login, .. }
             if login.as_ref().map(PlcLogin::as_str) == Some("op")
     ));
     assert!(!format!("{stored:?}").contains("password_sealed"));
@@ -190,7 +190,7 @@ async fn a_record_without_a_password_reads_as_absent() {
     port.insert_connection(mid(1), &s7(), None).await.unwrap();
     let stored = port.connection_by_machine(mid(1)).await.unwrap().unwrap();
     assert_eq!(stored.password, PasswordState::Absent);
-    assert!(matches!(stored.connection, PlcConnection::S7 { .. }));
+    assert!(matches!(stored.connection, PlcConnection::S7Comm { .. }));
 }
 
 #[tokio::test]

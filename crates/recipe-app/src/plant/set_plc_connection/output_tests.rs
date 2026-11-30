@@ -51,7 +51,7 @@ fn s7_fields() -> ConnectionFields {
 
 /// An `OpcUa` record that exists before the command runs.
 fn opcua_record() -> PlcConnection {
-    PlcConnection::Iec {
+    PlcConnection::Endpoint {
         host: PlcHost::parse("plc.local").unwrap(),
         port: TcpPort::parse("4840").unwrap(),
         address: PlcAddress::parse("plc.local:4840").unwrap(),
@@ -101,7 +101,7 @@ async fn a_first_save_with_a_password_returns_the_saved_form_with_password_set()
     assert!(form.password_set);
     assert!(matches!(
         form.connection,
-        Some(PlcConnection::Iec {
+        Some(PlcConnection::Endpoint {
             mode: CommMode::OpcUa,
             ..
         })
@@ -138,7 +138,7 @@ async fn a_save_on_a_mode_without_credentials_returns_password_set_false() {
     assert!(!output.form.password_set);
     assert!(matches!(
         output.form.connection,
-        Some(PlcConnection::Iec {
+        Some(PlcConnection::Endpoint {
             mode: CommMode::ModbusTcp,
             ..
         })
@@ -156,6 +156,6 @@ async fn a_save_on_an_s7_platform_returns_the_s7_record_without_a_password() {
     assert!(!output.form.password_set);
     assert!(matches!(
         output.form.connection,
-        Some(PlcConnection::S7 { .. })
+        Some(PlcConnection::S7Comm { .. })
     ));
 }

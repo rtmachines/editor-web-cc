@@ -170,12 +170,12 @@ impl SetPlcConnection {
     fn password_write(
         &self,
         machine: MachineId,
-        plan: Option<PasswordPlan>,
+        plan: PasswordPlan,
     ) -> Result<PasswordWrite, AppError> {
         match plan {
-            None | Some(PasswordPlan::Keep) => Ok(PasswordWrite::Keep),
-            Some(PasswordPlan::Clear) => Ok(PasswordWrite::Clear),
-            Some(PasswordPlan::Replace(password)) => {
+            PasswordPlan::Keep => Ok(PasswordWrite::Keep),
+            PasswordPlan::Clear => Ok(PasswordWrite::Clear),
+            PasswordPlan::Replace(password) => {
                 seal_password(self.cipher.as_ref(), machine, &password).map(PasswordWrite::Set)
             }
         }

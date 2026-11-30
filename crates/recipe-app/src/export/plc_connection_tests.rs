@@ -38,7 +38,7 @@ pub(super) fn input(code: &str, recipe: &str) -> ExportPlcConnectionInput {
 }
 
 fn s7_record() -> PlcConnection {
-    PlcConnection::S7 {
+    PlcConnection::S7Comm {
         host: PlcHost::parse("10.0.0.9").unwrap(),
         rack: Rack::parse("0").unwrap(),
         slot: Slot::parse("1").unwrap(),
@@ -46,7 +46,7 @@ fn s7_record() -> PlcConnection {
 }
 
 fn opc_ua_record() -> PlcConnection {
-    PlcConnection::Iec {
+    PlcConnection::Endpoint {
         host: PlcHost::parse("plc.local").unwrap(),
         port: TcpPort::parse("4840").unwrap(),
         address: PlcAddress::parse("opc.tcp://plc.local:4840").unwrap(),
@@ -283,7 +283,7 @@ async fn an_s7_record_returns_without_a_password_and_without_an_open() {
     assert_eq!(exported.platform, PlcPlatform::S7_1500);
     assert_eq!(exported.recipe, reference("R-1"));
     assert_eq!(exported.row_version, 1);
-    assert!(matches!(exported.connection, PlcConnection::S7 { .. }));
+    assert!(matches!(exported.connection, PlcConnection::S7Comm { .. }));
     assert!(exported.password.is_none());
     assert!(cipher.calls().is_empty());
 }
@@ -365,7 +365,7 @@ async fn a_stored_password_opens_for_the_machine() {
 async fn an_iec_record_without_a_password_opens_nothing() {
     let fixture = Fixture::new();
     let machine = machine_with_recipe(&fixture, PlcPlatform::TwinCat3);
-    let record = PlcConnection::Iec {
+    let record = PlcConnection::Endpoint {
         host: PlcHost::parse("plc.local").unwrap(),
         port: TcpPort::parse("502").unwrap(),
         address: PlcAddress::parse("plc.local:502").unwrap(),

@@ -66,13 +66,13 @@ impl ShapeRow {
         machine_number: Option<DataBlockNumber>,
     ) -> Result<Self, StorageError> {
         Ok(match connection {
-            PlcConnection::S7 { host, rack, slot } => Self::S7 {
+            PlcConnection::S7Comm { host, rack, slot } => Self::S7 {
                 host: host.clone(),
                 rack: *rack,
                 slot: *slot,
                 db_number: machine_number.ok_or_else(check_violation)?,
             },
-            PlcConnection::Iec {
+            PlcConnection::Endpoint {
                 host,
                 port,
                 address,

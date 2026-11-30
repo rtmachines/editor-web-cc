@@ -69,7 +69,7 @@ fn modbus_fields() -> ConnectionFields {
 }
 
 fn s7_record() -> PlcConnection {
-    PlcConnection::S7 {
+    PlcConnection::S7Comm {
         host: PlcHost::parse("10.0.0.9").unwrap(),
         rack: Rack::parse("0").unwrap(),
         slot: Slot::parse("1").unwrap(),
@@ -113,7 +113,7 @@ fn opcua_fields(password: Option<&str>) -> ConnectionFields {
 
 /// An `OpcUa` record that exists before the command runs.
 fn opcua_record() -> PlcConnection {
-    PlcConnection::Iec {
+    PlcConnection::Endpoint {
         host: PlcHost::parse("plc.local").unwrap(),
         port: TcpPort::parse("4840").unwrap(),
         address: PlcAddress::parse("plc.local:4840").unwrap(),
