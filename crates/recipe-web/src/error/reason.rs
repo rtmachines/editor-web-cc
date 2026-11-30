@@ -109,12 +109,14 @@ pub enum FieldReason {
     ConnectionMode,
     /// A PLC login is empty, too long, or holds a control character.
     ConnectionLogin,
+    /// A PLC symbol does not match the grammar of `PlcSymbol`.
+    PlcSymbol,
 }
 
 impl FieldReason {
     /// Every reason, in the order of the table in design D13. The reasons of the filter inputs
     /// of design D6 come last.
-    pub const ALL: [Self; 50] = [
+    pub const ALL: [Self; 51] = [
         Self::Form,
         Self::Lang,
         Self::LoginLength,
@@ -165,6 +167,7 @@ impl FieldReason {
         Self::ConnectionAddress,
         Self::ConnectionMode,
         Self::ConnectionLogin,
+        Self::PlcSymbol,
     ];
 
     /// Return the key of the message of the reason in the bundles.
@@ -221,6 +224,7 @@ impl FieldReason {
             Self::ConnectionAddress => "reason-connection-address",
             Self::ConnectionMode => "reason-connection-mode",
             Self::ConnectionLogin => "reason-connection-login",
+            Self::PlcSymbol => "reason-plc-symbol",
         }
     }
 }
@@ -248,6 +252,9 @@ const fn recipe_text(reason: FieldReason) -> &'static str {
         FieldReason::Ordinal => "the order is a whole number from 0 to 100000",
         FieldReason::S7Address => {
             "a PLC address has the form DB1.DBX0.0, DB1.DBB0, DB1.DBW0, or DB1.DBD0"
+        }
+        FieldReason::PlcSymbol => {
+            "a PLC symbol has 1 to 255 printable ASCII characters and does not start or end with a space"
         }
         FieldReason::BasedOn => "choose a version from the list",
         FieldReason::Status => "choose a state from the list",

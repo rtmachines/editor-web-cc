@@ -812,6 +812,7 @@ reason-connection-port = the port is a whole number from 1 to 65535
 reason-connection-address = an address has 1 to 200 characters and no control character
 reason-connection-mode = choose a communication mode from the list
 reason-connection-login = a login has 1 to 64 characters and no control character
+reason-plc-symbol = a PLC symbol has 1 to 255 printable ASCII characters and does not start or end with a space
 connection-host-hint = An IPv4 address or a host name.
 connection-rack-hint = A number from 0 to 7.
 connection-slot-hint = A number from 0 to 31.

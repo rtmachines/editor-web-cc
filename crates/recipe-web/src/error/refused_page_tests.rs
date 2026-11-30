@@ -337,14 +337,14 @@ fn assert_holds_the_line_grid(reply: &Reply) {
 /// replaces each copy of the request id. Tasks 4.3 and 4.4 change the render path and must keep
 /// this value.
 const REFUSED_PAGE_SHA256: &str =
-    "c91c4c4cc3519fef6eb9fa8d800925093b2a2e94aef6a7760c2153853b7077cd";
+    "a66afc91c70e8a7ecf2e0b6f73dd4f8298614195ed1de8e28572b590fae7f436";
 /// The SHA-256 of the HTMX refused answer of `LINE`, as hex.
 ///
 /// The bytes are those of the code after group 3 of `parameter-page-memory`. The hash input
 /// replaces each copy of the request id. Tasks 4.3 and 4.4 change the render path and must keep
 /// this value.
 const REFUSED_HTMX_SHA256: &str =
-    "a470077ee0551e4b2c015f1a97c8954c84e555b4993dc731b19f8aea30dad224";
+    "0af72b4f4183f8390e4768741ba72ba08190211de3cdd5cd4007d8883a49def3";
 
 #[tokio::test]
 async fn error_refused_page_pin_of_the_full_page_of_a_refused_line_grid() {

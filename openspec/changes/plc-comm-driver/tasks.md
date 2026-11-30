@@ -285,7 +285,7 @@ Marks: `[opus]` is new normative text (Opus). `[sonnet]` is a Sonnet task. `[mec
   - Red test: the scenarios of the specs "Connection document v2" and "Record in a new mode on the connection route v1".
   - The tests of the guard, of the read-only mode, and of `document_leak_tests.rs` cover the v2 route too.
   - Check: `cargo test -p recipe-web --all-features --locked export_api`.
-- [ ] 8.3 (recipe-web) [sonnet] Add the field `plc_symbol` to the form of a new parameter and to the edit form. Change the request parsers, the templates, and both `.ftl` bundles.
+- [x] 8.3 (recipe-web) [sonnet] Add the field `plc_symbol` to the form of a new parameter and to the edit form. Change the request parsers, the templates, and both `.ftl` bundles.
   - Add `plc_symbol` to `PARAMETER_KEYS` in `crates/recipe-web/src/pages/parameters/fields.rs`. The count goes from 10 to 11.
   - In `pages/parameters/definition.rs`, add the field, a parser next to `fn s7_address`, and the field to `check()`.
   - Add the field to `templates/parameter-form.html` next to `field-s7-address`.

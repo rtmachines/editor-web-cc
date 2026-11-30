@@ -37,6 +37,8 @@ pub(crate) struct DefinitionTexts {
     pub(crate) type_text: String,
     /// The text of the input `s7_address`.
     pub(crate) s7_address: String,
+    /// The text of the input `plc_symbol`.
+    pub(crate) plc_symbol: String,
     /// The text of the input `ordinal`.
     pub(crate) ordinal: String,
 }
@@ -53,6 +55,7 @@ impl DefinitionTexts {
             description_en: text("description_en"),
             type_text: text("type"),
             s7_address: text("s7_address"),
+            plc_symbol: text("plc_symbol"),
             ordinal: text("ordinal"),
         }
     }
@@ -69,6 +72,11 @@ impl DefinitionTexts {
             type_text: view.type_text.clone().unwrap_or_default(),
             s7_address: parameter
                 .s7_address
+                .as_ref()
+                .map(ToString::to_string)
+                .unwrap_or_default(),
+            plc_symbol: parameter
+                .plc_symbol
                 .as_ref()
                 .map(ToString::to_string)
                 .unwrap_or_default(),

@@ -169,8 +169,8 @@ const CONNECTION_REASONS: [(FieldReason, &str, &str); 8] = [
 ];
 
 #[test]
-fn reason_all_ends_with_the_8_connection_reasons_in_the_order_of_the_table() {
-    let tail = FieldReason::ALL.get(42..).unwrap();
+fn reason_all_holds_the_8_connection_reasons_at_42_to_49_in_the_order_of_the_table() {
+    let tail = FieldReason::ALL.get(42..50).unwrap();
     let expected: Vec<FieldReason> = CONNECTION_REASONS
         .iter()
         .map(|(reason, _, _)| *reason)
@@ -188,4 +188,16 @@ fn reason_each_connection_reason_has_its_key_in_both_bundles_and_its_english_tex
         let message = bundles.message(Lang::En, key, None);
         assert_eq!(message.as_deref(), Some(english), "{key} in en");
     }
+}
+
+#[test]
+fn reason_plc_symbol_ends_the_list_and_has_its_key_in_both_bundles_and_its_english_text() {
+    let english = "a PLC symbol has 1 to 255 printable ASCII characters and does not start or end with a space";
+    let bundles = Bundles::load().unwrap();
+    assert_eq!(FieldReason::ALL.last(), Some(&FieldReason::PlcSymbol));
+    assert_eq!(FieldReason::PlcSymbol.key(), "reason-plc-symbol");
+    assert!(bundles.has_message(Lang::Pl, "reason-plc-symbol"));
+    assert_eq!(FieldReason::PlcSymbol.to_string(), english);
+    let message = bundles.message(Lang::En, "reason-plc-symbol", None);
+    assert_eq!(message.as_deref(), Some(english));
 }

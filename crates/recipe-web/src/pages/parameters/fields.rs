@@ -26,13 +26,14 @@ const TOKEN_KEY: &str = "csrf_token";
 /// The plain field of every form of a draft besides the session token: the row version.
 const COMMON_KEYS: [&str; 1] = ["row_version"];
 /// The other plain fields of the forms of `AddParameter` and `UpdateParameterDefinition`.
-const PARAMETER_KEYS: [&str; 10] = [
+const PARAMETER_KEYS: [&str; 11] = [
     "unit_path",
     "tag",
     "name_en",
     "description_en",
     "type",
     "s7_address",
+    "plc_symbol",
     "ordinal",
     "value_type",
     "fields",
