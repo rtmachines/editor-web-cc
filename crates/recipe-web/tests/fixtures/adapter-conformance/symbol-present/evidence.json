@@ -1,0 +1,13 @@
+{
+  "load_request": {
+    "request_id": "0193a4c2-7d1e-7b3a-9f20-4c5d6e7f8a9c",
+    "machine_code": "M12",
+    "reference_number": "R-100",
+    "version": 3,
+    "content_sha256": "b3ee9a72b8d7a55ed4b377873ab396154078fe03639dba7ed9ed46e04a6307f1",
+    "document": "/export/v1/machines/M12/recipes/R-100/approved"
+  },
+  "interlock": "refuses",
+  "leaves_written": 0,
+  "read_back": []
+}

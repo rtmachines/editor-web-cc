@@ -393,3 +393,38 @@ fn adapter_conformance_another_failure_than_the_expected_one_fails() {
         assert!(!failures(&fx, &other).is_empty(), "{}", fx.case);
     }
 }
+
+/// The directory of the fixture of a version with a PLC symbol (ADR-0231). It is not in `CASES`,
+/// because `api.md` section 10.9 has no row for it.
+const SYMBOL_CASE: &str = "symbol-present";
+
+#[test]
+fn adapter_conformance_symbol_document_passes_the_export_schema() {
+    let schema = compile(EXPORT_SCHEMA);
+    let fx = fixture(SYMBOL_CASE);
+    let faults = schema_faults(&schema, &fx.document);
+    assert!(faults.is_empty(), "{faults:?}");
+}
+
+#[test]
+fn adapter_conformance_symbol_is_in_the_hashed_body() {
+    let fx = fixture(SYMBOL_CASE);
+    assert_eq!(
+        fx.document["parameters"][0]["plc_symbol"],
+        json!("Main.Speed")
+    );
+    assert_eq!(rebuilt_hash(&fx.document), stored_hash(&fx.document));
+    let mut without = fx.document.clone();
+    without["parameters"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("plc_symbol");
+    assert_ne!(rebuilt_hash(&without), stored_hash(&fx.document));
+}
+
+#[test]
+fn adapter_conformance_symbol_expected_result_conforms() {
+    let fx = fixture(SYMBOL_CASE);
+    let faults = failures(&fx, &fx.expected);
+    assert!(faults.is_empty(), "{faults:?}");
+}

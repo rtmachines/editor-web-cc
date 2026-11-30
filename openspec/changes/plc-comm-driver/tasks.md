@@ -309,7 +309,7 @@ Marks: `[opus]` is new normative text (Opus). `[sonnet]` is a Sonnet task. `[mec
   - Each other field of the form keeps its sent value (ADR-0041).
   - The same test covers a query and a fragment in the address.
   - Check: `cargo test -p recipe-web --all-features --locked connection`.
-- [ ] 8.7 (recipe-web) [mechanical] Check the adapter conformance fixtures against the new schema files. Add one fixture of a version with a symbol.
+- [x] 8.7 (recipe-web) [mechanical] Check the adapter conformance fixtures against the new schema files. Add one fixture of a version with a symbol.
   - Do not change `examples/dev_server.rs`. Its test `the_server_seeds_the_machine_m12_and_no_other_machine` requires one machine, and no browser task needs more seed data.
   - Red test: none, because the task copies fixture data.
   - Check: `cargo test -p recipe-web --all-features --locked --test adapter_conformance`.
