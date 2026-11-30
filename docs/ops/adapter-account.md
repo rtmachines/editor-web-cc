@@ -143,8 +143,10 @@ In both cases, the PLC interlock makes the final decision on each load.
 
 ## Roll back the code
 
-A rollback of the image only is possible only while `audit_log` holds 0 entries of the seven new actions of ADR-0227.
+A rollback of the image only is possible only when three counts are 0. This guide gives the count of the seven new audit actions of ADR-0227.
+The runbook section "Roll back on the newer schema" gives the other two counts (ADR-0229 (g)).
 The previous release reads an unknown audit action as corrupt.
+If a count is not 0, roll forward or restore the `_premigrate` set (ADR-0229 (j)).
 The tables `machine_link_state` and `load_request` stay. No rollback deletes them.
 Follow the path "Roll back on the newer schema" of the [runbook](runbook.md#roll-back-on-the-newer-schema) and add the steps below.
 
@@ -164,7 +166,8 @@ SQL
 ```
 
 4. Write the result into the [change log of the site](runbook.md#change-log-of-the-site).
-5. If the count is 0, start the previous `app`. Use the command below with the previous tag.
+5. Get the other two counts from step 3 of [Roll back on the newer schema](runbook.md#roll-back-on-the-newer-schema).
+   Start the previous `app` only when all three counts are 0 (ADR-0229 (g)). Use the command below with the previous tag.
 
 ```bash
 RECIPE_VERSION=<previous tag> docker compose up -d --no-deps app
@@ -172,8 +175,9 @@ RECIPE_VERSION=<previous tag> docker compose up -d --no-deps app
 
 6. Give the previous tag only to `app`. Every other service keeps the new tag. This includes the image `recipe-pgtools` of the newer schema (ADR-0083 (c)).
 7. Keep the adapters stopped while the previous `app` runs.
-8. If the count is not 0, do not roll back the image. Run `docker compose up -d app` to start the new release again.
-9. Fix the fault in a newer release.
+8. If a count is not 0, do not start the previous `app` on the newer schema. Select one path of step 9 (ADR-0229 (j)).
+9. To roll forward, run `docker compose up -d app`. Then fix the fault in a newer release.
+   To go back to 0.8.0, follow [Roll back with the _premigrate set](runbook.md#roll-back-with-the-_premigrate-set). The restore loses every write since the dump.
 10. Start the adapters again only after `app` of a release with the adapter routes runs.
 
 The previous release has no routes under `/adapter/v1/`.
@@ -182,6 +186,7 @@ Keep the writers stopped until the previous image starts. The writers are the ad
 ## Related
 
 - [ADR-0227](../adr/0227-adapter-link.md): Adapter link of the machines
+- [ADR-0229](../adr/0229-upgrade-path-from-release-0-8-0.md): Upgrade path from release 0.8.0, item (j) amends the rule of the rollback count
 - [ADR-0109](../adr/0109-export-api-for-transfer-clients.md): Export API for transfer clients with HTTP Basic
 - [ADR-0202](../adr/0202-string-encoding-of-a-machine.md): String encoding of a machine, item (q) gives the rule of the rollback count
 - [Transfer client guide](transfer-client.md): the four export routes and the rotation of a password
