@@ -330,7 +330,7 @@ Marks: `[opus]` is new normative text (Opus). `[sonnet]` is a Sonnet task. `[mec
   - Red test: the result has the two columns `driver_records` and `symbol_parameters`. The test fails before the block exists.
   - Red test: with one `S7_1500` record in `OpcUa` and one symbol, the query gives `driver_records` 1 and `symbol_parameters` 1.
   - Check: `cargo test -p recipe-db --all-features --locked rollback_query`.
-- [ ] 9.2 (docs/user) [sonnet] Name the field `plc_symbol` in five guides: `how-to-edit-a-parameter-in-a-draft.md`, `how-to-compare-two-versions.md`, and `how-to-approve-a-version.md`.
+- [x] 9.2 (docs/user) [sonnet] Name the field `plc_symbol` in five guides: `how-to-edit-a-parameter-in-a-draft.md`, `how-to-compare-two-versions.md`, and `how-to-approve-a-version.md`.
   - The other two guides are `reference-export-format.md` and `how-to-check-an-export-document.md`. The second says that a missing `plc_symbol` stays missing in the hashed body.
   - Run this task after task 1.8. The rebuild of `how-to-check-an-export-document.md` follows `api.md` §6.1.
   - Red test: none, because the task writes no code.

@@ -21,6 +21,7 @@ This guide links to the rules and does not repeat them.
 - [ADR-0022](../adr/0022-approval-policy.md) gives the separation of duties and the rule for process limits.
 - [ADR-0018](../adr/0018-udt-revision-rebind.md) gives the rule for outdated parameters.
 - [ADR-0015](../adr/0015-concurrency-locking-model.md) gives the rule for a repeated approval.
+- [ADR-0231](../adr/0231-plc-symbol-of-a-parameter.md) gives the rules of the PLC symbol.
 
 ## Prerequisites
 
@@ -44,6 +45,8 @@ This guide links to the rules and does not repeat them.
 If the box **The approval is not possible** shows, the page has no form.
 
 The editor compares the draft with the current approved version. The section **Process limits** highlights each changed limit. See [how to compare two versions](how-to-compare-two-versions.md).
+
+The preview shows a changed PLC symbol of a parameter as a changed definition. The approval covers the PLC symbol like every other field of the parameter. An approved version keeps its symbols.
 
 The notice in the form **Approval** names the approved version that the approval retires. For a first approval, it says that every parameter is new.
 
