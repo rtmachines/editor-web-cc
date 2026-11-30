@@ -144,7 +144,7 @@ Marks: `[opus]` is new normative text (Opus). `[sonnet]` is a Sonnet task. `[mec
 - [x] 2.7 (recipe-domain) [sonnet] Add the symbol to the definition diff of ADR-0050.
   - Red test: two definitions that differ only in the symbol give one changed definition with the old and the new text.
   - Check: `cargo test -p recipe-domain --all-features --locked diff`.
-- [ ] 2.8 (recipe-domain) [sonnet] Add the optional `plc_symbol` to the export parameter, the hashed body v1, and the scope hashed body v2 of D7.
+- [x] 2.8 (recipe-domain) [sonnet] Add the optional `plc_symbol` to the export parameter, the hashed body v1, and the scope hashed body v2 of D7.
   - Red test: build the hashed body from the golden document of `R-100` v3, which has no symbol. Its SHA-256 equals the `content_sha256` of that document.
   - Do not compare the hashed body with the bytes of the golden document, because the document holds more fields than the body.
   - A version with a symbol holds the field in both bodies.

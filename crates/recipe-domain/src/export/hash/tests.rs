@@ -8,7 +8,7 @@ use crate::plant::{
     Machine, MachineCode, PlcPlatform, S7Address, StoredMachine, StoredUnit, StringEncoding,
     UnitPath,
 };
-use crate::recipe::{Ordinal, Parameter, ParameterKey, ReferenceNumber};
+use crate::recipe::{Ordinal, Parameter, ParameterKey, PlcSymbol, ReferenceNumber};
 use crate::text::Text;
 
 const PLATFORM: PlcPlatform = PlcPlatform::S7_300;
@@ -186,4 +186,64 @@ fn every_number_in_the_body_is_an_integer_below_2_pow_53() {
         numbers >= 3,
         "the example holds a length, a revision, and a version"
     );
+}
+
+/// The example parameters where `SPEED` has the symbol `Main.Speed`.
+fn example_parameters_with_symbol() -> Vec<Parameter> {
+    let mut parameters = example_parameters();
+    let speed = parameters.remove(0);
+    let mut row = crate::export::test_rows::stored_parameter(1, ("U1", "SPEED"), INT, json!(120));
+    row.key = speed.key();
+    row.s7_address = speed.s7_address();
+    row.limits = speed.limits().to_vec();
+    row.plc_symbol = Some(PlcSymbol::parse("Main.Speed").unwrap());
+    parameters.insert(0, Parameter::from(row));
+    parameters
+}
+
+/// The `content_sha256` of the golden document of `R-100` version 3, which has no symbol.
+fn golden_content_sha256() -> String {
+    let path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../recipe-export/tests/golden/recipe_R-100_v3.json"
+    );
+    let document: Value = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+    document["content_sha256"].as_str().unwrap().to_owned()
+}
+
+#[test]
+fn hash_of_a_version_without_a_symbol_equals_the_content_sha256_of_the_golden_document() {
+    let body = body_of(&example_parameters());
+    assert_eq!(body.sha256().unwrap().to_string(), golden_content_sha256());
+}
+
+#[test]
+fn body_of_a_version_without_a_symbol_holds_no_plc_symbol_key() {
+    let text = body_of(&example_parameters()).canonical_text().unwrap();
+    assert!(!text.contains("plc_symbol"), "{text}");
+    let value = serde_json::to_value(body_of(&example_parameters())).unwrap();
+    for entry in value["parameters"].as_array().unwrap() {
+        assert!(entry.get("plc_symbol").is_none());
+    }
+}
+
+#[test]
+fn body_of_a_version_with_a_symbol_holds_plc_symbol_directly_after_s7_address() {
+    let body = body_of(&example_parameters_with_symbol());
+    let text = body.canonical_text().unwrap();
+    assert!(text.contains(r#""plc_symbol":"Main.Speed""#), "{text}");
+    // `serde_json::to_string` keeps the order of the fields of the struct.
+    let ordered = serde_json::to_string(&body).unwrap();
+    assert!(
+        ordered.contains(r#""s7_address":"DB1.DBW0","plc_symbol":"Main.Speed","limits""#),
+        "{ordered}"
+    );
+    assert_eq!(ordered.matches("plc_symbol").count(), 1);
+}
+
+#[test]
+fn a_symbol_gives_another_hash() {
+    let without = body_of(&example_parameters());
+    let with = body_of(&example_parameters_with_symbol());
+    assert_ne!(without.sha256().unwrap(), with.sha256().unwrap());
 }

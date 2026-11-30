@@ -8,7 +8,7 @@ use crate::export::test_support::{
 };
 use crate::export::{ExportHeader, HashedBody, Sha256};
 use crate::plant::{MachineCode, PlcPlatform, S7Address, StringEncoding, UnitPath};
-use crate::recipe::{Parameter, ParameterKey, ReferenceNumber};
+use crate::recipe::{Parameter, ParameterKey, PlcSymbol, ReferenceNumber};
 
 const PLATFORM: PlcPlatform = PlcPlatform::S7_300;
 
@@ -361,4 +361,65 @@ fn adr_0202_v1_body_has_no_encoding() {
     // A scope body for a `Utf8` machine leaves the v1 body of the same rows as it was.
     let _ = ScopeBody::build(&whole, &path("U1"), StringEncoding::Utf8);
     assert_eq!(whole.canonical_text().unwrap(), text);
+}
+
+/// The parameters where `ZONE1` has the symbol `Main.Zone1`.
+fn parameters_with_zone_symbol() -> Vec<Parameter> {
+    let mut parameters = parameters();
+    parameters.retain(|parameter| parameter.tag().to_string() != "ZONE1");
+    let zone = zone();
+    let mut row = stored_parameter(
+        2,
+        ("U1.2", "ZONE1"),
+        ZONE_TEMP,
+        json!({ "setpoint": 72.5, "label": "Z1" }),
+    );
+    row.key = zone.key();
+    row.s7_address = zone.s7_address();
+    row.limits = zone.limits().to_vec();
+    row.plc_symbol = Some(PlcSymbol::parse("Main.Zone1").unwrap());
+    parameters.push(Parameter::from(row));
+    parameters
+}
+
+fn scope_with_symbol() -> ScopeBody {
+    let whole = HashedBody::build(
+        &header(),
+        &parameters_with_zone_symbol(),
+        &units(PLATFORM),
+        &trees(PLATFORM),
+    )
+    .unwrap();
+    ScopeBody::build(&whole, &path("U1.2"), StringEncoding::Latin1)
+}
+
+#[test]
+fn scope_without_a_symbol_holds_no_plc_symbol_key() {
+    let text = scope_of("U1.2").canonical_text().unwrap();
+    assert!(!text.contains("plc_symbol"), "{text}");
+    let value = json_of(&scope_of("U1"));
+    for entry in value["parameters"].as_array().unwrap() {
+        assert!(entry.get("plc_symbol").is_none());
+    }
+}
+
+#[test]
+fn scope_with_a_symbol_holds_plc_symbol_directly_after_s7_address() {
+    let body = scope_with_symbol();
+    let text = body.canonical_text().unwrap();
+    assert!(text.contains(r#""plc_symbol":"Main.Zone1""#), "{text}");
+    // `serde_json::to_string` keeps the order of the fields of the struct.
+    let ordered = serde_json::to_string(&body).unwrap();
+    assert!(
+        ordered.contains(r#""s7_address":"DB1.DBB2","plc_symbol":"Main.Zone1","limits""#),
+        "{ordered}"
+    );
+}
+
+#[test]
+fn a_symbol_gives_another_scope_hash() {
+    assert_ne!(
+        scope_of("U1.2").sha256().unwrap(),
+        scope_with_symbol().sha256().unwrap()
+    );
 }
