@@ -336,7 +336,7 @@ Marks: `[opus]` is new normative text (Opus). `[sonnet]` is a Sonnet task. `[mec
   - Red test: none, because the task writes no code.
   - Check: the `ste-lint.py` command of `CLAUDE.md` gives 0 hard violations.
 
-- [ ] 9.3 (docs/ops) [sonnet] Add the v2 connection route, the modes, and the duty to read `plc_symbol` to `docs/ops/transfer-client.md`.
+- [x] 9.3 (docs/ops) [sonnet] Add the v2 connection route, the modes, and the duty to read `plc_symbol` to `docs/ops/transfer-client.md`.
   - Red test: none, because the task writes no code.
   - Check: `grep -c '/export/v2/machines/' docs/ops/transfer-client.md` gives at least 1. The `ste-lint.py` command of `CLAUDE.md` gives 0 hard violations.
 
