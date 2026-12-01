@@ -112,7 +112,7 @@ ORDER BY string_to_array(substr(u.path, 2), '.')::integer[], pr.ordinal, \
 /// The parameters of the version `$1` with a key in `$2`.
 const SELECT_PARAMETERS: &str = "\
 SELECT id, parameter_key, unit_id, tag, name_en, description_en, plc_type_id, s7_address, \
-value, ordinal FROM parameter \
+plc_symbol, value, ordinal FROM parameter \
 WHERE recipe_version_id = $1 AND parameter_key = ANY($2::uuid[])";
 
 /// The limit rows of the parameters of the version `$1` with a key in `$2`.

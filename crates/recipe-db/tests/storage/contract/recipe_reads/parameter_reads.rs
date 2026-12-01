@@ -4,7 +4,7 @@ use recipe_app::ports::{ParameterRow, UnitCount};
 use recipe_db::statements;
 use recipe_domain::plant::{Primitive, UnitId};
 use recipe_domain::recipe::StoredValue;
-use recipe_domain::recipe::{LangCode, ParameterKey, RecipeVersionId};
+use recipe_domain::recipe::{LangCode, ParameterKey, PlcSymbol, RecipeVersionId};
 use serde_json::json;
 use sqlx::{Column as _, Executor as _};
 use uuid::Uuid;
@@ -12,7 +12,7 @@ use uuid::Uuid;
 use super::fixtures::{WHOLE, begin_read, create_named, in_unit, tree_plant};
 use crate::contract::harness::Harness;
 use crate::contract::recipe_seed::{
-    describe, length, parameter, plant, range, seed, translation, version_id,
+    approve, describe, length, parameter, plant, range, seed, translation, version_id,
 };
 use crate::contract::seed::{U1_1, U1_1_2, U1_2, U1_10, U2, path, seed_type, tree_unit_id};
 use crate::support::{Role, TestDatabase};
@@ -330,8 +330,58 @@ async fn parameter_page_gives_the_translated_name_of_the_requested_language(h: &
     assert_eq!(translated_names(&none), [None, None]);
 }
 
+/// The symbols of the rows of a page, in the order of the rows.
+fn symbols(rows: &[ParameterRow]) -> Vec<Option<&str>> {
+    rows.iter()
+        .map(|row| row.plc_symbol.as_ref().map(PlcSymbol::as_str))
+        .collect()
+}
+
+async fn parameter_reads_give_the_stored_symbol_of_a_draft_and_of_an_approved_version(
+    h: &dyn Harness,
+) {
+    let plant = plant(h, 37, "M37").await;
+    let recipe = create_named(h, &plant, 37, "REF-37", "Recipe").await;
+    let version = recipe.versions()[0].id();
+    let mut with_symbol = parameter(&plant, 1, "A_SYM");
+    with_symbol.plc_symbol = Some(PlcSymbol::parse("Main.Zone1").unwrap());
+    let without = parameter(&plant, 2, "B_PLAIN");
+    seed(h, version, &with_symbol).await;
+    seed(h, version, &without).await;
+
+    let draft_page = page(h, version, None, WHOLE).await;
+    let mut tx = begin_read(h).await;
+    let draft_key = tx
+        .recipe_reads()
+        .parameter_by_key(version, with_symbol.key)
+        .await
+        .unwrap();
+    let draft_all = tx.recipes().version_parameters(version).await.unwrap();
+    drop(tx);
+    approve(h, version).await;
+    let approved_page = page(h, version, None, WHOLE).await;
+    let mut tx = begin_read(h).await;
+    let approved_key = tx
+        .recipe_reads()
+        .parameter_by_key(version, with_symbol.key)
+        .await
+        .unwrap();
+
+    assert_eq!(symbols(&draft_page), [Some("Main.Zone1"), None]);
+    assert_eq!(symbols(&approved_page), [Some("Main.Zone1"), None]);
+    assert_eq!(draft_key.unwrap().plc_symbol, with_symbol.plc_symbol);
+    assert_eq!(approved_key.unwrap().plc_symbol, with_symbol.plc_symbol);
+    assert_eq!(
+        draft_all
+            .iter()
+            .map(|stored| stored.plc_symbol.clone())
+            .collect::<Vec<_>>(),
+        [with_symbol.plc_symbol.clone(), None]
+    );
+}
+
 /// The output columns of the page statement. `ParameterRow` has no value field.
-const PAGE_COLUMNS: [&str; 9] = [
+const PAGE_COLUMNS: [&str; 10] = [
     "parameter_key",
     "unit_id",
     "path",
@@ -341,6 +391,7 @@ const PAGE_COLUMNS: [&str; 9] = [
     "ordinal",
     "plc_type_id",
     "s7_address",
+    "plc_symbol",
 ];
 
 /// `GetVersion` reads the page of a draft with no row limit (design D1 step 1). A column that
@@ -399,4 +450,9 @@ contract_case!(
     parameter_values_keep_the_64_bit_extremes,
     parameter_values_keep_the_64_bit_extremes_memory,
     parameter_values_keep_the_64_bit_extremes_postgres
+);
+contract_case!(
+    parameter_reads_give_the_stored_symbol_of_a_draft_and_of_an_approved_version,
+    parameter_reads_give_the_stored_symbol_of_a_draft_and_of_an_approved_version_memory,
+    parameter_reads_give_the_stored_symbol_of_a_draft_and_of_an_approved_version_postgres
 );

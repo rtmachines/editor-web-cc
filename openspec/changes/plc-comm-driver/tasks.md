@@ -220,7 +220,7 @@ Marks: `[opus]` is new normative text (Opus). `[sonnet]` is a Sonnet task. `[mec
 - [x] 5.3 (recipe-db) [sonnet] Add `plc_symbol` to the column lists of the copy `INSERT ... SELECT` in `version_writes.rs`.
   - Red test: `CreateVersion` of a version with a symbol gives a draft with the same symbol. The test fails before the column list changes.
   - Check: `cargo test -p recipe-db --all-features --locked version_writes`.
-- [ ] 5.4 (recipe-db) [sonnet] Read the symbol in `parameter_reads.rs` and `parameter_rows.rs`.
+- [x] 5.4 (recipe-db) [sonnet] Read the symbol in `parameter_reads.rs` and `parameter_rows.rs`.
   - Add `plc_symbol` to `PAGE_COLUMNS` in `crates/recipe-db/tests/storage/contract/recipe_reads/parameter_reads.rs`. The count goes from 9 to 10.
   - Red test: the parameter query of a draft and of an approved version gives the stored symbol.
   - Check: `cargo test -p recipe-db --all-features --locked parameter_reads`.

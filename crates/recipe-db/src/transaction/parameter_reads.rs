@@ -12,7 +12,8 @@ use recipe_app::error::StorageError;
 use recipe_app::ports::{ParameterRow, UnitCount};
 use recipe_domain::plant::{PlcTypeId, S7Address, UnitId, UnitPath};
 use recipe_domain::recipe::{
-    LangCode, Ordinal, ParameterKey, ParameterTag, RecipeVersionId, StoredParameter, StoredValue,
+    LangCode, Ordinal, ParameterKey, ParameterTag, PlcSymbol, RecipeVersionId, StoredParameter,
+    StoredValue,
 };
 use recipe_domain::text::Text;
 use serde_json::Value;
@@ -34,7 +35,7 @@ use crate::error::{corrupt, map_error};
 /// count parameters. A `NULL` for `$5` matches no row (design D2).
 pub(crate) const SELECT_PAGE: &str = "\
 SELECT p.parameter_key, p.unit_id, u.path, p.tag, p.name_en, t.name AS translated_name, \
-    p.ordinal, p.plc_type_id, p.s7_address \
+    p.ordinal, p.plc_type_id, p.s7_address, p.plc_symbol \
 FROM parameter p JOIN unit u ON u.id = p.unit_id \
 LEFT JOIN parameter_translation t ON t.parameter_id = p.id AND t.lang = $5 \
 WHERE p.recipe_version_id = $1 AND ($2::uuid IS NULL OR p.unit_id = $2) \
@@ -55,7 +56,7 @@ ORDER BY string_to_array(substr(u.path, 2), '.')::integer[]";
 
 const SELECT_PARAMETER: &str = "\
 SELECT id, parameter_key, unit_id, tag, name_en, description_en, plc_type_id, s7_address, \
-value, ordinal FROM parameter WHERE recipe_version_id = $1 AND parameter_key = $2";
+plc_symbol, value, ordinal FROM parameter WHERE recipe_version_id = $1 AND parameter_key = $2";
 
 const SELECT_LIMITS: &str = "\
 SELECT parameter_id, leaf_path, min_value, max_value, max_length FROM parameter_limit \
@@ -76,6 +77,7 @@ struct PageRecord {
     ordinal: i32,
     plc_type_id: Uuid,
     s7_address: Option<String>,
+    plc_symbol: Option<String>,
 }
 
 #[derive(sqlx::FromRow)]
@@ -121,8 +123,12 @@ fn table_row(record: PageRecord) -> Result<ParameterRow, StorageError> {
             .map(S7Address::parse)
             .transpose()
             .map_err(|error| corrupt("parameter", error))?,
-        // Task 5.x reads the column `plc_symbol`.
-        plc_symbol: None,
+        plc_symbol: record
+            .plc_symbol
+            .as_deref()
+            .map(PlcSymbol::parse)
+            .transpose()
+            .map_err(|error| corrupt("parameter", error))?,
     })
 }
 
