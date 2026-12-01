@@ -6,7 +6,8 @@ use recipe_app::error::{LockFailure, StorageError};
 use recipe_db::settings::{Connection, MigrateSettings, Password};
 use recipe_db::{migrate, migrate_from_directory};
 use recipe_domain::error_codes::ErrorCode;
-use sqlx::PgConnection;
+use sqlx::migrate::Migrate as _;
+use sqlx::{Connection as _, PgConnection};
 
 use crate::support::{Role, TempMigrations, TestDatabase, connect, server};
 
@@ -351,11 +352,12 @@ async fn migrate_builds_a_valid_symbol_index_on_an_empty_database() {
     assert!(is_recorded(&mut conn, SYMBOL_VERSION).await);
 }
 
+/// Leave an INVALID symbol index and return the session that caused it.
+///
 /// A transaction that holds a write lock on `parameter` keeps `CREATE INDEX CONCURRENTLY` in its
-/// wait phase. The lock timeout then ends the build and leaves an INVALID index.
-#[tokio::test]
-async fn migrate_repairs_an_invalid_symbol_index_after_a_lock_timeout() {
-    let database = TestDatabase::create().await;
+/// wait phase. The lock timeout then ends the build and leaves an INVALID index. The returned
+/// session still holds its lock. The caller commits it, or lets it keep blocking.
+async fn leave_invalid_symbol_index(database: &TestDatabase) -> PgConnection {
     let mut conn = database.connect(Role::Migrator).await;
     forget_symbol_migration(&mut conn).await;
     let mut writer = database.connect(Role::Migrator).await;
@@ -364,14 +366,76 @@ async fn migrate_repairs_an_invalid_symbol_index_after_a_lock_timeout() {
         .execute(&mut writer)
         .await
         .unwrap();
+
+    let error = migrate(&database.target(Role::Migrator), &settings(200, 0, 50))
+        .await
+        .unwrap_err();
+
+    assert_eq!(error.code(), ErrorCode::DB_001);
+    assert_eq!(symbol_index_validity(&mut conn).await, Some(false));
+    writer
+}
+
+#[tokio::test]
+async fn migrate_repairs_an_invalid_symbol_index_after_a_lock_timeout() {
+    let database = TestDatabase::create().await;
+    let mut conn = database.connect(Role::Migrator).await;
+    let mut writer = leave_invalid_symbol_index(&database).await;
+    let target = database.target(Role::Migrator);
+
+    sqlx::query("COMMIT").execute(&mut writer).await.unwrap();
+    migrate(&target, &settings(200, 0, 50)).await.unwrap();
+
+    assert_eq!(symbol_index_validity(&mut conn).await, Some(true));
+    assert!(is_recorded(&mut conn, SYMBOL_VERSION).await);
+}
+
+/// The repair step holds the advisory lock of `sqlx` (ADR-0233 (c), (i)). Another migrator that
+/// holds the lock may run a build, so the step must wait and must not drop the index.
+#[tokio::test]
+async fn migrate_does_not_drop_a_leftover_index_while_another_session_holds_the_migrator_lock() {
+    let database = TestDatabase::create().await;
+    let mut conn = database.connect(Role::Migrator).await;
+    let mut writer = leave_invalid_symbol_index(&database).await;
+    sqlx::query("COMMIT").execute(&mut writer).await.unwrap();
+    let oid_before = symbol_index_oid(&mut conn).await;
+    let mut other_migrator = database.connect(Role::Migrator).await;
+    other_migrator.lock().await.unwrap();
     let target = database.target(Role::Migrator);
 
     let error = migrate(&target, &settings(200, 0, 50)).await.unwrap_err();
 
     assert_eq!(error.code(), ErrorCode::DB_001);
     assert_eq!(symbol_index_validity(&mut conn).await, Some(false));
-    sqlx::query("COMMIT").execute(&mut writer).await.unwrap();
+    assert_eq!(symbol_index_oid(&mut conn).await, oid_before);
+    other_migrator.close().await.unwrap();
     migrate(&target, &settings(200, 0, 50)).await.unwrap();
+    assert_eq!(symbol_index_validity(&mut conn).await, Some(true));
+    assert!(is_recorded(&mut conn, SYMBOL_VERSION).await);
+}
+
+/// A `55P03` of `DROP INDEX CONCURRENTLY` gets the retry of the loop (ADR-0233 (k)). The writer
+/// blocks the drop of the INVALID index during the first attempts and commits later.
+#[tokio::test]
+async fn migrate_retries_when_the_drop_of_a_leftover_index_waits_for_a_lock() {
+    const LOCK_TIMEOUT_MS: u64 = 300;
+    const RELEASE_AFTER: Duration = Duration::from_millis(1_200);
+    let database = TestDatabase::create().await;
+    let mut conn = database.connect(Role::Migrator).await;
+    let mut writer = leave_invalid_symbol_index(&database).await;
+    let target = database.target(Role::Migrator);
+    let release = tokio::spawn(async move {
+        tokio::time::sleep(RELEASE_AFTER).await;
+        sqlx::query("COMMIT").execute(&mut writer).await.unwrap();
+    });
+    let started = Instant::now();
+
+    migrate(&target, &settings(LOCK_TIMEOUT_MS, 20, 100))
+        .await
+        .unwrap();
+
+    release.await.unwrap();
+    assert!(started.elapsed() >= Duration::from_millis(LOCK_TIMEOUT_MS));
     assert_eq!(symbol_index_validity(&mut conn).await, Some(true));
     assert!(is_recorded(&mut conn, SYMBOL_VERSION).await);
 }
