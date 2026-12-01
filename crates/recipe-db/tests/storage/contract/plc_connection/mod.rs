@@ -5,6 +5,7 @@
 
 mod fixtures;
 mod postgres_locks;
+mod postgres_modes;
 mod postgres_sync;
 
 use recipe_app::error::{

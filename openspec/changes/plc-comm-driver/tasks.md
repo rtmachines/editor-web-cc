@@ -207,7 +207,7 @@ Marks: `[opus]` is new normative text (Opus). `[sonnet]` is a Sonnet task. `[mec
 
 ## 5. Storage adapters
 
-- [ ] 5.1 (recipe-db) [sonnet] Map the new shapes in `transaction/plc_connection.rs`. `S7Comm` writes `comm_mode` null. A row with a mode on S7 reads as `Endpoint`.
+- [x] 5.1 (recipe-db) [sonnet] Map the new shapes in `transaction/plc_connection.rs`. `S7Comm` writes `comm_mode` null. A row with a mode on S7 reads as `Endpoint`.
   - The statements that read `password_sealed` select it by the mode, not by `plc_platform IN ('CodesysIec', 'TwinCat3')`.
   - Red test: a round trip of an `S7_1500` record with `OpcUa`, of an `S7Comm` record, and of a `RestApi` record. Each reads back with the same fields.
   - The test also reads the sealed password of the `OpcUa` record of `S7_1500`, and it keeps `db_number` equal to the machine.
