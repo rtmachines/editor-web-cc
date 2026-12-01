@@ -2,11 +2,13 @@
 
 use recipe_domain::error_codes::ErrorCode;
 use recipe_domain::plant::PlcPlatform;
-use recipe_domain::recipe::{ParameterTag, PlcSymbol, StoredParameter};
+use recipe_domain::recipe::{ParameterTag, PlcSymbol, RecipeError, StoredParameter};
 use serde_json::{Value, json};
 
 use super::UpdateParameterDefinitionInput;
 use super::requests::{run, speed_request};
+use crate::error::AppError;
+use crate::memory::Fault;
 use crate::memory::fixtures::{Fixture, parameter_on, pkey, text, uid, vid};
 use crate::recipe::test_support::{
     DRAFT_VERSION, DraftSnapshot, s7_draft, seed_speed_draft, stored_parameters,
@@ -86,6 +88,28 @@ async fn a_symbol_of_another_parameter_in_another_case_gives_rcp_059_and_keeps_t
     assert_eq!(error.code(), ErrorCode::RCP_059);
     before.assert_unchanged(&fixture);
     assert_eq!(symbol_of(&fixture, 2), None);
+}
+
+#[tokio::test]
+async fn the_symbol_index_of_the_store_gives_rcp_059_with_the_symbol_and_keeps_the_row() {
+    let fixture = draft_with_two();
+    fixture
+        .store
+        .fail_parameter_write(Fault::DuplicatePlcSymbol);
+    let before = DraftSnapshot::capture(&fixture);
+    let error = run(&fixture, with_symbol(Some("MAIN.Speed2")))
+        .await
+        .unwrap_err();
+    assert!(
+        matches!(
+            &error,
+            AppError::Recipe(RecipeError::DuplicatePlcSymbol { symbol, number: 1 })
+                if symbol == "MAIN.Speed2"
+        ),
+        "{error:?}"
+    );
+    assert_eq!(error.code(), ErrorCode::RCP_059);
+    before.assert_unchanged(&fixture);
 }
 
 #[tokio::test]

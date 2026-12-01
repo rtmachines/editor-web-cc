@@ -9,7 +9,7 @@ use recipe_domain::recipe::{
 use recipe_domain::text::{LongText, Text};
 
 use super::definition_steps::{
-    lock_live_unit, map_tag_error, require_iec_struct, require_s7_nesting, resolve_type,
+    lock_live_unit, map_definition_error, require_iec_struct, require_s7_nesting, resolve_type,
 };
 use super::draft_session::{DraftOutput, DraftTarget, MachineLock, OpenDraft, TouchedDraft};
 use super::queries::value_text;
@@ -100,7 +100,8 @@ impl AddParameter {
     /// Returns `AppError::ConcurrentEdit` (`E-WEB-001`) when the row version is stale.
     /// Returns `PlantError::UnitNotFound` (`E-PLT-020`) or `UnitArchived` (`E-PLT-009`) for the unit.
     /// Returns `PlantError::DerivedTypeInvalid` (`E-PLT-013`) or `TypeTooLarge` (`E-PLT-018`) for the type.
-    /// Returns `RecipeError::DuplicateTag` (`E-RCP-014`) and the other domain errors of the draft.
+    /// Returns `RecipeError::DuplicateTag` (`E-RCP-014`), `RecipeError::DuplicatePlcSymbol`
+    /// (`E-RCP-059`), and the other domain errors of the draft.
     /// Returns `AppError::Storage` or `AppError::AuditWriteFailed` when the database fails.
     #[tracing::instrument(name = "use_case", skip_all, fields(operation = %Self::OPERATION))]
     pub async fn execute(
@@ -200,11 +201,12 @@ async fn insert_parameter(
     number: u32,
 ) -> Result<RowImage, AppError> {
     let version = open.draft.version();
+    let parameter = open.draft.parameter(key)?;
     open.tx
         .drafts()
-        .insert_parameter(version, open.draft.parameter(key)?)
+        .insert_parameter(version, parameter)
         .await
-        .map_err(|error| map_tag_error(error, tag, number))
+        .map_err(|error| map_definition_error(error, (tag, parameter.plc_symbol()), number))
 }
 
 #[cfg(test)]

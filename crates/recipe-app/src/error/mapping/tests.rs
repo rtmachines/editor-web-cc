@@ -129,6 +129,10 @@ fn constraint_names_match_the_documents() {
         (UNIT_PATH_UNIQUE, "unit_path_unique"),
         (APP_USER_LOGIN_UNIQUE, "app_user_login_unique"),
         (PARAMETER_TAG_UNIQUE, "parameter_tag_unique"),
+        (
+            PARAMETER_PLC_SYMBOL_CI_UNIQUE,
+            "parameter_plc_symbol_ci_unique",
+        ),
         (PLC_TYPE_NAMED_UNIQUE, "plc_type_named_unique"),
         (PLC_TYPE_MEMBER_NAME_UNIQUE, "plc_type_member_name_unique"),
         (

@@ -4,13 +4,15 @@ use recipe_domain::error_codes::ErrorCode;
 use recipe_domain::plant::{
     CommMode, PlcAddress, PlcConnection, PlcHost, PlcPlatform, S7Address, TcpPort,
 };
-use recipe_domain::recipe::{ParameterTag, PlcSymbol, StoredParameter};
+use recipe_domain::recipe::{ParameterTag, PlcSymbol, RecipeError, StoredParameter};
 use serde_json::{Value, json};
 
 use super::{
     AddParameterInput, assert_nothing_added, assert_nothing_written, empty_draft, found, input,
     int_input, run,
 };
+use crate::error::AppError;
+use crate::memory::Fault;
 use crate::memory::fixtures::{Fixture, mid, parameter_on, uid, vid};
 use crate::recipe::test_support::{DRAFT_VERSION, stored_parameters};
 
@@ -133,6 +135,26 @@ async fn a_symbol_that_differs_only_in_case_gives_rcp_059_and_adds_nothing() {
     let error = run(&fixture, request).await.unwrap_err();
     assert_eq!(error.code(), ErrorCode::RCP_059);
     assert_nothing_added(&fixture);
+}
+
+#[tokio::test]
+async fn the_symbol_index_of_the_store_gives_rcp_059_with_the_symbol_and_adds_nothing() {
+    let fixture = empty_draft(PlcPlatform::TwinCat3);
+    fixture
+        .store
+        .fail_parameter_write(Fault::DuplicatePlcSymbol);
+    let error = run(&fixture, with_symbol("MAIN.Speed")).await.unwrap_err();
+    assert!(
+        matches!(
+            &error,
+            AppError::Recipe(RecipeError::DuplicatePlcSymbol { symbol, number: 1 })
+                if symbol == "MAIN.Speed"
+        ),
+        "{error:?}"
+    );
+    assert_eq!(error.code(), ErrorCode::RCP_059);
+    assert_nothing_written(&fixture);
+    assert!(stored_parameters(&fixture).is_empty());
 }
 
 #[tokio::test]

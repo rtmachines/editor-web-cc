@@ -25,6 +25,7 @@ pub(super) struct Faults {
     pub(super) insert_unit: Option<Fault>,
     pub(super) insert_struct: Option<Fault>,
     pub(super) insert_version: Option<Fault>,
+    pub(super) parameter_write: Option<Fault>,
     /// The fault of `fail_begin_after_commit` and the number of committed audit entries when
     /// the method armed it.
     pub(super) begin_after_commit: Option<(Fault, usize)>,
@@ -357,6 +358,14 @@ impl MemoryStore {
     /// second line of the database (`recipe_version_one_live_draft`).
     pub fn fail_insert_version(&self, fault: Fault) {
         self.shared.lock().faults.insert_version = Some(fault);
+    }
+
+    /// Make every later `insert_parameter` and `update_definition` fail with `fault`.
+    ///
+    /// The domain check of the command runs first and passes, so the failure models the
+    /// second line of the database (`parameter_tag_unique`, `parameter_plc_symbol_ci_unique`).
+    pub fn fail_parameter_write(&self, fault: Fault) {
+        self.shared.lock().faults.parameter_write = Some(fault);
     }
 
     /// Run `hook` once, just before the next `read_draft` of any transaction.

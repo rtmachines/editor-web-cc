@@ -22,7 +22,7 @@ use crate::memory::fixtures::{
 use crate::memory::{DERIVED_TYPE_LOCK_TABLE, JournalEntry, LockMode, WriteKind, seed_type_id};
 use crate::ports::Isolation;
 use crate::recipe::DraftOutput;
-use crate::recipe::definition_steps::map_tag_error;
+use crate::recipe::definition_steps::map_definition_error;
 use crate::recipe::test_support::{
     DRAFT_VERSION, DraftSnapshot, bounds, seed_speed_draft, seed_zone_on_int_struct, speed_key,
     stored_parameters, twincat_draft, zone_key,
@@ -294,11 +294,11 @@ async fn a_new_sized_string_gives_a_derived_type_entry_before_the_definition_ent
 #[test]
 fn the_constraint_parameter_tag_unique_maps_to_rcp_014() {
     let tag = ParameterTag::parse("FEED").unwrap();
-    let error = map_tag_error(
+    let error = map_definition_error(
         StorageError::Duplicate {
             constraint: PARAMETER_TAG_UNIQUE.to_owned(),
         },
-        &tag,
+        (&tag, None),
         3,
     );
     assert_eq!(error.code(), ErrorCode::RCP_014);
@@ -307,11 +307,11 @@ fn the_constraint_parameter_tag_unique_maps_to_rcp_014() {
 #[test]
 fn another_constraint_stays_a_storage_error() {
     let tag = ParameterTag::parse("FEED").unwrap();
-    let error = map_tag_error(
+    let error = map_definition_error(
         StorageError::Duplicate {
             constraint: "other_unique".to_owned(),
         },
-        &tag,
+        (&tag, None),
         3,
     );
     assert_eq!(error.code(), ErrorCode::DB_006);

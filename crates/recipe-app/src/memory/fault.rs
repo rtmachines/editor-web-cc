@@ -1,9 +1,9 @@
 //! Failure that a test injects into an in-memory adapter.
 
 use crate::error::{
-    LockFailure, PLC_TYPE_MEMBER_NAME_CI_UNIQUE, PLC_TYPE_MEMBER_NAME_UNIQUE,
-    PLC_TYPE_NAMED_UNIQUE, PLC_TYPE_STRUCT_NAME_CI_UNIQUE, RECIPE_VERSION_ONE_LIVE_DRAFT,
-    StorageError, UNIT_PARENT_EXISTS, UNIT_PATH_UNIQUE,
+    LockFailure, PARAMETER_PLC_SYMBOL_CI_UNIQUE, PLC_TYPE_MEMBER_NAME_CI_UNIQUE,
+    PLC_TYPE_MEMBER_NAME_UNIQUE, PLC_TYPE_NAMED_UNIQUE, PLC_TYPE_STRUCT_NAME_CI_UNIQUE,
+    RECIPE_VERSION_ONE_LIVE_DRAFT, StorageError, UNIT_PARENT_EXISTS, UNIT_PATH_UNIQUE,
 };
 
 /// A storage failure that an in-memory adapter returns on demand.
@@ -40,6 +40,8 @@ pub enum Fault {
     DuplicateTypeNameAnyCase,
     /// The failure `StorageError::Duplicate` with the constraint `plc_type_member_name_ci_unique`.
     DuplicateMemberNameAnyCase,
+    /// The failure `StorageError::Duplicate` with the constraint `parameter_plc_symbol_ci_unique`.
+    DuplicatePlcSymbol,
     /// The failure `StorageError::MissingReference` with a constraint that no command knows.
     UnknownMissingReference,
 }
@@ -96,6 +98,9 @@ impl From<Fault> for StorageError {
             },
             Fault::DuplicateMemberNameAnyCase => Self::Duplicate {
                 constraint: PLC_TYPE_MEMBER_NAME_CI_UNIQUE.to_owned(),
+            },
+            Fault::DuplicatePlcSymbol => Self::Duplicate {
+                constraint: PARAMETER_PLC_SYMBOL_CI_UNIQUE.to_owned(),
             },
             Fault::UnknownMissingReference => Self::MissingReference {
                 constraint: UNKNOWN_CONSTRAINT.to_owned(),

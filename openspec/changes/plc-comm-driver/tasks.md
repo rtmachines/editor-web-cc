@@ -213,7 +213,7 @@ Marks: `[opus]` is new normative text (Opus). `[sonnet]` is a Sonnet task. `[mec
   - The test also reads the sealed password of the `OpcUa` record of `S7_1500`, and it keeps `db_number` equal to the machine.
   - Change the comment at the top of `transaction/plc_connection.rs`. It says that only an IEC row reads `password_sealed`. The new text names the rule on the mode.
   - Check: `cargo test -p recipe-db --all-features --locked plc_connection`.
-- [ ] 5.2 (recipe-db) [sonnet] Write the symbol in `draft_writes.rs` for `AddParameter` and `UpdateParameterDefinition`. Map the unique violation of the index to `DuplicatePlcSymbol` as the second line.
+- [x] 5.2 (recipe-db) [sonnet] Write the symbol in `draft_writes.rs` for `AddParameter` and `UpdateParameterDefinition`. Map the unique violation of the index to `DuplicatePlcSymbol` as the second line.
   - Red test: a concurrent insert of a duplicate symbol past the domain check gives `E-RCP-059` and no partial write.
   - The image `to_jsonb(p)` now holds `"plc_symbol": null` for a parameter without a symbol. Update the image fixtures of the audit tests of `recipe-db`.
   - Check: `cargo test -p recipe-db --all-features --locked draft_writes`.
