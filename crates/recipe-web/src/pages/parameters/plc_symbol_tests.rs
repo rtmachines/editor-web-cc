@@ -167,3 +167,55 @@ async fn plc_symbol_duplicate_in_the_edit_form_gives_e_rcp_059_under_the_field()
     );
     assert_eq!(world.fixture.snapshot(), before);
 }
+
+/// Post `text` as `plc_symbol` to the add form and expect `422 E-WEB-008` under the field.
+async fn assert_added_symbol_is_refused(text: &str) {
+    let world = recipe_world();
+    let before = world.fixture.snapshot();
+    let pairs = changed(&INT_FIELDS, &[("plc_symbol", Some(text))]);
+    let reply = post_htmx(&world, ADD, &pairs).await;
+    assert_panel_error(&reply, StatusCode::UNPROCESSABLE_ENTITY, "E-WEB-008");
+    assert!(
+        reply.body.contains("id=\"plc_symbol-error\""),
+        "{}",
+        reply.body
+    );
+    assert!(
+        reply.body.contains(&format!("value=\"{text}\"")),
+        "{}",
+        reply.body
+    );
+    assert_eq!(world.fixture.snapshot(), before);
+}
+
+#[tokio::test]
+async fn plc_symbol_with_a_leading_space_gives_e_web_008() {
+    assert_added_symbol_is_refused(" MAIN.Speed").await;
+}
+
+#[tokio::test]
+async fn plc_symbol_with_a_trailing_space_gives_e_web_008() {
+    assert_added_symbol_is_refused("MAIN.Speed ").await;
+}
+
+#[tokio::test]
+async fn plc_symbol_of_only_spaces_gives_e_web_008_and_keeps_the_stored_symbol() {
+    let world = recipe_world();
+    let speed = changed(&SPEED_FIELDS, &[("plc_symbol", Some("MAIN.Speed"))]);
+    let saved = post_htmx(&world, &parameter_path(SPEED_KEY, "/definition"), &speed).await;
+    assert_eq!(saved.status, StatusCode::OK, "{}", saved.body);
+    let before = world.fixture.snapshot();
+    let blank = changed(
+        &SPEED_FIELDS,
+        &[("plc_symbol", Some("   ")), ("row_version", Some("2"))],
+    );
+    let reply = post_htmx(&world, &parameter_path(SPEED_KEY, "/definition"), &blank).await;
+    assert_panel_error(&reply, StatusCode::UNPROCESSABLE_ENTITY, "E-WEB-008");
+    assert!(
+        reply.body.contains("id=\"plc_symbol-error\""),
+        "{}",
+        reply.body
+    );
+    assert!(reply.body.contains("value=\"   \""), "{}", reply.body);
+    assert_eq!(world.fixture.snapshot(), before);
+}

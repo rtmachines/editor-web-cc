@@ -155,7 +155,7 @@ pub(crate) fn check(sent: &SentFields) -> Checked {
         FieldReason::S7Address,
     );
     let symbol = lines.field(
-        plc_symbol(trimmed(sent, "plc_symbol")),
+        plc_symbol(sent.text("plc_symbol").unwrap_or_default()),
         "plc_symbol",
         FieldReason::PlcSymbol,
     );
