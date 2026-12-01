@@ -1,6 +1,6 @@
 # ADR-0230: Communication modes of a PLC connection
 
-Status: Proposed. Amends ADR-0154 (c), (e), (ea) (the modes and the fields of each platform). Amends ADR-0156 (k) (a second S7 form of `plc_connection_shape` before the contract step). Amends ADR-0041 (e) (the answer of `E-PLT-055` clears the field `address`). Amends ADR-0229 (g) to (j) (its three counts apply only to a rollback to 0.8.0)
+Status: Proposed. Amends ADR-0154 (c), (e), (ea) (the modes and the fields of each platform). Amends ADR-0156 (k) (a second S7 form of `plc_connection_shape` before the contract step). Amends ADR-0041 (e) (the answer of a refused `RestApi` form clears the field `address`). Amends ADR-0229 (g) to (j) (its three counts apply only to a rollback to 0.8.0)
 Date: 2026-11-30
 Deciders: project owner
 
@@ -30,7 +30,7 @@ The owner decided these points of the modes on 2026-11-30:
 - All three S7 platforms permit `S7Comm` and `OpcUa`. The plan proposed `S7Comm` only on `S7_300`, because no source file of the project covers OPC UA on that controller. The owner changed this default.
 - A rollback to 0.9.0 uses only the two counts of this change. The three counts of ADR-0229 apply only to a rollback to 0.8.0.
 - The address of `RestApi` holds only a scheme, a host, an optional port, and a path. `E-PLT-055` does not hold the address text.
-- On `E-PLT-055`, the answer clears the field `address`, as it clears the password field. This is an exception to ADR-0041.
+- If the mode of the sent form is `RestApi` and the server refuses the form, the answer clears the field `address`. This is the same clearing as for the password field. The rule covers `E-PLT-055`, a parse failure of the address, and an `E-WEB-008` of any other field. The address can hold userinfo, which is a secret, so the answer never shows it again. This is an exception to ADR-0041.
 - The strict grammar of the `RestApi` address stays. The owner saw this call and kept it.
 
 ADR-0231 records the PLC symbol of a parameter. ADR-0232 records the connection document v2 and its route. ADR-0233 records the migrator step for a concurrent index.
@@ -105,8 +105,9 @@ The project uses **Option A**.
   - One table of cases runs against the domain, the in-memory store, and the check. Each case gets the same answer in the three places.
   - The grammar is narrower than RFC 3986. The owner saw this call and kept it. A later ADR can widen the check.
 - (j) Error code. An address of `RestApi` outside the grammar gives `422 E-PLT-055`, `PlantError::AddressNotHttpUrl { code }`. The variant and its message hold the machine code and no address text.
-- (k) Exception to ADR-0041 (e). The answer of `E-PLT-055` clears the field `address`, as it clears the password field. The sent address does not come back in the HTML of the answer.
-  - The other fields keep their sent values. The error line stands under the field `address` as ADR-0041 requires.
+- (k) Exception to ADR-0041 (e). If the mode of the sent form is `RestApi` and the server refuses the form, the answer clears the field `address`. The clearing matches the password field. The sent address does not come back in the HTML of the answer.
+  - The rule covers `E-PLT-055`, a parse failure of the address, and an `E-WEB-008` of any other field.
+  - The other fields keep their sent values. Each error line stands under its own field, as ADR-0041 requires.
 - (l) Count `driver_records`. Release 0.9.0 cannot read an S7 row with a mode or a row with `RestApi`. Such a row gives `E-DB-008` on the machine page and on the connection route.
   - The count `driver_records` is the number of S7 rows with a mode plus the number of rows with `RestApi`. ADR-0231 adds the count `symbol_parameters`.
   - The previous image runs on the new schema only when both counts are 0. When a count is not 0, the operator rolls forward or restores the `_premigrate` set (ADR-0229 (j), ADR-0202 (q4)).
