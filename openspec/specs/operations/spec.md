@@ -3246,8 +3246,8 @@ The migrations of this change SHALL change no existing row and SHALL rewrite no 
 - **WHEN** the CI job runs `deploy/ci/migration_rewrite.py`
 - **THEN** the check passes
 
-### Requirement: Repair step of the symbol index
-Before each attempt, the migrator SHALL run a repair step under the advisory lock of `sqlx`. The migrations of the attempt SHALL run under the same lock. The repair step SHALL drop the index `parameter_plc_symbol_ci_unique` when the index is INVALID. The repair step SHALL also drop that index when it is VALID and `_sqlx_migrations` has no row of its version with `success` true. The migration of the index then builds it again (R31, A56, ADR-0233).
+### Requirement: Drop step of the symbol index
+Before each attempt, the migrator SHALL run a drop step under the advisory lock of `sqlx`. The migrations of the attempt SHALL run under the same lock. The drop step SHALL drop the index `parameter_plc_symbol_ci_unique` when the index is INVALID. The drop step SHALL also drop that index when it is VALID and `_sqlx_migrations` has no row of its version with `success` true. The migration of the index then builds it again (R31, A56, ADR-0233).
 
 #### Scenario: Retry after a lock timeout of the index build
 - **GIVEN** an attempt of the migrator that failed in the build of the index, for example on `55P03`
@@ -3260,6 +3260,6 @@ Before each attempt, the migrator SHALL run a repair step under the advisory loc
 - **GIVEN** an attempt of the migrator that stopped after the build of the index and before the insert into `_sqlx_migrations`
 - **AND** the VALID index `parameter_plc_symbol_ci_unique` with no row of its version in `_sqlx_migrations`
 - **WHEN** the migrator runs again
-- **THEN** the repair step drops the index, and the migration builds it again
+- **THEN** the drop step drops the index, and the migration builds it again
 - **AND** the migration records the file of the index
 - **AND** `pg_index.indisvalid` of `parameter_plc_symbol_ci_unique` is true
