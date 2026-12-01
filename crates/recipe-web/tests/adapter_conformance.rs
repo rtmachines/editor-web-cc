@@ -41,10 +41,11 @@ const API_PATH: &str = concat!(
 );
 
 /// A case: the fixture directory and the first cell of its row in `api.md` section 10.9.
-const CASES: [(&str, &str); 3] = [
+const CASES: [(&str, &str); 4] = [
     ("skipped-leaf", "Skipped leaf"),
     ("changed-body", "Changed body"),
     ("not-loadable", "Not loadable"),
+    ("symbol-present", "Symbol in the hashed body"),
 ];
 
 /// The fields of the document that the hash covers (`api.md` section 6.1).
@@ -394,17 +395,8 @@ fn adapter_conformance_another_failure_than_the_expected_one_fails() {
     }
 }
 
-/// The directory of the fixture of a version with a PLC symbol (ADR-0231). It is not in `CASES`,
-/// because `api.md` section 10.9 has no row for it.
+/// The directory of the fixture of a version with a PLC symbol (ADR-0231). It is in `CASES`.
 const SYMBOL_CASE: &str = "symbol-present";
-
-#[test]
-fn adapter_conformance_symbol_document_passes_the_export_schema() {
-    let schema = compile(EXPORT_SCHEMA);
-    let fx = fixture(SYMBOL_CASE);
-    let faults = schema_faults(&schema, &fx.document);
-    assert!(faults.is_empty(), "{faults:?}");
-}
 
 #[test]
 fn adapter_conformance_symbol_is_in_the_hashed_body() {
@@ -420,11 +412,4 @@ fn adapter_conformance_symbol_is_in_the_hashed_body() {
         .unwrap()
         .remove("plc_symbol");
     assert_ne!(rebuilt_hash(&without), stored_hash(&fx.document));
-}
-
-#[test]
-fn adapter_conformance_symbol_expected_result_conforms() {
-    let fx = fixture(SYMBOL_CASE);
-    let faults = failures(&fx, &fx.expected);
-    assert!(faults.is_empty(), "{faults:?}");
 }
