@@ -26,6 +26,7 @@ use crate::support::{CHECK_VIOLATION, Role, TestDatabase, UNIQUE_VIOLATION, asse
 mod fields;
 mod keys;
 mod modes;
+mod rest_api;
 
 /// The constraints of `plc_connection` that the tests of the table violate.
 pub const COVERED: &[&str] = &[
@@ -45,6 +46,7 @@ pub const COVERED: &[&str] = &[
     "plc_connection_login_length",
     "plc_connection_text_no_control",
     "plc_connection_ams_net_id",
+    "plc_connection_rest_address",
     "plc_connection_row_version_positive",
 ];
 
@@ -52,6 +54,10 @@ const S7_300: &str = "S7_300";
 const S7_1200: &str = "S7_1200";
 const S7_1500: &str = "S7_1500";
 const CODESYS: &str = "CodesysIec";
+/// The address of a valid `RestApi` record. Its grammar is in ADR-0230 (i).
+const REST_ADDRESS: &str = "https://10.0.0.8/api";
+/// The address of a valid `OpcUa` record on an S7 platform.
+const S7_OPC_UA_ADDRESS: &str = "opc.tcp://10.0.0.9:4840";
 /// Longest label of a host name (RFC 1123).
 const LABEL_LENGTH: usize = 63;
 /// The login of a valid IEC record that has credentials.
@@ -116,11 +122,33 @@ impl Case {
     /// An IEC record of `mode`. It has the login and the password pair if the mode needs it.
     fn iec(platform: &'static str, mode: &str) -> Self {
         let has_pair = matches!(mode, "OpcUa" | "CodesysV3");
+        let address = if mode == "RestApi" {
+            REST_ADDRESS
+        } else {
+            "5.12.34.56.1.1"
+        };
         Self {
             platform,
             host: "plc-line1.plant.local".to_owned(),
             port: Some(4840),
-            address: Some("5.12.34.56.1.1".to_owned()),
+            address: Some(address.to_owned()),
+            mode: Some(mode.to_owned()),
+            login: has_pair.then(|| LOGIN.to_owned()),
+            password: has_pair.then(|| PASSWORD.to_owned()),
+            ..Self::default()
+        }
+    }
+
+    /// An `S7` record of `mode`. It has no rack and no slot. It has the login and the password
+    /// pair if the mode needs it.
+    fn s7_endpoint(platform: &'static str, mode: &str) -> Self {
+        let has_pair = matches!(mode, "OpcUa" | "CodesysV3");
+        Self {
+            platform,
+            host: "192.168.1.20".to_owned(),
+            db_number: Some(10),
+            port: Some(4840),
+            address: Some(S7_OPC_UA_ADDRESS.to_owned()),
             mode: Some(mode.to_owned()),
             login: has_pair.then(|| LOGIN.to_owned()),
             password: has_pair.then(|| PASSWORD.to_owned()),

@@ -1122,7 +1122,7 @@ The oldest `created_at` of the table is the first start of the installation. The
 
 ### 3.18 `plc_connection`
 
-The PLC connection record of a machine (ADR-0154). An external adapter reads it through the transfer route of `api.md` 2.7. The block belongs to `0012_plc_connection.sql`, not to `0001_schema.sql` (section 8).
+The PLC connection record of a machine (ADR-0154). An external adapter reads it through the transfer route of `api.md` 2.7. The block belongs to `0012_plc_connection.sql`, not to `0001_schema.sql` (section 8). Migration `0021_plc_comm_driver.sql` changes the three checks `plc_connection_shape`, `plc_connection_credentials`, and `plc_connection_mode_value` and adds `plc_connection_rest_address` (ADR-0230). All four are `NOT VALID` there. The block below shows the state after `0021`. `0012` holds the old text of the three changed checks.
 
 ```sql
 CREATE TABLE plc_connection (
@@ -1131,12 +1131,12 @@ CREATE TABLE plc_connection (
     -- Copy of machine.plc_platform. Kept correct by the composite FK.
     plc_platform     TEXT NOT NULL,
     host             TEXT NOT NULL,
-    -- S7 columns. NULL on CodesysIec and TwinCat3.
+    -- S7 columns. NULL on CodesysIec and TwinCat3. NULL on an S7 row in the mode OpcUa.
     rack             SMALLINT,
     slot             SMALLINT,
     -- Default data block for a parameter without s7_address (ADR-0154 (d)).
     db_number        INTEGER,
-    -- IEC columns. NULL on S7_300, S7_1200, and S7_1500.
+    -- Endpoint columns. NULL on an S7 row in the mode S7Comm. S7Comm is stored as NULL (ADR-0230 (c)).
     port             INTEGER,
     address          TEXT,
     comm_mode        TEXT,
@@ -1151,22 +1151,27 @@ CREATE TABLE plc_connection (
     CONSTRAINT plc_connection_machine_unique UNIQUE (machine_id),
     CONSTRAINT plc_connection_machine_platform
         FOREIGN KEY (machine_id, plc_platform) REFERENCES machine (id, plc_platform),
-    -- An S7 row has the S7 columns and no IEC column. An IEC row has the reverse.
+    -- An S7 row in S7Comm has the rack and the slot and no endpoint column. An S7 row in OpcUa has
+    -- the endpoint columns and no rack and no slot. Both S7 forms keep db_number (ADR-0230 (g)).
+    -- An IEC row has the endpoint columns and no S7 column.
     CONSTRAINT plc_connection_shape CHECK (
         (plc_platform IN ('S7_300', 'S7_1200', 'S7_1500')
             AND rack IS NOT NULL AND slot IS NOT NULL AND db_number IS NOT NULL
             AND port IS NULL AND address IS NULL AND comm_mode IS NULL)
+        OR (plc_platform IN ('S7_300', 'S7_1200', 'S7_1500')
+            AND comm_mode IS NOT NULL AND port IS NOT NULL AND address IS NOT NULL
+            AND db_number IS NOT NULL AND rack IS NULL AND slot IS NULL)
         OR (plc_platform IN ('CodesysIec', 'TwinCat3')
             AND port IS NOT NULL AND address IS NOT NULL AND comm_mode IS NOT NULL
             AND rack IS NULL AND slot IS NULL AND db_number IS NULL)
     ),
     -- Login and ciphertext come as a pair. The mode decides the pair (ADR-0154 (ea)).
-    -- OpcUa and CodesysV3 need it. Ads permits it. ModbusTcp and an S7 row refuse it.
+    -- OpcUa and CodesysV3 need it. Ads and RestApi permit it. ModbusTcp and S7Comm refuse it.
     CONSTRAINT plc_connection_credentials CHECK (
         (login IS NULL) = (password_sealed IS NULL)
         AND CASE
             WHEN comm_mode IN ('OpcUa', 'CodesysV3') THEN login IS NOT NULL
-            WHEN comm_mode = 'Ads' THEN true
+            WHEN comm_mode IN ('Ads', 'RestApi') THEN true
             ELSE login IS NULL
         END
     ),
@@ -1179,11 +1184,13 @@ CREATE TABLE plc_connection (
         OR (plc_platform IN ('S7_1200', 'S7_1500') AND db_number BETWEEN 1 AND 59999)
     ),
     CONSTRAINT plc_connection_port_range CHECK (port BETWEEN 1 AND 65535),
-    -- The modes of the platform (ADR-0154 (e)).
+    -- The modes of the platform (ADR-0154 (e), ADR-0230 (b)). NULL is S7Comm on an S7 row.
     CONSTRAINT plc_connection_mode_value CHECK (
         comm_mode IS NULL
-        OR (plc_platform = 'CodesysIec' AND comm_mode IN ('OpcUa', 'CodesysV3', 'ModbusTcp'))
-        OR (plc_platform = 'TwinCat3' AND comm_mode IN ('Ads', 'OpcUa', 'ModbusTcp'))
+        OR (plc_platform IN ('S7_300', 'S7_1200', 'S7_1500') AND comm_mode = 'OpcUa')
+        OR (plc_platform = 'CodesysIec'
+            AND comm_mode IN ('OpcUa', 'CodesysV3', 'ModbusTcp', 'RestApi'))
+        OR (plc_platform = 'TwinCat3' AND comm_mode IN ('Ads', 'OpcUa', 'ModbusTcp', 'RestApi'))
     ),
     CONSTRAINT plc_connection_host_length CHECK (length(host) BETWEEN 1 AND 253),
     -- IPv4 without a leading zero, or an RFC 1123 host name without a trailing dot.
@@ -1204,6 +1211,15 @@ CREATE TABLE plc_connection (
         comm_mode IS DISTINCT FROM 'Ads'
         OR address ~ '^((25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])\.){5}(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])$'
     ),
+    -- The mode RestApi takes the base URL of the API (ADR-0230 (i)). The check is a conjunction:
+    -- the form pattern and the rule of plc_connection_host_format on the host part of the URL.
+    CONSTRAINT plc_connection_rest_address CHECK (
+        comm_mode IS DISTINCT FROM 'RestApi'
+        OR (address ~ '^https?://([^:/]+)(:(6553[0-5]|655[0-2][0-9]|65[0-4][0-9]{2}|6[0-4][0-9]{3}|[1-5][0-9]{4}|[1-9][0-9]{0,3}))?(/([A-Za-z0-9._~/-]|%[0-9A-Fa-f]{2})*)?$'
+            AND (substring(address from '^https?://([^:/]+)') ~ '^((25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])\.){3}(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])$'
+                OR (substring(address from '^https?://([^:/]+)') !~ '^[0-9.]+$'
+                    AND substring(address from '^https?://([^:/]+)') ~ '^[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*$')))
+    ),
     CONSTRAINT plc_connection_row_version_positive CHECK (row_version >= 1)
 );
 CREATE TRIGGER plc_connection_a_bump
@@ -1214,6 +1230,7 @@ CREATE TRIGGER plc_connection_a_bump
 - The composite foreign key copies the platform of the machine, as in `recipe` (3.9). A record therefore cannot hold the fields of another platform. No command changes `machine.plc_platform` (ADR-0154 (m)).
 - The range checks and the host checks mirror the value objects of `domain-model.md` 2. A storage test sends each boundary value through both. The value object `AmsNetId` checks the address of the mode `Ads`. The table checks it too, in `plc_connection_ams_net_id`.
 - The domain refuses a bad value first. A check therefore fires only when the domain check was bypassed. `recipe-db` maps a check violation to `E-DB-003` (`reliability.md` 1.2). The table adds no trigger code.
+- `plc_connection_rest_address` applies the address grammar of ADR-0230 (i) to the mode `RestApi`. The form pattern is the text of ADR-0230 (ia). The host part is the first group of that pattern, which `substring` reads. The domain, the in-memory store, and the check give the same answer for each case of one table.
 - `plc_connection_a_bump` runs `bump_row_version` of 4.4, which also sets `updated_at`. The application never sets `row_version`. A machine without a record counts as `row_version` 0 for `SetPlcConnection` (section 6).
 - A page query and `SetPlcConnection` read only `password_sealed IS NOT NULL`. Only `ExportPlcConnection` reads the ciphertext (section 6).
 - The record is not part of the export documents v1 and v2 or of `content_sha256` (ADR-0154 (k)).

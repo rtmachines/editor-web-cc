@@ -172,7 +172,7 @@ Marks: `[opus]` is new normative text (Opus). `[sonnet]` is a Sonnet task. `[mec
   - Do not edit the migrations `0001` to `0020`.
   - Red test: the grant test and a check test with an empty symbol fail before the migration.
   - Check: `cargo test -p recipe-db --all-features --locked grants`, `cargo test -p recipe-db --all-features --locked plc_symbol`, and `cargo test -p recipe-db --all-features --locked schema`.
-- [ ] 4.2 (recipe-db) [sonnet] Write the `plc_connection` part of `0021_plc_comm_driver.sql`: the three changed checks and `plc_connection_rest_address` of D9, all `NOT VALID`.
+- [x] 4.2 (recipe-db) [sonnet] Write the `plc_connection` part of `0021_plc_comm_driver.sql`: the three changed checks and `plc_connection_rest_address` of D9, all `NOT VALID`.
   - `plc_connection_rest_address` is the conjunction of D3: the form pattern, and the rule of `plc_connection_host_format` on the host part.
   - Write the block of `data-model.md` §3.18 first. Update the rows of the four checks in `deploy/pgtools/restore-code.expected`.
   - Change `crates/recipe-db/tests/storage/schema.rs`. `PLC_CONNECTION_CHECKS` gets `plc_connection_rest_address`, so its count goes from 13 to 14.
