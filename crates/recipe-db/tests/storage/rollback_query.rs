@@ -640,8 +640,17 @@ async fn insert_record(app: &mut App, record: Record) {
     .unwrap();
 }
 
-/// Insert a draft with one parameter. The parameter has `symbol`, or no symbol for `None`.
-async fn insert_parameter(app: &mut App, symbol: Option<&str>) {
+/// The state of the version that holds the parameter of `insert_parameter`.
+#[derive(Clone, Copy)]
+enum Fate {
+    Draft,
+    Approved,
+    Retired,
+}
+
+/// Insert a version with one parameter and move it to `fate`. The parameter has `symbol`, or no
+/// symbol for `None`.
+async fn insert_parameter_in(app: &mut App, fate: Fate, symbol: Option<&str>) {
     let draft = Draft::create(app.migrator()).await;
     sqlx::query(
         "INSERT INTO parameter \
@@ -657,6 +666,17 @@ async fn insert_parameter(app: &mut App, symbol: Option<&str>) {
     .execute(app.migrator())
     .await
     .unwrap();
+    if matches!(fate, Fate::Approved | Fate::Retired) {
+        fixtures::approve(app.migrator(), draft.version, draft.user).await;
+    }
+    if matches!(fate, Fate::Retired) {
+        fixtures::retire(app.migrator(), draft.version).await;
+    }
+}
+
+/// Insert a draft with one parameter. The parameter has `symbol`, or no symbol for `None`.
+async fn insert_parameter(app: &mut App, symbol: Option<&str>) {
+    insert_parameter_in(app, Fate::Draft, symbol).await;
 }
 
 #[tokio::test]
@@ -699,4 +719,20 @@ async fn design_d10_driver_query_does_not_change_the_counts_of_adr_0229() {
     insert_record(&mut app, Record::S7_OPC_UA).await;
 
     assert_eq!(counts(&mut app).await, (0, 0));
+}
+
+#[tokio::test]
+async fn design_d10_driver_query_counts_a_symbol_in_an_approved_version() {
+    let mut app = App::create().await;
+    insert_parameter_in(&mut app, Fate::Approved, Some(SYMBOL)).await;
+
+    assert_eq!(driver_counts(&mut app).await, (0, 1));
+}
+
+#[tokio::test]
+async fn design_d10_driver_query_counts_a_symbol_in_a_retired_version() {
+    let mut app = App::create().await;
+    insert_parameter_in(&mut app, Fate::Retired, Some(SYMBOL)).await;
+
+    assert_eq!(driver_counts(&mut app).await, (0, 1));
 }
