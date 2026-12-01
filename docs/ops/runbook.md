@@ -1855,7 +1855,33 @@ The restore of step 9 loses every write from the dump to the stop of `app`. It a
 The count includes archived machines. An audit entry of the encoding stays also after a change back to `Latin1`.
 Keep the adapters stopped while the previous `app` runs. Steps 7 and 10 of [Roll back the code](adapter-account.md#roll-back-the-code) give the rule.
 
-Then do the steps below:
+##### Counts of a rollback to 0.9.0
+
+A rollback to 0.9.0 uses only the two counts of this subsection. It does not use the three counts of the rollback to 0.8.0.
+Release 0.9.0 cannot read the rows that these counts find (ADR-0230 (l), ADR-0231 (x)).
+`driver_records` is the number of S7 records with a mode plus the number of records in `RestApi`.
+`symbol_parameters` is the number of parameter rows with a PLC symbol, in every version.
+
+1. Stop each adapter. Do step 1 of [Roll back the code](adapter-account.md#roll-back-the-code).
+2. At each site, run `docker compose rm -s -f app` to delete the container of `app` (ADR-0176).
+3. Run the query below. It counts the two kinds of row.
+
+```bash
+docker compose exec -T -u postgres db psql -d recipe -v ON_ERROR_STOP=1 <<'SQL'
+SELECT
+  (SELECT count(*) FROM plc_connection
+    WHERE (plc_connection.plc_platform IN ('S7_300', 'S7_1200', 'S7_1500')
+        AND plc_connection.comm_mode IS NOT NULL)
+      OR plc_connection.comm_mode = 'RestApi') AS driver_records,
+  (SELECT count(*) FROM parameter WHERE parameter.plc_symbol IS NOT NULL) AS symbol_parameters;
+SQL
+```
+
+4. Write the two results into the [change log of the site](#change-log-of-the-site).
+5. If both counts are 0, start the image 0.9.0 with the steps below.
+6. If a count is not 0, do not use this path. Roll forward with `docker compose up -d app`, or use [Roll back with the _premigrate set](#roll-back-with-the-_premigrate-set) (ADR-0229 (j)).
+
+After the counts, do the steps below. They apply to both rollbacks:
 
 1. Run the command below to start the previous `app` on the newer schema:
 

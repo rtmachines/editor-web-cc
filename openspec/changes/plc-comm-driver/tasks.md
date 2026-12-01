@@ -316,7 +316,7 @@ Marks: `[opus]` is new normative text (Opus). `[sonnet]` is a Sonnet task. `[mec
 
 ## 9. Operations and guides
 
-- [ ] 9.1 (recipe-db) [sonnet] Add the query of the counts `driver_records` and `symbol_parameters` to `docs/ops/runbook.md`, section "Roll back on the newer schema". Keep it apart from the other count queries.
+- [x] 9.1 (recipe-db) [sonnet] Add the query of the counts `driver_records` and `symbol_parameters` to `docs/ops/runbook.md`, section "Roll back on the newer schema". Keep it apart from the other count queries.
   - Owner decision 11: add the heading `##### Counts of a rollback to 0.9.0` after the list of ADR-0229. Below it, write a list with these steps:
     1. Stop each adapter.
     2. Run `docker compose rm -s -f app`.

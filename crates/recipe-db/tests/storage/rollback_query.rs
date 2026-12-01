@@ -29,7 +29,7 @@ use crate::stored_rules::{
     Case, ENGINEER, add_case_parameter, length_limit, new_meta, row_version,
 };
 use crate::support::app::{App, Seeded};
-use crate::support::fixtures::{self, TWIN_CAT};
+use crate::support::fixtures::{self, Draft, TWIN_CAT};
 use crate::support::identity::PASSWORD;
 
 /// The runbook, from the root of the crate.
@@ -523,4 +523,180 @@ async fn adr_0229_load_count_is_1_after_one_load_request() {
     request_one_load(&mut app).await;
 
     assert_eq!(load_entries(&mut app).await, 1);
+}
+
+/// The heading of the section with the two counts of a rollback to 0.9.0 (design D10).
+const DRIVER_HEADING: &str = "##### Counts of a rollback to 0.9.0";
+/// The columns of that query, in order.
+const DRIVER_COLUMNS: [&str; 2] = ["driver_records", "symbol_parameters"];
+/// The sealed password of a record with credentials. The table checks only that it exists.
+const SEALED_PASSWORD: &[u8] = &[1_u8];
+/// The tag of the parameter that holds a symbol.
+const SYMBOL_TAG: &str = "P_SYMBOL";
+/// The symbol of that parameter.
+const SYMBOL: &str = "MAIN.Speed";
+
+/// The columns of one `plc_connection` record. A test inserts it as the owner of the table.
+#[derive(Clone, Copy)]
+struct Record {
+    platform: &'static str,
+    rack: Option<i16>,
+    slot: Option<i16>,
+    db_number: Option<i32>,
+    port: Option<i32>,
+    address: Option<&'static str>,
+    mode: Option<&'static str>,
+    has_credentials: bool,
+}
+
+impl Record {
+    /// An S7 record without a mode, which is `S7Comm`. Release 0.9.0 reads it.
+    const S7_COMM: Self = Self {
+        platform: "S7_1500",
+        rack: Some(0),
+        slot: Some(2),
+        db_number: Some(1),
+        port: None,
+        address: None,
+        mode: None,
+        has_credentials: false,
+    };
+
+    /// An S7 record in `OpcUa`. It has no rack and no slot. Release 0.9.0 cannot read it.
+    const S7_OPC_UA: Self = Self {
+        platform: "S7_1500",
+        rack: None,
+        slot: None,
+        db_number: Some(1),
+        port: Some(4840),
+        address: Some("opc.tcp://10.0.0.9:4840"),
+        mode: Some("OpcUa"),
+        has_credentials: true,
+    };
+
+    /// An IEC record in `OpcUa`. Release 0.9.0 reads it.
+    const IEC_OPC_UA: Self = Self {
+        platform: "CodesysIec",
+        rack: None,
+        slot: None,
+        db_number: None,
+        port: Some(4840),
+        address: Some("opc.tcp://10.0.0.9:4840"),
+        mode: Some("OpcUa"),
+        has_credentials: true,
+    };
+
+    /// An IEC record in `RestApi`. Release 0.9.0 cannot read it.
+    const IEC_REST_API: Self = Self {
+        platform: "CodesysIec",
+        rack: None,
+        slot: None,
+        db_number: None,
+        port: Some(8443),
+        address: Some("https://10.0.0.8/api"),
+        mode: Some("RestApi"),
+        has_credentials: false,
+    };
+}
+
+/// The first SQL block after the heading of the counts of a rollback to 0.9.0.
+fn driver_query() -> String {
+    let runbook = std::fs::read_to_string(RUNBOOK).expect("the runbook is readable");
+    sql_block(&runbook, DRIVER_HEADING)
+}
+
+/// The counts `driver_records` and `symbol_parameters`. The query has exactly these two columns.
+async fn driver_counts(app: &mut App) -> (i64, i64) {
+    let row: PgRow = sqlx::query(&driver_query())
+        .fetch_one(app.admin())
+        .await
+        .unwrap();
+    let names: Vec<&str> = row.columns().iter().map(Column::name).collect();
+    assert_eq!(names, DRIVER_COLUMNS);
+    (row.try_get(0).unwrap(), row.try_get(1).unwrap())
+}
+
+/// Insert a machine of the platform of `record` and the connection record of that machine.
+async fn insert_record(app: &mut App, record: Record) {
+    let machine = app.seed_machine(record.platform, &["U1"]).await;
+    sqlx::query(
+        "INSERT INTO plc_connection \
+             (machine_id, plc_platform, host, rack, slot, db_number, port, address, comm_mode, \
+              login, password_sealed) \
+         VALUES ($1, $2, '10.0.0.8', $3, $4, $5, $6, $7, $8, $9, $10)",
+    )
+    .bind(machine.id)
+    .bind(record.platform)
+    .bind(record.rack)
+    .bind(record.slot)
+    .bind(record.db_number)
+    .bind(record.port)
+    .bind(record.address)
+    .bind(record.mode)
+    .bind(record.has_credentials.then_some("operator"))
+    .bind(record.has_credentials.then_some(SEALED_PASSWORD))
+    .execute(app.migrator())
+    .await
+    .unwrap();
+}
+
+/// Insert a draft with one parameter. The parameter has `symbol`, or no symbol for `None`.
+async fn insert_parameter(app: &mut App, symbol: Option<&str>) {
+    let draft = Draft::create(app.migrator()).await;
+    sqlx::query(
+        "INSERT INTO parameter \
+             (recipe_version_id, plc_platform, unit_id, tag, name_en, description_en, \
+              plc_type_id, plc_symbol, value) \
+         VALUES ($1, 'TwinCat3', $2, $3, 'name', 'description', $4, $5, '0'::jsonb)",
+    )
+    .bind(draft.version)
+    .bind(draft.unit)
+    .bind(SYMBOL_TAG)
+    .bind(draft.dint)
+    .bind(symbol)
+    .execute(app.migrator())
+    .await
+    .unwrap();
+}
+
+#[tokio::test]
+async fn design_d10_driver_query_counts_0_and_0_on_a_fresh_database() {
+    let mut app = App::create().await;
+
+    assert_eq!(driver_counts(&mut app).await, (0, 0));
+}
+
+#[tokio::test]
+async fn design_d10_driver_query_counts_an_s7_opc_ua_record_and_a_symbol() {
+    let mut app = App::create().await;
+    insert_record(&mut app, Record::S7_OPC_UA).await;
+    insert_parameter(&mut app, Some(SYMBOL)).await;
+
+    assert_eq!(driver_counts(&mut app).await, (1, 1));
+}
+
+#[tokio::test]
+async fn design_d10_driver_query_counts_an_iec_rest_api_record() {
+    let mut app = App::create().await;
+    insert_record(&mut app, Record::IEC_REST_API).await;
+
+    assert_eq!(driver_counts(&mut app).await, (1, 0));
+}
+
+#[tokio::test]
+async fn design_d10_driver_query_ignores_records_that_release_0_9_0_reads() {
+    let mut app = App::create().await;
+    insert_record(&mut app, Record::S7_COMM).await;
+    insert_record(&mut app, Record::IEC_OPC_UA).await;
+    insert_parameter(&mut app, None).await;
+
+    assert_eq!(driver_counts(&mut app).await, (0, 0));
+}
+
+#[tokio::test]
+async fn design_d10_driver_query_does_not_change_the_counts_of_adr_0229() {
+    let mut app = App::create().await;
+    insert_record(&mut app, Record::S7_OPC_UA).await;
+
+    assert_eq!(counts(&mut app).await, (0, 0));
 }
