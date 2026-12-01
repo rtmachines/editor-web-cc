@@ -1,6 +1,6 @@
 # ADR-0231: PLC symbol of a parameter
 
-Status: Proposed. Amends ADR-0202 (k) (the v1 document and its hashed body get the optional field `parameters[].plc_symbol`). Amends ADR-0109 (the v1 document and the scope hashed body hold the field when it is present). Amends ADR-0019 (one optional field in v1 without a new `schema_version`). Amends ADR-0207 (a) (the adapter writes each leaf below the symbol of a parameter). Amends ADR-0227 (aa) (the v1 document of a load holds the symbol). Amends ADR-0050 (a changed symbol is a changed definition)
+Status: Accepted. Amends ADR-0202 (k) (the v1 document and its hashed body get the optional field `parameters[].plc_symbol`). Amends ADR-0109 (the v1 document and the scope hashed body hold the field when it is present). Amends ADR-0019 (one optional field in v1 without a new `schema_version`). Amends ADR-0207 (a) (the adapter writes each leaf below the symbol of a parameter). Amends ADR-0227 (aa) (the v1 document of a load holds the symbol). Amends ADR-0050 (a changed symbol is a changed definition)
 Date: 2026-11-30
 Deciders: project owner
 

@@ -1,6 +1,6 @@
 # ADR-0233: Drop of an invalid or unrecorded leftover concurrent index
 
-Status: Proposed. Amends ADR-0031 (the migrator drops an invalid leftover index, or a valid one with no success row, before a concurrent index file)
+Status: Accepted. Amends ADR-0031 (the migrator drops an invalid leftover index, or a valid one with no success row, before a concurrent index file)
 Date: 2026-11-30
 Deciders: project owner
 

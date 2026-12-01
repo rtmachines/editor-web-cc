@@ -1,6 +1,6 @@
 # ADR-0232: Connection document v2
 
-Status: Proposed. Amends ADR-0154 (j) (the route of the connection document v2, and the refusal `E-PLT-056` on the v1 route)
+Status: Accepted. Amends ADR-0154 (j) (the route of the connection document v2, and the refusal `E-PLT-056` on the v1 route)
 Date: 2026-11-30
 Deciders: project owner
 
