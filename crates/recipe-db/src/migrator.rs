@@ -4,8 +4,9 @@
 //! of a migration must not hang the deployment. `sqlx` takes an advisory lock. A session
 //! `lock_timeout` ends each wait, and the retry loop starts the migration again.
 //!
-//! A third problem is a concurrent index that a failed attempt left INVALID. The repair step
-//! drops such an index before each run (ADR-0233).
+//! A third problem is a concurrent index that a failed attempt left INVALID, or a valid index
+//! with no row in `_sqlx_migrations`. The repair step drops such an index before each run
+//! (ADR-0233).
 
 #[cfg(feature = "test-support")]
 use std::path::Path;

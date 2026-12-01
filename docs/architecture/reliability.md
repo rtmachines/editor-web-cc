@@ -585,7 +585,7 @@ A value object can have a second public constructor `from_stored(stored, ..., ru
   1. The list `CONCURRENT_INDEXES` of `crates/recipe-db/src/migrator.rs` names the index and the version of each `-- no-transaction` file. A test keeps the list equal to the files.
   2. The step takes the advisory lock of `sqlx` with `Migrate::lock` on the connection of the attempt.
   3. For each listed index that exists, the step drops the index when it is INVALID or when `_sqlx_migrations` has no successful row of its version.
-  4. The step drops with `DROP INDEX CONCURRENTLY IF EXISTS`. Then `sqlx` takes the same lock again and runs the migrations. The close of the connection releases both levels of the lock.
+  4. The step drops with `DROP INDEX CONCURRENTLY IF EXISTS`. Then `sqlx` takes the same lock again and runs the migrations. After a successful run, `sqlx` releases one level of the lock. The close of the connection releases the rest.
   5. A `55P03` of the step is a failure of the attempt and gets the retry of a migration.
 - CI starts a fresh cluster, runs `01-roles.sh`, and applies every migration as `recipe_migrator`. Then it runs the grants test of `data-model.md` 5.3. A migration that fails as `recipe_migrator` therefore fails the build.
 - A breaking change uses the expand-and-contract pattern across releases: release N adds the new column or table and writes both. Release N+1 reads the new one. Release N+2 deletes the old one.
