@@ -1,8 +1,7 @@
 //! The audit image of a parameter with and without a PLC symbol (ADR-0231, `data-model.md` 10).
 //!
 //! The image of `delete_parameter` is the `before_state` of `ParameterRemoved`. The case runs the
-//! same parameter on `MemoryStore` and on `Database` and compares both images. Until the insert of
-//! `recipe-db` writes the symbol, the database case sets it with a direct `UPDATE`.
+//! same parameter on `MemoryStore` and on `Database` and compares both images.
 
 use recipe_domain::recipe::{PlcSymbol, StoredParameter};
 use serde_json::{Value, json};
@@ -13,7 +12,6 @@ use crate::contract::images::{Kind, assert_shape};
 use crate::contract::postgres_harness::PgHarness;
 use crate::contract::recipe_seed::{parameter, seed};
 use crate::contract::{MemoryHarness, images};
-use crate::support::Role;
 
 const SYMBOL: &str = "MAIN.Speed";
 
@@ -59,17 +57,11 @@ async fn memory_image(symbol: Option<&str>) -> recipe_app::ports::RowImage {
 async fn database_image(symbol: Option<&str>) -> recipe_app::ports::RowImage {
     let h = PgHarness::create().await;
     let d = live_draft(&h, 70).await;
-    let stored = parameter(&d.plant, 1, "SYM");
+    let stored = StoredParameter {
+        plc_symbol: symbol.map(|text| PlcSymbol::parse(text).unwrap()),
+        ..parameter(&d.plant, 1, "SYM")
+    };
     seed(&h, d.version, &stored).await;
-    if let Some(text) = symbol {
-        let mut session = h.database.connect(Role::Migrator).await;
-        sqlx::query("UPDATE parameter SET plc_symbol = $1 WHERE id = $2")
-            .bind(text)
-            .bind(*stored.id.as_uuid())
-            .execute(&mut session)
-            .await
-            .unwrap();
-    }
     removed_image(&h, &d, &stored).await
 }
 

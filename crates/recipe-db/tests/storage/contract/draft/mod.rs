@@ -9,5 +9,6 @@ mod insert;
 mod narrow_writes;
 mod postgres_cascade;
 mod postgres_locks;
+mod postgres_plc_symbol;
 mod reads;
 mod removals;

@@ -7,8 +7,8 @@
 use recipe_app::error::StorageError;
 use recipe_app::ports::RowImage;
 use recipe_domain::recipe::{
-    LangCode, Parameter, ParameterId, ParameterKey, RecipeVersionId, StoredLimit, StoredValue,
-    Translation,
+    LangCode, Parameter, ParameterId, ParameterKey, PlcSymbol, RecipeVersionId, StoredLimit,
+    StoredValue, Translation,
 };
 use recipe_domain::text::LongText;
 use rust_decimal::Decimal;
@@ -28,8 +28,8 @@ const PARAMETER_TABLE: &str = "parameter";
 /// missing version inserts no row.
 const INSERT_PARAMETER: &str = "\
 INSERT INTO parameter (id, recipe_version_id, plc_platform, parameter_key, unit_id, tag, \
-name_en, description_en, plc_type_id, s7_address, value, ordinal) \
-SELECT $2, v.id, v.plc_platform, $3, $4, $5, $6, $7, $8, $9, $10, $11 \
+name_en, description_en, plc_type_id, s7_address, plc_symbol, value, ordinal) \
+SELECT $2, v.id, v.plc_platform, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12 \
 FROM recipe_version v WHERE v.id = $1";
 
 /// One `INSERT` for all limit rows of a parameter.
@@ -105,7 +105,7 @@ const TRANSLATION_TABLE: &str = "parameter_translation";
 
 const UPDATE_DEFINITION: &str = "\
 UPDATE parameter SET unit_id = $3, tag = $4, name_en = $5, description_en = $6, \
-plc_type_id = $7, s7_address = $8, ordinal = $9 \
+plc_type_id = $7, s7_address = $8, plc_symbol = $9, ordinal = $10 \
 WHERE recipe_version_id = $1 AND parameter_key = $2";
 
 /// The limit columns of a parameter in the form of the `unnest` arguments.
@@ -157,8 +157,9 @@ async fn insert_limits(
 
 /// Insert the parameter row and its limit rows, then read the image in a separate statement.
 ///
-/// A known tag gives `Duplicate` with `parameter_tag_unique` from the error map. A missing
-/// version gives `MissingReference`.
+/// A known tag gives `Duplicate` with `parameter_tag_unique` from the error map. A symbol that
+/// another parameter of the version has, without case, gives `Duplicate` with
+/// `parameter_plc_symbol_ci_unique`. A missing version gives `MissingReference`.
 pub(super) async fn insert(
     connection: &mut PgConnection,
     version: RecipeVersionId,
@@ -175,6 +176,7 @@ pub(super) async fn insert(
         .bind(parameter.description_en().as_str())
         .bind(*parameter.plc_type().as_uuid())
         .bind(parameter.s7_address().map(|address| address.to_string()))
+        .bind(parameter.plc_symbol().map(PlcSymbol::as_str))
         .bind(parameter.value().as_json())
         .bind(ordinal)
         .execute(&mut *connection)
@@ -194,8 +196,8 @@ pub(super) async fn insert(
     Ok(RowImage::new(image))
 }
 
-/// Write the definition columns of a parameter. The value, the limits, and the translations
-/// stay unchanged.
+/// Write the definition columns of a parameter, also the symbol. The value, the limits, and the
+/// translations stay unchanged. A taken symbol gives `Duplicate` as `insert` does.
 pub(super) async fn update_definition(
     connection: &mut PgConnection,
     version: RecipeVersionId,
@@ -211,6 +213,7 @@ pub(super) async fn update_definition(
         .bind(parameter.description_en().as_str())
         .bind(*parameter.plc_type().as_uuid())
         .bind(parameter.s7_address().map(|address| address.to_string()))
+        .bind(parameter.plc_symbol().map(PlcSymbol::as_str))
         .bind(ordinal)
         .execute(connection)
         .await
