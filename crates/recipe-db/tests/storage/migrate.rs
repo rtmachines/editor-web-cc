@@ -414,3 +414,31 @@ async fn migrate_keeps_a_valid_recorded_symbol_index() {
 
     assert_eq!(symbol_index_oid(&mut conn).await, oid_before);
 }
+
+/// The migrator resolves `_sqlx_migrations` through `search_path`, as `sqlx` does. A schema named
+/// like the role comes first in the default path. When it holds the table, the repair step
+/// reads that table and keeps the recorded index (DB-08).
+#[tokio::test]
+async fn migrate_keeps_a_recorded_symbol_index_when_the_history_is_in_the_role_schema() {
+    let database = TestDatabase::create().await;
+    let mut conn = database.connect(Role::Migrator).await;
+    sqlx::query("CREATE SCHEMA recipe_migrator")
+        .execute(&mut conn)
+        .await
+        .unwrap();
+    sqlx::query("ALTER TABLE public._sqlx_migrations SET SCHEMA recipe_migrator")
+        .execute(&mut conn)
+        .await
+        .unwrap();
+    let oid_before = symbol_index_oid(&mut conn).await;
+
+    migrate(
+        &database.target(Role::Migrator),
+        &MigrateSettings::default(),
+    )
+    .await
+    .unwrap();
+
+    assert_eq!(symbol_index_validity(&mut conn).await, Some(true));
+    assert_eq!(symbol_index_oid(&mut conn).await, oid_before);
+}

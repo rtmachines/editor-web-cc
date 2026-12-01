@@ -207,11 +207,13 @@ async fn is_leftover(
 }
 
 /// Tell whether `_sqlx_migrations` holds a successful row of the version.
+///
+/// `sqlx` creates and reads the table by the bare name, so the first schema of `search_path`
+/// holds it. Both statements use the bare name too, and they find the table that `sqlx` finds.
 async fn is_recorded(connection: &mut PgConnection, version: i64) -> Result<bool, sqlx::Error> {
-    let has_table: bool =
-        sqlx::query_scalar("SELECT to_regclass('public._sqlx_migrations') IS NOT NULL")
-            .fetch_one(&mut *connection)
-            .await?;
+    let has_table: bool = sqlx::query_scalar("SELECT to_regclass('_sqlx_migrations') IS NOT NULL")
+        .fetch_one(&mut *connection)
+        .await?;
     if !has_table {
         return Ok(false);
     }
