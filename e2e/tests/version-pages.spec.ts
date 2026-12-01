@@ -155,7 +155,7 @@ async function postForm(
   });
 }
 
-/** Fills the form of a new INT parameter, shows the value field, and fills it. The symbol is optional. */
+/** Fills the new INT parameter form, shows the value field, sets limits 0 to 10, and fills the value 5. The symbol is optional. */
 async function fillParameterForm(page: Page, tag: string, symbol: string): Promise<void> {
   const form = page.locator('#parameter-new-form');
   await expect(form).toBeVisible();
@@ -169,6 +169,9 @@ async function fillParameterForm(page: Page, tag: string, symbol: string): Promi
   await form.locator('#parameter-show-fields').click();
   await expect(form.locator('#value-0')).toBeVisible();
   await form.locator('#value-0').fill('5');
+  // A parameter without a process limit makes the approve page refuse the version (E-RCP-016).
+  await form.locator('#limits-0-min').fill('0');
+  await form.locator('#limits-0-max').fill('10');
 }
 
 test.describe('PLC symbol of a parameter, language en', () => {
