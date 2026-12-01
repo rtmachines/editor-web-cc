@@ -169,7 +169,7 @@ The form pattern is this POSIX text. It is also a valid pattern of the Rust crat
 ### D8. Connection document
 
 - The route `GET /export/v1/machines/{code}/connection` keeps the document of `api.md` §6.5 byte for byte for `S7Comm` and for `Ads`, `OpcUa`, `CodesysV3`, and `ModbusTcp` on IEC.
-- Owner decision 9: a record with `OpcUa` on S7 or with `RestApi` gets `409 E-PLT-056` on the v1 route. The answer comes before the audit insert and holds no field of the record.
+- Owner decision 9: a record with `OpcUa` on S7 or with `RestApi` gets `409 E-PLT-056` on the v1 route. The answer comes before the audit insert. The answer names the mode of the record and holds no other field of the record (no host, port, address, db_number, login, or password).
 - D7 adds an optional field to the export document, because that document has a schema file and a hash. An old consumer of it fails closed by itself. The connection document has neither, so an old adapter can misread it.
 - An adapter of 0.9.0 reads `rack` and `slot` on every S7 document. An S7 document without them, or a new mode value, makes it read a field in a new way. ADR-0189 calls that a breaking change, and ADR-0019 then needs `"2"` and `/export/v2/`.
 - The new route `GET /export/v2/machines/{code}/connection?recipe={ref}` gives `schema_version` `"2"` for every record. It has the guard, the Basic check, the permission, the audit entry, and the errors of the v1 route.

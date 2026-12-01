@@ -52,7 +52,7 @@ In this ADR, "a record in a new mode" has one of two forms. It is a record with 
 The project uses **Option A**.
 
 - (a) v1 document. `GET /export/v1/machines/{code}/connection?recipe={ref}` keeps the document of `api.md` §6.5 byte for byte. This applies to a record with `S7Comm` and to a record with `Ads`, `OpcUa`, `CodesysV3`, or `ModbusTcp` on `CodesysIec` or `TwinCat3`. An S7 document v1 still holds no `comm_mode`.
-- (b) Refusal on the v1 route. The v1 route refuses a record in a new mode with `409 E-PLT-056`. The answer comes before the audit insert and holds no field of the record. The v1 route stays for the adapters of 0.9.0.
+- (b) Refusal on the v1 route. The v1 route refuses a record in a new mode with `409 E-PLT-056`. The answer comes before the audit insert. The answer names the mode of the record and holds no other field of the record (no host, port, address, db_number, login, or password). The v1 route stays for the adapters of 0.9.0.
 - (c) Error code. `E-PLT-056` is the variant `PlantError::ConnectionNeedsDocumentV2 { code, mode }` with the status 409. Its row goes into `reliability.md` §1.2 before the variant.
 - (d) Order of the v1 route. The v1 route checks in this order:
   1. The archive state of the machine (`E-PLT-010`).
