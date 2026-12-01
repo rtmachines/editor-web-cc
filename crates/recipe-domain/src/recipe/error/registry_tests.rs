@@ -6,7 +6,7 @@ use crate::error_codes::REGISTRY;
 use crate::identity::Login;
 use crate::plant::{LeafPath, PlcPlatform, S7Address, S7Width, TypeName};
 use crate::recipe::{
-    Expected, LangCode, ParameterKey, ParameterTag, RebindTargetReason, S7AccessReason,
+    Expected, LangCode, ParameterKey, ParameterTag, PlcSymbol, RebindTargetReason, S7AccessReason,
     SnapshotError, SnapshotItem, VersionStatus,
 };
 use std::collections::BTreeSet;
@@ -381,7 +381,7 @@ fn parameter_samples() -> Vec<Sample> {
         ),
         (
             RecipeError::DuplicatePlcSymbol {
-                symbol: "MAIN.Speed".to_owned(),
+                symbol: PlcSymbol::parse("MAIN.Speed").unwrap(),
                 number: 3,
             },
             vec![

@@ -9,9 +9,9 @@ use recipe_domain::error_codes::ErrorCode;
 use recipe_domain::identity::Login;
 use recipe_domain::plant::{LeafPath, PlcPlatform, S7Address, S7Width, TypeName};
 use recipe_domain::recipe::{
-    Budget, Expected, LangCode, ParameterKey, ParameterTag, PrecisionField, RebindTargetReason,
-    RecipeError, RecipeErrors, ReferenceNumber, S7AccessReason, SnapshotError, SnapshotItem,
-    VersionStatus,
+    Budget, Expected, LangCode, ParameterKey, ParameterTag, PlcSymbol, PrecisionField,
+    RebindTargetReason, RecipeError, RecipeErrors, ReferenceNumber, S7AccessReason, SnapshotError,
+    SnapshotItem, VersionStatus,
 };
 use uuid::Uuid;
 
@@ -290,7 +290,7 @@ fn address_errors() -> Vec<Case> {
         ),
         (
             RecipeError::DuplicatePlcSymbol {
-                symbol: "Speed".to_owned(),
+                symbol: PlcSymbol::parse("Speed").unwrap(),
                 number: 3,
             },
             None,

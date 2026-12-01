@@ -127,7 +127,7 @@ impl Draft {
         });
         if is_used {
             return Err(RecipeError::DuplicatePlcSymbol {
-                symbol: symbol.as_str().to_owned(),
+                symbol: symbol.clone(),
                 number: self.number,
             });
         }

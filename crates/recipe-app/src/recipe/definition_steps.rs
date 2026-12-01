@@ -176,7 +176,7 @@ pub(crate) fn map_definition_error(
         ),
         PARAMETER_PLC_SYMBOL_CI_UNIQUE => symbol.map(|symbol| {
             RecipeError::DuplicatePlcSymbol {
-                symbol: symbol.as_str().to_owned(),
+                symbol: symbol.clone(),
                 number,
             }
             .into()

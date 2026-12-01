@@ -58,7 +58,7 @@ fn assert_duplicate_symbol(error: &DraftError, expected: &str) {
         matches!(
             error,
             DraftError::Recipe(RecipeError::DuplicatePlcSymbol { symbol, number: 3 })
-                if symbol == expected
+                if symbol.as_str() == expected
         ),
         "{error:?}"
     );

@@ -7,7 +7,7 @@ use recipe_app::error::AppError;
 use recipe_domain::error_codes::ErrorCode;
 use recipe_domain::plant::{LeafPath, S7Address};
 use recipe_domain::recipe::{
-    ParameterTag, PrecisionField, RecipeError, RecipeErrors, S7AccessReason,
+    ParameterTag, PlcSymbol, PrecisionField, RecipeError, RecipeErrors, S7AccessReason,
 };
 
 use super::command_lines;
@@ -63,7 +63,7 @@ fn lines_of(
 #[test]
 fn reply_e_rcp_059_stands_under_the_input_plc_symbol() {
     let fault = RecipeError::DuplicatePlcSymbol {
-        symbol: "Speed".to_owned(),
+        symbol: PlcSymbol::parse("Speed").unwrap(),
         number: 3,
     };
     let found = lines_of(fault, &|_fault| None);

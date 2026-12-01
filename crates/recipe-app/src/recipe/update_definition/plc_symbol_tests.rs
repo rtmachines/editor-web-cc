@@ -104,7 +104,7 @@ async fn the_symbol_index_of_the_store_gives_rcp_059_with_the_symbol_and_keeps_t
         matches!(
             &error,
             AppError::Recipe(RecipeError::DuplicatePlcSymbol { symbol, number: 1 })
-                if symbol == "MAIN.Speed2"
+                if symbol.as_str() == "MAIN.Speed2"
         ),
         "{error:?}"
     );

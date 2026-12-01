@@ -3,8 +3,8 @@
 use recipe_domain::identity::Login;
 use recipe_domain::plant::{LeafPath, PlcPlatform, S7Address, S7Width, TypeName};
 use recipe_domain::recipe::{
-    Budget, Expected, LangCode, ParameterKey, ParameterTag, PrecisionField, RebindTargetReason,
-    RecipeError, ReferenceNumber, S7AccessReason, VersionStatus,
+    Budget, Expected, LangCode, ParameterKey, ParameterTag, PlcSymbol, PrecisionField,
+    RebindTargetReason, RecipeError, ReferenceNumber, S7AccessReason, VersionStatus,
 };
 
 use super::sample::Sample;
@@ -141,7 +141,7 @@ fn address_errors() -> Vec<RecipeError> {
             number: 1,
         },
         RecipeError::DuplicatePlcSymbol {
-            symbol: "MAIN.Speed".to_owned(),
+            symbol: PlcSymbol::parse("MAIN.Speed").unwrap(),
             number: 1,
         },
         RecipeError::S7AddressRequired { tag: tag() },

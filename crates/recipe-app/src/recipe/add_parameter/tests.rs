@@ -370,7 +370,7 @@ fn the_constraint_parameter_plc_symbol_ci_unique_maps_to_rcp_059_with_the_symbol
         matches!(
             &error,
             AppError::Recipe(RecipeError::DuplicatePlcSymbol { symbol, number: 3 })
-                if symbol == "MAIN.Speed"
+                if symbol.as_str() == "MAIN.Speed"
         ),
         "{error:?}"
     );
