@@ -4,6 +4,39 @@ This file records the notable changes of the recipe editor. The format follows [
 
 ## [Unreleased]
 
+### Added
+
+- The platforms `S7_300`, `S7_1200`, and `S7_1500` accept the mode `OpcUa` next to `S7Comm` (`ADR-0230` (b)).
+- `CodesysIec` accepts the modes `OpcUa`, `CodesysV3`, `ModbusTcp`, and `RestApi`. `TwinCat3` accepts `Ads`, `OpcUa`, `ModbusTcp`, and `RestApi` (`ADR-0230` (b)).
+- The address of the mode `RestApi` is a base URL. It has the scheme `http` or `https`, a host, an optional port, and an optional path (`ADR-0230` (i)).
+- The address of `RestApi` holds no userinfo, no query, and no fragment. The grammar refuses `@`, `?`, and `#`.
+- A `RestApi` address outside the grammar gives `422 E-PLT-055`.
+- Every refused form in the mode `RestApi` clears the field `address`, so the answer never shows a sent address (`ADR-0230` (k)).
+- A parameter of a draft has an optional PLC symbol, `plc_symbol`. A symbol has 1 to 255 printable ASCII characters (`ADR-0231` (a), (b)).
+- Two parameters of one version cannot have the same symbol when case does not count. The command refuses the duplicate with `409 E-RCP-059` (`ADR-0231` (d)).
+- The audit, the diff, the version copy, and the approval cover the PLC symbol (`ADR-0231` (l) to (o)).
+- The export documents v1 and v2 hold `parameters[].plc_symbol` only when a parameter has a symbol. A version without a symbol keeps its `content_sha256` (`ADR-0231` (q), (r)).
+- Both export schema files accept the optional property `plc_symbol` with a maximum length of 255 (`ADR-0231` (s)).
+- The route `GET /export/v2/machines/{code}/connection?recipe={ref}` gives the connection document v2 for every mode. Its `schema_version` is `"2"` (`ADR-0232` (f)).
+- The document v2 holds `connection.comm_mode` for every record. It holds `connection.db_number` for every S7 machine (`ADR-0232` (h), (i)).
+- The v1 connection route refuses a record in a new mode with `409 E-PLT-056`. The answer names the mode and no other field of the record (`ADR-0232` (b)).
+- Migration `0021_plc_comm_driver.sql` adds the column `parameter.plc_symbol`. It adds the new checks and replaces three connection checks as `NOT VALID`.
+- Migration `0022_plc_comm_driver_validate.sql` makes the five new and replaced checks valid.
+- Migration `0023_parameter_plc_symbol_unique.sql` builds the unique index `parameter_plc_symbol_ci_unique` with `CREATE UNIQUE INDEX CONCURRENTLY`. It is the first `-- no-transaction` file of `migrations/` (`ADR-0231` (e), (f)).
+- The migrator runs a preparation step before each attempt. The step drops an INVALID leftover index of `0023`, or a valid one that `_sqlx_migrations` does not record. It runs under the `sqlx` advisory lock (`ADR-0233`).
+
+### Changed
+
+- An existing S7 record shows the mode `S7Comm`. The database stores `S7Comm` as `comm_mode` `NULL`, so no row changes (`ADR-0230` (c)).
+- A change of an S7 record from `OpcUa` to `S7Comm` deletes the stored password (`ADR-0230` (f)).
+- On an S7 platform, the rack and the slot give `E-PLT-028` with the mode `OpcUa` (`ADR-0230` (e)).
+- On an S7 platform, the port, the address, the login, and the password give `E-PLT-028` with the mode `S7Comm` (`ADR-0230` (e)).
+- The v1 export document gets the optional field `parameters[].plc_symbol`. An adapter that checks the schema must update before the first symbol (`ADR-0231` (u)).
+- An operator updates each adapter to the v2 connection route before the first record in a new mode (`ADR-0232` (b)).
+- The runbook section "Roll back on the newer schema" gets a list for a rollback to 0.9.0. The rollback needs two counts of 0: `driver_records` and `symbol_parameters` (`ADR-0230` (m), `ADR-0231` (x)).
+- The runbook counts of a rollback to 0.9.0 sit under the heading "Counts of a rollback to 0.9.0". A count above 0 leaves two paths. The operator rolls forward or restores the `_premigrate` set.
+- The three counts of `ADR-0229` (g) apply only to a rollback to 0.8.0 (`ADR-0230` (m)).
+
 ## [0.9.0] - 2026-11-30
 
 ### Added
