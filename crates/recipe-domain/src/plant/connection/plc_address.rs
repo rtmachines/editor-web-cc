@@ -1,4 +1,4 @@
-//! Address of a PLC on an IEC connection (ADR-0154, design decision D2).
+//! Address of a PLC connection (ADR-0154, design decision D2).
 
 use std::fmt;
 use std::sync::LazyLock;

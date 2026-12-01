@@ -21,7 +21,7 @@ impl fmt::Display for ModeReason {
     }
 }
 
-/// Communication mode of a PLC with an IEC connection.
+/// Communication mode of a PLC connection, on an IEC or an S7 platform.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum CommMode {
     /// Siemens S7 communication. The database stores it as `NULL` on an S7 row (ADR-0230 (c)).

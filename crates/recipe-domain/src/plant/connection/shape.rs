@@ -145,8 +145,8 @@ impl Faults {
 
     /// Record `E-PLT-023` for the login and the password that the mode needs.
     ///
-    /// `OpcUa` and `CodesysV3` need a login and a password. `Ads` needs both or neither.
-    /// A stored password stands for the password of the request.
+    /// `OpcUa` and `CodesysV3` need a login and a password. `Ads` and `RestApi` need both or
+    /// neither. A stored password stands for the password of the request.
     fn check_missing_credentials(
         &mut self,
         mode: CommMode,
@@ -251,9 +251,10 @@ fn s7_comm_plan(faults: &mut Faults, fields: ConnectionFields) -> Option<Connect
 
 /// Derive the action on the stored password from the mode, the login, and the request.
 ///
-/// A mode without credentials gives `Clear`. This covers `S7Comm`, `ModbusTcp`, and `Ads` without
-/// a login.
-/// A mode with credentials gives `Replace` for a new password and `Keep` for a stored one.
+/// A mode without credentials gives `Clear`. This covers `S7Comm` and `ModbusTcp`, and `Ads` or
+/// `RestApi` without a login.
+/// `OpcUa`, `CodesysV3`, and `Ads` or `RestApi` with a login use a password. They give `Replace`
+/// for a new password and `Keep` for a stored one.
 /// The case of a mode with credentials, no new password, and no stored password is a fault
 /// that `Faults::check_missing_credentials` records. Its plan is `Clear` and the caller never uses
 /// it.
