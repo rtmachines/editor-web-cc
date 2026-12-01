@@ -183,7 +183,7 @@ Marks: `[opus]` is new normative text (Opus). `[sonnet]` is a Sonnet task. `[mec
   - Red test: the seven scenarios of the spec "Database rule of the communication modes". The OPC UA rows of `S7_300` and `S7_1500` fail before the migration.
   - Red test: the table of cases of task 2.4 gives the same answers as the domain. A row of each old shape stays valid.
   - Check: `cargo test -p recipe-db --all-features --locked plc_connection` and `cargo test -p recipe-db --all-features --locked schema`.
-- [ ] 4.3 (recipe-db) [sonnet] Write `migrations/0022_plc_comm_driver_validate.sql`, which makes the five checks valid. Update the list of `data-model.md` §8.
+- [x] 4.3 (recipe-db) [sonnet] Write `migrations/0022_plc_comm_driver_validate.sql`, which makes the five checks valid. Update the list of `data-model.md` §8.
   - Update the five rows of `deploy/pgtools/restore-code.expected` again. Take the final hashes from the valid state, without `NOT VALID`.
   - Do not edit the migrations `0001` to `0020`.
   - Red test: a test reads `pg_constraint.convalidated` of the five checks and requires `true`. It fails before the file.

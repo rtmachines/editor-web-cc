@@ -27,6 +27,7 @@ mod migration_0015;
 mod migration_0017;
 mod migration_0018;
 mod migration_0021;
+mod migration_0022;
 mod operations;
 mod operations_schema;
 mod platform_ranges;
