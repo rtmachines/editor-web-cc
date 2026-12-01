@@ -108,6 +108,37 @@ async fn export_wrong_password_in_read_only_mode_gives_401_and_keeps_the_failed_
 }
 
 #[tokio::test]
+async fn connection_wrong_password_in_read_only_mode_gives_401_and_keeps_the_failed_attempt() {
+    let header = format!(
+        "Basic {}",
+        STANDARD.encode(format!("user1:{WRONG_PASSWORD}"))
+    );
+    for route in M8_ROUTES {
+        let fixture = seeded_with_connection();
+        fixture.state.read_only().set(true);
+        let entries = audit_count(&fixture);
+
+        let reply = get_with(&fixture.router(), route, &[("authorization", &header)]).await;
+
+        assert_eq!(
+            reply.status,
+            StatusCode::UNAUTHORIZED,
+            "{route}: {}",
+            reply.body
+        );
+        assert!(reply.body.contains("E-IDN-003"), "{route}: {}", reply.body);
+        assert!(
+            !reply.body.contains(PLC_PASSWORD),
+            "{route}: {}",
+            reply.body
+        );
+        assert_eq!(attempts(&fixture), (1, 0), "{route}");
+        assert!(connection_entries(&fixture).is_empty(), "{route}");
+        assert_eq!(audit_count(&fixture), entries, "{route}");
+    }
+}
+
+#[tokio::test]
 async fn connection_route_in_read_only_mode_gives_200_and_writes_the_connection_entry() {
     for route in M8_ROUTES {
         let fixture = seeded_with_connection();
