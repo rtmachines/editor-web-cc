@@ -352,7 +352,7 @@ Marks: `[opus]` is new normative text (Opus). `[sonnet]` is a Sonnet task. `[mec
 
 ## 11. Checks of the whole change
 
-- [ ] 11.1 (workspace, e2e) [mechanical] Run the local checks of `CONTRIBUTING.md`.
+- [x] 11.1 (workspace, e2e) [mechanical] Run the local checks of `CONTRIBUTING.md`.
   - Red test: none, because the task writes no code.
   - Check: `cargo clippy --workspace --all-targets --all-features --locked -- -D warnings`, `cargo test --workspace --all-features --locked`, `cargo fmt --all --check`, `cargo deny check`, and `cargo llvm-cov --workspace` with the gate of 80 % per crate.
   - Check: the `ste-lint.py` command of `CLAUDE.md` and `openspec validate plc-comm-driver --strict`.

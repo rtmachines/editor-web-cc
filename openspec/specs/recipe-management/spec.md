@@ -117,6 +117,11 @@ The system SHALL create a new draft as a copy of its base version and SHALL keep
 - **THEN** the system creates draft version 3 with the same parameter key of `SPEED`
 - **AND** the audit log holds the action `VersionCreated`
 
+#### Scenario: Copy keeps the PLC symbol
+- **GIVEN** the approved version 2 of `R-100` with the parameter `SPEED` and the symbol `MAIN.Speed`
+- **WHEN** a ProcessEngineer runs `CreateVersion` on `R-100` based on version 2
+- **THEN** `SPEED` of the draft version 3 holds the symbol `MAIN.Speed`
+
 ### Requirement: Snapshot check
 `CreateVersion` SHALL check the snapshot of its base version, and `ApproveVersion` SHALL check the snapshot of the draft. Both SHALL run the check before the transaction. A failed check SHALL return `E-RCP-020` with one item for each problem, and the command SHALL write nothing (R29, I19).
 
@@ -522,6 +527,7 @@ Without a type change, the value fields and the limit fields SHALL come only as 
 - **GIVEN** the parameter `ENABLE` of type `BOOL` with the value `false` in the draft version 3 of `R-100`
 - **WHEN** a ProcessEngineer runs `UpdateParameterDefinition` on `ENABLE` with the type `BOOL` and the value `true`
 - **THEN** the value of `ENABLE` is `true`
+
 ### Requirement: Approval requires process limits
 The system SHALL reject `ApproveVersion` while a numeric, string, duration, or instant leaf has no process limit. The system SHALL run this check before the transaction and again after the locks (R09, A36, I17).
 
@@ -924,6 +930,7 @@ A `STRING` or `WSTRING` value SHALL hold no `U+0000`, no LF, and no CR. The rule
 - **GIVEN** the draft version 3 of `R-100` with the stored value `"A\nB"` of `LABEL` from before ADR-0210, and every other approval rule kept
 - **WHEN** an Administrator runs `ApproveVersion` on version 3
 - **THEN** the system approves version 3
+
 ### Requirement: Value inside the type range
 The system SHALL check each leaf against the range of its data type before it checks the process limit. A value that the data type cannot hold SHALL give `E-RCP-005`. A number with a fraction is outside the range of an integer type (R11, R12, R38, I7).
 
@@ -1157,6 +1164,11 @@ The system SHALL write the text of each leaf of a stored value for a page. A num
 - **WHEN** a ProcessEngineer runs `DiffVersions` on the versions 2 and 1
 - **THEN** the result holds no row of `SPEED`
 - **AND** the summary counts `SPEED` among the parameters without a change
+
+#### Scenario: Changed PLC symbol
+- **GIVEN** the version 1 of `R-100` with `SPEED` and the symbol `MAIN.Speed`, and the version 2 with `SPEED` and the symbol `MAIN.Speed2`
+- **WHEN** a ProcessEngineer runs `DiffVersions` on the versions 2 and 1
+- **THEN** the result holds `SPEED` as a changed parameter with the old symbol and the new symbol
 
 ### Requirement: Limit rows in a diff
 The diff SHALL compare the limit rows by their stored leaf path, with `min`, `max`, and `max_length`. A `[*]` row SHALL be one row. A change from a `[*]` row to element rows SHALL show the `[*]` row on the old side only. It SHALL show each element row on the new side only. The limits section SHALL also hold the limit rows of an added parameter. It SHALL also hold the limit rows of a parameter of the old version only (R09, R27, ADR-0022, ADR-0050).
@@ -2167,3 +2179,91 @@ On a `Latin1` machine, `U+00FF` SHALL be the last permitted character of a `STRI
 - **GIVEN** the parameter `LABEL` of type `STRING(4)` in the draft version 3 of `R-100` on `M9` with the encoding `Utf8`
 - **WHEN** a ProcessEngineer runs `SetParameterValue` on `LABEL` with the JSON string `"Ā"`, which has 2 UTF-8 bytes
 - **THEN** the system stores the value `"Ā"`
+
+### Requirement: PLC symbol of a parameter
+A parameter SHALL have at most one PLC symbol. A symbol SHALL be a text of 1 to 255 printable ASCII characters that does not start or end with a space. The symbol SHALL be optional on every platform and SHALL NOT depend on the mode of the connection record (R14, R38, A53, A56).
+
+#### Scenario: Parameter with an OPC UA symbol
+- **GIVEN** the draft version 3 of `R-100` on the machine `M8` with the platform `TwinCat3`
+- **WHEN** a ProcessEngineer runs `AddParameter` with the tag `SPEED` and the symbol `ns=4;s=MAIN.Recipe.Speed`
+- **THEN** the system stores `SPEED` with the symbol `ns=4;s=MAIN.Recipe.Speed`
+
+#### Scenario: Parameter without a symbol
+- **GIVEN** the draft version 3 of `R-100` on the machine `M8`
+- **WHEN** a ProcessEngineer runs `AddParameter` with the tag `SPEED` and an empty symbol field
+- **THEN** the system stores `SPEED` without a symbol
+
+#### Scenario: Symbol with a character outside ASCII
+- **GIVEN** the draft version 3 of `R-100`
+- **WHEN** a ProcessEngineer runs `AddParameter` with the symbol `MAIN.Prędkość`
+- **THEN** the system rejects the command with `422 E-WEB-008` for the field `plc_symbol`
+- **AND** the system creates no parameter
+
+#### Scenario: Symbol too long
+- **WHEN** a ProcessEngineer sends a symbol of 256 characters
+- **THEN** the system rejects the command with `422 E-WEB-008` for the field `plc_symbol`
+
+#### Scenario: Symbol next to an S7 address
+- **GIVEN** the draft version 2 of `R-200` on the machine `M5` with the platform `S7_1500`
+- **WHEN** a ProcessEngineer runs `AddParameter` with the address `DB1.DBW0` and the symbol `"Recipe".Speed`
+- **THEN** the system stores the parameter with the address and the symbol
+
+#### Scenario: Symbol without an address on S7_300 in OPC UA
+- **GIVEN** the machine `M3` with the platform `S7_300`, a connection record in the mode `OpcUa`, and the draft version 1 of `R-500`
+- **WHEN** a ProcessEngineer runs `AddParameter` with the symbol `"Recipe".Speed` and without an address
+- **THEN** the system rejects the command with `E-RCP-003`
+- **AND** the system creates no parameter
+
+#### Scenario: Symbol with a connection record in Modbus TCP
+- **GIVEN** the machine `M9` with a connection record in the mode `ModbusTcp` and the draft version 1 of `R-400`
+- **WHEN** a ProcessEngineer runs `AddParameter` with the symbol `Application.GVL.Speed`
+- **THEN** the system stores the parameter with the symbol
+
+#### Scenario: Database refuses a bad symbol
+- **GIVEN** the parameter `SPEED` in the draft version 3 of `R-100`
+- **WHEN** an `UPDATE` statement as `recipe_app` sets `plc_symbol` of `SPEED` to an empty text
+- **THEN** the database rejects the statement with a check violation
+
+### Requirement: Unique PLC symbol in a version
+Two parameters of one version SHALL NOT have the same PLC symbol when the case of the letters does not count. A second symbol SHALL give `409 E-RCP-059` and SHALL write nothing (R38, A56, I29).
+
+#### Scenario: Duplicate symbol in another case
+- **GIVEN** the draft version 3 of `R-100` with the parameter `SPEED` and the symbol `MAIN.Speed`
+- **WHEN** a ProcessEngineer runs `AddParameter` with the tag `SPEED2` and the symbol `main.speed`
+- **THEN** the system rejects the command with `409 E-RCP-059`
+- **AND** the system creates no parameter
+
+#### Scenario: Duplicate symbol in a definition update
+- **GIVEN** the draft version 3 of `R-100` with `SPEED` with the symbol `MAIN.Speed` and `HOLD` without a symbol
+- **WHEN** a ProcessEngineer runs `UpdateParameterDefinition` on `HOLD` with the symbol `MAIN.Speed`
+- **THEN** the system rejects the command with `409 E-RCP-059`
+- **AND** `HOLD` keeps no symbol
+
+#### Scenario: Same symbol in two versions
+- **GIVEN** the approved version 2 of `R-100` with `SPEED` and the symbol `MAIN.Speed`
+- **WHEN** a ProcessEngineer runs `CreateVersion` on `R-100` based on version 2
+- **THEN** the draft version 3 holds `SPEED` with the symbol `MAIN.Speed`
+
+#### Scenario: Database refuses a duplicate symbol
+- **GIVEN** the draft version 3 of `R-100` with `SPEED` and the symbol `MAIN.Speed`
+- **WHEN** an `INSERT` statement as `recipe_app` adds a parameter to version 3 with the symbol `MAIN.SPEED`
+- **THEN** the database rejects the statement with a unique violation
+
+### Requirement: Change of the PLC symbol in a draft
+`UpdateParameterDefinition` SHALL set, change, or delete the PLC symbol of a parameter of a draft. An empty symbol field SHALL delete the symbol. A version that is not a draft SHALL keep its symbols (R09, R25, A56, I3).
+
+#### Scenario: Symbol deleted in a draft
+- **GIVEN** the draft version 3 of `R-100` with `SPEED` and the symbol `MAIN.Speed`
+- **WHEN** a ProcessEngineer runs `UpdateParameterDefinition` on `SPEED` with an empty symbol field
+- **THEN** `SPEED` has no symbol
+
+#### Scenario: Symbol of an approved version
+- **GIVEN** the approved version 2 of `R-100` with `SPEED` and the symbol `MAIN.Speed`
+- **WHEN** a ProcessEngineer runs `UpdateParameterDefinition` on `SPEED` of version 2 with the symbol `MAIN.Speed2`
+- **THEN** the system rejects the command with `E-RCP-002`
+- **AND** `SPEED` of version 2 keeps the symbol `MAIN.Speed`
+
+#### Scenario: Rebind keeps the symbol
+- **GIVEN** the draft version 3 of `R-100` with `ZONE` of the UDT `Zone` revision 1 and the symbol `MAIN.Zone`
+- **WHEN** a ProcessEngineer runs `RebindTypeRevision` on version 3 to revision 2 of `Zone`
+- **THEN** `ZONE` keeps the symbol `MAIN.Zone`
