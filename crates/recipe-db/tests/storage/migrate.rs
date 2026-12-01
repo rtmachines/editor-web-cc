@@ -288,3 +288,129 @@ async fn the_export_client_checks_of_app_user_are_validated_after_migrate() {
         ]
     );
 }
+
+const SYMBOL_INDEX: &str = "parameter_plc_symbol_ci_unique";
+const SYMBOL_VERSION: i64 = 23;
+
+/// The state of the symbol index: `Some(indisvalid)`, or `None` when the index does not exist.
+async fn symbol_index_validity(conn: &mut PgConnection) -> Option<bool> {
+    sqlx::query_scalar(
+        "SELECT i.indisvalid FROM pg_index i JOIN pg_class c ON c.oid = i.indexrelid \
+         WHERE c.relname = $1",
+    )
+    .bind(SYMBOL_INDEX)
+    .fetch_optional(conn)
+    .await
+    .unwrap()
+}
+
+async fn symbol_index_oid(conn: &mut PgConnection) -> i64 {
+    sqlx::query_scalar("SELECT c.oid::bigint FROM pg_class c WHERE c.relname = $1")
+        .bind(SYMBOL_INDEX)
+        .fetch_one(conn)
+        .await
+        .unwrap()
+}
+
+async fn is_recorded(conn: &mut PgConnection, version: i64) -> bool {
+    sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM _sqlx_migrations WHERE version = $1 AND success)",
+    )
+    .bind(version)
+    .fetch_one(conn)
+    .await
+    .unwrap()
+}
+
+/// Remove the index and the record of the migration 0023, as if the file had not run.
+async fn forget_symbol_migration(conn: &mut PgConnection) {
+    sqlx::query(&format!("DROP INDEX {SYMBOL_INDEX}"))
+        .execute(&mut *conn)
+        .await
+        .unwrap();
+    sqlx::query("DELETE FROM _sqlx_migrations WHERE version = $1")
+        .bind(SYMBOL_VERSION)
+        .execute(conn)
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn migrate_builds_a_valid_symbol_index_on_an_empty_database() {
+    let database = TestDatabase::create_empty().await;
+    let mut conn = database.connect(Role::Migrator).await;
+
+    migrate(
+        &database.target(Role::Migrator),
+        &MigrateSettings::default(),
+    )
+    .await
+    .unwrap();
+
+    assert_eq!(symbol_index_validity(&mut conn).await, Some(true));
+    assert!(is_recorded(&mut conn, SYMBOL_VERSION).await);
+}
+
+/// A transaction that holds a write lock on `parameter` keeps `CREATE INDEX CONCURRENTLY` in its
+/// wait phase. The lock timeout then ends the build and leaves an INVALID index.
+#[tokio::test]
+async fn migrate_repairs_an_invalid_symbol_index_after_a_lock_timeout() {
+    let database = TestDatabase::create().await;
+    let mut conn = database.connect(Role::Migrator).await;
+    forget_symbol_migration(&mut conn).await;
+    let mut writer = database.connect(Role::Migrator).await;
+    sqlx::query("BEGIN").execute(&mut writer).await.unwrap();
+    sqlx::query("LOCK TABLE parameter IN ROW EXCLUSIVE MODE")
+        .execute(&mut writer)
+        .await
+        .unwrap();
+    let target = database.target(Role::Migrator);
+
+    let error = migrate(&target, &settings(200, 0, 50)).await.unwrap_err();
+
+    assert_eq!(error.code(), ErrorCode::DB_001);
+    assert_eq!(symbol_index_validity(&mut conn).await, Some(false));
+    sqlx::query("COMMIT").execute(&mut writer).await.unwrap();
+    migrate(&target, &settings(200, 0, 50)).await.unwrap();
+    assert_eq!(symbol_index_validity(&mut conn).await, Some(true));
+    assert!(is_recorded(&mut conn, SYMBOL_VERSION).await);
+}
+
+#[tokio::test]
+async fn migrate_builds_the_symbol_index_again_when_its_record_is_missing() {
+    let database = TestDatabase::create().await;
+    let mut conn = database.connect(Role::Migrator).await;
+    sqlx::query("DELETE FROM _sqlx_migrations WHERE version = $1")
+        .bind(SYMBOL_VERSION)
+        .execute(&mut conn)
+        .await
+        .unwrap();
+    let oid_before = symbol_index_oid(&mut conn).await;
+
+    migrate(
+        &database.target(Role::Migrator),
+        &MigrateSettings::default(),
+    )
+    .await
+    .unwrap();
+
+    assert_eq!(symbol_index_validity(&mut conn).await, Some(true));
+    assert!(is_recorded(&mut conn, SYMBOL_VERSION).await);
+    assert_ne!(symbol_index_oid(&mut conn).await, oid_before);
+}
+
+#[tokio::test]
+async fn migrate_keeps_a_valid_recorded_symbol_index() {
+    let database = TestDatabase::create().await;
+    let mut conn = database.connect(Role::Migrator).await;
+    let oid_before = symbol_index_oid(&mut conn).await;
+
+    migrate(
+        &database.target(Role::Migrator),
+        &MigrateSettings::default(),
+    )
+    .await
+    .unwrap();
+
+    assert_eq!(symbol_index_oid(&mut conn).await, oid_before);
+}

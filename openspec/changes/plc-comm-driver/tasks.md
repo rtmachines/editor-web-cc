@@ -193,7 +193,7 @@ Marks: `[opus]` is new normative text (Opus). `[sonnet]` is a Sonnet task. `[mec
   - Do not edit the migrations `0001` to `0020`.
   - Red test: an `INSERT` of `MAIN.SPEED` next to `MAIN.Speed` in one version fails with a unique violation. Two versions with the same symbol pass.
   - Check: `cargo test -p recipe-db --all-features --locked plc_symbol`, `cargo test -p recipe-db --all-features --locked schema`, and `python3 -I -B deploy/ci/migration_rewrite.py migrations`.
-- [ ] 4.5 (recipe-db) [sonnet] Add the repair step of D9 to `crates/recipe-db/src/migrator.rs`: the list `CONCURRENT_INDEXES` and the step before `migrator.run` in each attempt.
+- [x] 4.5 (recipe-db) [sonnet] Add the repair step of D9 to `crates/recipe-db/src/migrator.rs`: the list `CONCURRENT_INDEXES` and the step before `migrator.run` in each attempt.
   - Write the repair step into `data-model.md` §8 first, next to the rule on `-- no-transaction` files.
   - The step takes the lock with `Migrate::lock`, drops each listed INVALID or unrecorded index, and maps a failure so that `55P03` gets a retry.
   - Red test 1 in `crates/recipe-db/tests/storage/migrate.rs`: after `migrate`, `pg_index.indisvalid` of `parameter_plc_symbol_ci_unique` is true.
