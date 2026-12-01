@@ -13,7 +13,9 @@ use super::fixtures::{commit_draft, domain, full_parameter, live_draft};
 use crate::contract::harness::{Harness, begin};
 use crate::contract::images::{Kind, assert_shape, field};
 use crate::contract::postgres_harness::PgHarness;
-use crate::contract::recipe_seed::{parameter, seed};
+use crate::contract::recipe_seed::{
+    approve, create_version, parameter, recipe_id, seed, version_id,
+};
 use crate::support::Role;
 
 /// The unique index of the symbols of one version, compared without case.
@@ -38,6 +40,15 @@ async fn stored_symbol(session: &mut PgConnection, id: Uuid) -> Option<String> {
 
 async fn count(session: &mut PgConnection, table: &'static str) -> i64 {
     sqlx::query_scalar(&format!("SELECT count(*) FROM {table}"))
+        .fetch_one(session)
+        .await
+        .unwrap()
+}
+
+async fn symbol_of_tag(session: &mut PgConnection, version: Uuid, tag: &str) -> Option<String> {
+    sqlx::query_scalar("SELECT plc_symbol FROM parameter WHERE recipe_version_id = $1 AND tag = $2")
+        .bind(version)
+        .bind(tag)
         .fetch_one(session)
         .await
         .unwrap()
@@ -172,4 +183,29 @@ async fn postgres_only_a_duplicate_symbol_past_the_domain_check_gives_duplicate_
         stored_symbol(&mut session, *second.id.as_uuid()).await,
         Some("MAIN.Other".to_owned())
     );
+}
+
+#[tokio::test]
+async fn postgres_only_version_writes_copy_the_symbol_of_each_parameter_into_the_new_draft() {
+    let h = PgHarness::create().await;
+    let d = live_draft(&h, 85).await;
+    seed(
+        &h,
+        d.version,
+        &with_symbol(parameter(&d.plant, 1, "SYM"), Some("Main.Zone1")),
+    )
+    .await;
+    seed(&h, d.version, &parameter(&d.plant, 2, "NOSYM")).await;
+    approve(&h, d.version).await;
+    let copy = version_id(850);
+
+    create_version(&h, (recipe_id(85), copy), 2, Some(d.version)).await;
+
+    let mut session = h.database.connect(Role::Migrator).await;
+    let copy = *copy.as_uuid();
+    assert_eq!(
+        symbol_of_tag(&mut session, copy, "SYM").await,
+        Some("Main.Zone1".to_owned())
+    );
+    assert_eq!(symbol_of_tag(&mut session, copy, "NOSYM").await, None);
 }

@@ -217,7 +217,7 @@ Marks: `[opus]` is new normative text (Opus). `[sonnet]` is a Sonnet task. `[mec
   - Red test: a concurrent insert of a duplicate symbol past the domain check gives `E-RCP-059` and no partial write.
   - The image `to_jsonb(p)` now holds `"plc_symbol": null` for a parameter without a symbol. Update the image fixtures of the audit tests of `recipe-db`.
   - Check: `cargo test -p recipe-db --all-features --locked draft_writes`.
-- [ ] 5.3 (recipe-db) [sonnet] Add `plc_symbol` to the column lists of the copy `INSERT ... SELECT` in `version_writes.rs`.
+- [x] 5.3 (recipe-db) [sonnet] Add `plc_symbol` to the column lists of the copy `INSERT ... SELECT` in `version_writes.rs`.
   - Red test: `CreateVersion` of a version with a symbol gives a draft with the same symbol. The test fails before the column list changes.
   - Check: `cargo test -p recipe-db --all-features --locked version_writes`.
 - [ ] 5.4 (recipe-db) [sonnet] Read the symbol in `parameter_reads.rs` and `parameter_rows.rs`.
