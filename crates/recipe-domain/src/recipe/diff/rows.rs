@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 use std::fmt;
 
 use crate::plant::{LeafPath, PlcTypeId, S7Address, UnitId};
-use crate::recipe::{LangCode, Ordinal, ParameterKey, ParameterTag, Translation};
+use crate::recipe::{LangCode, Ordinal, ParameterKey, ParameterTag, PlcSymbol, Translation};
 use crate::text::{LongText, Text};
 
 /// The section of a diff page (ADR-0050 (d)).
@@ -125,6 +125,13 @@ pub enum DefinitionChange {
         old: Option<S7Address>,
         /// The new address, or `None` when the parameter has none.
         new: Option<S7Address>,
+    },
+    /// The PLC symbol changed (ADR-0231). The comparison keeps the case of the text.
+    PlcSymbol {
+        /// The old symbol, or `None` when the parameter had none.
+        old: Option<PlcSymbol>,
+        /// The new symbol, or `None` when the parameter has none.
+        new: Option<PlcSymbol>,
     },
     /// The position changed.
     Ordinal {

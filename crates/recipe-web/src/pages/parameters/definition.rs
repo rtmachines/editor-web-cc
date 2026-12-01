@@ -5,7 +5,7 @@
 //! object with its own code gives that code, for example `E-PLT-017` for a unit path.
 
 use recipe_domain::plant::{S7Address, TypeExpr, UnitPath};
-use recipe_domain::recipe::{Ordinal, ParameterTag};
+use recipe_domain::recipe::{Ordinal, ParameterTag, PlcSymbol};
 use recipe_domain::text::{LongText, Text};
 
 use super::fields::SentFields;
@@ -30,6 +30,8 @@ pub(crate) struct Definition {
     pub(crate) type_expr: TypeExpr,
     /// The S7 address, or `None` for an empty field.
     pub(crate) s7_address: Option<S7Address>,
+    /// The PLC symbol, or `None` for an empty field.
+    pub(crate) plc_symbol: Option<PlcSymbol>,
     /// The order of the parameter in its unit.
     pub(crate) ordinal: Ordinal,
 }
@@ -112,6 +114,14 @@ fn s7_address(text: &str) -> Result<Option<S7Address>, ()> {
     S7Address::parse(text).map(Some).map_err(|_reason| ())
 }
 
+/// Read the PLC symbol. An empty field gives `None`.
+fn plc_symbol(text: &str) -> Result<Option<PlcSymbol>, ()> {
+    if text.is_empty() {
+        return Ok(None);
+    }
+    PlcSymbol::parse(text).map(Some).map_err(|_reason| ())
+}
+
 /// Read the order of the parameter in its unit: a whole number that `Ordinal` accepts.
 fn ordinal(text: &str) -> Result<Ordinal, ()> {
     let number: u32 = whole_number(text).ok_or(())?;
@@ -144,6 +154,11 @@ pub(crate) fn check(sent: &SentFields) -> Checked {
         "s7_address",
         FieldReason::S7Address,
     );
+    let symbol = lines.field(
+        plc_symbol(sent.text("plc_symbol").unwrap_or_default()),
+        "plc_symbol",
+        FieldReason::PlcSymbol,
+    );
     let order = lines.field(
         ordinal(trimmed(sent, "ordinal")),
         "ordinal",
@@ -158,6 +173,7 @@ pub(crate) fn check(sent: &SentFields) -> Checked {
             description_en: description_en?,
             type_expr: type_expr.clone()?,
             s7_address: s7?,
+            plc_symbol: symbol?,
             ordinal: order?,
         })
     })();

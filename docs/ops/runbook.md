@@ -1527,6 +1527,12 @@ Both are after step 24. An upgrade from 0.8.0 creates no secret file (ADR-0229 (
 
     4. Run `docker compose up -d --no-deps migrate`. Without `--no-deps`, Compose runs `backup-premigrate` a second time.
 11. Wait for exit code 0 of `migrate` with `docker compose ps -a migrate`.
+    If the index `parameter_plc_symbol_ci_unique` is INVALID after `_sqlx_migrations` records version 23, `migrate` drops it. No migration creates it again.
+    A manual catalog change or an interrupted manual drop causes this state (ADR-0233).
+    Then the operator creates the index by hand:
+    1. Check that the index does not exist. `migrate` dropped it.
+    2. Run the `CREATE UNIQUE INDEX CONCURRENTLY` statement of `migrations/0023_parameter_plc_symbol_unique.sql` outside a transaction.
+    3. Check that `pg_index.indisvalid` of the index is `true`.
 12. If `backup-premigrate` or `migrate` fails, stop. Do the parts below in this order.
     1. Set the previous tag in `.env`. Run steps 6 and 7 of the section "Create the environment file".
        Check that the image lines show `recipe-server:<previous tag>` and `recipe-pgtools:<previous tag>`.
@@ -1806,7 +1812,7 @@ Choose the path before you run a command. This section has two paths:
   Use it also when a count of [Roll back on the newer schema](#roll-back-on-the-newer-schema) is not 0 (ADR-0229 (j)).
 
 The previous release of 0.9.0 is 0.8.0 (ADR-0229 (a)).
-The migrations `0017` to `0020` of 0.9.0 follow the expand pattern as one release (ADR-0229 (c)).
+The migrations `0017` to `0023` of 0.9.0 follow the expand pattern as one release (ADR-0229 (c)).
 A rollback from 0.9.0 to 0.8.0 can use [Roll back on the newer schema](#roll-back-on-the-newer-schema), but only when its three counts are 0 (ADR-0229 (g)).
 Else roll forward, or use [Roll back with the _premigrate set](#roll-back-with-the-_premigrate-set) (ADR-0229 (j)).
 
@@ -1823,7 +1829,7 @@ The trigger then finds equal values and changes no machine number (ADR-0157 (f))
 
 Use this path only when the migration follows the expand pattern. Never use it for a rollback from 0.8.0 to 0.7.1.
 
-The migrations `0017` to `0020` follow the expand pattern. A rollback from 0.9.0 to 0.8.0 has three more conditions (ADR-0229 (g)).
+The migrations `0017` to `0023` follow the expand pattern. A rollback from 0.9.0 to 0.8.0 has three more conditions (ADR-0229 (g)).
 The previous release does not read `machine.string_encoding`. It can export a `Utf8` machine with `loadable` `true`, and the transfer client then writes Latin-1 bytes.
 The previous release also reads the unknown audit action `MachineStringEncodingSet` as corrupt (ADR-0202 (q)).
 It reads the seven load actions of ADR-0227 as corrupt too (ADR-0227 (bq)).
@@ -1855,7 +1861,9 @@ The restore of step 9 loses every write from the dump to the stop of `app`. It a
 The count includes archived machines. An audit entry of the encoding stays also after a change back to `Latin1`.
 Keep the adapters stopped while the previous `app` runs. Steps 7 and 10 of [Roll back the code](adapter-account.md#roll-back-the-code) give the rule.
 
-Then do the steps below:
+##### Start steps of both rollbacks
+
+Do these steps when every count of your rollback is 0. They apply to both rollbacks:
 
 1. Run the command below to start the previous `app` on the newer schema:
 
@@ -1867,6 +1875,32 @@ RECIPE_VERSION=<previous tag> docker compose up -d --no-deps app
 3. Run the four commands of the upgrade with the tag of `.env`.
 
 Warning: `.env` holds the new tag, so a later `docker compose up -d` gives `app` the new image again (ADR-0083).
+
+##### Counts of a rollback to 0.9.0
+
+A rollback to 0.9.0 uses only the two counts of this subsection. It does not use the three counts of the rollback to 0.8.0.
+Release 0.9.0 cannot read the rows that these counts find (ADR-0230 (l), ADR-0231 (x)).
+`driver_records` is the number of S7 records with a mode plus the number of records in `RestApi`.
+`symbol_parameters` is the number of parameter rows with a PLC symbol, in every version.
+
+1. Stop each adapter. Do step 1 of [Roll back the code](adapter-account.md#roll-back-the-code).
+2. At each site, run `docker compose rm -s -f app` to delete the container of `app` (ADR-0176).
+3. Run the query below. It counts the two kinds of row.
+
+```bash
+docker compose exec -T -u postgres db psql -d recipe -v ON_ERROR_STOP=1 <<'SQL'
+SELECT
+  (SELECT count(*) FROM plc_connection
+    WHERE (plc_connection.plc_platform IN ('S7_300', 'S7_1200', 'S7_1500')
+        AND plc_connection.comm_mode IS NOT NULL)
+      OR plc_connection.comm_mode = 'RestApi') AS driver_records,
+  (SELECT count(*) FROM parameter WHERE parameter.plc_symbol IS NOT NULL) AS symbol_parameters;
+SQL
+```
+
+4. Write the two results into the [change log of the site](#change-log-of-the-site).
+5. If both counts are 0, start the image 0.9.0 with the steps of [Start steps of both rollbacks](#start-steps-of-both-rollbacks).
+6. If a count is not 0, do not use this path. Roll forward with `docker compose up -d app`, or use [Roll back with the _premigrate set](#roll-back-with-the-_premigrate-set) (ADR-0229 (j)).
 
 #### Roll back with the _premigrate set
 

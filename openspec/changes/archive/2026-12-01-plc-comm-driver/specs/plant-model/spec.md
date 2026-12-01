@@ -81,13 +81,13 @@ The database SHALL refuse a connection row whose mode the platform does not perm
 - **THEN** the database rejects the statement with a check violation
 
 ### Requirement: Record in a new mode on the connection route v1
-`GET /export/v1/machines/{code}/connection?recipe={ref}` SHALL refuse a record in `OpcUa` on an S7 platform or in `RestApi` with `409 E-PLT-056`. The refusal SHALL come before the audit insert and SHALL hold no field of the record. The route SHALL keep the document of every other record (R03, R31, A47).
+`GET /export/v1/machines/{code}/connection?recipe={ref}` SHALL refuse a record in `OpcUa` on an S7 platform or in `RestApi` with `409 E-PLT-056`. The refusal SHALL come before the audit insert. The answer SHALL name the mode of the record and hold no other field of the record (no host, port, address, db_number, login, or password). The route SHALL keep the document of every other record (R03, R31, A47).
 
 #### Scenario: OPC UA record of an S7 machine on the v1 route
 - **GIVEN** the record of `M5` with the platform `S7_1500` and the mode `OpcUa`
 - **AND** the recipe `R-200` of `M5`
 - **WHEN** the `ExportClient` account sends the request of the v1 route for `M5` and `R-200`
-- **THEN** the system answers `409 E-PLT-056` and gives no field of the record
+- **THEN** the system answers `409 E-PLT-056` and with the mode of the record and no other field (no host, port, address, db_number, login, or password)
 - **AND** the audit log holds no new `PlcConnectionExported` entry
 
 #### Scenario: S7 comm record on the v1 route
@@ -99,7 +99,7 @@ The database SHALL refuse a connection row whose mode the platform does not perm
 #### Scenario: REST record on the v1 route
 - **GIVEN** the record of `M8` with the platform `TwinCat3` and the mode `RestApi`
 - **WHEN** the `ExportClient` account sends the request of the v1 route for `M8` and `R-300`
-- **THEN** the system answers `409 E-PLT-056` and gives no field of the record
+- **THEN** the system answers `409 E-PLT-056` and with the mode of the record and no other field (no host, port, address, db_number, login, or password)
 
 ### Requirement: Connection document v2
 `GET /export/v2/machines/{code}/connection?recipe={ref}` SHALL give the record of every mode with `schema_version` `"2"`. It SHALL have the guard, the HTTP Basic check, the permission, the errors, and the audit entry of the v1 route. `connection.comm_mode` SHALL always be present (R03, A32, A45, A47).

@@ -336,6 +336,7 @@ impl Runner<'_> {
             ordinal: Ordinal::parse(spec.ordinal).unwrap(),
             value: ValueInput::Json(spec.value.to_owned()),
             limits: limit_list(&spec.limits),
+            plc_symbol: None,
         };
         let out = AddParameter::new(self.ctx.clone())
             .execute(user, &meta, input)

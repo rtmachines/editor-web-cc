@@ -46,6 +46,8 @@ fn name_of(error: &PlantError) -> &'static str {
         PlantError::RevisionUnchanged { .. } => "PlantError::RevisionUnchanged",
         PlantError::StringEncodingNotOnPlatform { .. } => "PlantError::StringEncodingNotOnPlatform",
         PlantError::StringEncodingFrozen { .. } => "PlantError::StringEncodingFrozen",
+        PlantError::AddressNotHttpUrl { .. } => "PlantError::AddressNotHttpUrl",
+        PlantError::ConnectionNeedsDocumentV2 { .. } => "PlantError::ConnectionNeedsDocumentV2",
     }
 }
 
@@ -190,6 +192,11 @@ fn connection_errors() -> Vec<PlantError> {
             platform: PlcPlatform::S7_1500,
         },
         PlantError::StringEncodingFrozen { code: code() },
+        PlantError::AddressNotHttpUrl { code: code() },
+        PlantError::ConnectionNeedsDocumentV2 {
+            code: code(),
+            mode: CommMode::OpcUa,
+        },
     ]
 }
 

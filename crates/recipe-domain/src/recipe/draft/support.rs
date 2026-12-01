@@ -49,6 +49,7 @@ pub(in crate::recipe) fn stored_parameter(
         translations: Vec::new(),
         plc_type,
         s7_address,
+        plc_symbol: None,
         limits: Vec::new(),
         value: serde_json::json!(0).into(),
         ordinal: Ordinal::parse(u32::try_from(n).unwrap()).unwrap(),

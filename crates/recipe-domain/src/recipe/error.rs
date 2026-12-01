@@ -4,7 +4,7 @@ use crate::error_codes::ErrorCode;
 use crate::identity::Login;
 use crate::plant::{LeafPath, PlantError, PlcPlatform, S7Address, S7Width, TypeName};
 use crate::recipe::{
-    Expected, LangCode, ParameterKey, ParameterTag, RebindTargetReason, ReferenceNumber,
+    Expected, LangCode, ParameterKey, ParameterTag, PlcSymbol, RebindTargetReason, ReferenceNumber,
     SnapshotItem, StoredDefect, VersionStatus,
 };
 
@@ -179,6 +179,15 @@ pub enum RecipeError {
     DuplicateTag {
         /// The tag that two parameters use.
         tag: ParameterTag,
+        /// The number of the version.
+        number: u32,
+    },
+    /// Two parameters of one version have a PLC symbol with the same text when letter case does
+    /// not count (`E-RCP-059`). The two symbols can be identical or differ only in letter case.
+    #[error("PLC symbol {symbol} is already used in version {number}. Letter case does not count.")]
+    DuplicatePlcSymbol {
+        /// The symbol that the second parameter uses.
+        symbol: PlcSymbol,
         /// The number of the version.
         number: u32,
     },
@@ -461,6 +470,7 @@ impl RecipeError {
             Self::RecipeHasRetiredVersion { .. } => ErrorCode::RCP_026,
             Self::VersionNotEditable { .. } => ErrorCode::RCP_002,
             Self::DuplicateTag { .. } => ErrorCode::RCP_014,
+            Self::DuplicatePlcSymbol { .. } => ErrorCode::RCP_059,
             Self::ValueOutOfLimit { .. } => ErrorCode::RCP_004,
             Self::ValueShapeMismatch { .. } => ErrorCode::RCP_005,
             Self::LimitOutsideTypeRange { .. } => ErrorCode::RCP_006,

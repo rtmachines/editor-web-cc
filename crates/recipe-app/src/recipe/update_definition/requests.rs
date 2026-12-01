@@ -26,6 +26,7 @@ pub(super) fn speed_request() -> UpdateParameterDefinitionInput {
         s7_address: None,
         ordinal: Ordinal::parse(0).unwrap(),
         retype: None,
+        plc_symbol: None,
     }
 }
 

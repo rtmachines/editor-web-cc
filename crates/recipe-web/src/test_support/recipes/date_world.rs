@@ -123,6 +123,7 @@ fn seed_date_parameter(world: &World, unit_id: UnitId, count: i64) {
         translations: Vec::new(),
         plc_type: PlcTypeId::from(DATE_TYPE_ID),
         s7_address: Some(S7Address::parse("DB1.DBW0").unwrap()),
+        plc_symbol: None,
         limits: Vec::new(),
         value: StoredValue::from(json!(count)),
         ordinal: Ordinal::parse(0).unwrap(),

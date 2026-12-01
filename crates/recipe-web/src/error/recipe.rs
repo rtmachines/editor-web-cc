@@ -153,6 +153,12 @@ fn tag_fields(error: &RecipeError) -> Vec<(&'static str, String)> {
         RecipeError::DuplicateTag { tag, number } => {
             vec![("tag", tag.to_string()), ("number", number.to_string())]
         }
+        RecipeError::DuplicatePlcSymbol { symbol, number } => {
+            vec![
+                ("symbol", symbol.to_string()),
+                ("number", number.to_string()),
+            ]
+        }
         RecipeError::TypeNotOnPlatform { tag, type_name, .. } => {
             vec![("tag", tag.to_string()), ("type_name", type_name.clone())]
         }

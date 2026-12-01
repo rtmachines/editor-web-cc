@@ -26,7 +26,7 @@ fn input(code: &str) -> PlcConnectionFormInput {
 }
 
 fn s7_record() -> PlcConnection {
-    PlcConnection::S7 {
+    PlcConnection::S7Comm {
         host: PlcHost::parse("10.0.0.9").unwrap(),
         rack: Rack::parse("0").unwrap(),
         slot: Slot::parse("1").unwrap(),
@@ -34,7 +34,7 @@ fn s7_record() -> PlcConnection {
 }
 
 fn opcua_record() -> PlcConnection {
-    PlcConnection::Iec {
+    PlcConnection::Endpoint {
         host: PlcHost::parse("plc.local").unwrap(),
         port: TcpPort::parse("4840").unwrap(),
         address: PlcAddress::parse("plc.local:4840").unwrap(),
@@ -174,7 +174,7 @@ async fn a_record_without_a_password_gives_password_set_false() {
     assert!(!form.password_set);
     assert!(matches!(
         form.connection,
-        Some(PlcConnection::S7 { ref host, .. }) if host.as_str() == "10.0.0.9"
+        Some(PlcConnection::S7Comm { ref host, .. }) if host.as_str() == "10.0.0.9"
     ));
 }
 
@@ -194,12 +194,35 @@ async fn a_record_with_a_password_gives_password_set_true_and_no_password_text()
     assert_eq!(form.row_version, 1);
     assert!(matches!(
         form.connection,
-        Some(PlcConnection::Iec { mode: CommMode::OpcUa, ref login, .. })
+        Some(PlcConnection::Endpoint { mode: CommMode::OpcUa, ref login, .. })
             if login.as_ref().is_some_and(|login| login.as_str() == "adapter")
     ));
     let text = format!("{form:?}");
     assert!(!text.contains("SEALED"));
     assert!(!text.contains("password_sealed"));
+}
+
+#[tokio::test]
+async fn an_s7_record_in_opcua_with_a_password_gives_password_set_true() {
+    let fixture = Fixture::new();
+    fixture.seed_machine_on(PlcPlatform::S7_1500, 1, "M1");
+    fixture
+        .store
+        .seed_connection(mid(1), &opcua_record(), Some(sealed()));
+
+    let form = run(&fixture, Role::Administrator, input("M1"))
+        .await
+        .unwrap();
+
+    assert!(form.password_set);
+    assert!(matches!(
+        form.connection,
+        Some(PlcConnection::Endpoint {
+            mode: CommMode::OpcUa,
+            ..
+        })
+    ));
+    assert!(!format!("{form:?}").contains("SEALED"));
 }
 
 #[tokio::test]

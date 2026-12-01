@@ -80,6 +80,10 @@ impl ErrorCode {
     pub const PLT_053: Self = Self::new("E-PLT-053");
     /// E-PLT-054, `PlantError::StringEncodingFrozen`.
     pub const PLT_054: Self = Self::new("E-PLT-054");
+    /// E-PLT-055, `PlantError::AddressNotHttpUrl`.
+    pub const PLT_055: Self = Self::new("E-PLT-055");
+    /// E-PLT-056, `PlantError::ConnectionNeedsDocumentV2`.
+    pub const PLT_056: Self = Self::new("E-PLT-056");
 
     /// E-RCP-001, `RecipeError::DuplicateReference`.
     pub const RCP_001: Self = Self::new("E-RCP-001");
@@ -157,6 +161,8 @@ impl ErrorCode {
     pub const RCP_057: Self = Self::new("E-RCP-057");
     /// E-RCP-058, `RecipeError::S7TypeNotAddressable`.
     pub const RCP_058: Self = Self::new("E-RCP-058");
+    /// E-RCP-059, `RecipeError::DuplicatePlcSymbol`.
+    pub const RCP_059: Self = Self::new("E-RCP-059");
 
     /// E-AUD-001, `AppError::AuditWriteFailed`.
     pub const AUD_001: Self = Self::new("E-AUD-001");
@@ -459,6 +465,8 @@ pub const REGISTRY: &[ErrorCode] = &[
     ErrorCode::PLT_052,
     ErrorCode::PLT_053,
     ErrorCode::PLT_054,
+    ErrorCode::PLT_055,
+    ErrorCode::PLT_056,
     ErrorCode::RCP_001,
     ErrorCode::RCP_002,
     ErrorCode::RCP_003,
@@ -505,6 +513,7 @@ pub const REGISTRY: &[ErrorCode] = &[
     ErrorCode::RCP_056,
     ErrorCode::RCP_057,
     ErrorCode::RCP_058,
+    ErrorCode::RCP_059,
     ErrorCode::WEB_001,
     ErrorCode::WEB_002,
     ErrorCode::WEB_003,

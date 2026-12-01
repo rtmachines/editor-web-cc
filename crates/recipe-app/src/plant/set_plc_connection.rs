@@ -161,8 +161,9 @@ impl SetPlcConnection {
     /// Step 3 of design D6: turn the password plan into the write of the column `password_sealed`.
     ///
     /// The method seals a new password here, before the command transaction opens, because the
-    /// seal must not run while a lock is held (`reliability.md` section 7.4). An S7 record has no
-    /// plan and keeps the column unchanged.
+    /// seal must not run while a lock is held (`reliability.md` section 7.4). Each mode without
+    /// credentials, such as `S7Comm` and `ModbusTcp`, gives the plan `Clear` and removes the
+    /// stored password (design D1).
     ///
     /// # Errors
     ///
@@ -170,12 +171,12 @@ impl SetPlcConnection {
     fn password_write(
         &self,
         machine: MachineId,
-        plan: Option<PasswordPlan>,
+        plan: PasswordPlan,
     ) -> Result<PasswordWrite, AppError> {
         match plan {
-            None | Some(PasswordPlan::Keep) => Ok(PasswordWrite::Keep),
-            Some(PasswordPlan::Clear) => Ok(PasswordWrite::Clear),
-            Some(PasswordPlan::Replace(password)) => {
+            PasswordPlan::Keep => Ok(PasswordWrite::Keep),
+            PasswordPlan::Clear => Ok(PasswordWrite::Clear),
+            PasswordPlan::Replace(password) => {
                 seal_password(self.cipher.as_ref(), machine, &password).map(PasswordWrite::Set)
             }
         }

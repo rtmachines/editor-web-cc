@@ -29,9 +29,9 @@ SELECT $1, r.id, r.plc_platform, $3, $4, $5, $6 FROM recipe r WHERE r.id = $2";
 /// Copy the parameters of the base version. Each copy has a new `id` and the same key.
 const COPY_PARAMETERS: &str = "\
 INSERT INTO parameter (id, recipe_version_id, plc_platform, parameter_key, unit_id, tag, \
-name_en, description_en, plc_type_id, s7_address, value, ordinal) \
+name_en, description_en, plc_type_id, s7_address, plc_symbol, value, ordinal) \
 SELECT gen_random_uuid(), $1, p.plc_platform, p.parameter_key, p.unit_id, p.tag, p.name_en, \
-p.description_en, p.plc_type_id, p.s7_address, p.value, p.ordinal \
+p.description_en, p.plc_type_id, p.s7_address, p.plc_symbol, p.value, p.ordinal \
 FROM parameter p WHERE p.recipe_version_id = $2";
 
 /// Copy the limit rows. The join on `parameter_key` finds the new parameter of each old one.

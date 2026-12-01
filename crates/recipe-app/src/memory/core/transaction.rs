@@ -111,6 +111,11 @@ impl MemoryTransaction {
         self.shared.lock().faults.insert_version
     }
 
+    /// Return the fault that `fail_parameter_write` set, or `None`.
+    pub(crate) fn parameter_write_fault(&self) -> Option<crate::memory::Fault> {
+        self.shared.lock().faults.parameter_write
+    }
+
     /// Return `true` once for each `MemoryStore::miss_next` of `lookup`, and `false` after that.
     pub(crate) fn take_missing(&self, lookup: crate::memory::MissingRow) -> bool {
         self.shared.lock().take_missing(lookup)

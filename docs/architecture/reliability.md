@@ -109,6 +109,8 @@ Message templates are English, ASD-STE100. `{…}` marks a value from the varian
 | `E-PLT-052` | `PlantError::RevisionUnchanged { type_name, revision }` | 409 | Revision {revision} of type {type_name} has the same members. Change a member before you create the revision. |
 | `E-PLT-053` | `PlantError::StringEncodingNotOnPlatform { code, encoding, platform }` | 422 | Platform {platform} of machine {code} has no STRING encoding {encoding}. Select Latin1. |
 | `E-PLT-054` | `PlantError::StringEncodingFrozen { code }` | 409 | The STRING encoding of machine {code} cannot change, because the machine has a recipe version. |
+| `E-PLT-055` | `PlantError::AddressNotHttpUrl { code }` | 422 | The address of machine {code} is not an HTTP address. Use the form http://host/path or https://host:port/path. Do not enter a login, a query, or a fragment. |
+| `E-PLT-056` | `PlantError::ConnectionNeedsDocumentV2 { code, mode }` | 409 | The connection document v1 cannot hold machine {code}, because it uses the mode {mode}. Use the route of the connection document v2. |
 | `E-RCP-001` | `RecipeError::DuplicateReference { reference }` | 409 | Reference number {reference} is already in use. |
 | `E-RCP-002` | `RecipeError::VersionNotEditable { reference, number, status }` | 409 | Version {number} of recipe {reference} is {status}. Create a new draft to make changes. |
 | `E-RCP-003` | `RecipeError::S7AddressRequired { tag }` | 422 | Parameter {tag} needs a PLC address. The machine uses an S7-300 controller. |
@@ -155,6 +157,7 @@ Message templates are English, ASD-STE100. `{…}` marks a value from the varian
 | `E-RCP-056` | `RecipeError::S7AddressPastBlockEnd { tag, address, size }` | 422 | Parameter {tag} at {address} needs {size} bytes. It ends after byte 65535 of the data block. |
 | `E-RCP-057` | `RecipeError::S7DataBlockOutOfRange { tag, address, max }` | 422 | Address {address} of {tag} uses a data block above {max}. The controller of the machine has no such data block. |
 | `E-RCP-058` | `RecipeError::S7TypeNotAddressable { tag, address, reason }` | 422 | Parameter {tag} at {address} has a type that a data block with standard access cannot hold: {reason}. Change the type. |
+| `E-RCP-059` | `RecipeError::DuplicatePlcSymbol { symbol, number }` | 409 | PLC symbol {symbol} is already used in version {number}. Letter case does not count. |
 | `E-IDN-001` | `IdentityError::DuplicateLogin { login }` | 409 | Login {login} is already in use. |
 | `E-IDN-002` | `IdentityError::LastAdministrator { login }` | 409 | {login} is the last active administrator. Add another administrator first. |
 | `E-IDN-003` | `IdentityError::InvalidCredentials` | 401 | Login or password is not correct. (An unknown login and an inactive user get the same message on purpose, A42. The Basic check of an export route and the refusal of an `ExportClient` account at `Login` return it too.) |
@@ -578,6 +581,12 @@ A value object can have a second public constructor `from_stored(stored, ..., ru
 - The migrator takes an advisory lock. Two migrators cannot run at the same time.
 - The migrator connects within `migrate.connect_timeout`. Otherwise it writes one `ERROR` line and exits with code 1 (ADR-0069 (d)).
 - The migrator sets `lock_timeout` to `migrate.lock_timeout` at session level on its connection, before `sqlx::migrate!` runs. The migrator retries a migration that failed on `55P03` up to `migrate.retries` times with a pause of `migrate.retry_pause` (section 7.11). A migration that must build an index on a large table uses `CREATE INDEX CONCURRENTLY` in a file that starts with `-- no-transaction`. Such a file holds one statement only, so it cannot run `SET ROLE audit_owner`. A concurrent index on an audit object is therefore a runbook procedure, not a migration (7.10, `data-model.md` 5.1). CI rejects a migration that rewrites a table or scans it under an exclusive lock. `data-model.md` 8 lists the rejected forms. The rule applies to every table (`data-model.md` 8).
+- A failed `CREATE INDEX CONCURRENTLY` can leave an INVALID index, and the next attempt then stops on `42P07`. The migrator therefore runs a drop step before each attempt (ADR-0233):
+  1. The list `CONCURRENT_INDEXES` of `crates/recipe-db/src/migrator.rs` names the index and the version of each `-- no-transaction` file. A test keeps the list equal to the files.
+  2. The step takes the advisory lock of `sqlx` with `Migrate::lock` on the connection of the attempt.
+  3. For each listed index that exists, the step drops the index when it is INVALID or when `_sqlx_migrations` has no successful row of its version.
+  4. The step drops with `DROP INDEX CONCURRENTLY IF EXISTS`. Then `sqlx` takes the same lock again and runs the migrations. After a successful run, `sqlx` releases one level of the lock. The close of the connection releases the rest.
+  5. A `55P03` of the step is a failure of the attempt and gets the retry of a migration.
 - CI starts a fresh cluster, runs `01-roles.sh`, and applies every migration as `recipe_migrator`. Then it runs the grants test of `data-model.md` 5.3. A migration that fails as `recipe_migrator` therefore fails the build.
 - A breaking change uses the expand-and-contract pattern across releases: release N adds the new column or table and writes both. Release N+1 reads the new one. Release N+2 deletes the old one.
 - Start order in Compose: `db` healthy → `backup-premigrate` (one-shot `pg_dump` with suffix `_premigrate`) completed → `migrate` completed → `app` → `proxy`. The `depends_on` conditions encode this chain (section 7.1). The upgrade procedure in 7.10 depends on the `_premigrate` dump.

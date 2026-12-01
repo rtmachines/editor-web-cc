@@ -81,6 +81,7 @@ GRANT|machine|SELECT
 GRANT|parameter.description_en|UPDATE
 GRANT|parameter.name_en|UPDATE
 GRANT|parameter.ordinal|UPDATE
+GRANT|parameter.plc_symbol|UPDATE
 GRANT|parameter.plc_type_id|UPDATE
 GRANT|parameter.s7_address|UPDATE
 GRANT|parameter.tag|UPDATE

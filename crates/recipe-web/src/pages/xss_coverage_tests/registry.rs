@@ -19,6 +19,9 @@ pub(super) enum Kind {
 pub(super) enum Cover {
     /// The name of the corpus test that sends the payloads through the field.
     Corpus(&'static str),
+    /// The names of the corpus tests of a field that has more than one mode. Each test sends the
+    /// payloads through the field.
+    Corpora(&'static [&'static str]),
     /// The kind that shows the field carries no free text.
     NoText(Kind),
 }
@@ -64,6 +67,12 @@ const PLC_HOST_TEXT: Cover =
     Cover::Corpus("connection_xss_host_payloads_are_refused_and_shown_escaped_in_the_form");
 const PLC_FREE_TEXT: Cover =
     Cover::Corpus("connection_xss_address_and_login_are_stored_and_shown_escaped_on_both_pages");
+/// The address of the mode `OpcUa` is free text. The address of the mode `RestApi` has its own
+/// grammar and its own refusal, so it has its own corpus test (task 8.5 of `plc-comm-driver`).
+const PLC_ADDRESS_TEXT: Cover = Cover::Corpora(&[
+    "connection_xss_address_and_login_are_stored_and_shown_escaped_on_both_pages",
+    "connection_xss_rest_api_address_payloads_are_refused_and_never_shown_again",
+]);
 const PLC_SECRET: Cover = Cover::NoText(Kind::Secret);
 const ADAPTER_REPORT_FIELDS: Cover =
     Cover::Corpus("adapter_reports_xss_corpus_in_each_field_gives_422_without_echo");
@@ -245,7 +254,7 @@ pub(super) const TABLE: &[Entry] = &[
         "pages/machines/connection_request.rs",
         "ConnectionRequest",
         "address",
-        PLC_FREE_TEXT,
+        PLC_ADDRESS_TEXT,
     ),
     (
         "pages/machines/connection_request.rs",
@@ -332,6 +341,91 @@ pub(super) const TABLE: &[Entry] = &[
         "CodeQuery",
         "archived",
         PLANT_GETS,
+    ),
+    // The plain keys of the pair readers of the parameter forms. No struct names them (`key_lists`).
+    (
+        "pages/parameters/fields.rs",
+        "COMMON_KEYS",
+        "row_version",
+        RECIPE_REFUSED,
+    ),
+    (
+        "pages/parameters/fields.rs",
+        "PARAMETER_KEYS",
+        "unit_path",
+        RECIPE_REFUSED,
+    ),
+    (
+        "pages/parameters/fields.rs",
+        "PARAMETER_KEYS",
+        "tag",
+        RECIPE_REFUSED,
+    ),
+    (
+        "pages/parameters/fields.rs",
+        "PARAMETER_KEYS",
+        "name_en",
+        RECIPE_TEXTS,
+    ),
+    (
+        "pages/parameters/fields.rs",
+        "PARAMETER_KEYS",
+        "description_en",
+        RECIPE_TEXTS,
+    ),
+    (
+        "pages/parameters/fields.rs",
+        "PARAMETER_KEYS",
+        "type",
+        RECIPE_REFUSED,
+    ),
+    (
+        "pages/parameters/fields.rs",
+        "PARAMETER_KEYS",
+        "s7_address",
+        RECIPE_REFUSED,
+    ),
+    (
+        "pages/parameters/fields.rs",
+        "PARAMETER_KEYS",
+        "plc_symbol",
+        RECIPE_TEXTS,
+    ),
+    (
+        "pages/parameters/fields.rs",
+        "PARAMETER_KEYS",
+        "ordinal",
+        RECIPE_REFUSED,
+    ),
+    (
+        "pages/parameters/fields.rs",
+        "PARAMETER_KEYS",
+        "value_type",
+        RECIPE_REFUSED,
+    ),
+    (
+        "pages/parameters/fields.rs",
+        "PARAMETER_KEYS",
+        "fields",
+        RECIPE_REFUSED,
+    ),
+    (
+        "pages/parameters/fields.rs",
+        "PARAMETER_KEYS",
+        "limit_mode",
+        RECIPE_REFUSED,
+    ),
+    (
+        "pages/parameters/fields.rs",
+        "REBIND_KEYS",
+        "from_type_id",
+        RECIPE_REFUSED,
+    ),
+    (
+        "pages/parameters/fields.rs",
+        "REBIND_KEYS",
+        "to_type_id",
+        RECIPE_REFUSED,
     ),
     ("pages/parameters/new.rs", "NewQuery", "unit", RECIPE_GETS),
     (

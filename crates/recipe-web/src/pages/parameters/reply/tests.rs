@@ -7,7 +7,7 @@ use recipe_app::error::AppError;
 use recipe_domain::error_codes::ErrorCode;
 use recipe_domain::plant::{LeafPath, S7Address};
 use recipe_domain::recipe::{
-    ParameterTag, PrecisionField, RecipeError, RecipeErrors, S7AccessReason,
+    ParameterTag, PlcSymbol, PrecisionField, RecipeError, RecipeErrors, S7AccessReason,
 };
 
 use super::command_lines;
@@ -57,6 +57,17 @@ fn lines_of(
         .iter()
         .map(|line: &FieldError| (line.code(), line.target().map(str::to_owned)))
         .collect()
+}
+
+/// The code `E-RCP-059` stands under the input `plc_symbol`, as `E-RCP-014` stands under `tag`.
+#[test]
+fn reply_e_rcp_059_stands_under_the_input_plc_symbol() {
+    let fault = RecipeError::DuplicatePlcSymbol {
+        symbol: PlcSymbol::parse("Speed").unwrap(),
+        number: 3,
+    };
+    let found = lines_of(fault, &|_fault| None);
+    assert_eq!(found, [(ErrorCode::RCP_059, Some("plc_symbol".to_owned()))]);
 }
 
 #[test]

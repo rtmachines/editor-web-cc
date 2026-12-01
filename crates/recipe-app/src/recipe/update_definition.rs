@@ -3,13 +3,13 @@
 use recipe_domain::audit::{AuditEntry, DiffAction};
 use recipe_domain::plant::{S7Address, TypeExpr, UnitPath};
 use recipe_domain::recipe::{
-    DefinitionUpdate, LimitList, Ordinal, ParameterId, ParameterKey, ParameterTag, ReferenceNumber,
-    Retype, ValueInput,
+    DefinitionUpdate, LimitList, Ordinal, ParameterId, ParameterKey, ParameterTag, PlcSymbol,
+    ReferenceNumber, Retype, ValueInput,
 };
 use recipe_domain::text::{LongText, Text};
 
 use super::definition_steps::{
-    lock_live_unit, map_tag_error, require_iec_struct, require_s7_nesting, resolve_type,
+    lock_live_unit, map_definition_error, require_iec_struct, require_s7_nesting, resolve_type,
 };
 use super::draft_session::{
     DraftOutput, DraftTarget, MachineLock, OpenDraft, TouchedDraft, parameter_diff_entry,
@@ -65,6 +65,8 @@ pub struct UpdateParameterDefinitionInput {
     pub type_expr: TypeExpr,
     /// The S7 address, or `None` when the parameter has none.
     pub s7_address: Option<S7Address>,
+    /// The new PLC symbol. `None` deletes the symbol (ADR-0231).
+    pub plc_symbol: Option<PlcSymbol>,
     /// The position of the parameter in its draft.
     pub ordinal: Ordinal,
     /// The new value and limits, or `None` to keep them. A type change requires them.
@@ -108,7 +110,8 @@ impl UpdateParameterDefinition {
     /// Returns `PlantError::UnitNotFound` (`E-PLT-020`) or `UnitArchived` (`E-PLT-009`) for the unit.
     /// Returns `PlantError::DerivedTypeInvalid` (`E-PLT-013`) or `TypeTooLarge` (`E-PLT-018`) for the type.
     /// Returns `RecipeError::ValueShapeMismatch` (`E-RCP-005`) for a type change without a value.
-    /// Returns `RecipeError::DuplicateTag` (`E-RCP-014`) and the other domain errors of the draft.
+    /// Returns `RecipeError::DuplicateTag` (`E-RCP-014`), `RecipeError::DuplicatePlcSymbol`
+    /// (`E-RCP-059`), and the other domain errors of the draft.
     /// Returns `AppError::Storage` or `AppError::AuditWriteFailed` when the database fails.
     #[tracing::instrument(name = "use_case", skip_all, fields(operation = %Self::OPERATION))]
     pub async fn execute(
@@ -184,6 +187,7 @@ async fn stage_definition(
         description_en: input.description_en,
         plc_type: resolved.type_id,
         s7_address: input.s7_address,
+        plc_symbol: input.plc_symbol,
         ordinal: input.ordinal,
     };
     let has_retype = input.retype.is_some();
@@ -212,7 +216,13 @@ async fn write_definition(
     drafts
         .update_definition(version, parameter)
         .await
-        .map_err(|error| map_tag_error(error, &written.tag, written.number))?;
+        .map_err(|error| {
+            map_definition_error(
+                error,
+                (&written.tag, parameter.plc_symbol()),
+                written.number,
+            )
+        })?;
     if has_retype {
         drafts
             .set_value(version, written.key, parameter.value())
@@ -242,6 +252,8 @@ mod errors;
 mod leaf_limit_tests;
 #[cfg(test)]
 mod nested_array_tests;
+#[cfg(test)]
+mod plc_symbol_tests;
 #[cfg(test)]
 mod requests;
 #[cfg(test)]

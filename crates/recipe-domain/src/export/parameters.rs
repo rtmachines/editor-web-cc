@@ -7,7 +7,7 @@ use serde_json::{Map, Value};
 use super::type_reference::TypeReference;
 use super::types::type_ref;
 use crate::plant::{MemberName, S7Address, TypeNode, UnitPath};
-use crate::recipe::{Parameter, ParameterKey, ParameterTag, StoredLimit};
+use crate::recipe::{Parameter, ParameterKey, ParameterTag, PlcSymbol, StoredLimit};
 
 /// One limit of a parameter. A bound is canonical decimal text, or `None`.
 ///
@@ -36,6 +36,11 @@ pub struct ParameterEntry {
     type_id: TypeReference,
     #[serde(serialize_with = "super::optional_display_text")]
     s7_address: Option<S7Address>,
+    #[serde(
+        serialize_with = "super::optional_display_text",
+        skip_serializing_if = "Option::is_none"
+    )]
+    plc_symbol: Option<PlcSymbol>,
     limits: Vec<LimitEntry>,
     value: OrderedValue,
 }
@@ -51,6 +56,7 @@ impl ParameterEntry {
             key: parameter.key(),
             type_id: type_ref(root),
             s7_address: parameter.s7_address(),
+            plc_symbol: parameter.plc_symbol().cloned(),
             limits: limit_entries(parameter.limits()),
             value: ordered_value(parameter.value().as_json(), root),
         }
@@ -84,6 +90,15 @@ impl ParameterEntry {
     #[must_use]
     pub const fn s7_address(&self) -> Option<S7Address> {
         self.s7_address
+    }
+
+    /// Return the PLC symbol, the value of `plc_symbol`, or `None` when the parameter has no symbol.
+    ///
+    /// The body holds the field only when the symbol exists, so a version without a symbol keeps
+    /// its bytes and its hash (ADR-0231).
+    #[must_use]
+    pub const fn plc_symbol(&self) -> Option<&PlcSymbol> {
+        self.plc_symbol.as_ref()
     }
 
     /// Return the limit entries, ordered by `leaf_path`.

@@ -84,6 +84,7 @@ diff-field-tag = Tag
 diff-field-unit = Unit
 diff-field-type = Type
 diff-field-s7 = S7 address
+diff-field-plc-symbol = PLC symbol
 diff-field-ordinal = Order
 diff-field-name-en = English name
 diff-field-description-en = English description

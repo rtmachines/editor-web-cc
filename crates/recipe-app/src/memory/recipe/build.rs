@@ -77,6 +77,7 @@ pub(crate) fn parameter_row(
         description_en: parameter.description_en().clone(),
         plc_type: parameter.plc_type(),
         s7_address: parameter.s7_address(),
+        plc_symbol: parameter.plc_symbol().cloned(),
         value: parameter.value().clone(),
         ordinal: parameter.ordinal(),
         created_at: now,

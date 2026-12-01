@@ -12,7 +12,8 @@ use crate::recipe::snapshot::fixtures::{
     LIVE_UNIT, length, limited, on_unit, param, parameter_tag, range,
 };
 use crate::recipe::{
-    DefinitionChange, DiffBounds, DiffKind, DiffPart, DiffRows, StoredLimit, StoredParameter,
+    DefinitionChange, DiffBounds, DiffKind, DiffPart, DiffRows, PlcSymbol, StoredLimit,
+    StoredParameter,
 };
 use crate::text::LongText;
 
@@ -145,6 +146,64 @@ fn a_new_s7_address_gives_an_address_row() {
         new: Some(S7Address::parse("DB1.DBW0").unwrap()),
     };
     assert_eq!(definitions(old, new), vec![DiffPart::Definition(change)]);
+}
+
+/// The symbol `text`, or `None` for the parameter without a symbol.
+fn symbol(text: Option<&str>) -> Option<PlcSymbol> {
+    text.map(|text| PlcSymbol::parse(text).unwrap())
+}
+
+/// The definition changes of `SPEED` when only the symbol changes from `old` to `new`.
+fn symbol_changes(old: Option<&str>, new: Option<&str>) -> Vec<DiffPart> {
+    let mut before = speed(Vec::new());
+    before.plc_symbol = symbol(old);
+    let mut after = speed(Vec::new());
+    after.plc_symbol = symbol(new);
+    definitions(before, after)
+}
+
+#[test]
+fn a_new_plc_symbol_gives_a_symbol_row() {
+    let change = DefinitionChange::PlcSymbol {
+        old: None,
+        new: symbol(Some("ns=2;s=Speed")),
+    };
+    assert_eq!(
+        symbol_changes(None, Some("ns=2;s=Speed")),
+        vec![DiffPart::Definition(change)]
+    );
+}
+
+#[test]
+fn a_plc_symbol_that_differs_only_in_case_gives_a_symbol_row() {
+    let change = DefinitionChange::PlcSymbol {
+        old: symbol(Some("ns=2;s=Speed")),
+        new: symbol(Some("ns=2;s=SPEED")),
+    };
+    assert_eq!(
+        symbol_changes(Some("ns=2;s=Speed"), Some("ns=2;s=SPEED")),
+        vec![DiffPart::Definition(change)]
+    );
+}
+
+#[test]
+fn a_removed_plc_symbol_gives_a_symbol_row() {
+    let change = DefinitionChange::PlcSymbol {
+        old: symbol(Some("ns=2;s=Speed")),
+        new: None,
+    };
+    assert_eq!(
+        symbol_changes(Some("ns=2;s=Speed"), None),
+        vec![DiffPart::Definition(change)]
+    );
+}
+
+#[test]
+fn the_same_plc_symbol_gives_no_row() {
+    assert_eq!(
+        symbol_changes(Some("ns=2;s=Speed"), Some("ns=2;s=Speed")),
+        Vec::new()
+    );
 }
 
 #[test]

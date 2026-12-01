@@ -23,7 +23,7 @@ pub use comm_mode::{CommMode, ModeReason};
 pub use fields::ConnectionFields;
 pub use host::{HostReason, PlcHost};
 pub use password_plan::{PasswordPlan, PasswordState};
-pub use plc_address::PlcAddress;
+pub use plc_address::{PlcAddress, RestUrlReason};
 pub use plc_login::PlcLogin;
 pub use plc_password::PlcPassword;
 pub use rack::Rack;

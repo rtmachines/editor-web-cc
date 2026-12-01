@@ -212,6 +212,7 @@ fn parameter_with_stored_value(
         translations: Vec::new(),
         plc_type: root,
         s7_address: address.map(|text| S7Address::parse(text).unwrap()),
+        plc_symbol: None,
         limits: limit_of(limit).into_iter().collect(),
         value,
         ordinal: Ordinal::parse(number(index)).unwrap(),

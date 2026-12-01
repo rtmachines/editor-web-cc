@@ -5,9 +5,13 @@
 //! domain refuses gives the line `E-WEB-008` and shows again escaped in the refused form. A text that
 //! the domain accepts shows escaped in the saved form and on the machine page. No answer holds the
 //! raw payload, no `hx-*` attribute holds it, and each `<svg` is a fixed icon tag.
+//!
+//! The address of the mode `RestApi` is no free text (task 8.5 of `plc-comm-driver`, ADR-0230 (k)).
+//! A payload that is no URL gives `E-PLT-055`, and the refused form shows no address. The corpus
+//! holds no payload that fits the grammar, so no `RestApi` payload is stored.
 
 use axum::http::StatusCode;
-use recipe_domain::plant::PlcPlatform;
+use recipe_domain::plant::{PlcAddress, PlcPlatform};
 
 use super::connection_tests::seed;
 use crate::pages::test_helpers::{askama_escape, encode, payloads};
@@ -31,6 +35,18 @@ const IEC_FIELDS: [(&str, &str); 7] = [
     ("login", "adapter"),
     ("password", "S3cret-PLC"),
 ];
+/// A valid form of the mode `RestApi` on the machine `M102`. A test replaces the address.
+const REST_FIELDS: [(&str, &str); 5] = [
+    ("row_version", "0"),
+    ("host", "10.0.0.7"),
+    ("port", "443"),
+    ("address", "https://adapter.example/api"),
+    ("comm_mode", "RestApi"),
+];
+/// The secret part of `USERINFO_URL`.
+const USERINFO_SECRET: &str = "secret";
+/// A `RestApi` address with userinfo. It must never come back in a refused form (ADR-0230 (k)).
+const USERINFO_URL: &str = "https://adapter:secret@10.0.0.8/api";
 /// A valid form of the S7 machine `M7`. A test replaces the host.
 const S7_FIELDS: [(&str, &str); 4] = [
     ("row_version", "0"),
@@ -75,6 +91,56 @@ fn assert_refused_form(reply: &Reply, field: &str, payload: &str, shown_again: b
     }
 }
 
+/// Assert that the refused form of the mode `RestApi` shows no address and no part of `payload`.
+fn assert_address_cleared(reply: &Reply, payload: &str, what: &str) {
+    assert!(!reply.body.contains(payload), "{what}: {}", reply.body);
+    let escaped = askama_escape(payload);
+    assert!(!reply.body.contains(&escaped), "{what}: {}", reply.body);
+    let (_before, rest) = reply.body.split_once("<input id=\"address\"").unwrap();
+    let input = rest.split('>').next().unwrap();
+    assert!(
+        !input.contains("value="),
+        "{what}: the address is empty: {input}"
+    );
+}
+
+/// Send the `RestApi` form with `address` and `port` as the Process Engineer and assert the
+/// refusal `E-WEB-008` without any secret of the address in the answer.
+async fn assert_userinfo_address_not_echoed(address: &str, port: &str, what: &str) {
+    let world = world();
+    seed(&world, IEC_NUMBER, PlcPlatform::CodesysIec);
+    let before = world.fixture.snapshot();
+    let body = body_of(&REST_FIELDS, "address", address);
+    let body = body.replace("port=443", &format!("port={port}"));
+    let reply = save(&world, "M102", &body).await;
+    assert_eq!(reply.status, StatusCode::UNPROCESSABLE_ENTITY, "{what}");
+    assert!(reply.body.contains("E-WEB-008"), "{what}: {}", reply.body);
+    assert!(
+        !reply.body.contains(USERINFO_SECRET),
+        "{what}: {}",
+        reply.body
+    );
+    assert_address_cleared(&reply, address, what);
+    assert_eq!(world.fixture.snapshot(), before, "{what}: nothing is saved");
+}
+
+#[tokio::test]
+async fn connection_rest_api_refused_port_does_not_echo_the_address_userinfo() {
+    assert_userinfo_address_not_echoed(USERINFO_URL, "abc", "port=abc").await;
+}
+
+#[tokio::test]
+async fn connection_rest_api_refused_long_address_does_not_echo_the_address_userinfo() {
+    let long = format!("{USERINFO_URL}/{}", "a".repeat(MAX_ADDRESS_CHARS));
+    assert_userinfo_address_not_echoed(&long, "443", "address over 200 characters").await;
+}
+
+#[tokio::test]
+async fn connection_rest_api_control_character_address_does_not_echo_the_address_userinfo() {
+    let control = format!("{USERINFO_URL}/\u{7}x");
+    assert_userinfo_address_not_echoed(&control, "443", "address with a control character").await;
+}
+
 #[tokio::test]
 async fn connection_xss_host_payloads_are_refused_and_shown_escaped_in_the_form() {
     let cases = [("M7", &S7_FIELDS[..]), ("M102", &IEC_FIELDS[..])];
@@ -113,6 +179,36 @@ async fn connection_xss_address_and_login_are_stored_and_shown_escaped_on_both_p
     }
     assert!(accepted > 0, "no payload was accepted");
     assert!(refused > 0, "no payload was refused");
+}
+
+#[tokio::test]
+async fn connection_xss_rest_api_address_payloads_are_refused_and_never_shown_again() {
+    let (mut grammar, mut text) = (0_usize, 0_usize);
+    for payload in payloads() {
+        let world = world();
+        seed(&world, IEC_NUMBER, PlcPlatform::CodesysIec);
+        let before = world.fixture.snapshot();
+        let reply = save(&world, "M102", &body_of(&REST_FIELDS, "address", &payload)).await;
+        if is_refused(&payload, MAX_ADDRESS_CHARS) {
+            // A control character or a long text fails before the grammar (`E-WEB-008`).
+            text = text.checked_add(1).unwrap();
+            assert_refused_form(&reply, "address", &payload, false);
+            assert_address_cleared(&reply, &payload, "POST connection RestApi address text");
+        } else {
+            grammar = grammar.checked_add(1).unwrap();
+            let fits =
+                PlcAddress::parse(&payload).is_ok_and(|address| address.check_rest_url().is_ok());
+            assert!(!fits, "the corpus payload is a valid URL: {payload}");
+            let what = "POST connection RestApi address";
+            assert_eq!(reply.status, StatusCode::UNPROCESSABLE_ENTITY, "{what}");
+            assert_refused(&reply, "E-PLT-055", &payload, what);
+            assert_error_panel(&reply, what);
+            assert_address_cleared(&reply, &payload, what);
+        }
+        assert_eq!(world.fixture.snapshot(), before, "nothing is saved");
+    }
+    assert!(grammar > 0, "no payload reached the grammar");
+    assert!(text > 0, "no payload was refused as text");
 }
 
 /// Assert that the edit form and the machine page show the saved text escaped.

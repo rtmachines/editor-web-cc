@@ -17,6 +17,8 @@ pub const UNIT_PATH_UNIQUE: &str = "unit_path_unique";
 pub const APP_USER_LOGIN_UNIQUE: &str = "app_user_login_unique";
 /// Unique constraint of the parameter tags of one version.
 pub const PARAMETER_TAG_UNIQUE: &str = "parameter_tag_unique";
+/// Unique index of the PLC symbols of one version, compared without case (ADR-0231).
+pub const PARAMETER_PLC_SYMBOL_CI_UNIQUE: &str = "parameter_plc_symbol_ci_unique";
 /// Unique constraint of the named type revisions of one machine.
 pub const PLC_TYPE_NAMED_UNIQUE: &str = "plc_type_named_unique";
 /// Unique constraint of the member names of one struct.

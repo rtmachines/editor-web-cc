@@ -35,6 +35,8 @@ use uuid::Uuid;
 
 #[path = "golden_encoding/encoding.rs"]
 mod encoding;
+#[path = "golden_symbol/symbol.rs"]
+mod symbol;
 
 /// Directory of the golden files.
 const GOLDEN_DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/golden/");
@@ -232,6 +234,7 @@ fn parameter(spec: Spec) -> Parameter {
         s7_address: spec
             .address
             .map(|address| S7Address::parse(address).unwrap()),
+        plc_symbol: None,
         limits: spec.limits,
         value: StoredValue::from(json),
         ordinal: Ordinal::parse(spec.n).unwrap(),

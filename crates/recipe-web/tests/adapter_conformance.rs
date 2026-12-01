@@ -41,10 +41,11 @@ const API_PATH: &str = concat!(
 );
 
 /// A case: the fixture directory and the first cell of its row in `api.md` section 10.9.
-const CASES: [(&str, &str); 3] = [
+const CASES: [(&str, &str); 4] = [
     ("skipped-leaf", "Skipped leaf"),
     ("changed-body", "Changed body"),
     ("not-loadable", "Not loadable"),
+    ("symbol-present", "Symbol in the hashed body"),
 ];
 
 /// The fields of the document that the hash covers (`api.md` section 6.1).
@@ -392,4 +393,23 @@ fn adapter_conformance_another_failure_than_the_expected_one_fails() {
         let other = failed("write_failed", "unknown");
         assert!(!failures(&fx, &other).is_empty(), "{}", fx.case);
     }
+}
+
+/// The directory of the fixture of a version with a PLC symbol (ADR-0231). It is in `CASES`.
+const SYMBOL_CASE: &str = "symbol-present";
+
+#[test]
+fn adapter_conformance_symbol_is_in_the_hashed_body() {
+    let fx = fixture(SYMBOL_CASE);
+    assert_eq!(
+        fx.document["parameters"][0]["plc_symbol"],
+        json!("Main.Speed")
+    );
+    assert_eq!(rebuilt_hash(&fx.document), stored_hash(&fx.document));
+    let mut without = fx.document.clone();
+    without["parameters"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("plc_symbol");
+    assert_ne!(rebuilt_hash(&without), stored_hash(&fx.document));
 }

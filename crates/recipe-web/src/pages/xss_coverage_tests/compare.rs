@@ -5,6 +5,7 @@ use std::fs;
 use std::path::Path;
 
 use super::corpus_field::submits_field;
+use super::key_lists::list_keys;
 use super::registry::{Cover, Entry, Kind};
 use super::scan::{ScannedField, scan_source};
 use crate::test_support::source_walk::{files_below, is_test_path};
@@ -69,6 +70,11 @@ fn scanned_keys(sources: &[Source], faults: &mut Vec<String>) -> BTreeSet<Key> {
                     ));
                 }
             }
+        }
+    }
+    for key in list_keys(sources) {
+        if !keys.insert(key.clone()) {
+            faults.push(format!("{}: the key {} of {} repeats", key.0, key.2, key.1));
         }
     }
     keys
@@ -193,7 +199,8 @@ fn declared_item_name(line: &str) -> Option<&str> {
 /// Return the index of the last line of the item that starts on line `first`.
 ///
 /// An item ends on its first line when that line ends in `;` or holds the whole body. Else it ends
-/// at the next line that closes at the indent of the first line.
+/// at the next line that closes at the indent of the first line. The end of a signature over
+/// several lines, such as `) -> Vec<Case> {`, opens the body and ends no item.
 fn item_end(lines: &[&str], first: usize) -> usize {
     let head = code_of(lines.get(first).copied().unwrap_or_default()).trim_end();
     if head.ends_with(';') || (head.contains('{') && head.ends_with('}')) {
@@ -204,7 +211,9 @@ fn item_end(lines: &[&str], first: usize) -> usize {
         .find(|index| {
             let line = lines.get(*index).copied().unwrap_or_default();
             let code = code_of(line).trim();
-            indent_of(line) <= indent && (code.starts_with(['}', ')', ']']) || code.ends_with(';'))
+            indent_of(line) <= indent
+                && ((code.starts_with(['}', ')', ']']) && !code.ends_with('{'))
+                    || code.ends_with(';'))
         })
         .unwrap_or(lines.len().saturating_sub(1))
 }
@@ -323,7 +332,7 @@ fn reads_field(text: &str, field: &str) -> bool {
 ///
 /// A `//` inside a string or a char literal starts no comment. A raw string such as `r#"a//b"#` is
 /// out of scope. The scan reads it as a plain string, so the cut can stay too early or too late.
-fn code_of(line: &str) -> &str {
+pub(super) fn code_of(line: &str) -> &str {
     let mut in_string = false;
     let mut skip_to = 0;
     let mut chars = line.char_indices().peekable();
@@ -623,17 +632,29 @@ fn no_text_fault(entry: &Entry, kind: Kind, sources: &[Source]) -> Option<String
         .map(|fault| format!("the entry {} {fault}", describe(&entry_key(entry))))
 }
 
+/// Return the fault of one corpus test of an entry, or `None` when the test sends the field.
+fn corpus_fault(entry: &Entry, name: &str, sources: &[Source]) -> Option<String> {
+    let key = describe(&entry_key(entry));
+    let Some((source, line)) = find_test_fn(sources, name) else {
+        return Some(format!("the corpus test of {key} has no fn: {name}"));
+    };
+    (!test_submits_field(source, line, entry.2))
+        .then(|| format!("the corpus test of {key} does not submit the field: {name}"))
+}
+
 /// Return the fault of the cover of an entry, or `None` when the cover is sound.
-fn cover_fault(entry: &Entry, sources: &[Source]) -> Option<String> {
+///
+/// A key of a list has no struct, so the source cannot show a kind. Its cover is a corpus test.
+fn cover_fault(entry: &Entry, sources: &[Source], lists: &BTreeSet<Key>) -> Option<String> {
     match entry.3 {
-        Cover::Corpus(name) => {
-            let key = describe(&entry_key(entry));
-            let Some((source, line)) = find_test_fn(sources, name) else {
-                return Some(format!("the corpus test of {key} has no fn: {name}"));
-            };
-            (!test_submits_field(source, line, entry.2))
-                .then(|| format!("the corpus test of {key} does not submit the field: {name}"))
-        }
+        Cover::Corpus(name) => corpus_fault(entry, name, sources),
+        Cover::Corpora(names) => names
+            .iter()
+            .find_map(|name| corpus_fault(entry, name, sources)),
+        Cover::NoText(_) if lists.contains(&entry_key(entry)) => Some(format!(
+            "the entry {} is a key of a list, so only a corpus test can cover it",
+            describe(&entry_key(entry))
+        )),
         Cover::NoText(kind) => no_text_fault(entry, kind, sources),
     }
 }
@@ -650,9 +671,10 @@ pub(super) fn coverage_faults(sources: &[Source], table: &[Entry]) -> Vec<String
     faults.extend(missing.map(|key| format!("field without an entry: {}", describe(key))));
     let stale = listed.difference(&scanned);
     faults.extend(stale.map(|key| format!("entry without a field: {}", describe(key))));
+    let lists: BTreeSet<Key> = list_keys(sources).into_iter().collect();
     let cover_faults: BTreeSet<String> = table
         .iter()
-        .filter_map(|entry| cover_fault(entry, sources))
+        .filter_map(|entry| cover_fault(entry, sources, &lists))
         .collect();
     faults.extend(cover_faults);
     faults

@@ -3,13 +3,13 @@
 use recipe_domain::audit::{AuditEntry, AuditTarget, RowAction, RowChange};
 use recipe_domain::plant::{LiveUnit, PlcTypeId, S7Address, TypeExpr, TypeTrees, UnitPath};
 use recipe_domain::recipe::{
-    LimitList, NewParameter, Ordinal, ParameterId, ParameterKey, ParameterTag, ReferenceNumber,
-    ValueInput,
+    LimitList, NewParameter, Ordinal, ParameterId, ParameterKey, ParameterTag, PlcSymbol,
+    ReferenceNumber, ValueInput,
 };
 use recipe_domain::text::{LongText, Text};
 
 use super::definition_steps::{
-    lock_live_unit, map_tag_error, require_iec_struct, require_s7_nesting, resolve_type,
+    lock_live_unit, map_definition_error, require_iec_struct, require_s7_nesting, resolve_type,
 };
 use super::draft_session::{DraftOutput, DraftTarget, MachineLock, OpenDraft, TouchedDraft};
 use super::queries::value_text;
@@ -41,6 +41,8 @@ pub struct AddParameterInput {
     pub type_expr: TypeExpr,
     /// The S7 address, or `None` when the parameter has none.
     pub s7_address: Option<S7Address>,
+    /// The PLC symbol, or `None` when the parameter has none (ADR-0231).
+    pub plc_symbol: Option<PlcSymbol>,
     /// The position of the parameter in its draft.
     pub ordinal: Ordinal,
     /// The value as JSON text or as one text per leaf. The domain checks it against the type tree.
@@ -98,7 +100,8 @@ impl AddParameter {
     /// Returns `AppError::ConcurrentEdit` (`E-WEB-001`) when the row version is stale.
     /// Returns `PlantError::UnitNotFound` (`E-PLT-020`) or `UnitArchived` (`E-PLT-009`) for the unit.
     /// Returns `PlantError::DerivedTypeInvalid` (`E-PLT-013`) or `TypeTooLarge` (`E-PLT-018`) for the type.
-    /// Returns `RecipeError::DuplicateTag` (`E-RCP-014`) and the other domain errors of the draft.
+    /// Returns `RecipeError::DuplicateTag` (`E-RCP-014`), `RecipeError::DuplicatePlcSymbol`
+    /// (`E-RCP-059`), and the other domain errors of the draft.
     /// Returns `AppError::Storage` or `AppError::AuditWriteFailed` when the database fails.
     #[tracing::instrument(name = "use_case", skip_all, fields(operation = %Self::OPERATION))]
     pub async fn execute(
@@ -183,6 +186,7 @@ fn new_parameter(
         description_en: input.description_en,
         plc_type,
         s7_address: input.s7_address,
+        plc_symbol: input.plc_symbol,
         ordinal: input.ordinal,
         value: input.value,
         limits: input.limits,
@@ -197,11 +201,12 @@ async fn insert_parameter(
     number: u32,
 ) -> Result<RowImage, AppError> {
     let version = open.draft.version();
+    let parameter = open.draft.parameter(key)?;
     open.tx
         .drafts()
-        .insert_parameter(version, open.draft.parameter(key)?)
+        .insert_parameter(version, parameter)
         .await
-        .map_err(|error| map_tag_error(error, tag, number))
+        .map_err(|error| map_definition_error(error, (tag, parameter.plc_symbol()), number))
 }
 
 #[cfg(test)]

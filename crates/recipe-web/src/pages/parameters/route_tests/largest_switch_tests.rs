@@ -210,8 +210,8 @@ async fn measure_switch(pin: &Pin, switch: Switch, extra: &[(&str, &str)]) {
 /// The switch of the innermost type level, page without `HX-Request`.
 const JOIN_PAGE_PL: Pin = Pin {
     name: "largest_switch_join_page_pl",
-    len: 31_841_238,
-    sha256: "0856fba95c1a1bbb86607cba98a7819166bac1fca559954343b4eabb62fdb357",
+    len: 31_841_448,
+    sha256: "0e2235b27f011597939c609f3049ece57a734e2ccb4dcb1fc7a6326b8e2594c7",
     request_peak: 187_022_777,
     render_peak: 62_979_373,
 };
@@ -219,8 +219,8 @@ const JOIN_PAGE_PL: Pin = Pin {
 /// The switch of the innermost type level, HTMX answer.
 const JOIN_HTMX_PL: Pin = Pin {
     name: "largest_switch_join_htmx_pl",
-    len: 31_838_777,
-    sha256: "5fb71ebed8d3cb0282db5a036536b74288e8dc11b4097fd4764bcbfa27a4f748",
+    len: 31_838_987,
+    sha256: "00306b7ac38d8016abe3fdc18dcfbabcb90d7f32a5368df14ad635a2897581e5",
     request_peak: 187_022_777,
     render_peak: 63_116_140,
 };
@@ -228,8 +228,8 @@ const JOIN_HTMX_PL: Pin = Pin {
 /// The switch of `fields=1`, page without `HX-Request`.
 const FIELDS_PAGE_PL: Pin = Pin {
     name: "largest_switch_fields_page_pl",
-    len: 22_518_742,
-    sha256: "2493e8ea459f09e65560812efc3328bd28aa9f0b2b9801758315093d050de3b5",
+    len: 22_518_952,
+    sha256: "f10a29609a300d865148d6b4bcbf708fce7cd7a96c9a4827dd345bfdc316f725",
     request_peak: 187_022_810,
     render_peak: 36_447_607,
 };
@@ -237,8 +237,8 @@ const FIELDS_PAGE_PL: Pin = Pin {
 /// The switch of `fields=1`, HTMX answer.
 const FIELDS_HTMX_PL: Pin = Pin {
     name: "largest_switch_fields_htmx_pl",
-    len: 22_516_281,
-    sha256: "f35c9dd91f990988848b56b62640ed9e8a7a5668569d6d340800338a2f87ca1c",
+    len: 22_516_491,
+    sha256: "6487bf7e589e403e1c8c5079331e46e4c23bbac08e942ddc50ca9fd7290c597b",
     request_peak: 187_022_810,
     render_peak: 45_906_870,
 };

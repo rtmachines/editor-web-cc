@@ -2,8 +2,10 @@
 //!
 //! Each statement runs on the connection of the open transaction. A row image comes from
 //! `to_jsonb(plc_connection) - 'password_sealed'`, so no image holds the ciphertext. Only
-//! `lock_connection_shared` reads the sealed bytes, and only of an IEC row. The row of an S7
-//! record never reads or writes `password_sealed`.
+//! `lock_connection_shared` reads the sealed bytes, and only of a row with a mode. The statements
+//! select `password_sealed` by `comm_mode`, not by platform (ADR-0230 (c), design D1). A row with
+//! `comm_mode` `NULL` is an S7 record in `S7Comm`. It has no login and no password. An S7 record
+//! in `OpcUa` reads, keeps, replaces, and clears `password_sealed` like an IEC record.
 
 use std::fmt;
 
@@ -31,7 +33,7 @@ const TABLE: &str = "plc_connection";
 const SELECT_BY_MACHINE: &str = "\
 SELECT id, plc_platform, host, rack, slot, port, address, comm_mode, login, row_version, \
        (SELECT m.code FROM machine m WHERE m.id = $1) AS machine_code, \
-       CASE WHEN plc_platform IN ('CodesysIec', 'TwinCat3') \
+       CASE WHEN comm_mode IS NOT NULL \
             THEN password_sealed IS NOT NULL ELSE false END AS has_password \
 FROM plc_connection WHERE machine_id = $1";
 
@@ -39,7 +41,7 @@ FROM plc_connection WHERE machine_id = $1";
 const LOCK_FOR_UPDATE: &str = "\
 SELECT id, plc_platform, host, rack, slot, port, address, comm_mode, login, row_version, \
        (SELECT m.code FROM machine m WHERE m.id = $1) AS machine_code, \
-       CASE WHEN plc_platform IN ('CodesysIec', 'TwinCat3') \
+       CASE WHEN comm_mode IS NOT NULL \
             THEN password_sealed IS NOT NULL ELSE false END AS has_password, \
        to_jsonb(c) - 'password_sealed' AS image \
 FROM plc_connection c WHERE machine_id = $1 FOR UPDATE";
@@ -48,7 +50,7 @@ FROM plc_connection c WHERE machine_id = $1 FOR UPDATE";
 const LOCK_SHARED: &str = "\
 SELECT id, plc_platform, host, rack, slot, port, address, comm_mode, login, row_version, \
        (SELECT m.code FROM machine m WHERE m.id = $1) AS machine_code, \
-       CASE WHEN plc_platform IN ('CodesysIec', 'TwinCat3') THEN password_sealed END AS sealed \
+       CASE WHEN comm_mode IS NOT NULL THEN password_sealed END AS sealed \
 FROM plc_connection WHERE machine_id = $1 FOR SHARE";
 
 /// The new row takes the platform and the data block number of its machine, so the composite key
@@ -100,7 +102,7 @@ struct Columns<'a> {
 impl<'a> From<&'a PlcConnection> for Columns<'a> {
     fn from(connection: &'a PlcConnection) -> Self {
         match connection {
-            PlcConnection::S7 { host, rack, slot } => Self {
+            PlcConnection::S7Comm { host, rack, slot } => Self {
                 host: host.as_str(),
                 rack: Some(i16::from(rack.value())),
                 slot: Some(i16::from(slot.value())),
@@ -109,7 +111,7 @@ impl<'a> From<&'a PlcConnection> for Columns<'a> {
                 comm_mode: None,
                 login: None,
             },
-            PlcConnection::Iec {
+            PlcConnection::Endpoint {
                 host,
                 port,
                 address,

@@ -46,6 +46,8 @@ mod parameter_value_tests;
 mod parameters;
 #[cfg(test)]
 mod parameters_tests;
+#[cfg(test)]
+mod plc_symbol_tests;
 mod preview;
 #[cfg(test)]
 mod preview_tests;

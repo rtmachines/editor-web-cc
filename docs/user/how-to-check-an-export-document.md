@@ -15,6 +15,7 @@ This guide links to the rules and does not repeat them.
 - [`api.md`](../architecture/api.md) section 5.3 gives the JSON error answer of an export route.
 - [`api.md`](../architecture/api.md) section 6.1 gives the fields and the column "In hash".
 - [`api.md`](../architecture/api.md) section 6.3 gives the array order.
+- [ADR-0231](../adr/0231-plc-symbol-of-a-parameter.md) gives the rules of the optional field `plc_symbol`.
 - [`domain-model.md`](../architecture/domain-model.md) section 2.1 gives the base unit of each time value.
 - [ADR-0019](../adr/0019-export-integrity-and-contract.md) gives the reason for the hash.
 
@@ -31,11 +32,13 @@ You need these tools:
 
 1. Check the document against the schema file.
 2. Check that `schema_version` is `"1"` and that `loadable` is `true`. Compare `version.number` with the expected version.
-3. Build the hashed body from the document fields with "In hash: yes". Keep the array order and each `null`.
+3. Build the hashed body from the document fields with "In hash: yes". Keep the array order and each `null`. Keep the `plc_symbol` of a parameter when it has one.
 4. Write the canonical form of the hashed body. Compute its SHA-256 as lower-case hex.
 5. Compare the hash with `content_sha256`. The two values must be equal.
 
 Step 2 uses the field `loadable` of [`api.md`](../architecture/api.md) section 6.1. Step 3 uses the column "In hash" of section 6.1 and the array order of section 6.3. Section 6.3 requires the transfer system to check `loadable` and the hash before a PLC load.
+
+The field `parameters[].plc_symbol` is optional. A parameter without a symbol has no `plc_symbol` key. A missing `plc_symbol` stays missing in the hashed body. Do not add the key and do not write `null`.
 
 ## Test vector
 
@@ -56,6 +59,6 @@ Do not load the recipe. Report these items:
 - For step 2, the value of `schema_version` or `loadable`, or the two version numbers.
 - For steps 3 to 5, the computed hash and the value of `content_sha256`.
 
-A hash difference may mean that someone edited the file after the download (ADR-0019). It may also mean that your tool changed the array order (`api.md` section 6.3).
+A hash difference may mean that someone edited the file after the download (ADR-0019). It may also mean that your tool changed the array order (`api.md` section 6.3). It may also mean that your tool dropped a `plc_symbol`, or added one that the document does not hold. An older schema file may refuse the field `plc_symbol`. Use the schema file of the same release as the document.
 
 An export route may return a JSON error and not a document. A request without a valid session gets `303` to `/login` and no JSON (`api.md` section 5.3). The JSON answer holds a `code`, a `message`, and a `request_id` (`api.md` section 5.3). Include these three values in the report.

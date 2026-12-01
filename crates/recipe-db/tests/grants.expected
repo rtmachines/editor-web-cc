@@ -87,6 +87,7 @@ machine|SELECT
 parameter.description_en|UPDATE
 parameter.name_en|UPDATE
 parameter.ordinal|UPDATE
+parameter.plc_symbol|UPDATE
 parameter.plc_type_id|UPDATE
 parameter.s7_address|UPDATE
 parameter.tag|UPDATE

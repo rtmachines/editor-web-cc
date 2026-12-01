@@ -429,6 +429,28 @@ async fn insert_version_copies_the_keys_limits_and_translations_with_new_paramet
 }
 
 #[tokio::test]
+async fn insert_version_keeps_the_plc_symbol_of_a_copied_parameter() {
+    let store = store_with_approved();
+    let symbol = recipe_domain::recipe::PlcSymbol::parse("Main.Zone1").unwrap();
+    store.seed_parameter(
+        vid(11),
+        &recipe_domain::recipe::StoredParameter {
+            plc_symbol: Some(symbol.clone()),
+            ..param(1, 101, "A")
+        },
+    );
+    store.seed_parameter(vid(11), &param(2, 101, "B"));
+    let mut tx = begin(&store);
+    tx.recipes()
+        .insert_version(new_version(1, 12, 2, Some(11)))
+        .await
+        .unwrap();
+    let copy = tx.recipes().version_parameters(vid(12)).await.unwrap();
+    let symbols: Vec<_> = copy.iter().map(|p| p.plc_symbol.clone()).collect();
+    assert_eq!(symbols, vec![Some(symbol), None]);
+}
+
+#[tokio::test]
 async fn a_second_live_draft_gives_recipe_version_one_live_draft() {
     let store = store_with_draft();
     let mut tx = begin(&store);

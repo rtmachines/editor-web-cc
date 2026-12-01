@@ -8,14 +8,15 @@ use recipe_domain::plant::{
     PlcTypeId, PlcTypeRecord, Primitive, RecordShape, RuleSet, TypeExpr, UnitPath,
 };
 use recipe_domain::recipe::{
-    LimitInput, LimitList, Ordinal, ParameterTag, StoredParameter, ValueInput, VersionState,
+    LimitInput, LimitList, Ordinal, ParameterTag, PlcSymbol, RecipeError, StoredParameter,
+    ValueInput, VersionState,
 };
 use serde_json::json;
 
 use super::{AddParameter, AddParameterInput, AddParameterOutput};
 use crate::auth::Operation;
 use crate::context::UseCase;
-use crate::error::{AppError, PARAMETER_TAG_UNIQUE, StorageError};
+use crate::error::{AppError, PARAMETER_PLC_SYMBOL_CI_UNIQUE, PARAMETER_TAG_UNIQUE, StorageError};
 use crate::memory::fixtures::scenarios::zone_draft;
 use crate::memory::fixtures::{
     Fixture, actor, assert_prefix_then_key_set, field, lock_line, meta, mid, recipe_with,
@@ -24,7 +25,7 @@ use crate::memory::fixtures::{
 use crate::memory::{DERIVED_TYPE_LOCK_TABLE, JournalEntry, LockMode};
 use crate::ports::Isolation;
 use crate::recipe::DraftOutput;
-use crate::recipe::definition_steps::map_tag_error;
+use crate::recipe::definition_steps::map_definition_error;
 use crate::recipe::rebind::fixtures::{primitive_id, typed_struct_row};
 use crate::recipe::test_support::{
     DRAFT_VERSION, archive_unit, seed_deleted, seed_speed_draft, seed_zone_on_int_struct,
@@ -41,6 +42,7 @@ mod adr_0204;
 mod adr_0206;
 mod leaf_limit;
 mod line_break;
+mod plc_symbol;
 
 fn limit(min: &str, max: &str) -> LimitInput {
     LimitInput {
@@ -65,6 +67,7 @@ fn input(type_text: &str, value: &str, limits: Vec<LimitInput>) -> AddParameterI
         ordinal: Ordinal::parse(1).unwrap(),
         value: ValueInput::Json(value.to_owned()),
         limits: LimitList::parse(limits).unwrap(),
+        plc_symbol: None,
     }
 }
 
@@ -342,24 +345,59 @@ async fn a_used_tag_gives_rcp_014() {
 #[test]
 fn the_constraint_parameter_tag_unique_maps_to_rcp_014() {
     let tag = ParameterTag::parse("FEED").unwrap();
-    let error = map_tag_error(
+    let error = map_definition_error(
         StorageError::Duplicate {
             constraint: PARAMETER_TAG_UNIQUE.to_owned(),
         },
-        &tag,
+        (&tag, None),
         3,
     );
     assert_eq!(error.code(), ErrorCode::RCP_014);
 }
 
 #[test]
+fn the_constraint_parameter_plc_symbol_ci_unique_maps_to_rcp_059_with_the_symbol() {
+    let tag = ParameterTag::parse("FEED").unwrap();
+    let symbol = PlcSymbol::parse("MAIN.Speed").unwrap();
+    let error = map_definition_error(
+        StorageError::Duplicate {
+            constraint: PARAMETER_PLC_SYMBOL_CI_UNIQUE.to_owned(),
+        },
+        (&tag, Some(&symbol)),
+        3,
+    );
+    assert!(
+        matches!(
+            &error,
+            AppError::Recipe(RecipeError::DuplicatePlcSymbol { symbol, number: 3 })
+                if symbol.as_str() == "MAIN.Speed"
+        ),
+        "{error:?}"
+    );
+    assert_eq!(error.code(), ErrorCode::RCP_059);
+}
+
+#[test]
+fn the_symbol_index_without_a_symbol_stays_a_storage_error() {
+    let tag = ParameterTag::parse("FEED").unwrap();
+    let error = map_definition_error(
+        StorageError::Duplicate {
+            constraint: PARAMETER_PLC_SYMBOL_CI_UNIQUE.to_owned(),
+        },
+        (&tag, None),
+        3,
+    );
+    assert_eq!(error.code(), ErrorCode::DB_006);
+}
+
+#[test]
 fn another_constraint_stays_a_storage_error() {
     let tag = ParameterTag::parse("FEED").unwrap();
-    let error = map_tag_error(
+    let error = map_definition_error(
         StorageError::Duplicate {
             constraint: "other_unique".to_owned(),
         },
-        &tag,
+        (&tag, None),
         3,
     );
     assert_eq!(error.code(), ErrorCode::DB_006);

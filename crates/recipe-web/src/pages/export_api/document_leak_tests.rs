@@ -48,7 +48,7 @@ const CONNECTION_KEYS: [&str; 11] = [
 
 /// Return an S7 record on the host `host`, with the rack and slot of `variant`.
 fn s7_record(host: &str, variant: &str) -> PlcConnection {
-    PlcConnection::S7 {
+    PlcConnection::S7Comm {
         host: PlcHost::parse(host).unwrap(),
         rack: Rack::parse(variant).unwrap(),
         slot: Slot::parse("3").unwrap(),

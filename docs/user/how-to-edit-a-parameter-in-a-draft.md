@@ -21,6 +21,8 @@ This guide links to the rules and does not repeat them.
 - [ADR-0008](../adr/0008-optimistic-concurrency-row-version.md) gives the reason for the change number.
 - [ADR-0039](../adr/0039-parameter-value-form.md) gives the form of a value and the leaf grid.
 - [ADR-0041](../adr/0041-error-lists-of-a-form.md) gives the error lists of a form.
+- [ADR-0231](../adr/0231-plc-symbol-of-a-parameter.md) gives the rules of the PLC symbol.
+- [`domain-model.md`](../architecture/domain-model.md) section 7 defines the term PLC symbol.
 
 ## Prerequisites
 
@@ -82,6 +84,18 @@ If you change the field **Type**, the editor does not save. It shows the value f
 The field is a text area of four rows. Drag its lower edge to make it taller. The key Enter adds a line and does not save the form.
 
 The editor keeps each line end of the description. A save of a value alone does not change the line ends. A lone carriage return in the text gives a field error.
+
+### Change the PLC symbol
+
+1. Find the field **PLC symbol** in the edit form.
+2. Write the name of the PLC variable of the parameter.
+3. To delete the symbol, make the field empty.
+
+The PLC symbol is the name of the PLC variable of one parameter. The field is optional on every platform. It does not replace the PLC address.
+
+A symbol has 1 to 255 printable ASCII characters. It has no space at the start and no space at the end. Two parameters of one version cannot have the same symbol. Letter case does not count.
+
+The editor does not check the symbol against a PLC. The field is part of the definition. Your save of the definition writes the new symbol.
 
 ### Save
 
@@ -165,6 +179,7 @@ The conflict also happens when the other user changed a different parameter. A d
 |---|---|---|
 | `E-RCP-002` | The version is not a draft | Open the recipe. Use its draft or create a new draft. |
 | `E-RCP-014` | The new tag is already in use in this version | Choose a different tag. |
+| `E-RCP-059` | Another parameter of this version has the same PLC symbol. Letter case does not count. | Choose a different symbol. |
 | `E-WEB-004` | "Log in to continue." | Log in again. |
 | `E-WEB-006` | Read-only mode | See below. |
 

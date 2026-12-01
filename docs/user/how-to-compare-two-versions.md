@@ -17,6 +17,7 @@ This guide links to the rules and does not repeat them.
 - [`api.md`](../architecture/api.md) section 1 gives the answer for a bad address value.
 - [`reliability.md`](../architecture/reliability.md) section 1.2 gives the error codes.
 - [ADR-0050](../adr/0050-diff-of-two-versions.md) gives the content and the grouping of the diff.
+- [ADR-0231](../adr/0231-plc-symbol-of-a-parameter.md) names the PLC symbol as a definition field of the diff.
 - [ADR-0051](../adr/0051-audit-history-and-security-event-views.md) gives the content of the history page.
 - [`design-system.md`](../architecture/design-system.md) sections 8 and 9 give the states and the icons of the diff.
 
@@ -84,7 +85,7 @@ The sections come in this order. Each state shows a color, an icon, and a word, 
 |---|---|---|---|
 | **Process limits** | **Limit changed** | Two vertical bars with a dot between them | One limit row per path. The old and the new limit stand side by side. |
 | **Values** | **Value changed** | Two arrows that point in opposite directions | One value per path. The old value, the new value, and the limit of the new version stand side by side. |
-| **Definitions** | **Definition changed** | Two arrows that point in opposite directions | One changed field of a parameter, for example **Tag**, **Unit**, **Type**, or **S7 address**. |
+| **Definitions** | **Definition changed** | Two arrows that point in opposite directions | One changed field of a parameter, for example **Tag**, **Unit**, **Type**, **S7 address**, or **PLC symbol**. |
 | **Translations** | **Translation changed** | Two arrows that point in opposite directions | One language. The name and the description of both sides stand side by side. |
 | **Added parameters** | **Added** | Plus sign in a square | A parameter that only the new version holds. |
 | **Parameters only in version N** | **Only in the old version** | Minus sign in a square | A parameter that only the old version holds. |
@@ -95,6 +96,7 @@ Note these points when you read a table:
 - The columns **Version N** show the old and the new side. An empty side shows the word **none**.
 - A limit shows as "N to M", "at least N", "at most N", or "Maximum length: N".
 - The table **Process limits** has a red frame. It holds every changed limit, also the limits of parameters that only one version holds.
+- A changed PLC symbol is a changed definition. The row shows the old text and the new text. An empty side shows the word **none**.
 - A parameter can appear in several sections. For example, a changed value and a changed limit stand in two sections.
 - When the type of a parameter changes, the tables show every value and every limit row of both sides. This includes the rows with an equal text ([ADR-0050](../adr/0050-diff-of-two-versions.md) point (c)).
 - A structured value in the sections **Added parameters** and **Parameters only in version N** shows the count **Leaves: N** and not the value.

@@ -16,6 +16,8 @@
 <dd class="data">{{ summary.type_text }}</dd>
 {% if let Some(address) = summary.s7_address.as_ref() %}<dt>{{ t.get("field-s7-address") }}</dt>
 <dd><span class="data">{{ address }}</span>{{ fields::error_line("s7_address", summary.address_lines.as_slice()) }}</dd>
+{% endif %}{% if let Some(symbol) = summary.plc_symbol.as_ref() %}<dt>{{ t.get("field-plc-symbol") }}</dt>
+<dd class="data">{{ symbol }}</dd>
 {% endif %}<dt>{{ t.get("field-ordinal") }}</dt>
 <dd class="data">{{ summary.ordinal }}</dd>
 </dl>{% if !summary.toast.is_empty() %}<div id="toast" hx-swap-oob="innerHTML">{{ toasts::success(summary.toast) }}</div><div id="error-panel" hx-swap-oob="innerHTML"></div>{% endif %}

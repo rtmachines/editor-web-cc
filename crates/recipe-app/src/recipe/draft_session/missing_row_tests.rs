@@ -35,6 +35,7 @@ async fn run(fixture: &Fixture, command: Command) -> Result<(), AppError> {
                 ordinal: Ordinal::parse(1).unwrap(),
                 value: ValueInput::Json("120".to_owned()),
                 limits: LimitList::parse(Vec::new()).unwrap(),
+                plc_symbol: None,
             };
             AddParameter::new(fixture.context())
                 .execute(&engineer, &meta(), request)

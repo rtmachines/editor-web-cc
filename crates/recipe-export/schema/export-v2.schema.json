@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:recipe-editor:export-document:schema-version:2",
   "title": "Export document v2 (unit scope) of the recipe editor",
-  "description": "This file is the source of truth of the export document (ADR-0019). api.md section 6 describes it. api.md section 6.4 describes the unit scope. A new field needs schema_version 3. The one exception is the optional field machine.string_encoding (ADR-0202 (j5)).",
+  "description": "This file is the source of truth of the export document (ADR-0019). api.md section 6 describes it. api.md section 6.4 describes the unit scope. A new field needs schema_version 3. The two exceptions are the optional fields machine.string_encoding (ADR-0202 (j5)) and parameters[].plc_symbol (ADR-0231).",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -614,6 +614,7 @@
         "name_en": { "$ref": "#/$defs/name_text" },
         "type_id": { "$ref": "#/$defs/type_ref" },
         "s7_address": { "type": ["string", "null"], "pattern": "^DB(?:[1-9][0-9]{0,3}|[1-5][0-9]{4}|6[0-4][0-9]{3}|65[0-4][0-9]{2}|655[0-2][0-9]|6553[0-5])\\.(?:DBX(?:[0-9]{1,4}|[0-5][0-9]{4}|6[0-4][0-9]{3}|65[0-4][0-9]{2}|655[0-2][0-9]|6553[0-5])\\.[0-7]|DB[BWD](?:[0-9]{1,4}|[0-5][0-9]{4}|6[0-4][0-9]{3}|65[0-4][0-9]{2}|655[0-2][0-9]|6553[0-5]))$" },
+        "plc_symbol": { "type": "string", "maxLength": 255, "pattern": "^[!-~](?:[ -~]{0,253}[!-~])?$" },
         "limits": {
           "description": "Ordered by leaf_path, compared byte by byte.",
           "type": "array",

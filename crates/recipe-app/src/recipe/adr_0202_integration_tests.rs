@@ -140,6 +140,7 @@ fn add_host(form_text: &str) -> AddParameterInput {
         ordinal: Ordinal::parse(1).unwrap(),
         value: leaf_texts(&[("", form_text)]),
         limits: LimitList::parse(Vec::new()).unwrap(),
+        plc_symbol: None,
     }
 }
 

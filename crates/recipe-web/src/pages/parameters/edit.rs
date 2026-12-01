@@ -115,6 +115,7 @@ fn update_input(
             value: ValueInput::Texts(value),
             limits,
         }),
+        plc_symbol: definition.plc_symbol,
     }
 }
 

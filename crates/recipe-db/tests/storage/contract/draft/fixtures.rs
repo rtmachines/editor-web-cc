@@ -102,6 +102,7 @@ pub fn parameter_shape(value_kind: Kind) -> Vec<(&'static str, Kind)> {
         ("description_en", Kind::String),
         ("plc_type_id", Kind::String),
         ("s7_address", Kind::Null),
+        ("plc_symbol", Kind::Null),
         ("value", value_kind),
         ("ordinal", Kind::Number),
         ("created_at", Kind::String),

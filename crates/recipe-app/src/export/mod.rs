@@ -20,7 +20,7 @@ use self::flow::{Target, export_version};
 pub use self::list_exportable_recipes::{ExportableRecipesInput, ListExportableRecipes};
 pub use self::output::ExportedVersion;
 pub use self::plc_connection::{
-    ExportPlcConnection, ExportPlcConnectionInput, ExportedPlcConnection,
+    ConnectionSchema, ExportPlcConnection, ExportPlcConnectionInput, ExportedPlcConnection,
 };
 pub use self::scope::ExportScope;
 use crate::auth::{CurrentUser, Operation, RequestMeta, authorize};

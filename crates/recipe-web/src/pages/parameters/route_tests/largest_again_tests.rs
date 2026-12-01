@@ -130,6 +130,7 @@ fn seed_second_parameter(world: &World) {
             translations: Vec::new(),
             plc_type: seed_type_id(Primitive::Ldt, None).unwrap(),
             s7_address: None,
+            plc_symbol: None,
             limits: Vec::new(),
             value: StoredValue::from(json!(1)),
             ordinal: Ordinal::parse(1).unwrap(),
@@ -275,6 +276,7 @@ async fn measure_refused_render(world: &World, headers: &[(&str, &str)], body: &
             value: ValueInput::Texts(value),
             limits,
         }),
+        plc_symbol: None,
     };
     let user = loaded
         .request
@@ -373,8 +375,8 @@ async fn measure_again(pin: &Pin, again: Again, extra: &[(&str, &str)]) {
 /// The notice of a new type, page without `HX-Request`.
 const NOTICE_PAGE_PL: Pin = Pin {
     name: "largest_again_notice_page_pl",
-    len: 22_453_500,
-    sha256: "229d28e748294ef94505dab2fa4fb01d17759db6a5406ae1116e0416c806b53f",
+    len: 22_453_710,
+    sha256: "38ebc66c8abc552758f950aca3f61a1e6e0e52c8bb19123ac78e302ea0247773",
     request_peak: 187_025_150,
     render_peak: 36_382_410,
 };
@@ -382,8 +384,8 @@ const NOTICE_PAGE_PL: Pin = Pin {
 /// The notice of a new type, HTMX answer.
 const NOTICE_HTMX_PL: Pin = Pin {
     name: "largest_again_notice_htmx_pl",
-    len: 22_451_039,
-    sha256: "bd55cf17389113f1200fa507bc6cb67439fba38701b21f9a0dc67e45307f6a84",
+    len: 22_451_249,
+    sha256: "de3a0c7cc532f35c5cbb1b5161870ce97715ecad9316cbbe3988893a1edbdda8",
     request_peak: 187_025_150,
     render_peak: 36_379_516,
 };
@@ -391,8 +393,8 @@ const NOTICE_HTMX_PL: Pin = Pin {
 /// The refused command, page without `HX-Request`.
 const REFUSED_PAGE_PL: Pin = Pin {
     name: "largest_again_refused_page_pl",
-    len: 22_519_615,
-    sha256: "38fd94dbd42025ec30ba5ba1a60f7cec6cfe14b614c9fc14ba71d8c620fa334f",
+    len: 22_519_825,
+    sha256: "d424eb54f45c420b9ef81aefca0aaa936e9af6e7fe1b4bf22fc574eeee6f5489",
     request_peak: 243_761_195,
     render_peak: 45_041_692,
 };
@@ -400,8 +402,8 @@ const REFUSED_PAGE_PL: Pin = Pin {
 /// The refused command, HTMX answer.
 const REFUSED_HTMX_PL: Pin = Pin {
     name: "largest_again_refused_htmx_pl",
-    len: 22_517_431,
-    sha256: "0434661750169f37bf7969d1f7d1c39f5fa494f83862a9c3231b5ead6630948e",
+    len: 22_517_641,
+    sha256: "48781972db44e4979e07b908d8ff623e93d4d0869b49ef237267ea0cb3117563",
     request_peak: 243_763_059,
     render_peak: 45_036_039,
 };

@@ -28,6 +28,8 @@ mod preview_rows_tests;
 #[cfg(test)]
 mod preview_state_tests;
 #[cfg(test)]
+mod preview_symbol_tests;
+#[cfg(test)]
 mod preview_tests;
 #[cfg(test)]
 mod two_session_tests;

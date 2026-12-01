@@ -7,8 +7,8 @@ use recipe_domain::export::Sha256;
 use recipe_domain::identity::Login;
 use recipe_domain::plant::{MachineCode, PlcTypeId, S7Address, UnitId, UnitPath};
 use recipe_domain::recipe::{
-    LangCode, Ordinal, ParameterKey, ParameterTag, RecipeId, RecipeVersionId, ReferenceNumber,
-    StoredParameter, StoredValue, VersionState,
+    LangCode, Ordinal, ParameterKey, ParameterTag, PlcSymbol, RecipeId, RecipeVersionId,
+    ReferenceNumber, StoredParameter, StoredValue, VersionState,
 };
 use recipe_domain::text::{LongText, Text};
 use recipe_domain::timestamp::Timestamp;
@@ -136,6 +136,8 @@ pub struct ParameterRow {
     pub plc_type: PlcTypeId,
     /// The S7 address of the parameter, or `None` on a platform without addresses.
     pub s7_address: Option<S7Address>,
+    /// The PLC symbol of the parameter, or `None` when the parameter has no symbol.
+    pub plc_symbol: Option<PlcSymbol>,
 }
 
 /// The count of the parameters of one unit in a version.

@@ -9,9 +9,9 @@ use recipe_domain::error_codes::ErrorCode;
 use recipe_domain::identity::Login;
 use recipe_domain::plant::{LeafPath, PlcPlatform, S7Address, S7Width, TypeName};
 use recipe_domain::recipe::{
-    Budget, Expected, LangCode, ParameterKey, ParameterTag, PrecisionField, RebindTargetReason,
-    RecipeError, RecipeErrors, ReferenceNumber, S7AccessReason, SnapshotError, SnapshotItem,
-    VersionStatus,
+    Budget, Expected, LangCode, ParameterKey, ParameterTag, PlcSymbol, PrecisionField,
+    RebindTargetReason, RecipeError, RecipeErrors, ReferenceNumber, S7AccessReason, SnapshotError,
+    SnapshotItem, VersionStatus,
 };
 use uuid::Uuid;
 
@@ -288,6 +288,13 @@ fn address_errors() -> Vec<Case> {
             },
             None,
         ),
+        (
+            RecipeError::DuplicatePlcSymbol {
+                symbol: PlcSymbol::parse("Speed").unwrap(),
+                number: 3,
+            },
+            None,
+        ),
         (RecipeError::S7AddressRequired { tag: speed.clone() }, None),
         (
             RecipeError::S7AddressOverlap {
@@ -436,8 +443,8 @@ fn messages(bundles: &Bundles, index: usize) -> (String, String, String, Option<
 #[test]
 fn recipe_the_cases_cover_each_code_of_recipe_error() {
     let codes: BTreeSet<ErrorCode> = every_case().iter().map(|(error, _)| error.code()).collect();
-    assert_eq!(codes.len(), 38);
-    assert_eq!(every_case().len(), 38);
+    assert_eq!(codes.len(), 39);
+    assert_eq!(every_case().len(), 39);
 }
 
 #[test]

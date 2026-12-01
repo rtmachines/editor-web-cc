@@ -71,6 +71,7 @@ pub(super) async fn seed_zone_parameters(world: &World, count: u32) {
             translations: Vec::new(),
             plc_type: world.ids.zone_v2,
             s7_address: None,
+            plc_symbol: None,
             limits: Vec::new(),
             value: value.clone(),
             ordinal: Ordinal::parse(index).unwrap(),

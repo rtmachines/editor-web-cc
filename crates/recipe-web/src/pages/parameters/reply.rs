@@ -452,6 +452,7 @@ pub(crate) fn refuse(
 fn field_of(error: &RecipeError) -> Option<&'static str> {
     match error {
         RecipeError::DuplicateTag { .. } => Some("tag"),
+        RecipeError::DuplicatePlcSymbol { .. } => Some("plc_symbol"),
         RecipeError::S7AddressRequired { .. }
         | RecipeError::S7AddressOverlap { .. }
         | RecipeError::S7AddressMisaligned { .. }

@@ -79,6 +79,7 @@ pub(super) fn add_input(world: &World, expected: i64) -> AddParameterInput {
         description_en: long_text("Label of the zone"),
         type_expr: TypeExpr::parse("STRING(20)").unwrap(),
         s7_address: None,
+        plc_symbol: None,
         ordinal: Ordinal::parse(1).unwrap(),
         value: ValueInput::Json("\"abc\"".to_owned()),
         limits: limits(vec![]),
@@ -144,6 +145,7 @@ fn update_input(world: &World, param: &Param, expected: i64) -> UpdateParameterD
         description_en: long_text("Speed of the belt"),
         type_expr: TypeExpr::parse("INT").unwrap(),
         s7_address: None,
+        plc_symbol: None,
         ordinal: Ordinal::parse(0).unwrap(),
         retype: Some(RetypeInput {
             value: ValueInput::Json("5".to_owned()),

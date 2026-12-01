@@ -176,6 +176,7 @@ async fn adr_0202_draft_read_paths_carry_utf8_retype() {
                     value: ValueInput::Json(json!(VALUE).to_string()),
                     limits: LimitList::parse(Vec::new()).unwrap(),
                 }),
+                plc_symbol: None,
             },
         )
         .await

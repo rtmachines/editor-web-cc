@@ -5,8 +5,8 @@ use crate::recipe::Parameter;
 
 /// Return one row for each field of the definition that differs.
 ///
-/// The rows come in the order tag, unit, type, S7 address, ordinal, English name, and English
-/// description. The type compares by identifier and the row holds both identifiers.
+/// The rows come in the order tag, unit, type, S7 address, PLC symbol, ordinal, English name, and
+/// English description. The type compares by identifier and the row holds both identifiers.
 pub(super) fn definition_rows(old: &Parameter, new: &Parameter) -> Vec<DiffPart> {
     let changes = [
         (old.tag() != new.tag()).then(|| DefinitionChange::Tag {
@@ -24,6 +24,10 @@ pub(super) fn definition_rows(old: &Parameter, new: &Parameter) -> Vec<DiffPart>
         (old.s7_address() != new.s7_address()).then(|| DefinitionChange::S7Address {
             old: old.s7_address(),
             new: new.s7_address(),
+        }),
+        (old.plc_symbol() != new.plc_symbol()).then(|| DefinitionChange::PlcSymbol {
+            old: old.plc_symbol().cloned(),
+            new: new.plc_symbol().cloned(),
         }),
         (old.ordinal() != new.ordinal()).then(|| DefinitionChange::Ordinal {
             old: old.ordinal(),

@@ -80,6 +80,7 @@ const D8_KEYS: &[&str] = &[
     "diff-field-unit",
     "diff-field-type",
     "diff-field-s7",
+    "diff-field-plc-symbol",
     "diff-field-ordinal",
     "diff-field-name-en",
     "diff-field-description-en",

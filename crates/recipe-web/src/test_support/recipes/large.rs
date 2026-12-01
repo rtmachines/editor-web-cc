@@ -170,6 +170,7 @@ fn parameter(unit: u32, slot: u32, value: &StoredValue) -> StoredParameter {
         translations: Vec::new(),
         plc_type: seed_type_id(Primitive::Int, None).unwrap(),
         s7_address: None,
+        plc_symbol: None,
         limits: Vec::new(),
         value: value.clone(),
         ordinal: Ordinal::parse(slot).unwrap(),

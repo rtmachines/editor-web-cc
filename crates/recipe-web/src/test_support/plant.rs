@@ -387,6 +387,7 @@ fn draft_parameter() -> StoredParameter {
         }],
         plc_type: PlcTypeId::from(LINE_V1_ID),
         s7_address: Some(S7Address::parse("DB1.DBB0").unwrap()),
+        plc_symbol: None,
         limits: Vec::new(),
         value: value.to_stored(),
         ordinal: Ordinal::parse(0).unwrap(),

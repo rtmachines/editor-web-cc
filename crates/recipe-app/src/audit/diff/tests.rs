@@ -5,8 +5,8 @@ use recipe_domain::plant::{
     RecordShape, S7Address, StringEncoding, TypeMember, TypeName, TypeTrees,
 };
 use recipe_domain::recipe::{
-    Draft, Parameter, ParameterKey, StoredDraft, StoredLimit, StoredParameter, StoredValue,
-    Translation, VersionState,
+    Draft, Parameter, ParameterKey, PlcSymbol, StoredDraft, StoredLimit, StoredParameter,
+    StoredValue, Translation, VersionState,
 };
 use serde_json::{Value, json};
 
@@ -167,6 +167,46 @@ fn a_definition_diff_names_the_changed_columns() {
         diff.after,
         json!({"unit_id": uid(102).to_string(), "name_en": "Other", "s7_address": null})
     );
+}
+
+fn with_symbol(row: StoredParameter, text: Option<&str>) -> StoredParameter {
+    StoredParameter {
+        plc_symbol: text.map(|text| PlcSymbol::parse(text).unwrap()),
+        ..row
+    }
+}
+
+#[test]
+fn a_deleted_symbol_gives_the_old_text_before_and_null_after() {
+    let rig = rig();
+    let before = parameter(with_symbol(zone_row(&rig, "TAG"), Some("MAIN.Speed")));
+    let after = parameter(zone_row(&rig, "TAG"));
+    let diff = definition_diff_of(Some(&before), Some(&after), &rig.trees).unwrap();
+    assert_eq!(diff.before, json!({"plc_symbol": "MAIN.Speed"}));
+    assert_eq!(diff.after, json!({"plc_symbol": null}));
+}
+
+#[test]
+fn a_set_symbol_gives_null_before_and_the_new_text_after() {
+    let rig = rig();
+    let before = parameter(zone_row(&rig, "TAG"));
+    let after = parameter(with_symbol(zone_row(&rig, "TAG"), Some("MAIN.Speed")));
+    let diff = definition_diff_of(Some(&before), Some(&after), &rig.trees).unwrap();
+    assert_eq!(diff.before, json!({"plc_symbol": null}));
+    assert_eq!(diff.after, json!({"plc_symbol": "MAIN.Speed"}));
+}
+
+#[test]
+fn an_equal_symbol_gives_no_key_next_to_a_changed_name() {
+    let rig = rig();
+    let before = parameter(with_symbol(zone_row(&rig, "TAG"), Some("MAIN.Speed")));
+    let after = parameter(StoredParameter {
+        name_en: text("Other"),
+        ..with_symbol(zone_row(&rig, "TAG"), Some("MAIN.Speed"))
+    });
+    let diff = definition_diff_of(Some(&before), Some(&after), &rig.trees).unwrap();
+    assert_eq!(diff.before, json!({"name_en": "Name"}));
+    assert_eq!(diff.after, json!({"name_en": "Other"}));
 }
 
 #[test]

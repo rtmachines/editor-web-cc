@@ -14,6 +14,7 @@ async fn mode_gets_the_same_verdict_from_the_check_and_from_comm_mode_and_the_pl
         (CODESYS, "OpcUa", Expect::Accept),
         (CODESYS, "CodesysV3", Expect::Accept),
         (CODESYS, "ModbusTcp", Expect::Accept),
+        (CODESYS, "RestApi", Expect::Accept),
         (TWIN_CAT, "Ads", Expect::Accept),
         (TWIN_CAT, "OpcUa", Expect::Accept),
         (
@@ -22,12 +23,42 @@ async fn mode_gets_the_same_verdict_from_the_check_and_from_comm_mode_and_the_pl
             Expect::Reject(&["plc_connection_mode_value"][..]),
         ),
         (TWIN_CAT, "ModbusTcp", Expect::Accept),
+        (TWIN_CAT, "RestApi", Expect::Accept),
     ] {
         cases.push((
             format!("{platform} {mode}"),
             Case::iec(platform, mode),
             expect,
         ));
+    }
+    // An S7 platform permits `OpcUa` and no other mode (ADR-0230 (b)).
+    for platform in [S7_300, S7_1200, S7_1500] {
+        for (mode, expect) in [
+            ("OpcUa", Expect::Accept),
+            // The check of the AMS Net ID comes first in the order of the check names.
+            (
+                "Ads",
+                Expect::Reject(&["plc_connection_ams_net_id", "plc_connection_mode_value"][..]),
+            ),
+            (
+                "CodesysV3",
+                Expect::Reject(&["plc_connection_mode_value"][..]),
+            ),
+            (
+                "ModbusTcp",
+                Expect::Reject(&["plc_connection_mode_value"][..]),
+            ),
+            (
+                "RestApi",
+                Expect::Reject(&["plc_connection_mode_value"][..]),
+            ),
+        ] {
+            cases.push((
+                format!("{platform} {mode}"),
+                Case::s7_endpoint(platform, mode),
+                expect,
+            ));
+        }
     }
     // A name with another case, or with a space, is no mode on any platform.
     for mode in [
@@ -58,9 +89,11 @@ async fn login_and_password_get_the_same_verdict_for_each_mode() {
         (CODESYS, "OpcUa", &[BOTH][..]),
         (CODESYS, "CodesysV3", &[BOTH][..]),
         (CODESYS, "ModbusTcp", &[NEITHER][..]),
+        (CODESYS, "RestApi", &[NEITHER, BOTH][..]),
         (TWIN_CAT, "Ads", &[NEITHER, BOTH][..]),
         (TWIN_CAT, "OpcUa", &[BOTH][..]),
         (TWIN_CAT, "ModbusTcp", &[NEITHER][..]),
+        (TWIN_CAT, "RestApi", &[NEITHER, BOTH][..]),
     ] {
         for (has_login, has_password) in combinations {
             let case = Case {
@@ -80,7 +113,27 @@ async fn login_and_password_get_the_same_verdict_for_each_mode() {
             ));
         }
     }
-    // An S7 record has no login and no password.
+    // An S7 record in `OpcUa` has the pair of `OpcUa` on every platform (ADR-0230 (f)).
+    for platform in [S7_300, S7_1200, S7_1500] {
+        for (has_login, has_password) in combinations {
+            let case = Case {
+                login: has_login.then(|| LOGIN.to_owned()),
+                password: has_password.then(|| PASSWORD.to_owned()),
+                ..Case::s7_endpoint(platform, "OpcUa")
+            };
+            let expect = if has_login && has_password {
+                Expect::Accept
+            } else {
+                Expect::Reject(&["plc_connection_credentials"])
+            };
+            cases.push((
+                format!("{platform} OpcUa login={has_login} password={has_password}"),
+                case,
+                expect,
+            ));
+        }
+    }
+    // An S7 record in `S7Comm` has no login and no password.
     for platform in [S7_300, S7_1200, S7_1500] {
         for (has_login, has_password) in combinations {
             let case = Case {
@@ -154,6 +207,56 @@ async fn shape_gets_the_same_verdict_from_the_check_and_from_the_platform_shape(
             Case {
                 db_number: None,
                 ..Case::s7(S7_1500)
+            },
+            Expect::Reject(shape),
+        ),
+        (
+            "S7 OpcUa with a rack".to_owned(),
+            Case {
+                rack: Some(0),
+                ..Case::s7_endpoint(S7_1500, "OpcUa")
+            },
+            Expect::Reject(shape),
+        ),
+        (
+            "S7 OpcUa with a slot".to_owned(),
+            Case {
+                slot: Some(2),
+                ..Case::s7_endpoint(S7_1500, "OpcUa")
+            },
+            Expect::Reject(shape),
+        ),
+        (
+            "S7 OpcUa without a port".to_owned(),
+            Case {
+                port: None,
+                ..Case::s7_endpoint(S7_300, "OpcUa")
+            },
+            Expect::Reject(shape),
+        ),
+        (
+            "S7 OpcUa without an address".to_owned(),
+            Case {
+                address: None,
+                ..Case::s7_endpoint(S7_300, "OpcUa")
+            },
+            Expect::Reject(shape),
+        ),
+        (
+            "S7 OpcUa without a data block".to_owned(),
+            Case {
+                db_number: None,
+                ..Case::s7_endpoint(S7_1200, "OpcUa")
+            },
+            Expect::Reject(shape),
+        ),
+        (
+            "S7 with a port and no mode".to_owned(),
+            Case {
+                mode: None,
+                login: None,
+                password: None,
+                ..Case::s7_endpoint(S7_1500, "OpcUa")
             },
             Expect::Reject(shape),
         ),

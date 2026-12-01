@@ -22,7 +22,7 @@ fn input(code: &str, number: Option<&str>) -> SetMachineDataBlockInput {
 }
 
 fn s7_record() -> PlcConnection {
-    PlcConnection::S7 {
+    PlcConnection::S7Comm {
         host: PlcHost::parse("10.0.0.9").unwrap(),
         rack: Rack::parse("0").unwrap(),
         slot: Slot::parse("1").unwrap(),

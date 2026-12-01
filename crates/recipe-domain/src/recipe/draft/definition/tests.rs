@@ -26,6 +26,7 @@ fn update(tag_text: &str, type_n: u128) -> DefinitionUpdate {
         description_en: LongText::parse("New description").unwrap(),
         plc_type: id(type_n),
         s7_address: None,
+        plc_symbol: None,
         ordinal: Ordinal::parse(9).unwrap(),
     }
 }

@@ -6,9 +6,9 @@ use recipe_domain::export::Sha256;
 use recipe_domain::identity::UserId;
 use recipe_domain::plant::{MachineId, PlcPlatform, PlcTypeId, S7Address, UnitId};
 use recipe_domain::recipe::{
-    LangCode, Ordinal, ParameterId, ParameterKey, ParameterTag, RecipeId, RecipeVersionId,
-    ReferenceNumber, StoredLimit, StoredParameter, StoredValue, Translation, VersionState,
-    VersionStateReason, VersionStatus,
+    LangCode, Ordinal, ParameterId, ParameterKey, ParameterTag, PlcSymbol, RecipeId,
+    RecipeVersionId, ReferenceNumber, StoredLimit, StoredParameter, StoredValue, Translation,
+    VersionState, VersionStateReason, VersionStatus,
 };
 use recipe_domain::text::{LongText, Text};
 use recipe_domain::timestamp::Timestamp;
@@ -84,6 +84,7 @@ pub(crate) struct ParameterRow {
     pub(crate) description_en: LongText,
     pub(crate) plc_type: PlcTypeId,
     pub(crate) s7_address: Option<S7Address>,
+    pub(crate) plc_symbol: Option<PlcSymbol>,
     pub(crate) value: StoredValue,
     pub(crate) ordinal: Ordinal,
     pub(crate) created_at: Timestamp,
@@ -109,6 +110,7 @@ impl ParameterRow {
                 .collect(),
             plc_type: self.plc_type,
             s7_address: self.s7_address,
+            plc_symbol: self.plc_symbol.clone(),
             limits: self.limits.values().map(|row| row.limit.clone()).collect(),
             value: self.value.clone(),
             ordinal: self.ordinal,

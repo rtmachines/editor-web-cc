@@ -42,6 +42,7 @@ fn real_parameter(text: &str) -> (StoredParts, GridView, Vec<RuleFault>) {
         translations: Vec::new(),
         plc_type: root,
         s7_address: None::<S7Address>,
+        plc_symbol: None,
         limits: Vec::new(),
         value: StoredValue::from(json!(16_777_217)),
         ordinal: Ordinal::parse(1).unwrap(),

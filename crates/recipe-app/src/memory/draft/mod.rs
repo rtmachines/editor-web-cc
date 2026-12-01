@@ -21,7 +21,7 @@ use super::rows::{
     version_not_live_draft,
 };
 use super::{LockMode, MemoryState, MemoryTransaction, MissingRow, WriteKind};
-use crate::error::{PARAMETER_TAG_UNIQUE, StorageError};
+use crate::error::{PARAMETER_PLC_SYMBOL_CI_UNIQUE, PARAMETER_TAG_UNIQUE, StorageError};
 use crate::ports::{DraftRepository, RowImage};
 
 /// The table name of the journal for a version lock.
@@ -92,12 +92,13 @@ impl MemoryTransaction {
             .ok_or_else(|| missing_row(PARAMETER_TABLE))
     }
 
-    /// Check the triggers, the platform `CHECK`, the foreign keys, and the tag of a parameter
-    /// that is written to `version`.
+    /// Check the triggers, the platform `CHECK`, the foreign keys, the tag, and the PLC symbol of
+    /// a parameter that is written to `version`.
     ///
     /// The checks run in the order of PostgreSQL: the trigger `enforce_type_platform`, the trigger
-    /// `enforce_unit_machine`, the `CHECK` `parameter_s7_address_platform`, and the tag. The row
-    /// `except` is the parameter itself. It does not count for the tag. The budget is not here.
+    /// `enforce_unit_machine`, the `CHECK` `parameter_s7_address_platform`, the tag, and the symbol.
+    /// The symbol index `parameter_plc_symbol_ci_unique` compares the symbols without case. The row
+    /// `except` is the parameter itself. It does not count for the tag or the symbol. The budget is not here.
     /// `insert_parameter` checks it after the row constraints, as the statement trigger does.
     fn check_parameter_references(
         &self,
@@ -105,6 +106,9 @@ impl MemoryTransaction {
         parameter: &Parameter,
         except: Option<ParameterId>,
     ) -> Result<(), StorageError> {
+        if let Some(fault) = self.parameter_write_fault() {
+            return Err(fault.into());
+        }
         let state = self.state();
         let Some(unit) = state.units.get(&parameter.unit()) else {
             return Err(missing_reference(PARAMETER_UNIT_FKEY));
@@ -145,6 +149,20 @@ impl MemoryTransaction {
         });
         if tag_taken {
             return Err(duplicate(PARAMETER_TAG_UNIQUE));
+        }
+        let symbol_taken = parameter.plc_symbol().is_some_and(|symbol| {
+            let folded = symbol.folded();
+            state.parameters.values().any(|row| {
+                row.version == version
+                    && Some(row.id) != except
+                    && row
+                        .plc_symbol
+                        .as_ref()
+                        .is_some_and(|other| other.folded() == folded)
+            })
+        });
+        if symbol_taken {
+            return Err(duplicate(PARAMETER_PLC_SYMBOL_CI_UNIQUE));
         }
         Ok(())
     }
@@ -352,6 +370,7 @@ impl DraftRepository for MemoryTransaction {
         row.description_en = parameter.description_en().clone();
         row.plc_type = parameter.plc_type();
         row.s7_address = parameter.s7_address();
+        row.plc_symbol = parameter.plc_symbol().cloned();
         row.ordinal = parameter.ordinal();
         self.record_draft_write(WriteKind::Definition, parameter.key());
         Ok(())

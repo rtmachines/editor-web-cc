@@ -57,6 +57,7 @@ fn hold_request(value: ValueInput, limits: Vec<LimitInput>) -> AddParameterInput
         ordinal: Ordinal::parse(1).unwrap(),
         value,
         limits: LimitList::parse(limits).unwrap(),
+        plc_symbol: None,
     }
 }
 

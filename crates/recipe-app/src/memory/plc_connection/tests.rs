@@ -41,7 +41,7 @@ fn seeded() -> MemoryStore {
 }
 
 fn s7() -> PlcConnection {
-    PlcConnection::S7 {
+    PlcConnection::S7Comm {
         host: PlcHost::parse("10.0.0.5").unwrap(),
         rack: Rack::parse("0").unwrap(),
         slot: Slot::parse("2").unwrap(),
@@ -56,7 +56,7 @@ fn iec(mode: CommMode, login: Option<&str>) -> PlcConnection {
     } else {
         "opc.tcp://plc.local:4840"
     };
-    PlcConnection::Iec {
+    PlcConnection::Endpoint {
         host: PlcHost::parse("plc.local").unwrap(),
         port: TcpPort::parse("4840").unwrap(),
         address: PlcAddress::parse(address).unwrap(),
@@ -176,7 +176,7 @@ async fn a_read_gives_the_record_and_the_password_state_and_never_the_sealed_byt
     assert_eq!(stored.password, PasswordState::Stored);
     assert!(matches!(
         stored.connection,
-        PlcConnection::Iec { mode: CommMode::OpcUa, ref login, .. }
+        PlcConnection::Endpoint { mode: CommMode::OpcUa, ref login, .. }
             if login.as_ref().map(PlcLogin::as_str) == Some("op")
     ));
     assert!(!format!("{stored:?}").contains("password_sealed"));
@@ -190,7 +190,7 @@ async fn a_record_without_a_password_reads_as_absent() {
     port.insert_connection(mid(1), &s7(), None).await.unwrap();
     let stored = port.connection_by_machine(mid(1)).await.unwrap().unwrap();
     assert_eq!(stored.password, PasswordState::Absent);
-    assert!(matches!(stored.connection, PlcConnection::S7 { .. }));
+    assert!(matches!(stored.connection, PlcConnection::S7Comm { .. }));
 }
 
 #[tokio::test]
@@ -411,6 +411,238 @@ async fn an_update_that_leaves_a_login_without_a_ciphertext_violates_the_check()
     assert_eq!(error.code(), ErrorCode::DB_003);
 }
 
+/// A `RestApi` connection with the given address and login.
+fn rest(address: &str, login: Option<&str>) -> PlcConnection {
+    PlcConnection::Endpoint {
+        host: PlcHost::parse("plc.local").unwrap(),
+        port: TcpPort::parse("8443").unwrap(),
+        address: PlcAddress::parse(address).unwrap(),
+        mode: CommMode::RestApi,
+        login: login.map(|text| PlcLogin::parse(text).unwrap()),
+    }
+}
+
+/// Cases of the `RestApi` address grammar of design decision D3.
+///
+/// The rows come from `crates/recipe-domain/tests/data/rest_address_cases.rs`, the one table of the
+/// domain, this store, and the check `plc_connection_rest_address`.
+const REST_ADDRESS_CASES: &[(&str, bool)] = include!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../recipe-domain/tests/data/rest_address_cases.rs"
+));
+
+#[tokio::test]
+async fn an_s7_platform_keeps_an_opc_ua_record_with_the_same_fields() {
+    let store = seeded();
+    let mut tx = begin(&store, Isolation::ReadCommitted);
+    let port = tx.plc_connections();
+    let image = port
+        .insert_connection(mid(1), &iec(CommMode::OpcUa, Some("op")), Some(&sealed(7)))
+        .await
+        .unwrap()
+        .into_value();
+    // The copy comes from the machine (design D7). The rack and the slot stay empty.
+    assert_eq!(image.get("plc_platform"), Some(&json!("S7_1500")));
+    assert_eq!(image.get("db_number"), Some(&json!(1)));
+    assert_eq!(image.get("rack"), Some(&Value::Null));
+    assert_eq!(image.get("slot"), Some(&Value::Null));
+    assert_eq!(image.get("port"), Some(&json!(4840)));
+    assert_eq!(
+        image.get("address"),
+        Some(&json!("opc.tcp://plc.local:4840"))
+    );
+    assert_eq!(image.get("comm_mode"), Some(&json!("OpcUa")));
+    assert_eq!(image.get("login"), Some(&json!("op")));
+    let stored = port.connection_by_machine(mid(1)).await.unwrap().unwrap();
+    assert_eq!(stored.password, PasswordState::Stored);
+    assert!(matches!(
+        stored.connection,
+        PlcConnection::Endpoint { mode: CommMode::OpcUa, ref host, port, ref address, ref login }
+            if host.as_str() == "plc.local"
+                && port.value() == 4840
+                && address.as_str() == "opc.tcp://plc.local:4840"
+                && login.as_ref().map(PlcLogin::as_str) == Some("op")
+    ));
+}
+
+#[tokio::test]
+async fn an_s7_platform_refuses_an_endpoint_in_a_mode_other_than_opc_ua() {
+    let store = seeded();
+    let mut tx = begin(&store, Isolation::ReadCommitted);
+    let port = tx.plc_connections();
+    for mode in [CommMode::S7Comm, CommMode::ModbusTcp, CommMode::RestApi] {
+        let error = port
+            .insert_connection(mid(1), &iec(mode, None), None)
+            .await
+            .unwrap_err();
+        assert_eq!(error.code(), ErrorCode::DB_003, "{mode:?}");
+    }
+}
+
+#[tokio::test]
+async fn an_s7_opc_ua_record_needs_a_login_and_a_password() {
+    let store = seeded();
+    let mut tx = begin(&store, Isolation::ReadCommitted);
+    let port = tx.plc_connections();
+    let without = port
+        .insert_connection(mid(1), &iec(CommMode::OpcUa, None), None)
+        .await
+        .unwrap_err();
+    assert_eq!(without.code(), ErrorCode::DB_003);
+    assert!(port.connection_by_machine(mid(1)).await.unwrap().is_none());
+}
+
+#[tokio::test]
+async fn an_s7_record_changes_between_the_modes_and_keeps_its_data_block_copy() {
+    let store = seeded();
+    let mut tx = begin(&store, Isolation::ReadCommitted);
+    let port = tx.plc_connections();
+    port.insert_connection(mid(1), &s7(), None).await.unwrap();
+    let to_opc_ua = port
+        .update_connection(
+            mid(1),
+            &iec(CommMode::OpcUa, Some("op")),
+            &PasswordWrite::Set(sealed(3)),
+        )
+        .await
+        .unwrap()
+        .into_value();
+    assert_eq!(to_opc_ua.get("db_number"), Some(&json!(1)));
+    assert_eq!(to_opc_ua.get("rack"), Some(&Value::Null));
+    let to_s7_comm = port
+        .update_connection(mid(1), &s7(), &PasswordWrite::Clear)
+        .await
+        .unwrap()
+        .into_value();
+    assert_eq!(to_s7_comm.get("comm_mode"), Some(&Value::Null));
+    assert_eq!(to_s7_comm.get("port"), Some(&Value::Null));
+    assert_eq!(to_s7_comm.get("rack"), Some(&json!(0)));
+    assert_eq!(to_s7_comm.get("db_number"), Some(&json!(1)));
+}
+
+#[tokio::test]
+async fn set_machine_data_block_changes_the_copy_of_an_s7_opc_ua_record() {
+    let store = seeded();
+    store.seed_connection(mid(1), &iec(CommMode::OpcUa, Some("op")), Some(sealed(7)));
+    let mut tx = begin(&store, Isolation::ReadCommitted);
+    tx.plant()
+        .set_machine_data_block(mid(1), number("42"))
+        .await
+        .unwrap();
+    let locked = tx
+        .plc_connections()
+        .lock_connection_for_update(mid(1))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(locked.state.row_version, 2);
+    assert_eq!(locked.before.as_value().get("db_number"), Some(&json!(42)));
+}
+
+#[tokio::test]
+async fn an_iec_platform_refuses_an_endpoint_in_a_mode_that_it_does_not_permit() {
+    let store = seeded();
+    let mut tx = begin(&store, Isolation::ReadCommitted);
+    let port = tx.plc_connections();
+    let on_twin_cat = port
+        .insert_connection(
+            mid(2),
+            &iec(CommMode::CodesysV3, Some("op")),
+            Some(&sealed(1)),
+        )
+        .await
+        .unwrap_err();
+    let on_codesys = port
+        .insert_connection(mid(3), &iec(CommMode::Ads, None), None)
+        .await
+        .unwrap_err();
+    assert_eq!(on_twin_cat.code(), ErrorCode::DB_003);
+    assert_eq!(on_codesys.code(), ErrorCode::DB_003);
+}
+
+#[tokio::test]
+async fn a_rest_api_record_with_a_login_and_no_password_is_refused() {
+    let store = seeded();
+    let mut tx = begin(&store, Isolation::ReadCommitted);
+    let error = tx
+        .plc_connections()
+        .insert_connection(
+            mid(3),
+            &rest("https://plc.local:8443/api", Some("op")),
+            None,
+        )
+        .await
+        .unwrap_err();
+    assert_eq!(error.code(), ErrorCode::DB_003);
+}
+
+#[tokio::test]
+async fn a_rest_api_record_with_a_password_and_no_login_is_refused() {
+    let store = seeded();
+    let mut tx = begin(&store, Isolation::ReadCommitted);
+    let error = tx
+        .plc_connections()
+        .insert_connection(
+            mid(3),
+            &rest("https://plc.local:8443/api", None),
+            Some(&sealed(1)),
+        )
+        .await
+        .unwrap_err();
+    assert_eq!(error.code(), ErrorCode::DB_003);
+}
+
+#[tokio::test]
+async fn a_rest_api_record_keeps_both_credentials_or_none() {
+    let store = seeded();
+    let mut tx = begin(&store, Isolation::ReadCommitted);
+    let port = tx.plc_connections();
+    port.insert_connection(
+        mid(3),
+        &rest("https://plc.local:8443/api", Some("op")),
+        Some(&sealed(1)),
+    )
+    .await
+    .unwrap();
+    port.update_connection(
+        mid(3),
+        &rest("https://plc.local:8443/api", None),
+        &PasswordWrite::Clear,
+    )
+    .await
+    .unwrap();
+    let stored = port.connection_by_machine(mid(3)).await.unwrap().unwrap();
+    assert_eq!(stored.password, PasswordState::Absent);
+}
+
+#[tokio::test]
+async fn the_rest_api_address_cases_give_the_answers_of_the_grammar() {
+    for platform_machine in [mid(2), mid(3)] {
+        for (text, is_accepted) in REST_ADDRESS_CASES {
+            let store = seeded();
+            let mut tx = begin(&store, Isolation::ReadCommitted);
+            let result = tx
+                .plc_connections()
+                .insert_connection(platform_machine, &rest(text, None), None)
+                .await;
+            assert_eq!(result.is_ok(), *is_accepted, "{text}");
+            if let Err(error) = result {
+                assert_eq!(error.code(), ErrorCode::DB_003, "{text}");
+            }
+        }
+    }
+}
+
+#[tokio::test]
+async fn another_mode_keeps_an_address_that_the_rest_api_grammar_refuses() {
+    let store = seeded();
+    let mut tx = begin(&store, Isolation::ReadCommitted);
+    tx.plc_connections()
+        .insert_connection(mid(3), &iec(CommMode::ModbusTcp, None), None)
+        .await
+        .unwrap();
+}
+
 #[tokio::test]
 async fn a_drop_without_finish_discards_the_record() {
     let store = seeded();
@@ -568,12 +800,13 @@ fn a_stored_row_with_a_mode_that_the_platform_refuses_is_corrupt() {
     let row = super::ConnectionRow {
         id: Uuid::from_u128(1),
         platform: PlcPlatform::TwinCat3,
-        shape: super::ShapeRow::Iec {
+        shape: super::ShapeRow::Endpoint {
             host: PlcHost::parse("plc.local").unwrap(),
             port: TcpPort::parse("4840").unwrap(),
             address: PlcAddress::parse("opc.tcp://plc.local:4840").unwrap(),
             mode: CommMode::CodesysV3,
             login: Some(PlcLogin::parse("operator").unwrap()),
+            db_number: None,
         },
         sealed: Some(sealed(1)),
         row_version: 1,

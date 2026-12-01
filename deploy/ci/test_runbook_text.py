@@ -429,11 +429,15 @@ class RunbookNumberedStepsTests(unittest.TestCase):
 
 
 class RollbackCountRunbookTests(unittest.TestCase):
+    """Check the steps of the rollback to 0.8.0, before the subsection of the rollback to 0.9.0."""
+
     def section(self, text=None):
         if text is None:
-            return runbook_heading_section(ROLLBACK_HEADING, 4)
-        with mock.patch.object(pathlib.Path, "read_text", return_value=text):
-            return runbook_heading_section(ROLLBACK_HEADING, 4)
+            section = runbook_heading_section(ROLLBACK_HEADING, 4)
+        else:
+            with mock.patch.object(pathlib.Path, "read_text", return_value=text):
+                section = runbook_heading_section(ROLLBACK_HEADING, 4)
+        return section.split("\n##### ", 1)[0]
 
     def require_count_text(self, section):
         for text in ("utf8_machines", "encoding_entries", "three counts"):
@@ -595,6 +599,77 @@ class RollbackCountRunbookTests(unittest.TestCase):
 
     def test_runbook_decides_between_roll_forward_and_premigrate_restore(self):
         self.require_decision_and_both_paths(self.section())
+
+
+COUNTS_090_HEADING = "Counts of a rollback to 0.9.0"
+COUNTS_090_QUERY = re.compile(r"\brun the query\b", re.IGNORECASE)
+STOP_EACH_ADAPTER = re.compile(r"\bstop each adapter\b", re.IGNORECASE)
+
+
+class RollbackTo090CountRunbookTests(unittest.TestCase):
+    def section(self, text=None):
+        if text is None:
+            return runbook_heading_section(COUNTS_090_HEADING, 5)
+        with mock.patch.object(pathlib.Path, "read_text", return_value=text):
+            return runbook_heading_section(COUNTS_090_HEADING, 5)
+
+    def require_stop_and_delete_before_counts(self, section):
+        steps = runbook_numbered_steps(section)
+        count_steps = [i for i, step in enumerate(steps) if COUNTS_090_QUERY.search(step)]
+        self.assertTrue(count_steps, "no step runs the count query")
+        before = steps[:count_steps[0]]
+        stop_steps = [step for step in before if STOP_EACH_ADAPTER.search(step)]
+        self.assertTrue(stop_steps, "no step before the counts tells the operator to stop each adapter")
+        delete_steps = [step for step in before if DELETE_COMMAND in step]
+        self.assertTrue(delete_steps, f"no step before the counts runs {DELETE_COMMAND!r}")
+
+    def runbook_text(self, stop_step=True, delete_step=True, order_after_counts=False):
+        stop = "Stop each adapter. Do step 1 of [Roll back the code](adapter-account.md#roll-back-the-code)."
+        delete = f"At each site, run `{DELETE_COMMAND}`."
+        count = "Run the query below. It counts the two kinds of row."
+        before = [step for step, keep in ((stop, stop_step), (delete, delete_step)) if keep]
+        steps = [count, *before] if order_after_counts else [*before, count]
+        steps.append("Write the two results into the change log.")
+        numbered = "".join(f"{number}. {step}\n" for number, step in enumerate(steps, 1))
+        return f"##### {COUNTS_090_HEADING}\n\n{numbered}\n#### Next\n"
+
+    def test_negative_case_missing_stop_step_fails(self):
+        section = self.section(self.runbook_text(stop_step=False))
+        with self.assertRaisesRegex(AssertionError, "stop each adapter"):
+            self.require_stop_and_delete_before_counts(section)
+
+    def test_negative_case_missing_delete_step_fails(self):
+        section = self.section(self.runbook_text(delete_step=False))
+        with self.assertRaisesRegex(AssertionError, "docker compose rm -s -f app"):
+            self.require_stop_and_delete_before_counts(section)
+
+    def test_negative_case_steps_after_the_count_step_fail(self):
+        section = self.section(self.runbook_text(order_after_counts=True))
+        with self.assertRaisesRegex(AssertionError, "before the counts"):
+            self.require_stop_and_delete_before_counts(section)
+
+    def test_negative_case_no_count_step_fails(self):
+        text = self.runbook_text().replace("Run the query below", "Count the rows")
+        with self.assertRaisesRegex(AssertionError, "no step runs the count query"):
+            self.require_stop_and_delete_before_counts(self.section(text))
+
+    def test_negative_case_runbook_without_steps_1_and_2_fails(self):
+        text = (pathlib.Path(runbook.__file__).resolve().parents[2] / "docs" / "ops"
+                / "runbook.md").read_text(encoding="utf-8")
+        start = text.index(f"##### {COUNTS_090_HEADING}")
+        head, tail = text[:start], text[start:]
+        for number in (1, 2):
+            tail = re.sub(rf"^{number}\. .*(?:\n {{3}}.*)*\n", "", tail, count=1, flags=re.MULTILINE)
+        self.assertNotIn(DELETE_COMMAND, tail.split("```bash", 1)[0])
+        section = self.section(head + tail)
+        with self.assertRaisesRegex(AssertionError, "stop each adapter"):
+            self.require_stop_and_delete_before_counts(section)
+
+    def test_positive_case_synthetic_section_passes(self):
+        self.require_stop_and_delete_before_counts(self.section(self.runbook_text()))
+
+    def test_runbook_stops_adapters_and_deletes_app_before_the_two_counts(self):
+        self.require_stop_and_delete_before_counts(self.section())
 
 
 if __name__ == "__main__":

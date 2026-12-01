@@ -180,4 +180,6 @@ mod page_tests;
 #[cfg(test)]
 pub(crate) mod stored_tests;
 #[cfg(test)]
+mod symbol_tests;
+#[cfg(test)]
 mod test_world;

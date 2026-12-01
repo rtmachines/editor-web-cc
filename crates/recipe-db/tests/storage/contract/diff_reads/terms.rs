@@ -7,7 +7,7 @@
 use recipe_domain::plant::{
     Machine, PlcPlatform, PlcTypeId, Primitive, S7Address, StringEncoding, StringKind,
 };
-use recipe_domain::recipe::{Ordinal, ParameterTag, StoredParameter};
+use recipe_domain::recipe::{Ordinal, ParameterTag, PlcSymbol, StoredParameter};
 use serde_json::json;
 
 use super::fixtures::{
@@ -163,4 +163,42 @@ contract_case!(
     a_changed_s7_address_sets_the_definition,
     memory_a_changed_s7_address_sets_the_definition,
     postgres_a_changed_s7_address_sets_the_definition
+);
+
+/// A parameter of `DINT` with the PLC symbol `symbol`. The number `n` sets the key.
+fn symbolized(plant: &Plant, (n, tag): (u128, &str), symbol: &str) -> StoredParameter {
+    StoredParameter {
+        plc_symbol: Some(PlcSymbol::parse(symbol).unwrap()),
+        ..parameter(plant, n, tag)
+    }
+}
+
+async fn a_changed_plc_symbol_sets_the_definition(h: &dyn Harness) {
+    let plant = s7_plant(h, 89, "M89").await;
+    let old = vec![
+        symbolized(&plant, (63, "P"), "Main.Zone1"),
+        symbolized(&plant, (64, "Q"), "Main.Zone2"),
+    ];
+    let new = vec![
+        StoredParameter {
+            plc_symbol: Some(PlcSymbol::parse("Main.Zone3").unwrap()),
+            ..on_new_side(&old[0])
+        },
+        on_new_side(&old[1]),
+    ];
+    let versions = seed_versions(h, &plant, 89, (&old, &new)).await;
+
+    let flags = checked_flags(h, plant.machine, Some(versions.old), versions.new).await;
+
+    let expected: Vec<Compact> = vec![
+        ("P".into(), DEFINITION, (0, 1, 0)),
+        ("Q".into(), UNCHANGED, (0, 0, 0)),
+    ];
+    assert_eq!(compact(&flags), expected);
+}
+
+contract_case!(
+    a_changed_plc_symbol_sets_the_definition,
+    memory_a_changed_plc_symbol_sets_the_definition,
+    postgres_a_changed_plc_symbol_sets_the_definition
 );

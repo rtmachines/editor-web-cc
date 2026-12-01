@@ -1,11 +1,12 @@
 use recipe_domain::error_codes::ErrorCode;
 use recipe_domain::plant::{LeafPath, PlcPlatform, Primitive, StringEncoding};
 use recipe_domain::recipe::{
-    Draft, Parameter, StoredLimit, StoredParameter, StoredValue, Translation, VersionState,
+    Draft, Parameter, PlcSymbol, StoredLimit, StoredParameter, StoredValue, Translation,
+    VersionState,
 };
 use serde_json::{Value, json};
 
-use crate::error::{PARAMETER_TAG_UNIQUE, StorageError};
+use crate::error::{PARAMETER_PLC_SYMBOL_CI_UNIQUE, PARAMETER_TAG_UNIQUE, StorageError};
 use crate::memory::fixtures::{
     draft_recipe, field, lang, lock_line, locks, long_text, mid, now_text, param, pid, pkey,
     recipe_with, reference, store, text, tid, uid, user, utf8_machine, vid,
@@ -336,6 +337,145 @@ async fn update_definition_writes_only_the_columns_and_keeps_value_limits_and_tr
             key: pkey(1)
         }]
     );
+}
+
+#[tokio::test]
+async fn insert_parameter_writes_the_plc_symbol_into_the_row_and_its_image() {
+    let store = store_with_draft();
+    let mut tx = begin(&store);
+    let parameter = Parameter::from(StoredParameter {
+        plc_symbol: Some(PlcSymbol::parse("Main.Zone1").unwrap()),
+        ..param(3, 103, "C")
+    });
+    let image = tx
+        .drafts()
+        .insert_parameter(vid(11), &parameter)
+        .await
+        .unwrap();
+    assert_eq!(field(image.as_value(), "plc_symbol"), json!("Main.Zone1"));
+    assert_eq!(
+        stored(tx.state(), 3).plc_symbol,
+        Some(PlcSymbol::parse("Main.Zone1").unwrap())
+    );
+}
+
+#[tokio::test]
+async fn insert_parameter_without_a_symbol_has_a_null_plc_symbol_in_its_image() {
+    let store = store_with_draft();
+    let mut tx = begin(&store);
+    let parameter = Parameter::from(param(3, 103, "C"));
+    let image = tx
+        .drafts()
+        .insert_parameter(vid(11), &parameter)
+        .await
+        .unwrap();
+    assert_eq!(field(image.as_value(), "plc_symbol"), Value::Null);
+}
+
+fn symbol_parameter_stored(n: u128, unit: u128, tag: &str, symbol: &str) -> StoredParameter {
+    StoredParameter {
+        plc_symbol: Some(PlcSymbol::parse(symbol).unwrap()),
+        ..param(n, unit, tag)
+    }
+}
+
+fn symbol_parameter(n: u128, unit: u128, tag: &str, symbol: &str) -> Parameter {
+    Parameter::from(symbol_parameter_stored(n, unit, tag, symbol))
+}
+
+fn is_symbol_duplicate(error: &StorageError) -> bool {
+    matches!(error, StorageError::Duplicate { constraint } if constraint == PARAMETER_PLC_SYMBOL_CI_UNIQUE)
+}
+
+#[tokio::test]
+async fn insert_parameter_with_a_symbol_of_another_case_gives_the_symbol_index_error() {
+    let store = store_with_draft();
+    let mut tx = begin(&store);
+    tx.drafts()
+        .insert_parameter(vid(11), &symbol_parameter(3, 103, "C", "Main.Zone1"))
+        .await
+        .unwrap();
+    let error = tx
+        .drafts()
+        .insert_parameter(vid(11), &symbol_parameter(4, 101, "D", "MAIN.ZONE1"))
+        .await
+        .unwrap_err();
+    assert!(is_symbol_duplicate(&error), "{error:?}");
+}
+
+#[tokio::test]
+async fn insert_parameter_with_the_symbol_of_a_parameter_in_another_version_is_accepted() {
+    let store = store_with_draft();
+    store.seed_recipe(
+        &draft_recipe((2, 1), "R-2", 12),
+        PlcPlatform::TwinCat3,
+        user(9),
+    );
+    store.seed_parameter(vid(12), &symbol_parameter_stored(5, 101, "A", "Main.Zone1"));
+    let mut tx = begin(&store);
+    tx.drafts()
+        .insert_parameter(vid(11), &symbol_parameter(3, 103, "C", "Main.Zone1"))
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn insert_parameter_without_a_symbol_next_to_parameters_without_one_is_accepted() {
+    let store = store_with_draft();
+    let mut tx = begin(&store);
+    tx.drafts()
+        .insert_parameter(vid(11), &Parameter::from(param(3, 103, "C")))
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn update_definition_to_the_symbol_of_another_parameter_gives_the_symbol_index_error() {
+    let store = store_with_draft();
+    store.seed_parameter(vid(11), &symbol_parameter_stored(3, 103, "C", "Main.Zone1"));
+    let mut tx = begin(&store);
+    let error = tx
+        .drafts()
+        .update_definition(vid(11), &symbol_parameter(1, 101, "A", "main.zone1"))
+        .await
+        .unwrap_err();
+    assert!(is_symbol_duplicate(&error), "{error:?}");
+}
+
+#[tokio::test]
+async fn update_definition_keeps_the_own_symbol_in_another_case() {
+    let store = store_with_draft();
+    store.seed_parameter(vid(11), &symbol_parameter_stored(3, 103, "C", "Main.Zone1"));
+    let mut tx = begin(&store);
+    tx.drafts()
+        .update_definition(vid(11), &symbol_parameter(3, 103, "C", "MAIN.ZONE1"))
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn update_definition_sets_and_clears_the_plc_symbol() {
+    let store = store_with_draft();
+    let mut tx = begin(&store);
+    let with_symbol = Parameter::from(StoredParameter {
+        plc_symbol: Some(PlcSymbol::parse("Main.Speed").unwrap()),
+        ..param(1, 101, "A")
+    });
+    tx.drafts()
+        .update_definition(vid(11), &with_symbol)
+        .await
+        .unwrap();
+    assert_eq!(
+        stored(tx.state(), 1).plc_symbol,
+        Some(PlcSymbol::parse("Main.Speed").unwrap())
+    );
+
+    let cleared = Parameter::from(param(1, 101, "A"));
+    tx.drafts()
+        .update_definition(vid(11), &cleared)
+        .await
+        .unwrap();
+    assert_eq!(stored(tx.state(), 1).plc_symbol, None);
 }
 
 #[tokio::test]

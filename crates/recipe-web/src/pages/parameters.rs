@@ -203,6 +203,8 @@ mod new_tests;
 #[cfg(test)]
 mod page_tests;
 #[cfg(test)]
+mod plc_symbol_tests;
+#[cfg(test)]
 mod remove_tests;
 #[cfg(test)]
 pub(crate) mod route_tests;

@@ -23,7 +23,8 @@ use crate::test_support::state;
 ///
 /// The bytes are those of the code before task 4.6. The hash input replaces each copy of the
 /// request id. Task 4.6 changes how the body joins its parts and must keep this value.
-const SAVED_HTMX_SHA256: &str = "b1a659177bc5fd77ac1dcd88bc2fc026f5d83c5181bec7dfdf3ee4eea6c49149";
+/// Task 8.3 of `plc-comm-driver` changed the value: the clean form holds the input `plc_symbol`.
+const SAVED_HTMX_SHA256: &str = "5fea31351b14c96d2b079d2d163e2eaf3a73f59f628e677ea0b2b9c4c1727272";
 
 #[tokio::test]
 async fn definition_saved_pin_of_the_htmx_success_answer() {
@@ -69,6 +70,7 @@ fn big_parts(
             description_en: "A big parameter".to_owned(),
             type_text: "ARRAY[1..1200] OF INT".to_owned(),
             s7_address: None,
+            plc_symbol: None,
             ordinal: "0".to_owned(),
             toast: "Parameter BIG is saved.".to_owned(),
             address_lines: Vec::new(),

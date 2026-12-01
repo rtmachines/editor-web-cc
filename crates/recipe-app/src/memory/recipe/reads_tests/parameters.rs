@@ -94,6 +94,33 @@ async fn parameter_page_returns_the_columns_of_the_table_row() {
     assert_eq!(row.s7_address, None);
 }
 
+#[tokio::test]
+async fn parameter_page_returns_the_plc_symbol_of_the_table_row() {
+    let store = store_with_units();
+    let symbol = recipe_domain::recipe::PlcSymbol::parse("Main.Zone1").unwrap();
+    seed_all(
+        &store,
+        12,
+        &[
+            StoredParameter {
+                plc_symbol: Some(symbol.clone()),
+                ..placed(1, 102, ("B", 0))
+            },
+            placed(2, 102, ("C", 1)),
+        ],
+    );
+    let mut tx = begin(&store, Isolation::ReadOnly);
+
+    let rows = tx
+        .recipe_reads()
+        .parameter_page(vid(12), None, None, 0, 10)
+        .await
+        .unwrap();
+
+    let symbols: Vec<_> = rows.iter().map(|row| row.plc_symbol.clone()).collect();
+    assert_eq!(symbols, vec![Some(symbol), None]);
+}
+
 /// A parameter on the unit 102 with the stored translations `translations`.
 fn translated(n: u128, translations: Vec<Translation>) -> StoredParameter {
     StoredParameter {

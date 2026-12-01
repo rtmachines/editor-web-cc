@@ -20,9 +20,9 @@ use recipe_app::auth::{Operation, authorize};
 use recipe_app::error::AppError;
 use recipe_app::plant::{SetPlcConnection, SetPlcConnectionInput};
 use recipe_app::ports::NonEmpty;
-use recipe_domain::plant::{MachineCode, PlantError, PlantErrors};
+use recipe_domain::plant::{CommMode, MachineCode, PlantError, PlantErrors};
 
-use super::connection::{refuse, saved_form, shows_input};
+use super::connection::{InputTexts, refuse, saved_form, shows_input};
 use super::connection_request::ConnectionRequest;
 use crate::error::{FieldError, WebError};
 use crate::pages::draft_reply::with_row_version;
@@ -62,7 +62,7 @@ fn target_of(error: &PlantError, is_s7: bool) -> Option<String> {
         | PlantError::ConnectionFieldMissing { field, .. }
         | PlantError::ConnectionFieldNotInMode { field, .. } => *field,
         PlantError::CommModeNotOnPlatform { .. } => "comm_mode",
-        PlantError::AddressNotAmsNetId { .. } => "address",
+        PlantError::AddressNotAmsNetId { .. } | PlantError::AddressNotHttpUrl { .. } => "address",
         _other => return None,
     };
     shows_input(is_s7, field).then(|| field.to_owned())
@@ -76,6 +76,28 @@ fn plant_lines(errors: &PlantErrors, is_s7: bool) -> NonEmpty<FieldError> {
         lines.push(line(error));
     }
     lines
+}
+
+/// Return the texts for the form of a refused save.
+///
+/// An address of the mode `RestApi` can hold a secret, for example userinfo. The refused form
+/// therefore shows no address then, whatever the cause of the refusal (owner decision 16,
+/// ADR-0230 (k)). Every other field keeps its sent text.
+fn refused_texts(texts: InputTexts, address_refused: bool) -> InputTexts {
+    let is_rest_api = matches!(CommMode::parse(&texts.mode), Ok(CommMode::RestApi));
+    if address_refused || is_rest_api {
+        texts.without_address()
+    } else {
+        texts
+    }
+}
+
+/// Return the texts for the form of a save that the domain refused.
+fn sent_texts(fields: &ConnectionRequest, errors: &PlantErrors) -> InputTexts {
+    let refused_address = errors
+        .iter()
+        .any(|error| matches!(error, PlantError::AddressNotHttpUrl { .. }));
+    refused_texts(fields.input_texts(), refused_address)
 }
 
 /// `POST /machines/{code}/connection`: save the connection record of the live machine.
@@ -93,7 +115,7 @@ pub(super) async fn save(
         Ok(parsed) => parsed,
         Err(lines) => {
             let sent = (
-                fields.input_texts(),
+                refused_texts(fields.input_texts(), false),
                 expected_row_version,
                 fields.password.is_some(),
             );
@@ -115,7 +137,7 @@ pub(super) async fn save(
         Ok(output) => output,
         Err(AppError::Plants(errors)) => {
             let sent = (
-                fields.input_texts(),
+                sent_texts(&fields, &errors),
                 expected_row_version,
                 fields.password.is_some(),
             );

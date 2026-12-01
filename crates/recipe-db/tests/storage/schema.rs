@@ -18,9 +18,11 @@ const SECTIONS_OF_0001: [&str; 18] = [
 const MIGRATION: &str = "0001_schema.sql";
 const EXPORT_CLIENT_MIGRATION: &str = "0009_export_client_role.sql";
 const PLC_CONNECTION_MIGRATION: &str = "0012_plc_connection.sql";
+const PLC_COMM_DRIVER_MIGRATION: &str = "0021_plc_comm_driver.sql";
 const PLC_CONNECTION_SECTION: &str = "3.18";
-/// The named constraints of `plc_connection` in section 3.18, each compared with `0012`.
-const PLC_CONNECTION_CHECKS: [&str; 13] = [
+/// The named checks of `plc_connection` in section 3.18. Migration 0012 holds each of them except
+/// `plc_connection_rest_address`, and migration 0021 changes three of them.
+const PLC_CONNECTION_CHECKS: [&str; 14] = [
     "plc_connection_shape",
     "plc_connection_credentials",
     "plc_connection_rack_range",
@@ -34,6 +36,15 @@ const PLC_CONNECTION_CHECKS: [&str; 13] = [
     "plc_connection_login_length",
     "plc_connection_text_no_control",
     "plc_connection_ams_net_id",
+    "plc_connection_rest_address",
+];
+/// The checks that migration 0021 drops and adds again, and the check that it adds (ADR-0230).
+/// Each one is `NOT VALID` in 0021, and the document holds the state after 0021.
+const PLC_CONNECTION_CHECKS_OF_0021: [&str; 4] = [
+    "plc_connection_shape",
+    "plc_connection_credentials",
+    "plc_connection_mode_value",
+    "plc_connection_rest_address",
 ];
 const TABLE_COUNT: usize = 20;
 
@@ -73,8 +84,11 @@ fn migration_0012_creates_the_table_of_section_3_18() {
     // The file lists the named constraints in another order than the document. Each part is
     // therefore compared on its own.
     assert_eq!(table_columns_part(&file), table_columns_part(&document));
+    // The three checks that 0021 changes and the check that it adds keep no text of 0012 in the
+    // document. The test of migration 0021 compares them.
     for name in PLC_CONNECTION_CHECKS
         .iter()
+        .filter(|name| !PLC_CONNECTION_CHECKS_OF_0021.contains(name))
         .chain(&["plc_connection_row_version_positive"])
     {
         assert_eq!(
@@ -97,10 +111,27 @@ fn migration_0012_creates_the_table_of_section_3_18() {
         assert!(document.contains(statement), "document lacks: {statement}");
         assert!(file.contains(statement), "0012 lacks: {statement}");
     }
+    // Migration 0021 adds `plc_connection_rest_address`, so the document has one name more.
     assert_eq!(
-        created_names(&file).constraints.len(),
+        created_names(&file).constraints.len() + 1,
         created_names(&document).constraints.len()
     );
+}
+
+#[test]
+fn migration_0021_changes_the_checks_of_section_3_18_and_adds_the_rest_address_check() {
+    let document = document_sql(&[PLC_CONNECTION_SECTION], &[]);
+    let file = migration_sql(PLC_COMM_DRIVER_MIGRATION);
+
+    for name in PLC_CONNECTION_CHECKS_OF_0021 {
+        let in_document = check_constraint(&document, name);
+        let in_file = check_constraint(&file, name);
+        assert_eq!(in_file, in_document, "constraint {name}");
+        assert!(
+            file.contains(&format!("{in_document} NOT VALID")),
+            "constraint {name} must be NOT VALID in 0021"
+        );
+    }
 }
 
 /// The normalized text of the column list: from `CREATE TABLE plc_connection (` up to the

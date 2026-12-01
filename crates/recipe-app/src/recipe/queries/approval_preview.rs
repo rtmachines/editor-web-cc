@@ -328,6 +328,7 @@ fn rows_of(draft: &Draft, machine: &Machine) -> Result<Vec<ParameterRow>, AppErr
                 ordinal: parameter.ordinal(),
                 plc_type: parameter.plc_type(),
                 s7_address: parameter.s7_address(),
+                plc_symbol: parameter.plc_symbol().cloned(),
             })
         })
         .collect()

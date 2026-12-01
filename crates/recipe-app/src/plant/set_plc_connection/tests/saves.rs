@@ -90,7 +90,7 @@ async fn a_first_save_creates_the_record_at_row_version_1_and_writes_one_entry()
     assert_eq!(stored.row_version, 1);
     assert!(matches!(
         stored.connection,
-        PlcConnection::S7 { ref host, .. } if host.as_str() == "10.0.0.5"
+        PlcConnection::S7Comm { ref host, .. } if host.as_str() == "10.0.0.5"
     ));
     let entries = fixture.store.audit_entries();
     assert_eq!(entries.len(), 1);
@@ -286,7 +286,7 @@ async fn a_field_fault_gives_the_plant_errors_before_the_command_transaction() {
         .execute(&actor(Role::Administrator), &meta(), save("M1", 0, fields))
         .await
         .unwrap_err();
-    assert_eq!(error.code(), ErrorCode::PLT_022);
+    assert_eq!(error.code(), ErrorCode::PLT_028);
     assert!(matches!(error, AppError::Plants(_)));
     assert_eq!(
         fixture.store.journal(),

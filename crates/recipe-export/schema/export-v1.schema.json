@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:recipe-editor:export-document:schema-version:1",
   "title": "Export document v1 of the recipe editor",
-  "description": "This file is the source of truth of the export document (ADR-0019). api.md section 6 describes it. A new field needs schema_version 2.",
+  "description": "This file is the source of truth of the export document (ADR-0019). api.md section 6 describes it. A new field needs schema_version 2. The one exception is the optional field parameters[].plc_symbol (ADR-0231).",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -304,6 +304,7 @@
         "name_en": { "$ref": "#/$defs/name_text" },
         "type_id": { "$ref": "#/$defs/type_ref" },
         "s7_address": { "type": ["string", "null"] },
+        "plc_symbol": { "type": "string", "maxLength": 255, "pattern": "^[!-~](?:[ -~]{0,253}[!-~])?$" },
         "limits": {
           "description": "Ordered by leaf_path, compared byte by byte.",
           "type": "array",

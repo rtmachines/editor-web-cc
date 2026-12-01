@@ -59,6 +59,7 @@ fn seed_alone(
         translations: Vec::new(),
         plc_type,
         s7_address: None,
+        plc_symbol: None,
         limits: Vec::new(),
         value: StoredValue::from(json!(value)),
         ordinal: Ordinal::parse(1).unwrap(),

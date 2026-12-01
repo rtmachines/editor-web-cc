@@ -180,6 +180,7 @@ pub(super) fn stored(spec: Spec, state: &MemoryState, plant: &PlantIds) -> Store
         translations: Vec::new(),
         plc_type: spec.plc_type,
         s7_address: Some(S7Address::parse(spec.address).unwrap()),
+        plc_symbol: None,
         limits: spec.limits,
         value: value.to_stored(),
         ordinal: Ordinal::parse(ordinal).unwrap(),

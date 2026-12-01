@@ -4,10 +4,12 @@ use recipe_domain::audit::{AuditContext, AuditEntry};
 use recipe_domain::plant::{
     BaseExpr, LiveUnit, PlantError, PlcTypeId, RecordShape, TypeExpr, TypeTree, TypeTrees, UnitPath,
 };
-use recipe_domain::recipe::{ParameterTag, RecipeError};
+use recipe_domain::recipe::{ParameterTag, PlcSymbol, RecipeError};
 
 use super::draft_session::OpenDraft;
-use crate::error::{AppError, PARAMETER_TAG_UNIQUE, StorageError, map_storage};
+use crate::error::{
+    AppError, PARAMETER_PLC_SYMBOL_CI_UNIQUE, PARAMETER_TAG_UNIQUE, StorageError, map_storage,
+};
 use crate::plant::{DerivedTypes, check_iec_struct, derived_type_locks};
 
 /// The type of a definition command, and what the command needs to commit it.
@@ -150,12 +152,20 @@ pub(crate) fn require_iec_struct(open: &OpenDraft, expr: &TypeExpr) -> Result<()
     Ok(check_iec_struct(&open.types, expr)?)
 }
 
-/// Map a failed write of a parameter tag to the domain error of the command.
+/// Map a failed write of a parameter definition to the domain error of the command.
 ///
-/// The function solves one problem: the unique index `parameter_tag_unique` is the second line
-/// behind the domain check of the tag (`E-RCP-014`). `AddParameter` and `UpdateParameterDefinition`
-/// both map it the same way.
-pub(crate) fn map_tag_error(error: StorageError, tag: &ParameterTag, number: u32) -> AppError {
+/// The function solves one problem: the unique index `parameter_tag_unique` and the unique index
+/// `parameter_plc_symbol_ci_unique` are the second line behind the domain checks of the tag
+/// (`E-RCP-014`) and of the symbol (`E-RCP-059`). `AddParameter` and `UpdateParameterDefinition`
+/// both map them the same way. `names` holds the tag and the symbol that the command writes. A
+/// parameter without a symbol cannot violate the symbol index, so that constraint stays a storage
+/// error then.
+pub(crate) fn map_definition_error(
+    error: StorageError,
+    names: (&ParameterTag, Option<&PlcSymbol>),
+    number: u32,
+) -> AppError {
+    let (tag, symbol) = names;
     map_storage(error, |constraint| match constraint {
         PARAMETER_TAG_UNIQUE => Some(
             RecipeError::DuplicateTag {
@@ -164,6 +174,13 @@ pub(crate) fn map_tag_error(error: StorageError, tag: &ParameterTag, number: u32
             }
             .into(),
         ),
+        PARAMETER_PLC_SYMBOL_CI_UNIQUE => symbol.map(|symbol| {
+            RecipeError::DuplicatePlcSymbol {
+                symbol: symbol.clone(),
+                number,
+            }
+            .into()
+        }),
         _ => None,
     })
 }

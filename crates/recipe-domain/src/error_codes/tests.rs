@@ -182,6 +182,23 @@ fn machine_data_block_codes_are_in_registry() {
     }
 }
 
+/// The codes of the change `plc-comm-driver` with the HTTP column of their rows (design D13).
+#[test]
+fn plc_comm_driver_codes_are_in_registry_with_their_status() {
+    for (code, text, http) in [
+        (ErrorCode::PLT_055, "E-PLT-055", "422"),
+        (ErrorCode::PLT_056, "E-PLT-056", "409"),
+        (ErrorCode::RCP_059, "E-RCP-059", "409"),
+    ] {
+        assert_eq!(code.as_str(), text);
+        assert_eq!(ErrorCode::find(text), Some(code), "{text}");
+        assert!(REGISTRY.contains(&code), "{text}");
+        let rows = rows_of_code(text);
+        assert_eq!(rows.len(), 1, "{text}");
+        assert_eq!(rows.first().and_then(|cells| cells.get(3)), Some(&http));
+    }
+}
+
 /// The code of the change `ui-form-fixes` (`reliability.md` section 1.2).
 #[test]
 fn revision_unchanged_code_is_in_registry() {

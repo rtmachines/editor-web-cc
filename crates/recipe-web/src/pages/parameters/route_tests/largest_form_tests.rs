@@ -296,6 +296,7 @@ pub(super) fn largest_form_world() -> World {
             translations: Vec::new(),
             plc_type: seed_type_id(Primitive::Ldt, None).unwrap(),
             s7_address: None,
+            plc_symbol: None,
             limits: Vec::new(),
             value: StoredValue::from(json!(1)),
             ordinal: Ordinal::parse(0).unwrap(),

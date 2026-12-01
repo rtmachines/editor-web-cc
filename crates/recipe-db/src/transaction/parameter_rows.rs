@@ -9,8 +9,8 @@ use std::collections::BTreeMap;
 use recipe_app::error::StorageError;
 use recipe_domain::plant::{LeafPath, PlcTypeId, S7Address, UnitId};
 use recipe_domain::recipe::{
-    LangCode, Ordinal, ParameterId, ParameterKey, ParameterTag, RecipeVersionId, StoredLimit,
-    StoredParameter, StoredValue, Translation,
+    LangCode, Ordinal, ParameterId, ParameterKey, ParameterTag, PlcSymbol, RecipeVersionId,
+    StoredLimit, StoredParameter, StoredValue, Translation,
 };
 use recipe_domain::text::{LongText, Text};
 use rust_decimal::Decimal;
@@ -22,7 +22,7 @@ use crate::error::{corrupt, map_error};
 
 const SELECT_PARAMETERS: &str = "\
 SELECT id, parameter_key, unit_id, tag, name_en, description_en, plc_type_id, s7_address, \
-value, ordinal FROM parameter WHERE recipe_version_id = $1 ORDER BY tag COLLATE \"C\"";
+plc_symbol, value, ordinal FROM parameter WHERE recipe_version_id = $1 ORDER BY tag COLLATE \"C\"";
 
 const SELECT_LIMITS: &str = "\
 SELECT parameter_id, leaf_path, min_value, max_value, max_length FROM parameter_limit \
@@ -43,6 +43,7 @@ pub(super) struct ParameterRecord {
     description_en: String,
     plc_type_id: Uuid,
     s7_address: Option<String>,
+    plc_symbol: Option<String>,
     value: Value,
     ordinal: i32,
 }
@@ -153,6 +154,12 @@ pub(super) fn stored_parameter(
             .s7_address
             .as_deref()
             .map(S7Address::parse)
+            .transpose()
+            .map_err(|error| corrupt("parameter", error))?,
+        plc_symbol: record
+            .plc_symbol
+            .as_deref()
+            .map(PlcSymbol::parse)
             .transpose()
             .map_err(|error| corrupt("parameter", error))?,
         limits,

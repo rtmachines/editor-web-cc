@@ -225,6 +225,7 @@ fn seed_parameter(world: &World, seeded: Seeded<'_>) {
         translations: Vec::new(),
         plc_type: seeded.plc_type,
         s7_address: Some(S7Address::parse(seeded.address).unwrap()),
+        plc_symbol: None,
         limits: seeded.limits,
         value: ParameterValue::parse(seeded.value, &tree)
             .unwrap()

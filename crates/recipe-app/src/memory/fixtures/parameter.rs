@@ -40,6 +40,7 @@ pub(crate) fn parameter_on(
         translations: vec![translation_pl()],
         plc_type: seed_type_id(Primitive::Int, None).unwrap(),
         s7_address,
+        plc_symbol: None,
         limits: vec![int_limit()],
         value: StoredValue::from(json!(120)),
         ordinal: Ordinal::parse(0).unwrap(),

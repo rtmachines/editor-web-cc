@@ -188,6 +188,14 @@ fn definition_cells(ctx: &RowContext<'_, '_>, change: &DefinitionChange) -> Vec<
                 side_cell(t, "data", new.as_ref().map(ToString::to_string)),
             ];
         }
+        DefinitionChange::PlcSymbol { old, new } => {
+            let t = ctx.t;
+            return vec![
+                text_cell("", t.get("diff-field-plc-symbol")),
+                side_cell(t, "data", old.as_ref().map(ToString::to_string)),
+                side_cell(t, "data", new.as_ref().map(ToString::to_string)),
+            ];
+        }
         DefinitionChange::Ordinal { old, new } => (
             "diff-field-ordinal",
             "num",

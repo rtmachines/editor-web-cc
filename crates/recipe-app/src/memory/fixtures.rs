@@ -233,6 +233,7 @@ pub(crate) fn param(n: u128, unit: u128, tag: &str) -> StoredParameter {
         translations: vec![translation_pl()],
         plc_type: seed_type_id(Primitive::Int, None).unwrap(),
         s7_address: None,
+        plc_symbol: None,
         limits: vec![limit()],
         value: StoredValue::from(json!(5)),
         ordinal: Ordinal::parse(0).unwrap(),

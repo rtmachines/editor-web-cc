@@ -185,3 +185,84 @@ async fn a_failed_seal_gives_task_failed_token_before_the_command_transaction() 
     assert!(fixture.store.audit_entries().is_empty());
     assert!(fixture.store.state().connections.is_empty());
 }
+
+/// Seed an `S7_1500` machine with an `OpcUa` record and a stored password.
+///
+/// Return the sealed password before the command.
+fn seed_s7_opcua(fixture: &Fixture) -> SealedSecret {
+    fixture.seed_machine_on(PlcPlatform::S7_1500, 5, "M5");
+    let before = sealed_before(mid(5), "stored-secret");
+    fixture
+        .store
+        .seed_connection(mid(5), &opcua_record(), Some(before.clone()));
+    before
+}
+
+#[tokio::test]
+async fn an_empty_password_field_of_an_s7_opcua_record_keeps_the_stored_password() {
+    let fixture = Fixture::new();
+    let before = seed_s7_opcua(&fixture);
+    let cipher = MemoryCredentialCipher::default();
+    let output = use_case_with(fixture.context(), &cipher)
+        .execute(
+            &actor(Role::Administrator),
+            &meta(),
+            save("M5", 1, opcua_fields(None)),
+        )
+        .await
+        .unwrap();
+    assert!(output.form.password_set);
+    let (sealed, state) = stored_password(&fixture, mid(5)).await;
+    assert_eq!(sealed, Some(before));
+    assert_eq!(state, PasswordState::Stored);
+    assert!(cipher.calls().is_empty());
+}
+
+#[tokio::test]
+async fn a_new_password_of_an_s7_opcua_record_replaces_the_stored_password() {
+    let fixture = Fixture::new();
+    let before = seed_s7_opcua(&fixture);
+    let cipher = MemoryCredentialCipher::default();
+    use_case_with(fixture.context(), &cipher)
+        .execute(
+            &actor(Role::Administrator),
+            &meta(),
+            save("M5", 1, opcua_fields(Some(NEW_PASSWORD))),
+        )
+        .await
+        .unwrap();
+    let (sealed, state) = stored_password(&fixture, mid(5)).await;
+    let sealed = sealed.unwrap();
+    assert_ne!(sealed, before);
+    assert_eq!(state, PasswordState::Stored);
+    assert_eq!(cipher.open(mid(5), &sealed).unwrap().expose(), NEW_PASSWORD);
+}
+
+#[tokio::test]
+async fn a_change_of_an_s7_record_from_opcua_to_s7_comm_removes_the_stored_password() {
+    let fixture = Fixture::new();
+    seed_s7_opcua(&fixture);
+    let cipher = MemoryCredentialCipher::default();
+    let output = use_case_with(fixture.context(), &cipher)
+        .execute(
+            &actor(Role::Administrator),
+            &meta(),
+            save("M5", 1, s7_fields()),
+        )
+        .await
+        .unwrap();
+    assert!(!output.form.password_set);
+    assert!(matches!(
+        output.form.connection,
+        Some(PlcConnection::S7Comm { .. })
+    ));
+    let (sealed, state) = stored_password(&fixture, mid(5)).await;
+    assert!(sealed.is_none());
+    assert_eq!(state, PasswordState::Absent);
+    assert!(cipher.calls().is_empty());
+    let entry = only_entry(&fixture);
+    let after = entry.after().unwrap();
+    assert_eq!(after.get("password_set"), Some(&json!(false)));
+    assert_eq!(after.get("password_changed"), Some(&json!(true)));
+    assert_eq!(after.get("login"), Some(&serde_json::Value::Null));
+}

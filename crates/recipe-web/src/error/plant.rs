@@ -70,7 +70,8 @@ fn data_fields(error: &PlantError) -> Vec<(&'static str, String)> {
         | E::ConnectionNotConfigured { code }
         | E::DataBlockMissing { code, .. }
         | E::DataBlockNotOnPlatform { code, .. }
-        | E::StringEncodingFrozen { code } => kv([("code", code)]),
+        | E::StringEncodingFrozen { code }
+        | E::AddressNotHttpUrl { code } => kv([("code", code)]),
         E::StringEncodingNotOnPlatform { code, encoding, .. } => {
             kv([("code", code), ("encoding", encoding)])
         }
@@ -104,7 +105,8 @@ fn data_fields(error: &PlantError) -> Vec<(&'static str, String)> {
         E::DataBlockOutOfRange { code, number, max } => {
             kv([("code", code), ("number", number), ("max", max)])
         }
-        E::CommModeNotOnPlatform { code, mode, .. } => kv([("code", code), ("mode", mode)]),
+        E::CommModeNotOnPlatform { code, mode, .. }
+        | E::ConnectionNeedsDocumentV2 { code, mode } => kv([("code", code), ("mode", mode)]),
         E::AddressNotAmsNetId { code, address } => kv([("code", code), ("address", address)]),
         E::ConnectionFieldNotInMode { code, field, mode } => {
             kv([("code", code), ("field", field), ("mode", mode)])

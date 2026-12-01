@@ -217,8 +217,8 @@ async fn measure_refused(pin: &Pin, lang: (&str, &str), extra: &[(&str, &str)]) 
 /// The page without `HX-Request` in `en`.
 const REFUSED_PAGE_EN: Pin = Pin {
     name: "largest_refused_page_en",
-    len: 27_708_942,
-    sha256: "a15ffd16259bcb32fd1c89f281ec361f71aee609c1b2e4086b77aa6bb9dc95c3",
+    len: 27_709_152,
+    sha256: "5bb474b7961804d8089d63065c263aec2dc9cff9a153f667ca094c57689caecd",
     request_peak: 106_455_127,
     render_peak: 55_420_092,
 };
@@ -226,8 +226,8 @@ const REFUSED_PAGE_EN: Pin = Pin {
 /// The page without `HX-Request` in `pl`.
 const REFUSED_PAGE_PL: Pin = Pin {
     name: "largest_refused_page_pl",
-    len: 27_660_433,
-    sha256: "5d7f0a6ef3b9806a14f04c08675b38a5123d236b76577a2e459c4496afa2b807",
+    len: 27_660_643,
+    sha256: "64098ad963e3903c9fc5e9f1a24ec5657872be2bba2dd9360a07a3a600a7b4ea",
     request_peak: 106_407_072,
     render_peak: 55_323_074,
 };
@@ -235,8 +235,8 @@ const REFUSED_PAGE_PL: Pin = Pin {
 /// The HTMX answer in `en`.
 const REFUSED_HTMX_EN: Pin = Pin {
     name: "largest_refused_htmx_en",
-    len: 27_706_793,
-    sha256: "e8f36d7c1bf45593d972b7103ef9dfca8ab6a3fa063097bf2b2db29a99cf4258",
+    len: 27_707_003,
+    sha256: "773a3f9860131d904ec3727bedcfc536d2199d4978439ba8a7a7620f6143a6e3",
     request_peak: 106_454_833,
     render_peak: 55_414_475,
 };
@@ -244,8 +244,8 @@ const REFUSED_HTMX_EN: Pin = Pin {
 /// The HTMX answer in `pl`.
 const REFUSED_HTMX_PL: Pin = Pin {
     name: "largest_refused_htmx_pl",
-    len: 27_658_249,
-    sha256: "b97f39be81de685502b9b33083dbd1926deb5b40beabdb496be1a4efdd3a8089",
+    len: 27_658_459,
+    sha256: "8d422dfb8a474a48f024fa693bbff3bdf097bf7115176d302e397cf469de44c6",
     request_peak: 106_406_777,
     render_peak: 55_317_421,
 };
@@ -379,6 +379,7 @@ async fn measure_lines_render(world: &World, headers: &[(&str, &str)], body: &st
             value: ValueInput::Texts(value),
             limits,
         }),
+        plc_symbol: None,
     };
     let user = loaded
         .request
@@ -463,8 +464,8 @@ async fn measure_lines(pin: &Pin, lang: (&str, &str), extra: &[(&str, &str)]) {
 /// The page without `HX-Request` in `pl`.
 const LINES_PAGE_PL: Pin = Pin {
     name: "largest_refused_lines_page_pl",
-    len: 33_318_063,
-    sha256: "a77215b4e02596bc291c384607837cac0f0ae9a800f5874f48aa2a4b66e8c354",
+    len: 33_318_273,
+    sha256: "80828218f5f8da1db4932ad3e9ebe418aed903602edcc20b99a817af982c4599",
     request_peak: 208_434_846,
     render_peak: 87_376_376,
 };
@@ -472,8 +473,8 @@ const LINES_PAGE_PL: Pin = Pin {
 /// The HTMX answer in `pl`.
 const LINES_HTMX_PL: Pin = Pin {
     name: "largest_refused_lines_htmx_pl",
-    len: 33_315_879,
-    sha256: "ede31c25af9f3d09ab33db2c8d3bc72566ba1d196d59495daf3890af275b19a4",
+    len: 33_316_089,
+    sha256: "f51ca1b4350a87812690f151d8af0c580c5c59c9f3d65869a1b9ee745fe3014c",
     request_peak: 208_434_846,
     render_peak: 87_373_501,
 };

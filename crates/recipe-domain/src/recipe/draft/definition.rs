@@ -5,7 +5,8 @@ use super::add::step_definition::DefinitionParts;
 use super::{Draft, ParameterChange};
 use crate::plant::{LeafPath, LiveUnit, PlcTypeId, S7Address, TypeTrees};
 use crate::recipe::{
-    DraftError, Expected, LimitList, Ordinal, ParameterKey, ParameterTag, RecipeError, ValueInput,
+    DraftError, Expected, LimitList, Ordinal, ParameterKey, ParameterTag, PlcSymbol, RecipeError,
+    ValueInput,
 };
 use crate::text::{LongText, Text};
 
@@ -27,6 +28,8 @@ pub struct DefinitionUpdate {
     pub plc_type: PlcTypeId,
     /// The S7 address, or `None` when the parameter has none.
     pub s7_address: Option<S7Address>,
+    /// The PLC symbol, or `None` when the parameter has none (I29).
+    pub plc_symbol: Option<PlcSymbol>,
     /// The position of the parameter in its draft.
     pub ordinal: Ordinal,
 }
@@ -71,6 +74,7 @@ impl Draft {
             tag: &update.tag,
             plc_type: update.plc_type,
             s7_address: update.s7_address,
+            plc_symbol: update.plc_symbol.as_ref(),
         };
         let tree = self.check_definition_parts(Some(key), parts, trees)?;
         let content = match retype {

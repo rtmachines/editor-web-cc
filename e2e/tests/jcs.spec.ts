@@ -16,6 +16,11 @@ const GOLDEN_HASH = '885d9a7d767af484f1c1824b5d493b9ddc19604db05eff1fa4fbded25ba
 /** The SHA-256 of the UTF-8 bytes of the canonical text of the Unicode test. Python hashlib gave it. */
 const EXPECTED_TEXT_HASH = '75a8ba3a4ed2f4c73c9180083624a7fa10316c75ef24eaa18c7c7be92fed43f6';
 
+/** The hash of the golden file when its first parameter has the symbol `Speed_Set`. Python hashlib gave it. */
+const SYMBOL_HASH = '03e974a600ad956f90c7131169d97f6b3cf402466d146cc0095d112f615dbd3c';
+/** The hash of the golden file when its first parameter has a null symbol. A null symbol is not valid. */
+const NULL_SYMBOL_HASH = '93ba53330509cf685a9e3ab5fc5c615e34dbd8f71c907fbe9eee9fc925d2c57c';
+
 type Json = Record<string, any>;
 
 function loadGolden(): Json {
@@ -83,6 +88,29 @@ test.describe('JCS hash of the export document', () => {
       '"recipe":{"reference_number":"R-100"},"types":[],"version":{"number":3}}';
     expect(canonicalText(hashedBodyOf(doc))).toBe(expectedText);
     expect(contentSha256(doc)).toBe(EXPECTED_TEXT_HASH);
+  });
+
+  test('hashes plc_symbol when the parameter has one', () => {
+    const doc = loadGolden();
+    doc.parameters[0].plc_symbol = 'Speed_Set';
+    const [first] = hashedBodyOf(doc).parameters as Json[];
+    expect(first.plc_symbol).toBe('Speed_Set');
+    expect(canonicalText(first as never)).toContain('"plc_symbol":"Speed_Set"');
+    expect(contentSha256(doc)).toBe(SYMBOL_HASH);
+  });
+
+  test('leaves plc_symbol out of the body when the parameter has none', () => {
+    const body = hashedBodyOf(loadGolden());
+    for (const parameter of body.parameters as Json[]) {
+      expect(parameter).not.toHaveProperty('plc_symbol');
+    }
+  });
+
+  test('keeps a null plc_symbol so that the hash shows the invalid document', () => {
+    const doc = loadGolden();
+    doc.parameters[0].plc_symbol = null;
+    expect(contentSha256(doc)).toBe(NULL_SYMBOL_HASH);
+    expect(contentSha256(doc)).not.toBe(GOLDEN_HASH);
   });
 
   test('gives another hash when one value changes', () => {

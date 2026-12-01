@@ -17,7 +17,7 @@ use crate::ports::SealedSecret;
 const PROBE_PASSWORD: &str = "S3cret-PLC";
 
 fn opcua_record() -> PlcConnection {
-    PlcConnection::Iec {
+    PlcConnection::Endpoint {
         host: PlcHost::parse("plc.local").unwrap(),
         port: TcpPort::parse("4840").unwrap(),
         address: PlcAddress::parse("plc.local:4840").unwrap(),
@@ -27,7 +27,7 @@ fn opcua_record() -> PlcConnection {
 }
 
 fn s7_record() -> PlcConnection {
-    PlcConnection::S7 {
+    PlcConnection::S7Comm {
         host: PlcHost::parse("10.0.0.9").unwrap(),
         rack: Rack::parse("0").unwrap(),
         slot: Slot::parse("1").unwrap(),
@@ -62,7 +62,7 @@ async fn a_machine_with_an_iec_record_and_a_password_gives_the_record_and_passwo
     assert!(connection.password_set);
     assert!(matches!(
         connection.connection,
-        PlcConnection::Iec { mode: CommMode::OpcUa, ref login, .. }
+        PlcConnection::Endpoint { mode: CommMode::OpcUa, ref login, .. }
             if login.as_ref().is_some_and(|login| login.as_str() == "adapter")
     ));
 }
@@ -79,7 +79,7 @@ async fn a_record_without_a_password_gives_password_set_false() {
     assert!(!connection.password_set);
     assert!(matches!(
         connection.connection,
-        PlcConnection::S7 { ref host, .. } if host.as_str() == "10.0.0.9"
+        PlcConnection::S7Comm { ref host, .. } if host.as_str() == "10.0.0.9"
     ));
 }
 

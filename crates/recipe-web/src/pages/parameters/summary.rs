@@ -31,6 +31,8 @@ pub(crate) struct SummaryView {
     pub(crate) type_text: String,
     /// The S7 address, or `None` when the parameter has none.
     pub(crate) s7_address: Option<String>,
+    /// The PLC symbol, or `None` when the parameter has none.
+    pub(crate) plc_symbol: Option<String>,
     /// The order of the parameter in its unit.
     pub(crate) ordinal: String,
     /// The success sentence of a save for `#toast`. Empty on the page.
@@ -62,6 +64,7 @@ impl SummaryView {
             description_en: parameter.description_en.to_string(),
             type_text: view.type_text.clone().unwrap_or_default(),
             s7_address: parameter.s7_address.as_ref().map(ToString::to_string),
+            plc_symbol: parameter.plc_symbol.as_ref().map(ToString::to_string),
             ordinal: parameter.ordinal.value().to_string(),
             toast: String::new(),
             address_lines: Vec::new(),
@@ -78,6 +81,7 @@ impl SummaryView {
             description_en: definition.description_en.to_string(),
             type_text: definition.type_expr.to_string(),
             s7_address: definition.s7_address.as_ref().map(ToString::to_string),
+            plc_symbol: definition.plc_symbol.as_ref().map(ToString::to_string),
             ordinal: definition.ordinal.value().to_string(),
             toast,
             address_lines: Vec::new(),

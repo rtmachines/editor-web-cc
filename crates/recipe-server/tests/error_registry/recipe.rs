@@ -3,8 +3,8 @@
 use recipe_domain::identity::Login;
 use recipe_domain::plant::{LeafPath, PlcPlatform, S7Address, S7Width, TypeName};
 use recipe_domain::recipe::{
-    Budget, Expected, LangCode, ParameterKey, ParameterTag, PrecisionField, RebindTargetReason,
-    RecipeError, ReferenceNumber, S7AccessReason, VersionStatus,
+    Budget, Expected, LangCode, ParameterKey, ParameterTag, PlcSymbol, PrecisionField,
+    RebindTargetReason, RecipeError, ReferenceNumber, S7AccessReason, VersionStatus,
 };
 
 use super::sample::Sample;
@@ -25,6 +25,7 @@ fn name_of(error: &RecipeError) -> &'static str {
         RecipeError::RecipeNotDeleted { .. } => "RecipeError::RecipeNotDeleted",
         RecipeError::VersionNotEditable { .. } => "RecipeError::VersionNotEditable",
         RecipeError::DuplicateTag { .. } => "RecipeError::DuplicateTag",
+        RecipeError::DuplicatePlcSymbol { .. } => "RecipeError::DuplicatePlcSymbol",
         RecipeError::S7AddressRequired { .. } => "RecipeError::S7AddressRequired",
         RecipeError::S7AddressOverlap { .. } => "RecipeError::S7AddressOverlap",
         RecipeError::S7AddressMisaligned { .. } => "RecipeError::S7AddressMisaligned",
@@ -137,6 +138,10 @@ fn address_errors() -> Vec<RecipeError> {
     vec![
         RecipeError::DuplicateTag {
             tag: tag(),
+            number: 1,
+        },
+        RecipeError::DuplicatePlcSymbol {
+            symbol: PlcSymbol::parse("MAIN.Speed").unwrap(),
             number: 1,
         },
         RecipeError::S7AddressRequired { tag: tag() },

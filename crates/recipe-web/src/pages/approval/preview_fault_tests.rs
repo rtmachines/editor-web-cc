@@ -44,6 +44,7 @@ fn seed_unbounded_due(world: &World, (version, id): (Uuid, u128), count: i64) {
         translations: Vec::new(),
         plc_type: PlcTypeId::from(RULE_DATE),
         s7_address: None,
+        plc_symbol: None,
         limits: Vec::new(),
         value: StoredValue::from(json!(count)),
         ordinal: Ordinal::parse(1).unwrap(),

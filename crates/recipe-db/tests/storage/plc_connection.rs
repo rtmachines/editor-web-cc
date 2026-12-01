@@ -4,6 +4,7 @@
 //! Each violating row changes one column of a valid row, so the named constraint is the only one
 //! that fails. The tests run as `recipe_migrator`, the owner of the tables.
 
+mod modes;
 mod shape;
 mod trigger;
 mod values;

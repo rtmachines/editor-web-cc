@@ -665,6 +665,7 @@ mod stored_rows {
             translations: Vec::new(),
             plc_type: type_id(ROOT_ID),
             s7_address: None,
+            plc_symbol: None,
             limits: Vec::new(),
             value,
             ordinal: Ordinal::parse(1).expect("an ordinal"),

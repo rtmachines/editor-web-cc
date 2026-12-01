@@ -6,14 +6,14 @@ use super::{
 };
 use crate::plant::{MachineCode, PlantError, PlantErrors, PlcPlatform};
 
-/// The connection settings of a PLC. Each platform family has one shape.
+/// The connection settings of a PLC. Each mode has one of two shapes (ADR-0230 (d)).
 ///
 /// [`PlcConnection::for_platform`] is the one constructor. It builds the settings of a request
 /// and the settings of a stored row. A storage adapter calls it for each row that it reads.
 #[derive(Debug)]
 pub enum PlcConnection {
-    /// A Siemens S7 PLC.
-    S7 {
+    /// A Siemens S7 PLC in the mode `S7Comm`. The shape holds no mode field.
+    S7Comm {
         /// Host of the PLC.
         host: PlcHost,
         /// Rack of the PLC.
@@ -21,15 +21,15 @@ pub enum PlcConnection {
         /// Slot of the PLC.
         slot: Slot,
     },
-    /// A PLC with an IEC 61131-3 runtime.
-    Iec {
+    /// A PLC in any other mode. `for_platform` never builds it with the mode `S7Comm`.
+    Endpoint {
         /// Host of the PLC.
         host: PlcHost,
         /// TCP port of the PLC.
         port: TcpPort,
         /// Address of the PLC.
         address: PlcAddress,
-        /// Communication mode.
+        /// Communication mode. It is never `S7Comm`.
         mode: CommMode,
         /// Login. The password is not part of the value, see [`PasswordPlan`].
         login: Option<PlcLogin>,
@@ -41,8 +41,8 @@ pub enum PlcConnection {
 pub struct ConnectionPlan {
     /// The checked connection settings.
     pub connection: PlcConnection,
-    /// The action on the stored password. An S7 record never holds a password, so it has no plan.
-    pub password: Option<PasswordPlan>,
+    /// The action on the stored password. A mode without credentials gives `Clear`.
+    pub password: PasswordPlan,
 }
 
 impl PlcConnection {
@@ -61,10 +61,11 @@ impl PlcConnection {
         stored: PasswordState,
     ) -> Result<ConnectionPlan, PlantErrors> {
         let mut faults = Faults::new(machine, platform);
-        let built = if platform.is_s7() {
-            s7_plan(&mut faults, fields)
+        let is_s7_comm = platform.is_s7() && matches!(fields.mode, None | Some(CommMode::S7Comm));
+        let built = if is_s7_comm {
+            s7_comm_plan(&mut faults, fields)
         } else {
-            iec_plan(&mut faults, fields, stored)
+            endpoint_plan(&mut faults, fields, stored)
         };
         faults.finish(built)
     }
@@ -87,6 +88,7 @@ impl Faults {
     }
 
     /// Record `E-PLT-022` for each named field that holds a value.
+    /// The field is one that no mode of the platform uses.
     fn refuse_on_platform(&mut self, fields: &[(&'static str, bool)]) {
         let refused = fields
             .iter()
@@ -112,12 +114,7 @@ impl Faults {
 
     /// Record `E-PLT-025` when the platform does not permit the mode.
     fn check_mode(&mut self, mode: CommMode) {
-        let permitted = match self.platform {
-            PlcPlatform::CodesysIec => mode != CommMode::Ads,
-            PlcPlatform::TwinCat3 => mode != CommMode::CodesysV3,
-            PlcPlatform::S7_300 | PlcPlatform::S7_1200 | PlcPlatform::S7_1500 => false,
-        };
-        if !permitted {
+        if !CommMode::permitted_on(self.platform).contains(&mode) {
             self.errors.push(PlantError::CommModeNotOnPlatform {
                 code: self.machine,
                 mode,
@@ -136,10 +133,20 @@ impl Faults {
         }
     }
 
+    /// Record `E-PLT-055` when the address of a `RestApi` request is outside the grammar of D3.
+    ///
+    /// The error holds the machine code only, because a refused address can hold a secret.
+    fn check_rest_url(&mut self, address: &PlcAddress) {
+        if address.check_rest_url().is_err() {
+            self.errors
+                .push(PlantError::AddressNotHttpUrl { code: self.machine });
+        }
+    }
+
     /// Record `E-PLT-023` for the login and the password that the mode needs.
     ///
-    /// `OpcUa` and `CodesysV3` need a login and a password. `Ads` needs both or neither.
-    /// A stored password stands for the password of the request.
+    /// `OpcUa` and `CodesysV3` need a login and a password. `Ads` and `RestApi` need both or
+    /// neither. A stored password stands for the password of the request.
     fn check_missing_credentials(
         &mut self,
         mode: CommMode,
@@ -149,15 +156,17 @@ impl Faults {
     ) {
         let has_password = has_new_password || stored == PasswordState::Stored;
         match mode {
-            CommMode::ModbusTcp => {}
+            CommMode::S7Comm | CommMode::ModbusTcp => {}
             CommMode::OpcUa | CommMode::CodesysV3 => {
                 self.require_flag("login", has_login);
                 self.require_flag("password", has_password);
             }
             // A password without a login is a fault on the login. A login without a password
             // is a fault on the password. The two cases cannot occur together.
-            CommMode::Ads if has_login => self.require_flag("password", has_password),
-            CommMode::Ads => self.require_flag("login", !has_new_password),
+            CommMode::Ads | CommMode::RestApi if has_login => {
+                self.require_flag("password", has_password);
+            }
+            CommMode::Ads | CommMode::RestApi => self.require_flag("login", !has_new_password),
         }
     }
 
@@ -214,31 +223,38 @@ impl Faults {
     }
 }
 
-/// Check the fields of an S7 request. The S7 shape has no password.
-fn s7_plan(faults: &mut Faults, fields: ConnectionFields) -> Option<ConnectionPlan> {
-    faults.refuse_on_platform(&[
-        ("port", fields.port.is_some()),
-        ("address", fields.address.is_some()),
-        ("comm_mode", fields.mode.is_some()),
-        ("login", fields.login.is_some()),
-        ("password", fields.password.is_some()),
-    ]);
+/// Check the fields of an S7 request in the mode `S7Comm`.
+///
+/// An empty mode on an S7 platform means `S7Comm` (ADR-0230 (c)). The mode has no credentials,
+/// so the plan on the stored password is `Clear`.
+fn s7_comm_plan(faults: &mut Faults, fields: ConnectionFields) -> Option<ConnectionPlan> {
     let host = faults.require("host", fields.host);
     let rack = faults.require("rack", fields.rack);
     let slot = faults.require("slot", fields.slot);
+    faults.refuse_in_mode(
+        CommMode::S7Comm,
+        &[
+            ("port", fields.port.is_some()),
+            ("address", fields.address.is_some()),
+            ("login", fields.login.is_some()),
+            ("password", fields.password.is_some()),
+        ],
+    );
     let (Some(host), Some(rack), Some(slot)) = (host, rack, slot) else {
         return None;
     };
     Some(ConnectionPlan {
-        connection: PlcConnection::S7 { host, rack, slot },
-        password: None,
+        connection: PlcConnection::S7Comm { host, rack, slot },
+        password: PasswordPlan::Clear,
     })
 }
 
 /// Derive the action on the stored password from the mode, the login, and the request.
 ///
-/// A mode without credentials gives `Clear`. This covers `ModbusTcp` and `Ads` without a login.
-/// A mode with credentials gives `Replace` for a new password and `Keep` for a stored one.
+/// A mode without credentials gives `Clear`. This covers `S7Comm` and `ModbusTcp`, and `Ads` or
+/// `RestApi` without a login.
+/// `OpcUa`, `CodesysV3`, and `Ads` or `RestApi` with a login use a password. They give `Replace`
+/// for a new password and `Keep` for a stored one.
 /// The case of a mode with credentials, no new password, and no stored password is a fault
 /// that `Faults::check_missing_credentials` records. Its plan is `Clear` and the caller never uses
 /// it.
@@ -250,8 +266,8 @@ fn password_plan(
 ) -> PasswordPlan {
     let uses_password = match mode {
         CommMode::OpcUa | CommMode::CodesysV3 => true,
-        CommMode::Ads => has_login,
-        CommMode::ModbusTcp => false,
+        CommMode::Ads | CommMode::RestApi => has_login,
+        CommMode::S7Comm | CommMode::ModbusTcp => false,
     };
     match (uses_password, new, stored) {
         (true, Some(new), _) => PasswordPlan::Replace(new),
@@ -260,19 +276,24 @@ fn password_plan(
     }
 }
 
-/// Check the fields of an IEC request.
+/// Check the fields of a request in a mode other than `S7Comm`.
 ///
 /// The function checks the credentials of the mode, keeps the login, and derives a password
-/// plan from the request and the stored state.
-fn iec_plan(
+/// plan from the request and the stored state. A rack or a slot is `E-PLT-022` on an IEC
+/// platform. On an S7 platform it is `E-PLT-028`, because the platform has it and the mode
+/// does not use it.
+fn endpoint_plan(
     faults: &mut Faults,
     fields: ConnectionFields,
     stored: PasswordState,
 ) -> Option<ConnectionPlan> {
-    faults.refuse_on_platform(&[
+    let has_s7_fields = [
         ("rack", fields.rack.is_some()),
         ("slot", fields.slot.is_some()),
-    ]);
+    ];
+    if !faults.platform.is_s7() {
+        faults.refuse_on_platform(&has_s7_fields);
+    }
     let host = faults.require("host", fields.host);
     let port = faults.require("port", fields.port);
     let address = faults.require("address", fields.address);
@@ -283,10 +304,15 @@ fn iec_plan(
         faults.check_missing_credentials(mode, has_login, has_new_password, stored);
         faults.check_mode(mode);
     }
-    if let (Some(CommMode::Ads), Some(address)) = (mode, &address) {
-        faults.check_ams_net_id(address);
+    match (mode, &address) {
+        (Some(CommMode::Ads), Some(address)) => faults.check_ams_net_id(address),
+        (Some(CommMode::RestApi), Some(address)) => faults.check_rest_url(address),
+        _ => {}
     }
     if let Some(mode) = mode {
+        if faults.platform.is_s7() {
+            faults.refuse_in_mode(mode, &has_s7_fields);
+        }
         faults.check_refused_credentials(mode, has_login, has_new_password);
     }
     let (Some(host), Some(port), Some(address), Some(mode)) = (host, port, address, mode) else {
@@ -294,14 +320,14 @@ fn iec_plan(
     };
     let password = password_plan(mode, fields.login.is_some(), fields.password, stored);
     Some(ConnectionPlan {
-        connection: PlcConnection::Iec {
+        connection: PlcConnection::Endpoint {
             host,
             port,
             address,
             mode,
             login: fields.login,
         },
-        password: Some(password),
+        password,
     })
 }
 

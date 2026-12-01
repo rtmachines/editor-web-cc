@@ -15,7 +15,8 @@
 {% let type_lines = form.errors.lines("type") %}<div class="field"><label for="type">{{ t.get("field-type") }} <span class="field-required">{{ t.get("form-required") }}</span></label><span class="field-hint" id="type-hint">{{ t.get("udt-type-hint") }}</span><input id="type" name="type" type="text" class="data" list="type-choices" autocomplete="off" autocapitalize="none" spellcheck="false" aria-required="true" aria-describedby="type-hint{% if !type_lines.is_empty() %} type-error{% endif %}" value="{{ form.shown.texts.type_text }}"{% if !type_lines.is_empty() %} aria-invalid="true"{% endif %}>{{ fields::error_line("type", type_lines) }}</div>
 <datalist id="type-choices">{% for choice in form.choices %}<option value="{{ choice }}">{% endfor %}</datalist>
 {% if form.has_s7 %}{{ fields::named(t, "s7_address", "s7_address", t.get("field-s7-address"), t.get("parameter-s7-hint"), "text", form.s7_required, true, 24, "off", form.shown.texts.s7_address, form.errors.lines("s7_address")) }}
-{% endif %}{{ fields::named(t, "ordinal", "ordinal", t.get("field-ordinal"), t.get("parameter-ordinal-hint"), "text", true, true, 6, "off", form.shown.texts.ordinal, form.errors.lines("ordinal")) }}
+{% endif %}{{ fields::named(t, "plc_symbol", "plc_symbol", t.get("field-plc-symbol"), String::new(), "text", false, true, 255, "off", form.shown.texts.plc_symbol, form.errors.lines("plc_symbol")) }}
+{{ fields::named(t, "ordinal", "ordinal", t.get("field-ordinal"), t.get("parameter-ordinal-hint"), "text", true, true, 6, "off", form.shown.texts.ordinal, form.errors.lines("ordinal")) }}
 {% if let Some(view) = form.shown.grid.as_ref() %}{% if !form.shown.notice.is_empty() %}{{ alerts::notice("info", form.shown.notice) }}
 {% endif %}{{ grids::grid(t, view, form.errors) }}<p><a class="target-link" href="#{{ form.save_id }}">{{ t.get("parameter-jump-to-submit") }}</a></p>{% else %}<p class="field-hint">{{ t.get("parameter-fields-first") }}</p>{% endif %}
 </form>

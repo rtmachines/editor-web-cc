@@ -196,6 +196,7 @@ fn seed_parameter(world: &World, spec: WorldSpec, unit_id: UnitId, version_id: R
         translations: Vec::new(),
         plc_type: spec.plc_type,
         s7_address: spec.s7_address.map(|text| S7Address::parse(text).unwrap()),
+        plc_symbol: None,
         limits: Vec::new(),
         value: StoredValue::from(spec.value),
         ordinal: Ordinal::parse(0).unwrap(),

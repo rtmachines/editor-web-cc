@@ -249,6 +249,12 @@ fn columns(parameter: Option<&Parameter>) -> Fields {
     if let Some(address) = parameter.s7_address() {
         fields.insert("s7_address".to_owned(), json!(address.to_string()));
     }
+    fields.insert(
+        "plc_symbol".to_owned(),
+        parameter
+            .plc_symbol()
+            .map_or(Value::Null, |symbol| json!(symbol.as_str())),
+    );
     fields.insert("ordinal".to_owned(), json!(parameter.ordinal().value()));
     fields
 }

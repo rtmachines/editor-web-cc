@@ -17,10 +17,12 @@ class SmokeCheckError(ValueError):
 
 PARAMETER_KEY = "6e982764-4669-4d97-bc46-fbe01ce5dd1b"
 PARAMETER_FIELDS = ("unit_path", "tag", "key", "type_id", "s7_address", "limits", "value")
+OPTIONAL_PARAMETER_FIELDS = ("plc_symbol",)
 
 
-def fixture_body():
-    return {
+def fixture_body(plc_symbol=None):
+    # The hashed body has "plc_symbol" only when the parameter has a symbol. It is never null.
+    body = {
         "machine": {"code": "M1", "plc_platform": "CodesysIec"},
         "recipe": {"reference_number": "CI-UPGRADE"},
         "version": {"number": 1},
@@ -31,6 +33,15 @@ def fixture_body():
             "limits": [{"leaf_path": "", "min": "0", "max": "10", "max_length": None}],
         }],
     }
+    if plc_symbol is not None:
+        body["parameters"][0]["plc_symbol"] = plc_symbol
+    return body
+
+
+def parameter_body(row):
+    body = {key: row[key] for key in PARAMETER_FIELDS}
+    body.update({key: row[key] for key in OPTIONAL_PARAMETER_FIELDS if key in row})
+    return body
 
 
 def body_hash(body):
@@ -97,15 +108,15 @@ def load_probe():
     return probe
 
 
-def check_export(document):
+def check_export(document, plc_symbol=None):
     body = {
         "machine": {key: document["machine"][key] for key in ("code", "plc_platform")},
         "recipe": {"reference_number": document["recipe"]["reference_number"]},
         "version": {"number": document["version"]["number"]},
         "types": document["types"],
-        "parameters": [{key: row[key] for key in PARAMETER_FIELDS} for row in document["parameters"]],
+        "parameters": [parameter_body(row) for row in document["parameters"]],
     }
-    if body != fixture_body() or document["content_sha256"] != body_hash(body) or document["loadable"] is not True:
+    if body != fixture_body(plc_symbol) or document["content_sha256"] != body_hash(body) or document["loadable"] is not True:
         raise SmokeCheckError("the exported fixture or its content hash differs")
 
 

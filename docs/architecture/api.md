@@ -11,7 +11,7 @@ This document defines the HTTP surface of `recipe-web`. It is a hypermedia API (
 - A full page request returns `text/html`.
 - An HTMX request (`HX-Request: true`) returns an HTML fragment.
 - The export endpoints and the adapter endpoints return `application/json`. No other public endpoint returns JSON.
-- The six export endpoints use two schemes. Two use the session cookie. Four use HTTP Basic (section 2.7).
+- The seven export endpoints use two schemes. Two use the session cookie. Five use HTTP Basic (section 2.7).
 - The three adapter endpoints use HTTP Basic of an `ExportClient` account (section 2.11, ADR-0227).
 - The health endpoints live on a separate internal listener (section 2.10). They are not part of the public surface.
 
@@ -54,19 +54,19 @@ Line ends. A browser sends each line end of a `textarea` as CRLF. `recipe-web` c
 
 The use case names in the tables are the commands from `domain-model.md` section 5 and ADR-0016, and the queries of `domain-model.md` 5.5. A query is also a use case. It checks its permission first, in the same way as a command (R28). `ReportMachineState` of section 2.11 is an adapter report, not a command. It also checks its permission first (ADR-0227).
 
-Every `GET` row of the tables of section 2 names its query use case, except the export rows. Four of them run the command `ExportVersion`. One runs the query `ListExportableRecipes`, and one runs the command `ExportPlcConnection`. The row `GET /recipes/{ref}/compare` names no use case, because it only redirects to the diff route, which runs `DiffVersions` (ADR-0108 (e)). A form or preview query has the permission of the command that it prepares.
+Every `GET` row of the tables of section 2 names its query use case, except the export rows. Four of them run the command `ExportVersion`. One runs the query `ListExportableRecipes`, and two run the command `ExportPlcConnection`. The row `GET /recipes/{ref}/compare` names no use case, because it only redirects to the diff route, which runs `DiffVersions` (ADR-0108 (e)). A form or preview query has the permission of the command that it prepares.
 
 ## 2. Endpoints
 
 Columns: Method, Path, Use case, Permission, Request, Success, Errors. The error column lists the HTTP status and the error code from `reliability.md` section 1.2. Every endpoint can also return these codes:
 
-- `401 E-WEB-004` (no session), `403 E-WEB-002` (no permission), `403 E-WEB-007` (CSRF). The four transfer routes of section 2.7 and the three adapter routes of section 2.11 return `401 E-WEB-012` or `401 E-IDN-003` in place of `E-WEB-004`.
+- `401 E-WEB-004` (no session), `403 E-WEB-002` (no permission), `403 E-WEB-007` (CSRF). The five transfer routes of section 2.7 and the three adapter routes of section 2.11 return `401 E-WEB-012` or `401 E-IDN-003` in place of `E-WEB-004`.
 - `413 E-WEB-003` (request too large), `422 E-WEB-008` (malformed field). The adapter routes return `422 E-LNK-009` in place of `E-WEB-008` (ADR-0227).
 - `503 E-WEB-006` (read-only mode), `503 E-WEB-009` (timeout), `500 E-WEB-010` (internal error), `500 E-WEB-011` (a failed task or a failed read of random bytes, `reliability.md` 1.1 lists the causes).
 - The storage codes `503 E-DB-001`, `503 E-DB-002`, `409 E-DB-003`, `503 E-DB-004`, `503 E-DB-005`, `409 E-DB-006`, `409 E-DB-007`, `500 E-DB-008`.
 - The code of a bad path value (section 1).
 
-The tables do not repeat these codes. In read-only mode every command route returns `E-WEB-006`, except `POST /login`, `POST /logout`, the six export routes of section 2.7, and two adapter routes (section 5.1). These are `POST /adapter/v1/reports` and `POST /adapter/v1/load-requests/{request_id}/result` (ADR-0227). In that mode a page shows no control of a blocked command. A form route shows a notice in place of the form (`design-system.md` section 10.1, ADR-0113).
+The tables do not repeat these codes. In read-only mode every command route returns `E-WEB-006`, except `POST /login`, `POST /logout`, the seven export routes of section 2.7, and two adapter routes (section 5.1). These are `POST /adapter/v1/reports` and `POST /adapter/v1/load-requests/{request_id}/result` (ADR-0227). In that mode a page shows no control of a blocked command. A form route shows a notice in place of the form (`design-system.md` section 10.1, ADR-0113).
 
 ### 2.1 Auth and language
 
@@ -94,7 +94,7 @@ Static files. `GET /static/*` serves the files of section 9, the style sheets `s
 | POST | `/machines/{code}/data-block` | `SetMachineDataBlock` | `MachineManage` | `db_number` | `200` fragment. A request without `HX-Request` gets `303` to `/machines/{code}` | `404 E-WEB-005`, `409 E-PLT-010`, `422 E-PLT-024`, `422 E-PLT-050`, `422 E-PLT-051` |
 | POST | `/machines/{code}/string-encoding` | `SetMachineStringEncoding` | `MachineManage` | `string_encoding` | `200` fragment. A request without `HX-Request` gets `303` to `/machines/{code}` | `404 E-WEB-005`, `409 E-PLT-010`, `409 E-PLT-054`, `422 E-PLT-053` |
 | GET | `/machines/{code}/connection/edit` | `GetPlcConnectionForm` | `MachineManage` | - | `200` form with the connection fields of the platform of the machine and the hidden field `row_version` | `404 E-WEB-005` |
-| POST | `/machines/{code}/connection` | `SetPlcConnection` | `MachineManage` | `row_version`, `host`, `rack`, `slot`, `port`, `address`, `comm_mode`, `login`, `password` | `200` fragment with `HX-Trigger: {"rowVersion": <new>}`. A request without `HX-Request` gets `303` to `/machines/{code}` | `404 E-WEB-005`, `409 E-PLT-010`, `422 E-PLT-022`, `422 E-PLT-023`, `422 E-PLT-025`, `422 E-PLT-026`, `422 E-PLT-028`, `409 E-WEB-013` |
+| POST | `/machines/{code}/connection` | `SetPlcConnection` | `MachineManage` | `row_version`, `host`, `rack`, `slot`, `port`, `address`, `comm_mode`, `login`, `password` | `200` fragment with `HX-Trigger: {"rowVersion": <new>}`. A request without `HX-Request` gets `303` to `/machines/{code}` | `404 E-WEB-005`, `409 E-PLT-010`, `422 E-PLT-022`, `422 E-PLT-023`, `422 E-PLT-025`, `422 E-PLT-026`, `422 E-PLT-028`, `422 E-PLT-055`, `409 E-WEB-013` |
 | POST | `/machines/{code}/archive` | `ArchiveMachine` | `MachineManage` | CSRF token | `303` to `/machines?archived={code}` (ADR-0037) | `404 E-WEB-005`, `409 E-PLT-011`, `409 E-LNK-003` (ADR-0227) |
 | POST | `/machines/{code}/load-requests/{request_id}/cancel` | `CancelRecipeLoad` | `RecipeLoadRequest` | CSRF token | `200` fresh action part `#machine-link-actions`. A request without `HX-Request` gets `303` to `/machines/{code}` (ADR-0227) | `404 E-WEB-005`, `409 E-LNK-005`, `409 E-LNK-006` |
 | POST | `/machines/{code}/load-requests/{request_id}/release` | `ReleaseRecipeLoad` | `RecipeLoadRequest` | CSRF token | `200` fresh action part `#machine-link-actions`. A request without `HX-Request` gets `303` to `/machines/{code}` (ADR-0227) | `404 E-WEB-005`, `409 E-LNK-017` |
@@ -115,8 +115,10 @@ Data block number (ADR-0156). `recipe-web` turns an empty `db_number` text into 
 
 PLC connection record (ADR-0154). The machine page shows the record without the password. It shows the text "password stored" or "no password" in place of the password. The rules of the edit form follow:
 
-- The form shows only the fields of the platform. The password input has `type="password"`, `autocomplete="new-password"`, and never a `value`. The form has `hx-sync="closest form:drop"`.
+- The form shows only the fields of the platform. An S7 platform shows the fields of both modes, because the page has no script for a dynamic form (section 9). The answer lists each field that the selected mode does not use. The password input has `type="password"`, `autocomplete="new-password"`, and never a `value`. The form has `hx-sync="closest form:drop"`.
 - The request holds every field of both platform shapes. `recipe-web` turns an empty field text into no value. Thus a field of the other shape with a value gives `422 E-PLT-022`.
+- The field `comm_mode` holds a mode of the platform (ADR-0230 (b)). On an S7 platform it accepts `S7Comm`, `OpcUa`, or an empty text. An empty text means `S7Comm`, so a form of release 0.9.0 still works (ADR-0230 (c)). A field that the platform has and the selected mode does not use gives `422 E-PLT-028` (ADR-0230 (e)).
+- An address of the mode `RestApi` outside the grammar of ADR-0230 (i) gives `422 E-PLT-055`. If the mode of the sent form is `RestApi` and the server refuses the form, the answer clears the field `address`. This covers `E-PLT-055`, a parse failure of the address (`422 E-WEB-008`), and every other `422 E-WEB-008` of the form. The address can hold userinfo, so the answer never shows it again. This is an exception to ADR-0041 (e). The other fields keep their sent values, and each error line stands under its own field (ADR-0230 (k)).
 - An empty `password` field keeps the stored password. A mode without credentials deletes the stored password (`domain-model.md` 2.1).
 - `row_version` is the version of the record. A machine without a record has `row_version` 0. A mismatch gives `409 E-WEB-013`.
 
@@ -237,9 +239,9 @@ The routes of `SetParameterValue`, `ReplaceLimits`, `RemoveParameter`, `UpsertTr
 |---|---|---|---|---|---|---|
 | GET | `.../parameters` | `ListParameters` | `RecipeView` | `unit` (path filter), `page` | `200` parameter table fragment, grouped by unit, 100 rows per page. A parameter whose type does not resolve has no value text. The table of an approved version keeps the `500 E-DB-008` of `GetVersion` (ADR-0195) | `404 E-WEB-005`, `503 E-WEB-009` the read check passes `timeout.validation`, `500 E-WEB-011` the task of the read check fails (ADR-0122) |
 | GET | `.../parameters/new` | `GetParameterForm` | `ParameterEdit` | `unit` | `200` empty parameter form. The server generates `key` at `AddParameter` (A40) | `404 E-WEB-005`, `409 E-RCP-002` (ADR-0043 (k)) |
-| POST | `.../parameters` | `AddParameter` | `ParameterEdit` | `row_version`, `unit_path`, `tag`, `name_en`, `description_en`, `type` (a `TypeExpr`), `s7_address`, `ordinal`, the value fields (one per leaf, required), `limits[i].leaf_path`, `limits[i].min`, `limits[i].max`, `limits[i].max_length` (`limits[]` can be empty). Optional: `fields` and `limit_mode` (ADR-0039) | `200` parameter row fragment with the new `key`. With `fields=1` or `limit_mode`, the query `GetParameterForm` runs in place of `AddParameter`. Then `200` with the form and the leaf rows of the sent type | `409 E-RCP-014`, `422 E-RCP-003`, `422 E-RCP-004`, `422 E-RCP-005`, `422 E-RCP-006`, `422 E-RCP-017`, `422 E-RCP-018`, `422 E-RCP-019`, `422 E-RCP-021`, `422 E-RCP-022`, `422 E-RCP-023`, `422 E-RCP-053`, `422 E-RCP-054`, `422 E-RCP-055`, `422 E-RCP-056`, `422 E-RCP-057`, `422 E-RCP-058`, `409 E-PLT-009`, `422 E-PLT-013`, `422 E-PLT-018`, `404 E-PLT-020` |
+| POST | `.../parameters` | `AddParameter` | `ParameterEdit` | `row_version`, `unit_path`, `tag`, `name_en`, `description_en`, `type` (a `TypeExpr`), `s7_address`, optional `plc_symbol`, `ordinal`, the value fields (one per leaf, required), `limits[i].leaf_path`, `limits[i].min`, `limits[i].max`, `limits[i].max_length` (`limits[]` can be empty). Optional: `fields` and `limit_mode` (ADR-0039) | `200` parameter row fragment with the new `key`. With `fields=1` or `limit_mode`, the query `GetParameterForm` runs in place of `AddParameter`. Then `200` with the form and the leaf rows of the sent type | `409 E-RCP-014`, `409 E-RCP-059`, `422 E-RCP-003`, `422 E-RCP-004`, `422 E-RCP-005`, `422 E-RCP-006`, `422 E-RCP-017`, `422 E-RCP-018`, `422 E-RCP-019`, `422 E-RCP-021`, `422 E-RCP-022`, `422 E-RCP-023`, `422 E-RCP-053`, `422 E-RCP-054`, `422 E-RCP-055`, `422 E-RCP-056`, `422 E-RCP-057`, `422 E-RCP-058`, `409 E-PLT-009`, `422 E-PLT-013`, `422 E-PLT-018`, `404 E-PLT-020` |
 | GET | `.../parameters/{key}` | `GetParameter` | `RecipeView` | - | `200` parameter detail or edit form. For a parameter whose type does not resolve, the page shows the definition without the value grid. A reader who gets the edit form of a live draft gets the definition form (ADR-0195) | `404 E-WEB-005` |
-| POST | `.../parameters/{key}/definition` | `UpdateParameterDefinition` | `ParameterEdit` | `row_version`, `unit_path`, `tag`, `name_en`, `description_en`, `type` (a `TypeExpr`), `s7_address`, `ordinal`. When `type` names a different type than the current one: also the value fields and `limits[i].leaf_path`, `limits[i].min`, `limits[i].max`, `limits[i].max_length`, all required. Otherwise the value fields and the limit fields come as a pair. A request with both replaces both. A request with neither keeps both. A request with one part alone gives `422 E-WEB-008`. `recipe-web` checks this rule before the use case (ADR-0213 (i)). Optional `fields` and `limit_mode` (ADR-0039) | `200` parameter summary fragment and the clean form out of band (ADR-0041 (h), ADR-0126 (h)). The HTMX answer also replaces the English base text `#translations-base` out of band and no translation row (ADR-0111 (i)). With `fields=1` or `limit_mode`, the query `GetParameterForm` runs in place of the command. Then `200` with the form | same as `AddParameter`. Missing value fields after a type change are `422 E-RCP-005` |
+| POST | `.../parameters/{key}/definition` | `UpdateParameterDefinition` | `ParameterEdit` | `row_version`, `unit_path`, `tag`, `name_en`, `description_en`, `type` (a `TypeExpr`), `s7_address`, optional `plc_symbol`, `ordinal`. When `type` names a different type than the current one: also the value fields and `limits[i].leaf_path`, `limits[i].min`, `limits[i].max`, `limits[i].max_length`, all required. Otherwise the value fields and the limit fields come as a pair. A request with both replaces both. A request with neither keeps both. A request with one part alone gives `422 E-WEB-008`. `recipe-web` checks this rule before the use case (ADR-0213 (i)). Optional `fields` and `limit_mode` (ADR-0039) | `200` parameter summary fragment and the clean form out of band (ADR-0041 (h), ADR-0126 (h)). The HTMX answer also replaces the English base text `#translations-base` out of band and no translation row (ADR-0111 (i)). With `fields=1` or `limit_mode`, the query `GetParameterForm` runs in place of the command. Then `200` with the form | same as `AddParameter`. Missing value fields after a type change are `422 E-RCP-005` |
 | POST | `.../parameters/{key}/value` | `SetParameterValue` | `ParameterEdit` | `row_version`, the value fields (one per leaf) | `200` value fragment | `422 E-RCP-004`, `422 E-RCP-005`, `422 E-RCP-021`, `422 E-RCP-022`, `422 E-RCP-055` |
 | GET | `.../parameters/{key}/limits` | `GetLimits` | `RecipeView` | - | `200` limits table fragment, one row per leaf path. `[*]` is one row for all elements of an array | `404 E-WEB-005` |
 | POST | `.../parameters/{key}/limits` | `ReplaceLimits` | `ParameterEdit` | `row_version`, `limits[i].leaf_path`, `limits[i].min`, `limits[i].max`, `limits[i].max_length` | `200` limits fragment | `422 E-RCP-004`, `422 E-RCP-006`, `422 E-RCP-017`, `422 E-RCP-018`, `422 E-RCP-019`, `422 E-RCP-021`, `422 E-RCP-022`, `422 E-RCP-055` |
@@ -251,6 +253,7 @@ The routes of `SetParameterValue`, `ReplaceLimits`, `RemoveParameter`, `UpsertTr
 Rules:
 
 - A command touches only its own rows. `SetParameterValue` reads the stored limits and writes no `parameter_limit` or `parameter_translation` row. `ReplaceLimits` replaces all limit rows of one parameter and nothing else. `UpsertTranslation` writes one language.
+- The field `plc_symbol` is the PLC symbol of the parameter, a `PlcSymbol` (ADR-0231 (a), (b)). An empty field text means no symbol. On `UpdateParameterDefinition`, an empty text deletes the symbol. A bad text gives `422 E-WEB-008` for the field. Two symbols of one version that differ only in case give `409 E-RCP-059` (ADR-0231 (d), I29). The symbol is optional on every platform and does not replace `s7_address` (ADR-0231 (g), (h)). No route of this group reads the mode of the connection record.
 - The form identifies a parameter by `key`. A `tag` can change through `UpdateParameterDefinition`. The parameter page shows the current `tag`.
 - The form sends one value field per leaf. The field name is `value` followed by the leaf path, for example `value[3]` or `value.zone.hold` (ADR-0039). The server builds the `ParameterValue` from all value fields. A missing leaf (a partial value) is `422 E-RCP-005`. A request with value fields has the larger body limit of section 7.6.
 - A key outside the fields of the route, a malformed leaf path, a `[*]` segment, or a duplicate key in the form body is `422 E-WEB-008`. A bound text of a limit row above `form.limit_text_max` bytes is also `422 E-WEB-008`. The HTML of the editor sends such a body only when a user types a bound text above `form.limit_text_max` bytes into a limit input. The server treats each such body as a changed request (ADR-0138 (b) to (d), ADR-0225). The answer to a changed body, also a malformed hidden field, has one line, no other bad field, and no out-of-band form. A well-formed leaf path of a value field that the type does not hold is `422 E-RCP-005`. Only a body without such a fault gets a list of ADR-0041 (a) or (b), and reaches the command after `recipe-web` finds no bad field.
@@ -270,13 +273,14 @@ Rules:
 | GET | `/export/v1/machines/{code}/recipes` | `ListExportableRecipes` | `VersionExport` | - | `200 application/json`. The machine and its recipes with an `Approved` version (below) | `404 E-WEB-005` no such machine, `503 E-WEB-009` the read passes `timeout.export` |
 | GET | `/export/v1/machines/{code}/recipes/{ref}/approved` | `ExportVersion` | `VersionExport` | - | `200 application/json`. The v1 document of the `Approved` version (section 6.1). `loadable` follows section 6.1 | `404 E-WEB-005` no such machine, no such recipe, or a recipe of another machine, `404 E-EXP-001`, `500 E-EXP-002`, `500 E-EXP-004` |
 | GET | `/export/v2/machines/{code}/recipes/{ref}/approved/units/{path}` | `ExportVersion` with a unit scope | `VersionExport` | - | `200 application/json`. The v2 document of one unit and its descendant units (section 6.4). `loadable` follows section 6.1 | `404 E-WEB-005` as the row above, or no such unit, `404 E-EXP-001`, `404 E-EXP-005` no parameter in the scope, `422 E-PLT-017`, `422 E-PLT-002`, `500 E-EXP-002`, `500 E-EXP-004` |
-| GET | `/export/v1/machines/{code}/connection?recipe={ref}` | `ExportPlcConnection` | `VersionExport` | `recipe` (query value, a `ReferenceNumber`) | `200 application/json`. The connection document with the password (section 6.5) | `404 E-WEB-005` no such machine, or a missing, malformed, or unknown `recipe`, `404 E-PLT-027` no connection record, `404 E-PLT-029` a recipe of another machine, `409 E-PLT-010` archived machine, `500 E-WEB-014` unreadable password, `503 E-WEB-009` the read passes `timeout.export` |
+| GET | `/export/v1/machines/{code}/connection?recipe={ref}` | `ExportPlcConnection` | `VersionExport` | `recipe` (query value, a `ReferenceNumber`) | `200 application/json`. The connection document v1 with the password (section 6.5) | `404 E-WEB-005` no such machine, or a missing, malformed, or unknown `recipe`, `404 E-PLT-027` no connection record, `404 E-PLT-029` recipe of another machine, `409 E-PLT-010` archived machine, `409 E-PLT-056`, `500 E-WEB-014` unreadable password, `503 E-WEB-009` the read passes `timeout.export` |
+| GET | `/export/v2/machines/{code}/connection?recipe={ref}` | `ExportPlcConnection` | `VersionExport` | `recipe` (query value, a `ReferenceNumber`) | `200 application/json`. The connection document v2 with the password, for every record (section 6.5, ADR-0232 (f)) | `404 E-WEB-005` no such machine, or a missing, malformed, or unknown `recipe`, `404 E-PLT-027` no connection record, `404 E-PLT-029` a recipe of another machine, `409 E-PLT-010` archived machine, `500 E-WEB-014` unreadable password, `503 E-WEB-009` the read passes `timeout.export` |
 
-Two schemes. The first two routes use the session cookie (ADR-0014) and never read `Authorization`. The last four routes use HTTP Basic of an `ExportClient` account and never read the session cookie. A request with both credentials uses the scheme of its route (ADR-0109 (l)). Section 7.7 defines the Basic check. The last four routes also return the codes of section 7.7.
+Two schemes. The first two routes use the session cookie (ADR-0014) and never read `Authorization`. The last five routes use HTTP Basic of an `ExportClient` account and never read the session cookie. A request with both credentials uses the scheme of its route (ADR-0109 (l)). Section 7.7 defines the Basic check. The last five routes also return the codes of section 7.7.
 
-A `Draft` is never exportable. Each successful export writes one audit entry (A8). The list route writes none. The connection route writes the entry `PlcConnectionExported`. Section 6 defines the documents. The second route exists for rollback and audit use. Operators do not have `VersionExportHistory` (section 3).
+A `Draft` is never exportable. Each successful export writes one audit entry (A8). The list route writes none. Both connection routes write the entry `PlcConnectionExported`. Section 6 defines the documents. The second route exists for rollback and audit use. Operators do not have `VersionExportHistory` (section 3).
 
-Machine and unit values of the four transfer routes:
+Machine and unit values of the transfer routes with `{code}`:
 
 - `{code}` names the live machine with that code. When no live machine has the code, it names the archived machine with that code that the system archived last. Recipes of an archived machine stay exportable (ADR-0109 (j)).
 - A reused code hides the older archived machine from these routes. The session routes still export its recipes.
@@ -286,13 +290,16 @@ List body. The object `machine` holds `code`, `plc_platform`, and `archived`. Th
 
 The query runs inside `timeout.export`. This limit is the time bound of the list (ADR-0109 (g)).
 
-Connection route (ADR-0154 (j) to (jc)):
+Connection routes (ADR-0154 (j) to (jc), ADR-0232):
 
 - The query value `recipe` is required. It follows the rule of `{ref}` in section 1. A missing value also gives `404 E-WEB-005`.
 - The recipe must belong to the machine that `{code}` names. A recipe of another machine gives `404 E-PLT-029`. An archived machine gives `409 E-PLT-010`.
 - Thus a reused code (A32) never gives the connection of a new controller for a recipe of the old machine.
 - The route commits `PlcConnectionExported` before it builds the answer. A failed audit insert or a timeout gives an error answer without the password. `data-model.md` 6 gives the flow.
 - The answer sets `Cache-Control: no-store`. In read-only mode the route stays available (A24).
+- The v1 route checks in this order. First the archive state (`E-PLT-010`). Then the machine of the recipe (`E-PLT-029`), the record (`E-PLT-027`), the mode of the record (`E-PLT-056`), and `CredentialCipher::open` of the password (`E-WEB-014`). The route then commits the audit entry. A record in a new mode is an S7 record in `OpcUa` or a record in `RestApi`. The v1 route refuses it with `409 E-PLT-056` before it opens the ciphertext. A refused read writes no audit entry. The answer names the mode of the record and holds no other field of the record (no host, port, address, db_number, login, or password). See ADR-0232 (b), (d), (e).
+- The route `/export/v2/machines/{code}/connection` serves every record. The route has the navigation guard, the Basic check, the permission, the audit entry, and the errors of the v1 route. It never gives `E-PLT-056` (ADR-0232 (g)). The entry `PlcConnectionExported` holds the schema version `"2"` (ADR-0232 (l)). Section 6.5 gives the document.
+- The route `/export/v2/machines/{code}/connection` stays available in read-only mode (A24, ADR-0232 (m)).
 - The document has no change marker. The transfer client reads the document directly before each load and keeps no copy.
 
 Second pick of the three `/approved` routes (ADR-0164):
@@ -396,7 +403,7 @@ pub enum Permission {
 - A form or preview route is a query use case with the permission of the command that it prepares (`domain-model.md` 5.5). The matrix row of that command names the query.
 - The input of a form query names the command that it serves, the purpose. The query checks the permission of that command, and a `forbidden` event names that command. A write route of a form runs its form query before it reads its fields (ADR-0046). The five action routes of ADR-0049 have no form query and read their body first (ADR-0049 (l)).
 - A role maps to a fixed set of permissions. There are no per-user overrides (ADR-0013).
-- `ExportClient` is the role of a technical account. It holds `VersionExport` and `MachineLinkReport` (ADR-0109 (a), (b), ADR-0227). The three roles of R22 stay the roles of persons (A45). The four transfer routes and the three adapter routes accept only an `ExportClient` account, and `Login` refuses it.
+- `ExportClient` is the role of a technical account. It holds `VersionExport` and `MachineLinkReport` (ADR-0109 (a), (b), ADR-0227). The three roles of R22 stay the roles of persons (A45). The five transfer routes and the three adapter routes accept only an `ExportClient` account, and `Login` refuses it.
 - One `ExportClient` account per adapter serves both the transfer routes and the adapter routes. Administrator also holds `MachineLinkReport`, because Administrator holds every permission (R26). The Basic check refuses a person account, so only an `ExportClient` account reaches the adapter routes over HTTP (ADR-0227).
 - `ReportMachineState`, `ClaimLoadRequest`, and `ReportLoadResult` check `MachineLinkReport` first. `RequestRecipeLoad`, `CancelRecipeLoad`, and `ReleaseRecipeLoad` check `RecipeLoadRequest` first. `GetMachineLink` is a query with `RecipeView` (ADR-0227).
 - Administrator, ProcessEngineer, and Operator hold `RecipeLoadRequest`. `ExportClient` does not hold it. A load changes no recipe data, so the Operator still cannot change recipes (R24, ADR-0227).
@@ -415,7 +422,7 @@ Legend: ✓ allowed, ✗ denied, (c) allowed with the condition in the last colu
 |---|---|---|---|---|---|---|
 | View recipes, versions, parameters, machines, units, UDTs, type usage. Queries `ListMachines`, `GetMachine`, `GetUnitTree`, `GetUnit`, `ListTypes`, `GetTypeTree`, `GetTypeUsage`, `ListRecipes`, `GetRecipe`, `ListVersions`, `GetVersion`, `DiffVersions`, `ListParameters`, `GetParameter`, `GetLimits`, `GetTranslations`, `GetMachineLink` | `RecipeView` | ✓ | ✓ | ✓ | ✗ | - |
 | View recipe history (`/recipes/{ref}/history`). Query `GetRecipeHistory` | `RecipeView` | ✓ | ✓ | ✓ | ✗ | - |
-| Export the `Approved` version (`ExportVersion`) | `VersionExport` | ✓ | ✓ | ✓ | ✓ | A4. ADR-0109 (b). Over HTTP, only an `ExportClient` account reaches the four transfer routes (section 7.7) |
+| Export the `Approved` version (`ExportVersion`) | `VersionExport` | ✓ | ✓ | ✓ | ✓ | A4. ADR-0109 (b). Over HTTP, only an `ExportClient` account reaches the five transfer routes (section 7.7) |
 | List the recipes of a machine with an `Approved` version (`ListExportableRecipes`) | `VersionExport` | ✓ | ✓ | ✓ | ✓ | R18, A4. ADR-0109 (g) |
 | Read the PLC connection record with the password for a recipe of the machine (`ExportPlcConnection`) | `VersionExport` | ✓ | ✓ | ✓ | ✓ | A45, A47. ADR-0154 (j). Over HTTP, only an `ExportClient` account reaches the route (section 7.7) |
 | Send the status report of an adapter (`ReportMachineState`) | `MachineLinkReport` | ✓ | ✗ | ✗ | ✓ | A55. ADR-0227. Over HTTP, only an `ExportClient` account reaches the route (section 7.7) |
@@ -492,13 +499,13 @@ Read requests do not use `row_version`. An `Approved` version is immutable, but 
 | No permission (`E-WEB-002`) | `403` | `error.html` with the operation name |
 | CSRF token missing or wrong (`E-WEB-007`) | `403` | `error.html` |
 | No session, expired session (`E-WEB-004`) | `401` | `HX-Redirect: /login` for HTMX, `303` to `/login` otherwise. Only two answers have `HX-Redirect`: this one and the answer of `E-IDN-007` to a passive request (section 5.3, ADR-0228) |
-| Basic credentials missing or malformed (`E-WEB-012`) | `401` | JSON body of section 5.3 with the header `WWW-Authenticate` (section 7.7). Only the four transfer routes and the three adapter routes return it. An adapter route sends the JSON error body of section 10 |
+| Basic credentials missing or malformed (`E-WEB-012`) | `401` | JSON body of section 5.3 with the header `WWW-Authenticate` (section 7.7). Only the five transfer routes and the three adapter routes return it. An adapter route sends the JSON error body of section 10 |
 | Wrong credentials (`E-IDN-003`) | `401` | `field-errors.html` on the login form. No redirect. On a transfer route: the JSON body of section 5.3 with the header `WWW-Authenticate`. On an adapter route: the JSON error body of section 10 with that header |
 | Wrong current password (`E-IDN-008`) | `422` | `field-errors.html` on the password form |
 | Missing resource in the URL (`E-WEB-005`, `E-EXP-001`, `E-EXP-005`, `E-RCP-050`, `E-RCP-051`, `E-PLT-027`, `E-PLT-029`) or in a request field (`E-PLT-019`, `E-PLT-020`). A UI route gives `E-WEB-005` for a load request that the machine page cannot find. An adapter route gives `E-LNK-004` | `404` | `error.html`. Under `/adapter/v1/`: the JSON error body of section 10 |
 | Request too large (`E-WEB-003`) | `413` | `error.html` |
 | Login throttled (`E-IDN-005`) | `429` | `error.html` with `Retry-After` |
-| Read-only mode (`E-WEB-006`). Every command except `Login`, `Logout`, `ExportVersion`, `ExportPlcConnection`, and `ReportLoadResult` gets it. Queries, the six export routes, `POST /login`, `POST /logout`, and `POST /lang` stay available (`reliability.md` 7.8). The adapter routes `POST /adapter/v1/reports` and `POST /adapter/v1/load-requests/{request_id}/result` also stay available (ADR-0227). The adapter report `ReportMachineState` applies with its lease and writes no audit entry. `ReportLoadResult` applies and writes its audit entry. The query `GetMachineLink` applies. `RequestRecipeLoad`, `CancelRecipeLoad`, `ReleaseRecipeLoad`, and `ArchiveMachine` get the code and write nothing. The gate layer refuses `ClaimLoadRequest` before the Basic check. The claim thus runs no hash and writes nothing, so a load does not start | `503` | `error.html` with the banner text. Under `/adapter/v1/`: the JSON error body of section 10 |
+| Read-only mode (`E-WEB-006`). Every command except `Login`, `Logout`, `ExportVersion`, `ExportPlcConnection`, and `ReportLoadResult` gets it. Queries, the seven export routes, `POST /login`, `POST /logout`, and `POST /lang` stay available (`reliability.md` 7.8). The adapter routes `POST /adapter/v1/reports` and `POST /adapter/v1/load-requests/{request_id}/result` also stay available (ADR-0227). The adapter report `ReportMachineState` applies with its lease and writes no audit entry. `ReportLoadResult` applies and writes its audit entry. The query `GetMachineLink` applies. `RequestRecipeLoad`, `CancelRecipeLoad`, `ReleaseRecipeLoad`, and `ArchiveMachine` get the code and write nothing. The gate layer refuses `ClaimLoadRequest` before the Basic check. The claim thus runs no hash and writes nothing, so a load does not start | `503` | `error.html` with the banner text. Under `/adapter/v1/`: the JSON error body of section 10 |
 | Timeout, deadlock, pool exhausted, database unavailable (`E-WEB-009`, and the `StorageError` codes `E-DB-001`, `E-DB-002`, `E-DB-004`, `E-DB-005`) | `503` | `error.html` with `Retry-After` set to `http.retry_after` (`reliability.md` 7.11) |
 | Export failure: content hash mismatch or serializer error (`E-EXP-002`, `E-EXP-004`) | `500` | JSON error body on the export routes. `ApproveVersion` returns `E-EXP-004` with `error.html` |
 | Unexpected, caught panic, failed task or failed read of random bytes (`reliability.md` 1.1), unexpected database error, unreadable stored PLC password (`E-WEB-010`, `E-WEB-011`, `E-WEB-014`, `E-AUD-001`, `E-DB-008`) | `500` | `error.html` with `request_id` and code only. Never the error chain, never SQL, never a path |
@@ -562,7 +569,7 @@ The module `export` of `recipe-domain` builds the hashed body and computes the h
 
 | Field | Type | In hash | Rule |
 |---|---|---|---|
-| `schema_version` | string | no | `"1"`. A breaking change creates `"2"` and `/export/v2/`. Section 6.4 describes `"2"` |
+| `schema_version` | string | no | `"1"`. A breaking change creates `"2"` and `/export/v2/`. Section 6.4 describes `"2"`. The optional field `parameters[].plc_symbol` is no breaking change (ADR-0231 (u), (v)) |
 | `exported_at` | string, RFC 3339 UTC | no | Time of this export |
 | `exported_by` | string | no | `Login` of the user |
 | `loadable` | boolean | no | `true` only when `version.status` is `Approved` at export time and no value, limit, or address breaks a rule (ADR-0119 (c)). A v1 document of a `Utf8` machine always has `false` (ADR-0202 (l)) |
@@ -585,13 +592,14 @@ The module `export` of `recipe-domain` builds the hashed body and computes the h
 | `types[].element_type_id` | string | yes | Only for `Array`. A type reference |
 | `types[].dimensions[]` | `{lower, upper}`, integers | yes | Only for `Array`. One to 3 entries (A38) |
 | `types[].members[]` | `{name, type_id}` | yes | Only for `Struct`. Ordered by member `ordinal`. `type_id` is a type reference |
-| `parameters[]` | array | yes | Ordered by `unit_path` and `tag` (section 6.3). `parameter.ordinal` is not exported and not hashed |
+| `parameters[]` | array | yes | Ordered by `unit_path` and `tag` (section 6.3). `parameter.ordinal` is not exported and not hashed. `plc_symbol` is not a sort key |
 | `parameters[].unit_path` | string | yes | `UnitPath` |
 | `parameters[].tag` | string | yes | `ParameterTag` |
 | `parameters[].key` | string, UUID | yes | `ParameterKey`, stable across versions (A40) |
 | `parameters[].name_en` | string | no | Informational. A name is not in the hash |
 | `parameters[].type_id` | string | yes | A type reference |
 | `parameters[].s7_address` | string or null | yes | The stored value when present. Always present on `S7_300`. Null on `CodesysIec` and `TwinCat3` (A31) |
+| `parameters[].plc_symbol` | string | yes | Optional. The `PlcSymbol` of the parameter (ADR-0231). Present only when the parameter has a symbol. It is never null. It has 1 to 255 printable ASCII characters. The first and the last character are not a space. The schema pattern is `^[!-~](?:[ -~]{0,253}[!-~])?$` and the schema sets `maxLength` 255. It comes directly after `parameters[].s7_address` |
 | `parameters[].limits[]` | `{leaf_path, min, max, max_length}` | yes | `min`, `max`, and `max_length` are JSON strings with the canonical decimal text, or null. A limit of a duration or instant leaf is a count of the base unit (table below). `leaf_path` `[*]` applies to every element of an array. Ordered by `leaf_path` (section 6.3) |
 | `parameters[].value` | JSON | yes | The `ParameterValue` tree. Every numeric, duration, and instant leaf is a JSON string with the canonical decimal text (`reliability.md` 4.4). A duration or instant leaf holds a count of the base unit of its type (table below). A `BOOL` is a JSON boolean. A string or char leaf is a JSON string. On a `Latin1` machine, the transfer client writes each `STRING` or `CHAR` character as one byte whose value is the scalar value of the character (ISO 8859-1, ADR-0181). On a `Utf8` machine, it writes each `STRING` character as its UTF-8 bytes (ADR-0202). It writes each `WSTRING` or `WCHAR` character as its UTF-16 code units. A `WSTRING(n)` length counts these code units (ADR-0137 (i), ADR-0209 (d)). Examples: in a `STRING`, `é` is the byte `16#E9` on a `Latin1` machine and the bytes `16#C3` `16#A9` on a `Utf8` machine. In a `WSTRING`, `€` is the code unit `16#20AC`. Each array dimension is one JSON level. The first dimension is the outer level (ADR-0209 (e)) |
 
@@ -609,11 +617,11 @@ Base units of time values. A consumer gets the unit from the type name of the le
 | `LTOD` | Nanoseconds since midnight |
 | `DATE_AND_TIME` | Seconds since 1970-01-01 |
 
-Presence rule. A field with the rule "Only for `Array`" or "Only for `Struct`" is absent from every other `types[]` entry. It is never null. Every other field of the table is always present. It is null where the table allows null and the value does not apply. The example of section 6.2 follows this rule.
+Presence rule. A field with the rule "Only for `Array`" or "Only for `Struct`" is absent from every other `types[]` entry. It is never null. The field `parameters[].plc_symbol` is absent from a parameter without a symbol. It is never null. Every other field of the table is always present. It is null where the table allows null and the value does not apply. The example of section 6.2 follows this rule.
 
 Descriptions and translations are not exported. The transfer system does not need them.
 
-Hashed body: a JSON object with the fields marked "yes" and nothing else.
+Hashed body: a JSON object with the fields marked "yes" and nothing else. A parameter without a symbol has no `plc_symbol` in the hashed body. A version without a symbol therefore gives the same bytes, the same hashed body, and the same `content_sha256` as before ADR-0231.
 
 ```json
 {
@@ -692,7 +700,8 @@ The hash value in the example is a placeholder.
 - The response sets `Content-Disposition: attachment; filename="recipe_{ref}_v{n}.json"` for an `Approved` version and `filename="RETIRED_recipe_{ref}_v{n}.json"` for a `Retired` version.
 - The response sets `Cache-Control: no-store`.
 - Each export writes one `AuditEntry` with action `VersionExported` (A8). The entry holds the version id, the schema version, and `content_sha256`.
-- Field order in the document is fixed. The serializer does not emit extra fields.
+- Field order in the document is fixed. The serializer does not emit extra fields. In each `parameters[]` entry, `plc_symbol` comes directly after `s7_address` and only when the parameter has a symbol.
+- A consumer builds the hashed body with `parameters[].plc_symbol` when the document holds it (ADR-0231 (q)). A consumer that does not know the field fails closed. Its schema refuses the extra field, and its hashed body differs from `content_sha256` (ADR-0231 (t)).
 - Array order. The serializer writes each array in this order. A consumer that builds the hashed body again uses the same order:
   - `types[]`: by `id`, compared as text byte by byte.
   - `parameters[]`: by `unit_path`, then `tag`. `unit_path` is compared segment by segment as integers, the first segment without its `U` prefix. A path comes before a longer path with the same first segments. `tag` is compared byte by byte. `parameter.ordinal` sorts the UI only. It is not in the document.
@@ -730,9 +739,11 @@ The v2 schema file also holds these rules (ADR-0208). The v1 schema file does no
 - `types[].members[]` has at most 1024 entries.
 - A parameter whose `type_id` is a primitive name has the JSON kind of its `LeafClass`. A `BOOL` value is a boolean. A `CHAR` or `WCHAR` value is a string with one character. Every other value is a string with the canonical decimal text.
 
+The v2 document holds the optional field `parameters[].plc_symbol` of section 6.1, with the same rule and the same schema pattern. It is in the scope hashed body when the parameter has a symbol (ADR-0231 (q), (s)). A scope without a symbol gives the same scope hashed body as before ADR-0231.
+
 The v2 document uses the field order of section 6.1 with three insertions. `scope_sha256` comes directly after `content_sha256`. `machine.string_encoding` comes directly after `machine.plc_platform`, only for a `Utf8` machine. `scope` comes directly after `version`. The top-level order therefore is `schema_version`, `exported_at`, `exported_by`, `loadable`, `content_sha256`, `scope_sha256`, `machine`, `recipe`, `version`, `scope`, `types`, `parameters`.
 
-Scope hashed body: a JSON object with `machine.code`, `machine.plc_platform`, `machine.string_encoding` (only for a `Utf8` machine), `recipe.reference_number`, `version.number`, `scope`, `types[]`, and `parameters[]` without `name_en`.
+Scope hashed body: a JSON object with `machine.code`, `machine.plc_platform`, `machine.string_encoding` (only for a `Utf8` machine), `recipe.reference_number`, `version.number`, `scope`, `types[]`, and `parameters[]` without `name_en`. A parameter keeps `plc_symbol` when it has one.
 
 ```json
 {
@@ -759,6 +770,8 @@ Consumer rule of v2. Before the transfer client loads a v2 document into a PLC, 
 
 ### 6.5 Connection document
 
+There are two versions of the connection document. The route `/export/v1/machines/{code}/connection` gives the document v1. The route `/export/v2/machines/{code}/connection` gives the document v2 (ADR-0232). The table below and the example describe v1. Section 6.5.1 describes v2.
+
 The connection document gives the PLC connection record of one machine to the transfer client (ADR-0154 (j)). The route and its errors are in section 2.7. The document is the only answer that holds the PLC password (ADR-0154 (h)).
 
 The connection record is not part of the export documents v1 and v2. It is not part of `content_sha256` or `scope_sha256`. A change of the record therefore changes no hash and no `s7_address` of an export document (ADR-0154 (d), (k)).
@@ -782,6 +795,8 @@ The connection record is not part of the export documents v1 and v2. It is not p
 
 `domain-model.md` 2.1 defines each value object and the fields of each platform. A field that the table limits to a platform or to credentials is absent from every other document. It is never null. Every other field is always present.
 
+A record with the mode `S7Comm` keeps its v1 document byte for byte. So does a record with `Ads`, `OpcUa`, `CodesysV3`, or `ModbusTcp` on an IEC platform (ADR-0232 (a)). The v1 route refuses a record in a new mode with `409 E-PLT-056`. A new mode is `OpcUa` on an S7 platform or `RestApi`. The answer comes after the read of the record and before the open of the password. It names the mode of the record and holds no other field of the record (no host, port, address, db_number, login, or password). It writes no audit entry (ADR-0232 (b), (e)).
+
 The top-level field order is `schema_version`, `machine`, `recipe`, `row_version`, `connection`. Each number is a JSON integer. The audit entry `PlcConnectionExported` holds the values of `data-model.md` 10 and never the password.
 
 Example of a `TwinCat3` record with the mode `Ads`:
@@ -795,6 +810,45 @@ Example of a `TwinCat3` record with the mode `Ads`:
   "connection": {
     "host": "192.168.1.10", "port": 48898, "address": "192.168.1.10.1.1",
     "comm_mode": "Ads", "login": "adapter", "password": "S3cret-PLC"
+  }
+}
+```
+
+#### 6.5.1 Connection document v2
+
+The document v2 has `schema_version` `"2"` and serves every record (ADR-0232 (f)). The number `"2"` counts the versions of the connection document only. It is not the version of the export document of section 6.4 (ADR-0232 (n)). The document v2 is not part of any hash (ADR-0232 (o)).
+
+| Field | Type | Rule |
+|---|---|---|
+| `schema_version` | string | `"2"` |
+| `machine.code` | string | `MachineCode` |
+| `machine.plc_platform` | string | one of `CodesysIec`, `TwinCat3`, `S7_1200`, `S7_1500`, `S7_300` |
+| `recipe.reference_number` | string | The `ReferenceNumber` of the query value `recipe` |
+| `row_version` | integer | The `row_version` of the record |
+| `connection.host` | string | `PlcHost` |
+| `connection.comm_mode` | string | Always present on every platform. `CommMode`. An S7 record with the mode `S7Comm` has the value `"S7Comm"` |
+| `connection.rack` | integer | Only on an S7 platform with the mode `S7Comm`. `Rack` |
+| `connection.slot` | integer | Only on an S7 platform with the mode `S7Comm`. `Slot` |
+| `connection.db_number` | integer | Only on `S7_300`, `S7_1200`, and `S7_1500`, in every mode. `DataBlockNumber`. The value is `machine.db_number`, not a field of the record (ADR-0156 (g)). The default data block for a parameter without `s7_address` |
+| `connection.port` | integer | With every mode except `S7Comm`. `TcpPort` |
+| `connection.address` | string | With every mode except `S7Comm`. `PlcAddress`. An AMS Net ID with the mode `Ads`. The endpoint text with `OpcUa` on an S7 platform. A base URL with `RestApi` |
+| `connection.login` | string | Only when the record has credentials. `PlcLogin` |
+| `connection.password` | string | Only when the record has credentials. The plain text of `PlcPassword` |
+
+A field that the table limits is absent from every other document. It is never null. Every other field is always present. The top-level field order of v1 applies. The audit entry `PlcConnectionExported` holds the schema version `"2"` and never the password (ADR-0232 (l)).
+
+Example of an `S7_1500` record with the mode `OpcUa`:
+
+```json
+{
+  "schema_version": "2",
+  "machine": { "code": "M9", "plc_platform": "S7_1500" },
+  "recipe": { "reference_number": "R-310" },
+  "row_version": 2,
+  "connection": {
+    "host": "192.168.1.20", "comm_mode": "OpcUa", "db_number": 10,
+    "port": 4840, "address": "opc.tcp://192.168.1.20:4840",
+    "login": "adapter", "password": "S3cret-PLC"
   }
 }
 ```
@@ -864,7 +918,7 @@ Passive request (ADR-0227). The status part `#machine-link-panel` of the machine
 - The Basic check of section 7.7 authenticates each adapter request. The navigation guard below also runs on each adapter route, before the Basic check (section 10).
 - A test lists every route and proves that each person route still needs the token. It also sends `POST /adapter/v1/../users/mhoffman/deactivate` and its encoded forms. None of them reaches a handler without the token.
 - The export endpoints are `GET` and need no token.
-- A guard runs before the use case on every export route. On the two session routes, it runs after the session layer and the gates. On the four transfer routes, it runs before the Basic check, so a rejected cross-site request runs no hash (ADR-0109 (p)). A request with a `Sec-Fetch-Site` header other than `same-origin` or `none` gets `403 E-WEB-007`. A request with `HX-Request: true` gets the same answer. The answer is the JSON body of section 5.3, and the guard writes one `csrf_rejected` event. On an adapter route, the answer is the JSON error body of section 10 (ADR-0227). The event kind aggregates per client address and minute. A request without `Sec-Fetch-Site` passes (ADR-0055).
+- A guard runs before the use case on every export route. On the two session routes, it runs after the session layer and the gates. On the five transfer routes, it runs before the Basic check, so a rejected cross-site request runs no hash (ADR-0109 (p)). A request with a `Sec-Fetch-Site` header other than `same-origin` or `none` gets `403 E-WEB-007`. A request with `HX-Request: true` gets the same answer. The answer is the JSON body of section 5.3, and the guard writes one `csrf_rejected` event. On an adapter route, the answer is the JSON error body of section 10 (ADR-0227). The event kind aggregates per client address and minute. A request without `Sec-Fetch-Site` passes (ADR-0055).
 - Session fixation: `Login` always creates a new session row and a new token. When the login request carries a session cookie, `Login` deletes that session row.
 
 ### 7.4 Login protection
@@ -907,7 +961,7 @@ A `POST` on the four value routes first takes one of `http.value_body_permits` p
 
 ### 7.7 HTTP Basic of a technical account
 
-The four transfer routes of section 2.7 use HTTP Basic (ADR-0109, ADR-0154 (j)). The three adapter routes of section 2.11 use the same Basic check (ADR-0227). The session cookie, the CSRF token, and the session store play no part. A `GET` request needs no token. An adapter route is a `POST` route and needs no token either (section 7.3).
+The five transfer routes of section 2.7 use HTTP Basic (ADR-0109, ADR-0154 (j)). The three adapter routes of section 2.11 use the same Basic check (ADR-0227). The session cookie, the CSRF token, and the session store play no part. A `GET` request needs no token. An adapter route is a `POST` route and needs no token either (section 7.3).
 
 Parser of the header. The parser runs before any hash. It never logs the header. It gives `401 E-WEB-012` for each of these cases:
 
@@ -942,7 +996,7 @@ Answers:
 - Every `401` of a transfer route has the header `WWW-Authenticate: RecipeExport realm="export"`. A browser does not know the scheme, so it shows no password dialog and keeps no credentials. The client sends `Authorization: Basic` on its first request (ADR-0109 (o)).
 - Every `401` of an adapter route has the header `WWW-Authenticate: RecipeAdapter realm="adapter"`. The reasons of the scheme `RecipeExport` apply to the scheme `RecipeAdapter` too (ADR-0227).
 - `Login` refuses an `ExportClient` account after the password check with `401 E-IDN-003`. The `security_event` row has the reason `technical_account` (ADR-0109 (c)).
-- In read-only mode, the four routes stay available. The Basic check keeps its `login_attempt` rows (ADR-0109 (ac)).
+- In read-only mode, the five routes stay available. This includes the v2 connection route (ADR-0232 (m)). The Basic check keeps its `login_attempt` rows (ADR-0109 (ac)).
 - In read-only mode, the Basic check of a status report and of a result still runs. The gate layer refuses the claim before the Basic check (section 5.1, ADR-0227).
 - Caddy handles TLS. The HTTP site of Caddy answers each path under `/export/` and under `/adapter/` with `403` and no redirect (ADR-0109 (ad), (ae), ADR-0227).
 
@@ -1320,12 +1374,14 @@ Configuration and connection:
 - `docs/ops/adapter-account.md` gives the steps for a reused machine code.
 - The adapter checks the HTTPS scheme and the certificate of the server before it sends the credentials.
 - The adapter reads the connection document of section 6.5 only before a load (ADR-0154 (jc)).
+- An adapter that serves a record in a new mode reads the document v2 of section 6.5.1. An adapter of release 0.9.0 reads the document v1 and stops on `409 E-PLT-056` (ADR-0232).
 
 Claim:
 
 - The adapter executes at most one load request per machine at a time.
 - While the adapter executes a claim, it names the claim in the field `claim` of each status report (sections 10.4 and 10.8).
 - The adapter loads the whole v1 document of section 10.5. It never writes a part of a version.
+- A parameter in the v1 document can have no `plc_symbol`. With a mode that addresses a variable by name (`OpcUa` or `Ads`), the adapter decides what it does with that parameter. The editor does not refuse the load (ADR-0231 (p)). The adapter writes each leaf below the symbol and derives the member names and the array indexes (A53).
 
 Before a write, the adapter does these steps in this order:
 
@@ -1358,3 +1414,4 @@ Conformance cases. The golden tests of `recipe-web` pin each case as a fixture. 
 | Skipped leaf | A v1 document with `loadable = true` and a `content_sha256` that equals the SHA-256 of its hashed body. The read-back finds one leaf that the adapter did not write | `{"outcome": "failed", "reason": "verify_failed", "written": "partial"}` |
 | Changed body | A v1 document with a changed hashed body and the old value of the field `content_sha256` | `{"outcome": "failed", "reason": "document_changed", "written": "none"}`, with no write |
 | Not loadable | A v1 document with `loadable = false` and a `content_sha256` that equals the SHA-256 of its hashed body | `{"outcome": "failed", "reason": "document_changed", "written": "none"}`, with no write |
+| Symbol in the hashed body | A v1 document with a `plc_symbol` in `parameters[]` and a `content_sha256` that equals the SHA-256 of its hashed body. The interlock refuses | `{"outcome": "failed", "reason": "interlock_refused", "written": "none"}`, with no write |

@@ -56,6 +56,7 @@ async fn add_parameter_beside_a_stored_width_defect_gives_e_db_008_and_commits_n
         ordinal: Ordinal::parse(2).unwrap(),
         value: ValueInput::Json("1".to_owned()),
         limits: LimitList::parse(Vec::new()).unwrap(),
+        plc_symbol: None,
     };
 
     let error = AddParameter::new(fixture.context())
@@ -84,6 +85,7 @@ async fn update_definition_beside_a_stored_width_defect_gives_e_db_008_and_commi
         s7_address: Some(S7Address::parse("DB1.DBW8").unwrap()),
         ordinal: Ordinal::parse(0).unwrap(),
         retype: None,
+        plc_symbol: None,
     };
 
     let error = UpdateParameterDefinition::new(fixture.context())
