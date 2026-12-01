@@ -942,11 +942,15 @@ CREATE INDEX parameter_version_unit_ordinal_idx ON parameter (recipe_version_id,
 CREATE INDEX parameter_unit_id_idx ON parameter (unit_id);
 CREATE INDEX parameter_plc_type_id_idx ON parameter (plc_type_id);
 CREATE INDEX parameter_key_idx ON parameter (parameter_key);
+-- Two parameters of one version never share a symbol when case does not count (ADR-0231).
+CREATE UNIQUE INDEX parameter_plc_symbol_ci_unique ON parameter (recipe_version_id, lower(plc_symbol)) WHERE plc_symbol IS NOT NULL;
 ```
 
 The domain checks the numeric range of `db` and `offset` (both at most 65535) and the width letter against the type size. It also checks the alignment and overlap rules of `S7Address` in `domain-model.md` 2.1. The regular expression checks the shape only. `parameter_s7_address_platform` enforces the platform rule (I5). The end rule and the data block rule of ADR-0116 are in `domain-model.md` 2.1.
 
 The column `plc_symbol` holds the name of the PLC variable of the parameter (ADR-0231). `NULL` means no symbol. The regular expression of `parameter_plc_symbol_format` is the grammar of `PlcSymbol` in `domain-model.md` 2.1. It also gives the length limit of section 1.3. Migration `0021_plc_comm_driver.sql` adds the column without a default and adds the check as `NOT VALID`. Migration `0022_plc_comm_driver_validate.sql` runs `VALIDATE CONSTRAINT` on it.
+
+The unique index `parameter_plc_symbol_ci_unique` is the last line of the rule that a symbol is unique in one version when case does not count. The domain check gives `E-RCP-059`. The index uses `lower()` with `LC_CTYPE` `C.UTF-8`, and the grammar of `PlcSymbol` is ASCII, so the case rule of the domain equals the case rule of the index. A `NULL` symbol is outside the index. Migration `0023_parameter_plc_symbol_unique.sql` creates the index.
 
 ### 3.13 `parameter_limit`
 
@@ -3008,6 +3012,7 @@ Notes:
   - `0020_machine_link.sql`: the tables `machine_link_state` of section 3.19 and `load_request` of section 3.20, their indexes, the trigger `load_request_set_updated_at`, and their grants of section 5.2 (ADR-0227). The file also holds the functions and the triggers of 4.15 and 4.16. The tables are new, so the file rewrites and locks no table that exists.
   - `0021_plc_comm_driver.sql`: one transaction. It adds the column `parameter.plc_symbol` of section 3.12 without a default and its column grant of section 5.2. It changes the three checks `plc_connection_shape`, `plc_connection_credentials`, and `plc_connection_mode_value` of section 3.18 and adds `plc_connection_rest_address`. It adds the five checks as `NOT VALID`, so the file scans no table (ADR-0230, ADR-0231).
   - `0022_plc_comm_driver_validate.sql`: `VALIDATE CONSTRAINT` on the five checks of `0021` (ADR-0230, ADR-0231).
+  - `0023_parameter_plc_symbol_unique.sql`: it starts with `-- no-transaction`. It holds the one statement `CREATE UNIQUE INDEX CONCURRENTLY` of the index `parameter_plc_symbol_ci_unique` of section 3.12 (ADR-0231). It is the first `-- no-transaction` file. The statement has no `IF NOT EXISTS`. An INVALID index of an earlier attempt therefore makes the next attempt stop on `42P07`. `sqlx` does not record the file as applied.
 - Migrations never create roles (section 5.1) and never seed a user. The first administrator is created by `recipe-server create-admin` (ADR-0020). It reads the password from stdin or from a secret file and hashes it with Argon2id. It inserts the row with `must_change_password = true`. It does nothing when an active administrator exists.
 - Runner: the one-shot Compose service `migrate` runs `recipe-server migrate` as `recipe_migrator` after `db` is healthy and before `app` starts. The `app` container never holds the migrator credential. Every migration runs in one transaction. `sqlx::migrate!` gives no hook inside that transaction, so a `SET LOCAL` is not possible. The runner therefore sets `lock_timeout` to `migrate.lock_timeout` at session level on its connection, before the first migration. On `55P03` (lock not available) the runner retries up to `migrate.retries` times with a pause of `migrate.retry_pause`, then exits non-zero (`reliability.md` 7.11). The upgrade stops and `app` keeps the old image.
 - A migration that needs `CREATE INDEX CONCURRENTLY` starts with the line `-- no-transaction` and contains only that statement. A concurrent index on an audit object is not a migration. Section 5.1 gives the runbook procedure and the migration that records the index.

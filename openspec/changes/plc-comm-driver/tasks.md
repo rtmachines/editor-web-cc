@@ -188,7 +188,7 @@ Marks: `[opus]` is new normative text (Opus). `[sonnet]` is a Sonnet task. `[mec
   - Do not edit the migrations `0001` to `0020`.
   - Red test: a test reads `pg_constraint.convalidated` of the five checks and requires `true`. It fails before the file.
   - Check: `cargo test -p recipe-db --all-features --locked convalidated` and `python3 -I -B deploy/ci/migration_rewrite.py migrations`.
-- [ ] 4.4 (recipe-db) [sonnet] Write `migrations/0023_parameter_plc_symbol_unique.sql` with `-- no-transaction` and the one index statement of D4, without `IF NOT EXISTS`. Add the index to `data-model.md` §3.12 and §8.
+- [x] 4.4 (recipe-db) [sonnet] Write `migrations/0023_parameter_plc_symbol_unique.sql` with `-- no-transaction` and the one index statement of D4, without `IF NOT EXISTS`. Add the index to `data-model.md` §3.12 and §8.
   - Add the index as a piece to `PIECES_AFTER_0001`. The count goes from 11 to 12. `restore-code.expected` holds no index, so it does not change.
   - Do not edit the migrations `0001` to `0020`.
   - Red test: an `INSERT` of `MAIN.SPEED` next to `MAIN.Speed` in one version fails with a unique violation. Two versions with the same symbol pass.

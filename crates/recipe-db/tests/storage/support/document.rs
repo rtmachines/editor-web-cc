@@ -90,9 +90,10 @@ pub fn document_sql(sections: &[&str], skip: &[(&str, usize)]) -> String {
 /// Migration 0001 shipped before the piece and never changes. A later migration adds the piece:
 /// 0009 adds the pieces of ADR-0109 as `NOT VALID` constraints, 0011 changes `dims_valid`
 /// (ADR-0145) and adds two unique indexes (ADR-0143), 0013 adds the column and the two
-/// `NOT VALID` constraints of ADR-0156, and 0017 adds the column and the two `NOT VALID`
-/// constraints of ADR-0202, and 0021 adds the column and the `NOT VALID` check of ADR-0231. The
-/// document shows the current schema, so the comparison with 0001 must undo each piece first. `current` and `shipped` are normalized
+/// `NOT VALID` constraints of ADR-0156, 0017 adds the column and the two `NOT VALID`
+/// constraints of ADR-0202, 0021 adds the column and the `NOT VALID` check of ADR-0231, and 0023
+/// adds the unique index of ADR-0231. The document shows the current schema, so the comparison
+/// with 0001 must undo each piece first. `current` and `shipped` are normalized
 /// text. `current` must occur exactly once in the document text.
 pub struct ShippedPiece {
     /// What the piece is, for the failure message.
@@ -104,7 +105,7 @@ pub struct ShippedPiece {
 }
 
 /// The pieces of section 3 that a migration after 0001 changed.
-pub const PIECES_AFTER_0001: [ShippedPiece; 11] = [
+pub const PIECES_AFTER_0001: [ShippedPiece; 12] = [
     ShippedPiece {
         name: "role list of app_user_role_value",
         current: "'operator', 'export_client')",
@@ -174,6 +175,11 @@ pub const PIECES_AFTER_0001: [ShippedPiece; 11] = [
             " CONSTRAINT parameter_plc_symbol_format CHECK ( ",
             "plc_symbol IS NULL OR plc_symbol ~ '^[!-~](?:[ -~]{0,253}[!-~])?$' ),"
         ),
+        shipped: "",
+    },
+    ShippedPiece {
+        name: "index parameter_plc_symbol_ci_unique (ADR-0231)",
+        current: " CREATE UNIQUE INDEX parameter_plc_symbol_ci_unique ON parameter (recipe_version_id, lower(plc_symbol)) WHERE plc_symbol IS NOT NULL;",
         shipped: "",
     },
 ];
