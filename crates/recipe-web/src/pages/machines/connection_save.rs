@@ -20,7 +20,7 @@ use recipe_app::auth::{Operation, authorize};
 use recipe_app::error::AppError;
 use recipe_app::plant::{SetPlcConnection, SetPlcConnectionInput};
 use recipe_app::ports::NonEmpty;
-use recipe_domain::plant::{MachineCode, PlantError, PlantErrors};
+use recipe_domain::plant::{CommMode, MachineCode, PlantError, PlantErrors};
 
 use super::connection::{InputTexts, refuse, saved_form, shows_input};
 use super::connection_request::ConnectionRequest;
@@ -80,18 +80,24 @@ fn plant_lines(errors: &PlantErrors, is_s7: bool) -> NonEmpty<FieldError> {
 
 /// Return the texts for the form of a refused save.
 ///
-/// An address that the grammar of `RestApi` refuses (`E-PLT-055`) can hold a secret, so the form
-/// shows no address then (owner decision 16, ADR-0230 (k)). Every other field keeps its sent text.
-fn sent_texts(fields: &ConnectionRequest, errors: &PlantErrors) -> InputTexts {
-    let texts = fields.input_texts();
-    let refused_address = errors
-        .iter()
-        .any(|error| matches!(error, PlantError::AddressNotHttpUrl { .. }));
-    if refused_address {
+/// An address of the mode `RestApi` can hold a secret, for example userinfo. The refused form
+/// therefore shows no address then, whatever the cause of the refusal (owner decision 16,
+/// ADR-0230 (k)). Every other field keeps its sent text.
+fn refused_texts(texts: InputTexts, address_refused: bool) -> InputTexts {
+    let is_rest_api = matches!(CommMode::parse(&texts.mode), Ok(CommMode::RestApi));
+    if address_refused || is_rest_api {
         texts.without_address()
     } else {
         texts
     }
+}
+
+/// Return the texts for the form of a save that the domain refused.
+fn sent_texts(fields: &ConnectionRequest, errors: &PlantErrors) -> InputTexts {
+    let refused_address = errors
+        .iter()
+        .any(|error| matches!(error, PlantError::AddressNotHttpUrl { .. }));
+    refused_texts(fields.input_texts(), refused_address)
 }
 
 /// `POST /machines/{code}/connection`: save the connection record of the live machine.
@@ -109,7 +115,7 @@ pub(super) async fn save(
         Ok(parsed) => parsed,
         Err(lines) => {
             let sent = (
-                fields.input_texts(),
+                refused_texts(fields.input_texts(), false),
                 expected_row_version,
                 fields.password.is_some(),
             );

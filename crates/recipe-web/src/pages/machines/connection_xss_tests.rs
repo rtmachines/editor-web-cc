@@ -43,6 +43,10 @@ const REST_FIELDS: [(&str, &str); 5] = [
     ("address", "https://adapter.example/api"),
     ("comm_mode", "RestApi"),
 ];
+/// The secret part of `USERINFO_URL`.
+const USERINFO_SECRET: &str = "secret";
+/// A `RestApi` address with userinfo. It must never come back in a refused form (ADR-0230 (k)).
+const USERINFO_URL: &str = "https://adapter:secret@10.0.0.8/api";
 /// A valid form of the S7 machine `M7`. A test replaces the host.
 const S7_FIELDS: [(&str, &str); 4] = [
     ("row_version", "0"),
@@ -85,6 +89,56 @@ fn assert_refused_form(reply: &Reply, field: &str, payload: &str, shown_again: b
         let value = format!("value=\"{}\"", askama_escape(payload));
         assert!(reply.body.contains(&value), "{what}: {}", reply.body);
     }
+}
+
+/// Assert that the refused form of the mode `RestApi` shows no address and no part of `payload`.
+fn assert_address_cleared(reply: &Reply, payload: &str, what: &str) {
+    assert!(!reply.body.contains(payload), "{what}: {}", reply.body);
+    let escaped = askama_escape(payload);
+    assert!(!reply.body.contains(&escaped), "{what}: {}", reply.body);
+    let (_before, rest) = reply.body.split_once("<input id=\"address\"").unwrap();
+    let input = rest.split('>').next().unwrap();
+    assert!(
+        !input.contains("value="),
+        "{what}: the address is empty: {input}"
+    );
+}
+
+/// Send the `RestApi` form with `address` and `port` as the Process Engineer and assert the
+/// refusal `E-WEB-008` without any secret of the address in the answer.
+async fn assert_userinfo_address_not_echoed(address: &str, port: &str, what: &str) {
+    let world = world();
+    seed(&world, IEC_NUMBER, PlcPlatform::CodesysIec);
+    let before = world.fixture.snapshot();
+    let body = body_of(&REST_FIELDS, "address", address);
+    let body = body.replace("port=443", &format!("port={port}"));
+    let reply = save(&world, "M102", &body).await;
+    assert_eq!(reply.status, StatusCode::UNPROCESSABLE_ENTITY, "{what}");
+    assert!(reply.body.contains("E-WEB-008"), "{what}: {}", reply.body);
+    assert!(
+        !reply.body.contains(USERINFO_SECRET),
+        "{what}: {}",
+        reply.body
+    );
+    assert_address_cleared(&reply, address, what);
+    assert_eq!(world.fixture.snapshot(), before, "{what}: nothing is saved");
+}
+
+#[tokio::test]
+async fn connection_rest_api_refused_port_does_not_echo_the_address_userinfo() {
+    assert_userinfo_address_not_echoed(USERINFO_URL, "abc", "port=abc").await;
+}
+
+#[tokio::test]
+async fn connection_rest_api_refused_long_address_does_not_echo_the_address_userinfo() {
+    let long = format!("{USERINFO_URL}/{}", "a".repeat(MAX_ADDRESS_CHARS));
+    assert_userinfo_address_not_echoed(&long, "443", "address over 200 characters").await;
+}
+
+#[tokio::test]
+async fn connection_rest_api_control_character_address_does_not_echo_the_address_userinfo() {
+    let control = format!("{USERINFO_URL}/\u{7}x");
+    assert_userinfo_address_not_echoed(&control, "443", "address with a control character").await;
 }
 
 #[tokio::test]
@@ -138,7 +192,8 @@ async fn connection_xss_rest_api_address_payloads_are_refused_and_never_shown_ag
         if is_refused(&payload, MAX_ADDRESS_CHARS) {
             // A control character or a long text fails before the grammar (`E-WEB-008`).
             text = text.checked_add(1).unwrap();
-            assert_refused_form(&reply, "address", &payload, !has_control(&payload));
+            assert_refused_form(&reply, "address", &payload, false);
+            assert_address_cleared(&reply, &payload, "POST connection RestApi address text");
         } else {
             grammar = grammar.checked_add(1).unwrap();
             let fits =
@@ -148,10 +203,7 @@ async fn connection_xss_rest_api_address_payloads_are_refused_and_never_shown_ag
             assert_eq!(reply.status, StatusCode::UNPROCESSABLE_ENTITY, "{what}");
             assert_refused(&reply, "E-PLT-055", &payload, what);
             assert_error_panel(&reply, what);
-            assert!(!reply.body.contains(&payload), "{what}: {}", reply.body);
-            let (_before, rest) = reply.body.split_once("<input id=\"address\"").unwrap();
-            let input = rest.split('>').next().unwrap();
-            assert!(!input.contains("value="), "the address is empty: {input}");
+            assert_address_cleared(&reply, &payload, what);
         }
         assert_eq!(world.fixture.snapshot(), before, "nothing is saved");
     }
