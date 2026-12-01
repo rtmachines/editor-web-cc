@@ -40,13 +40,21 @@ The image 0.9.0 SHALL run on the schema of this change only when the counts `dri
 - **AND** the image writes nothing
 
 ### Requirement: Migrations of the modes and the PLC symbols
-The migrations of this change SHALL change no existing row and SHALL rewrite no table. They SHALL add each changed or new check as `NOT VALID` and make it valid in a later file. The unique index of the symbol SHALL use `CREATE UNIQUE INDEX CONCURRENTLY` in its own file. Before each attempt, the migrator SHALL drop an INVALID index of that name, so a retry builds the index again (R31, A56).
+The migrations of this change SHALL change no existing row and SHALL rewrite no table. They SHALL add each changed or new check as `NOT VALID` and make it valid in a later file. The unique index of the symbol SHALL use `CREATE UNIQUE INDEX CONCURRENTLY` in its own file (R31, A56).
 
 #### Scenario: Upgrade of a volume of 0.9.0
 - **GIVEN** a volume of 0.9.0 with S7 records, IEC records, and approved versions
 - **WHEN** the operator runs the migrations of this change
 - **THEN** each S7 record shows the mode `S7Comm`, and each IEC record keeps its mode
 - **AND** each approved version exports with its stored `content_sha256`
+
+#### Scenario: Migration check of CI
+- **GIVEN** the migration files of this change
+- **WHEN** the CI job runs `deploy/ci/migration_rewrite.py`
+- **THEN** the check passes
+
+### Requirement: Repair step of the symbol index
+Before each attempt, the migrator SHALL run a repair step under the advisory lock of `sqlx`. The migrations of the attempt SHALL run under the same lock. The repair step SHALL drop the index `parameter_plc_symbol_ci_unique` when the index is INVALID. The repair step SHALL also drop that index when it is VALID and `_sqlx_migrations` has no row of its version with `success` true. The migration of the index then builds it again (R31, A56, ADR-0233).
 
 #### Scenario: Retry after a lock timeout of the index build
 - **GIVEN** an attempt of the migrator that failed in the build of the index, for example on `55P03`
@@ -55,7 +63,10 @@ The migrations of this change SHALL change no existing row and SHALL rewrite no 
 - **THEN** the migration passes and records the file of the index
 - **AND** `pg_index.indisvalid` of `parameter_plc_symbol_ci_unique` is true
 
-#### Scenario: Migration check of CI
-- **GIVEN** the migration files of this change
-- **WHEN** the CI job runs `deploy/ci/migration_rewrite.py`
-- **THEN** the check passes
+#### Scenario: Next run after a stop before the record of the index
+- **GIVEN** an attempt of the migrator that stopped after the build of the index and before the insert into `_sqlx_migrations`
+- **AND** the VALID index `parameter_plc_symbol_ci_unique` with no row of its version in `_sqlx_migrations`
+- **WHEN** the migrator runs again
+- **THEN** the repair step drops the index, and the migration builds it again
+- **AND** the migration records the file of the index
+- **AND** `pg_index.indisvalid` of `parameter_plc_symbol_ci_unique` is true
