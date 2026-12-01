@@ -38,11 +38,11 @@ use crate::error::{corrupt, map_error};
 const SELECT_FLAGS: &str = "\
 WITH old_side AS ( \
     SELECT id, parameter_key, unit_id, tag, name_en, description_en, plc_type_id, s7_address, \
-        value, ordinal \
+        plc_symbol, value, ordinal \
     FROM parameter WHERE recipe_version_id = $1::uuid \
 ), new_side AS ( \
     SELECT id, parameter_key, unit_id, tag, name_en, description_en, plc_type_id, s7_address, \
-        value, ordinal \
+        plc_symbol, value, ordinal \
     FROM parameter WHERE recipe_version_id = $2::uuid \
 ), pair AS ( \
     SELECT COALESCE(n.parameter_key, o.parameter_key) AS parameter_key, \
@@ -57,6 +57,7 @@ WITH old_side AS ( \
             + (o.unit_id IS DISTINCT FROM n.unit_id)::integer \
             + (o.plc_type_id IS DISTINCT FROM n.plc_type_id)::integer \
             + (o.s7_address IS DISTINCT FROM n.s7_address)::integer \
+            + (o.plc_symbol IS DISTINCT FROM n.plc_symbol)::integer \
             + (o.ordinal IS DISTINCT FROM n.ordinal)::integer \
             + (o.name_en IS DISTINCT FROM n.name_en)::integer \
             + (o.description_en IS DISTINCT FROM n.description_en)::integer AS definition_rows \

@@ -224,7 +224,7 @@ Marks: `[opus]` is new normative text (Opus). `[sonnet]` is a Sonnet task. `[mec
   - Add `plc_symbol` to `PAGE_COLUMNS` in `crates/recipe-db/tests/storage/contract/recipe_reads/parameter_reads.rs`. The count goes from 9 to 10.
   - Red test: the parameter query of a draft and of an approved version gives the stored symbol.
   - Check: `cargo test -p recipe-db --all-features --locked parameter_reads`.
-- [ ] 5.5 (recipe-db) [sonnet] Add one `IS DISTINCT FROM` term for `plc_symbol` to the definition sum of `diff_reads.rs`.
+- [x] 5.5 (recipe-db) [sonnet] Add one `IS DISTINCT FROM` term for `plc_symbol` to the definition sum of `diff_reads.rs`.
   - Red test: two versions that differ only in the symbol give one changed parameter.
   - Check: `cargo test -p recipe-db --all-features --locked diff_reads`.
 
