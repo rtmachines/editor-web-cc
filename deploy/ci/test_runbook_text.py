@@ -372,7 +372,7 @@ ADAPTER_WORD = re.compile(r"\badapter", re.IGNORECASE)
 STOP_TEXT = "stops every adapter"
 COUNT_MARKERS = ("utf8_machines", "seven load actions")
 COUNT_NOT_ZERO_TEXT = "a count is not 0"
-ROLL_FORWARD_COMMAND = "docker compose up -d app"
+ROLL_FORWARD_COMMAND = "docker compose up -d --no-deps app"
 RESTORE_LINK = "#roll-back-with-the-_premigrate-set"
 
 
@@ -569,7 +569,7 @@ class RollbackCountRunbookTests(unittest.TestCase):
 
     def test_negative_case_missing_roll_forward_step_fails(self):
         section = self.section(self.runbook_text(roll_forward_step=False))
-        with self.assertRaisesRegex(AssertionError, "docker compose up -d app"):
+        with self.assertRaisesRegex(AssertionError, "docker compose up -d --no-deps app"):
             self.require_decision_and_both_paths(section)
 
     def test_negative_case_missing_restore_link_fails(self):
