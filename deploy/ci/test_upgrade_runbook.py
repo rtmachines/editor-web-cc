@@ -66,10 +66,14 @@ def runbook_fence_lines(lines):
         yield line, previous, fence
 
 
-def runbook_heading_section(title, level):
-    """Return one unique section, including its lower-level headings."""
-    runbook = pathlib.Path(__file__).resolve().parents[2] / "docs" / "ops" / "runbook.md"
-    lines = runbook.read_text(encoding="utf-8").splitlines()
+def runbook_heading_section(title, level, path=None):
+    """Return one unique section, including its lower-level headings.
+
+    The default path is `docs/ops/runbook.md`.
+    """
+    if path is None:
+        path = pathlib.Path(__file__).resolve().parents[2] / "docs" / "ops" / "runbook.md"
+    lines = pathlib.Path(path).read_text(encoding="utf-8").splitlines()
     headings = []
     for index, (line, previous, fence) in enumerate(runbook_fence_lines(lines)):
         if previous is not None or fence is not None:
