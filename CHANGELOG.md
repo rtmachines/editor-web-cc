@@ -4,6 +4,8 @@ This file records the notable changes of the recipe editor. The format follows [
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-02
+
 ### Added
 
 - The platforms `S7_300`, `S7_1200`, and `S7_1500` accept the mode `OpcUa` next to `S7Comm` (`ADR-0230` (b)).
@@ -24,6 +26,14 @@ This file records the notable changes of the recipe editor. The format follows [
 - Migration `0022_plc_comm_driver_validate.sql` makes the five new and replaced checks valid.
 - Migration `0023_parameter_plc_symbol_unique.sql` builds the unique index `parameter_plc_symbol_ci_unique` with `CREATE UNIQUE INDEX CONCURRENTLY`. It is the first `-- no-transaction` file of `migrations/` (`ADR-0231` (e), (f)).
 - The migrator runs a preparation step before each attempt. The step drops an INVALID leftover index of `0023`, or a valid one that `_sqlx_migrations` does not record. It runs under the `sqlx` advisory lock (`ADR-0233`).
+- The connection form of an S7 machine gets the field for the communication mode. An S7 machine shows the fields of both modes, and the answer lists each field that the selected mode does not use (`ADR-0230` (b), (e)).
+- The parameter forms have a field for the PLC symbol. An empty field deletes the symbol of a draft parameter (`ADR-0231` (l)).
+- The version table, the version summary, the diff of two versions, and the approval preview show the PLC symbol. The diff and the preview show the old text and the new text (`ADR-0231` (o)).
+- The mode `RestApi` needs both the login and the password, or neither, like `Ads`. The editor accepts credentials with an `http://` address, and the adapter decides the transport (`ADR-0230` (f)).
+- The rows `ParameterAdded` and `ParameterRemoved` of the audit log hold `plc_symbol`, with `null` for a parameter without a symbol (`ADR-0231` (n)).
+- Assumption A56 says that a parameter may hold one PLC symbol. The adapter uses it with the modes that address a variable by name (`ADR-0231` (k)).
+- Invariant I29 says that two parameters of one version never have the same PLC symbol when case does not count. The unique index `parameter_plc_symbol_ci_unique` enforces it (`ADR-0231` (d), (e)).
+- When `_sqlx_migrations` records version 23 and the index `parameter_plc_symbol_ci_unique` is INVALID after a manual catalog change or an interrupted manual drop, `migrate` drops it. The operator then creates the index by hand (runbook "Upgrade" step 11) (`ADR-0233`).
 
 ### Changed
 
@@ -36,6 +46,48 @@ This file records the notable changes of the recipe editor. The format follows [
 - The runbook section "Roll back on the newer schema" gets a list for a rollback to 0.9.0. The rollback needs two counts of 0: `driver_records` and `symbol_parameters` (`ADR-0230` (m), `ADR-0231` (x)).
 - The runbook counts of a rollback to 0.9.0 sit under the heading "Counts of a rollback to 0.9.0". A count above 0 leaves two paths. The operator rolls forward or restores the `_premigrate` set.
 - The three counts of `ADR-0229` (g) apply only to a rollback to 0.8.0 (`ADR-0230` (m)).
+- On an S7 platform, an empty `comm_mode` means `S7Comm`, so a form of release 0.9.0 still works (`ADR-0230` (c)).
+- The mode `OpcUa` on an S7 platform no longer gives `E-PLT-025`. That code stays for `S7Comm` on an IEC platform (`ADR-0230` (e)).
+- Assumption A31 says that the PLC symbol is optional on every platform and is not an address. Assumption A53 says that the adapter writes each leaf below the symbol of a parameter on `CodesysIec` and `TwinCat3` (`ADR-0231` (k)).
+- **BREAKING** An upgrade to 0.10.0 starts only from 0.9.0. A site of 0.8.0 first upgrades to 0.9.0 with the runbook of the tag `v0.9.0` (`ADR-0234` (a)).
+- The migrations `0021` to `0023` follow the expand pattern as one release (`ADR-0234` (c)).
+- A rollback to 0.9.0 starts the previous `app` on the newer schema only when two counts are 0: `driver_records` and `symbol_parameters`. The runbook section "Roll back on the newer schema" gives the query. A count above 0 leaves two paths. The operator rolls forward or restores the `_premigrate` set (`ADR-0234` (f), `ADR-0229` (j)).
+- Before an adapter starts again on 0.9.0 after a rollback, the operator sets it back to the v1 connection route. Else the adapter stays stopped (`ADR-0234` (g)).
+- Manual superuser step: steps 13 to 17 of the section "Upgrade" run in every upgrade. The audit guard function does not change, so the expected hash equals the value of 0.9.0. The release adds no secret file, no Compose variable, no role, and no port (`reliability.md` 7.10, `ADR-0234` (d), (e)).
+- An adapter that reads connection records uses the route `GET /export/v2/machines/{code}/connection` before the first record in a new mode. An adapter that checks the export schema accepts the field `parameters[].plc_symbol` before the first symbol (`ADR-0232`, `ADR-0231`).
+
+### Known gaps
+
+- The soak test of `reliability.md` section 6 is not implemented. No soak script and no nightly CI job exist. The 2 h local soak run with an RSS chart did not run, so no `docs/ops/soak-<date>.md` exists.
+- When a struct holds a `BOOL` array with three dimensions, the type page shows a guess for the offsets of the later members (ADR-0147, ADR-0187).
+- A write or an approval refuses a parameter with an address on an S7 platform whose type holds a `BOOL` array with three dimensions. It gives `E-RCP-058` until a TIA Portal measurement decides the layout. A stored parameter of this kind stays and gives `loadable` false (ADR-0187).
+- The row A03 of the S7 layout reference table stays `Unverified`. It is a `BOOL` array with three dimensions. Rule S-AR4 of the Siemens documentation has two readings, and only a TIA Portal measurement can decide (ADR-0017, ADR-0147, ADR-0187, Q10).
+- The migration check passes some statements, for example `REINDEX`, `ALTER TABLE ... ATTACH PARTITION`, and `EXECUTE format(...)`. ADR-0136 lists these residual risks. The review of a migration checks them.
+- Some low-severity review items stay open by decision. The project owner did not rename `parse_text` of `TimeStateKey`. Several files of `recipe-app` keep their own copies of the helpers `NEVER` and `epoch_seconds`.
+- The English success toasts use the passive voice, for example "Parameter SPEED is saved." The project owner keeps this one style for all toasts.
+- No test with a real transfer client over HTTPS ran. The tests of the export routes use the HTTP test suite and the Compose stack of CI.
+- No test with a real adapter over HTTPS ran. The e2e client of the adapter routes uses plain HTTP.
+- No test covers the v2 connection route over HTTPS. The HTTP test suite and the e2e suite cover it over plain HTTP (ADR-0232).
+- A client that times out after the commit of a user creation or of a password reset gets no one-time password (ADR-0172 (a)). The Administrator runs `ResetPassword` for that user to get a new one (ADR-0172 (b)).
+- The file `plc_credential_key` has no rotation (section "Create the secret files" of `docs/ops/runbook.md`). A lost key makes every stored PLC password unreadable, also the passwords of `RestApi` and of S7 `OpcUa` records. A user enters each password again (ADR-0154, ADR-0230 (f)).
+- The tag of the backup manifest does not stop an online writer of the backup disk. The runbook section "Known gaps" lists this limit (ADR-0174 (b)).
+- ADR-0195 leaves some sites with their old codes for a stored part that breaks the earlier rule set. `CreateVersion` and `ApproveVersion` keep `E-RCP-020`. Some commands and queries give `E-PLT-013` for two kept type rows with one identifier.
+- The GitHub releases up to `v0.7.1` hold no SHA-256 and no image ID. The step "Load the images" in `docs/ops/runbook.md` therefore stops before `docker load` for their image files. This blocks a reload of the 0.7.1 images, for example on the path of an older installation through 0.7.1 or for a rollback image. A later change adds a source for these values.
+- The `plant-model` requirement "Copy of the data block number in the connection record" keeps the scenario "The previous release saves a new data block number". No release shipped that client. A later OpenSpec change fixes it (ADR-0197).
+- A machine with the string encoding `Utf8` gets no load. The load check refuses it with `E-LNK-015` until a later change adds a whole-version v2 path (ADR-0227, decision 12).
+- Any `ExportClient` account can claim the load request of any machine. The owner put the binding of accounts to machines out of scope. A reused machine code can bind a late report to the new machine, because the new machine has no row yet. The configuration of each adapter binds each code to its PLC. A residual risk stays for a wrong adapter configuration (ADR-0227 Risks).
+- A client that closes the connection before the commit can suppress one `forbidden` or one `csrf_rejected` event. No log shows it. A lost `forbidden` on a permission other than `UserManage` never reaches the alert `security_events` (ADR-0216 (a) to (e)).
+- A render fault or a cookie fault after the commit of `ChangeOwnPassword` drops the new session cookie. The user gets `500 E-WEB-010` and logs in again with the new password (ADR-0216 (f) to (h)).
+- A complete backup set with a manifest time ahead of the clock stays untrusted in `backup-health`. The set stays untrusted until the clock passes its manifest time minus `alerts.interval`. A fix of the clock does not clear it sooner (ADR-0216 (i) to (l)).
+- The check of `pitr-volume` does not name a torn last record that crosses into an existing next segment. It refuses the end of the recovery with the `ERROR` line "the recovery ended before the end of the WAL archive". The operator cannot tell this refusal from a gap or a damaged record. The next step is a run with `--target-time` (ADR-0221 (d)).
+- No soak run of `mimalloc` exists, so no run measured its memory on a host that runs 24/7. No run measured `vm.overcommit_memory` and the transparent huge pages of the plant host, so `memory.peak` there can differ from CI (ADR-0224).
+- No CI job proves the unwind of the shipped binary of `recipe-server` with `mimalloc`. The tests of the unwind run in musl test binaries (ADR-0224).
+- The parallel `GET` pages of a large grid have no bound. No run measures them (ADR-0225).
+- The section "Known gaps" of [docs/ops/runbook.md](docs/ops/runbook.md) has the full list of the operations gaps.
+- The editor has no Generic platform yet. A later change can add it with its own driver choice (ADR-0230 (b)).
+- The address grammar of the mode `RestApi` is narrower than RFC 3986. It refuses an IPv6 literal, an upper-case scheme, and sub-delimiters. A later ADR can widen it (ADR-0230 (ia), Risks).
+- The editor accepts `RestApi` credentials with an `http://` address. The adapter decides the transport, so a password can travel in clear text (ADR-0230 (f), Risks).
+- The uniqueness rule of the PLC symbol ignores case, while OPC UA node texts are case-sensitive. A symbol may be a prefix of another symbol, for example `MAIN.r` and `MAIN.r.speed`. The editor checks only equal symbols (ADR-0231 Risks).
 
 ## [0.9.0] - 2026-11-30
 
@@ -881,7 +933,8 @@ This file records the notable changes of the recipe editor. The format follows [
 - The type page does not show the S7 layout of a type.
 - The operations gaps are in the section "Known gaps" of [docs/ops/runbook.md](docs/ops/runbook.md). This file does not repeat them.
 
-[Unreleased]: https://github.com/rtmachines/editor-web-cc/compare/v0.9.0...HEAD
+[Unreleased]: https://github.com/rtmachines/editor-web-cc/compare/v0.10.0...HEAD
+[0.10.0]: https://github.com/rtmachines/editor-web-cc/releases/tag/v0.10.0
 [0.9.0]: https://github.com/rtmachines/editor-web-cc/releases/tag/v0.9.0
 [0.8.0]: https://github.com/rtmachines/editor-web-cc/releases/tag/v0.8.0
 [0.7.1]: https://github.com/rtmachines/editor-web-cc/releases/tag/v0.7.1
