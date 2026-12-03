@@ -234,7 +234,7 @@ A task that edits a doc also runs the `ste-lint.py` command of `CLAUDE.md` with 
   - Positive case: a synthetic paragraph with a referral to the runbook of tag `v0.8.0` and no key check passes.
   - Doc edit, `docs/ops/runbook.md`: write the texts of design D8.1. They are the lead of "Upgrade", the line before the fence, and the S7 lead.
   - Check: `test_start_release_text.py`, `test_upgrade_path_text.py`, and `test_runbook_text.py` pass.
-- [ ] 4.2 (docs/ops, deploy/ci) Recovery of the PLC credential key from the running `app` (CC-02, CO-09). ADR-0238 (o).
+- [x] 4.2 (docs/ops, deploy/ci) Recovery of the PLC credential key from the running `app` (CC-02, CO-09). ADR-0238 (o).
   - Red test: the new file `deploy/ci/test_plc_key_recovery_text.py` with the checks of design D8.2. Load the helpers of `test_runbook_text.py` with `importlib`.
   - Negative cases, one for each item: no `--cap-add SYS_PTRACE`, no `--user 0`, a wrong path in `/proc/1/root`, and no `umask 077`.
   - Also one case each for no size check, no form check, and no `chown 65532`.
@@ -243,7 +243,7 @@ A task that edits a doc also runs the `ste-lint.py` command of `CLAUDE.md` with 
   - Doc edit, `docs/ops/runbook.md`: write the texts of design D8.2.
   - They are the paragraph after the fence of the key check, the new subsection, and two texts of "Create a new PLC credential key".
   - Check: `test_plc_key_recovery_text.py`, `test_runbook_text.py`, and `test_start_release_text.py` pass. The anchor of the new subsection matches both links.
-- [ ] 4.3 (deploy/ci) Pin the start release texts that no check pins now (CO-06 item 1, CC-07 item 4, CC-08, CC-09). Test only, the runbook already holds the right texts.
+- [x] 4.3 (deploy/ci) Pin the start release texts that no check pins now (CO-06 item 1, CC-07 item 4, CC-08, CC-09). Test only, the runbook already holds the right texts.
   - Red test, in `deploy/ci/test_start_release_text.py`, one negative case for each text:
     1. The roll forward paragraph says "`.env` holds the previous tag". The check requires "`.env` holds the new tag".
     2. The probe sentence says that `recipe-pgtools:0.10.0` prints `no-check`. The check requires the code span `check` after "prints".
@@ -296,7 +296,7 @@ A task that edits a doc also runs the `ste-lint.py` command of `CLAUDE.md` with 
 - [x] 4.9 (deploy/ci) Pin the instruction of the release examples (CC-13). Test only.
   - Red test, in `deploy/ci/test_release_examples_text.py`: both lines of `RECIPE_VERSION` hold "Never write the Git tag `v0.10.1`.".
   - Negative case: "Always write the Git tag `v0.10.1`." The cases of a removed example and of a changed prefix stay.
-- [ ] 4.10 (deploy/ci) [mechanical] Name the helper users of `deploy/ci/test_upgrade_path_text.py` (CO-11 item 4).
+- [x] 4.10 (deploy/ci) [mechanical] Name the helper users of `deploy/ci/test_upgrade_path_text.py` (CO-11 item 4).
   - Red test: none. The task changes a docstring only.
   - Replace one docstring line with a line that names `test_start_release_text.py`, `test_rollback_0_10_1_text.py`, and `test_rollback_path_text.py`.
   - Check: `wc -l deploy/ci/test_upgrade_path_text.py` gives at most 800. Each `deploy/ci/test_*.py` file ends with `OK`.

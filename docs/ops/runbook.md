@@ -49,6 +49,7 @@ The rules behind the steps are in [reliability.md](../architecture/reliability.m
   - [Concurrent index on an audit object](#concurrent-index-on-an-audit-object)
 - [Major upgrade](#major-upgrade)
 - [Key rotation](#key-rotation)
+  - [Recover the PLC credential key from the running app](#recover-the-plc-credential-key-from-the-running-app)
   - [Create a new PLC credential key](#create-a-new-plc-credential-key)
 - [Certificate rotation](#certificate-rotation)
 - [Change a database password](#change-a-database-password)
@@ -1479,8 +1480,12 @@ Before step 1, run the check of the PLC credential key:
 test -s "$RECIPE_SECRETS_DIR/plc_credential_key"
 ```
 
-Stop the upgrade when the check fails. The check runs before any change of `.env` or of the database. For a copy of the key file, see [Copy the backups off site](#copy-the-backups-off-site).
-When no copy holds the key, see [Create a new PLC credential key](#create-a-new-plc-credential-key).
+Stop the upgrade when the check fails. The check runs before any change of `.env` or of the database.
+Do not stop, restart, or recreate `app` then.
+First, do [Recover the PLC credential key from the running app](#recover-the-plc-credential-key-from-the-running-app) (ADR-0238 (o)).
+For a copy of the key file, see [Copy the backups off site](#copy-the-backups-off-site).
+When the recovery fails and no copy holds the key, see [Create a new PLC credential key](#create-a-new-plc-credential-key).
+
 Before step 1, do the check of the text block "Manifest key file before step 1" and run the "Probe of the previous image".
 Both are after step 24. An upgrade from 0.10.0 creates no secret file (ADR-0238 (e)).
 
@@ -2560,9 +2565,50 @@ chmod 0400 "$RECIPE_SECRETS_DIR/backup_manifest_key"
 The Compose file mounts the file as `/run/secrets/backup_manifest_key` in the services `backup`, `backup-premigrate`, and `restore-volume`.
 No other service mounts it. Compose reads the host file when it starts the container (ADR-0174 (m)).
 
+### Recover the PLC credential key from the running app
+
+Use this section when the check of the PLC credential key fails (ADR-0238 (o)).
+The running `app` can still read the original key file after a removal or a replacement of the host file.
+A stop, a restart, or a recreate of `app` loses that file. Do not stop, restart, or recreate `app` before step 5.
+
+Run the steps in the directory `deploy/` that started the running `app`.
+
+1. Read the image of `app`. The output is `recipe-server:<running tag>`.
+   When no container of `app` runs, the key is lost. Continue with the copies of the secret files.
+
+   ```bash
+   docker inspect --format '{{.Config.Image}}' "$(docker compose ps -q app)"
+   ```
+
+2. Copy the key into a new file. The command does not show the key:
+
+   ```bash
+   ( umask 077 && docker run --rm --pid=container:"$(docker compose ps -q app)" --cap-add SYS_PTRACE --user 0 --entrypoint cat recipe-pgtools:<running tag> /proc/1/root/run/secrets/plc_credential_key > "$RECIPE_SECRETS_DIR/plc_credential_key.recovered" )
+   ```
+
+3. Check the size and the form, as the block "Key file of step 6" does. The size is `64` or `65`. The count of lines with 64 lower-case hex characters is `1`.
+   When a check fails, delete the file `plc_credential_key.recovered`. The key is lost. Continue with the copies of the secret files.
+4. Set the owner and the mode of the new file:
+
+   ```bash
+   chown 65532 "$RECIPE_SECRETS_DIR/plc_credential_key.recovered"
+   chmod 0400 "$RECIPE_SECRETS_DIR/plc_credential_key.recovered"
+   ```
+
+5. Move the new file over the old name. The old name holds no file or an empty file, because the check failed:
+
+   ```bash
+   mv -f "$RECIPE_SECRETS_DIR/plc_credential_key.recovered" "$RECIPE_SECRETS_DIR/plc_credential_key"
+   ```
+
+6. Start the upgrade again at the check before step 1 of [Upgrade](#upgrade). The recovered key is the old key, so no person enters a PLC password again.
+
+A truncated host file is lost. The copy works only while the old container of `app` runs (ADR-0238 (o)).
+
 ### Create a new PLC credential key
 
 A new key cannot open a stored PLC password of the old key. A person must enter each live machine's stored password again.
+Before step 1, while `app` still runs, do [Recover the PLC credential key from the running app](#recover-the-plc-credential-key-from-the-running-app). Continue only when it gives no valid key (ADR-0238 (o)).
 
 1. Search every copy of the secret files for the file `plc_credential_key`.
    For a copy of the key file, see [Copy the backups off site](#copy-the-backups-off-site).
@@ -2600,6 +2646,7 @@ The list holds only live machines with stored passwords, and no route opens any 
 6. Start the upgrade again at the check before step 1 of [Upgrade](#upgrade).
    The new `app` reads the new key at its start (ADR-0236 (d)).
    After the last step of the upgrade, return to step 7 of this section.
+   On an installation before 0.10.0, that last step is step 24 of the upgrade to 0.10.1.
 7. Tell the persons with the permission `MachineManage` that the stop in step 2 ends now.
    After the upgrade, a person with `MachineManage` enters the PLC password again in the connection form of each listed machine.
 
