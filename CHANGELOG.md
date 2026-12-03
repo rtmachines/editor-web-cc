@@ -14,6 +14,7 @@ This file records the notable changes of the recipe editor. The format follows [
 ### Changed
 
 - The release steps of `CONTRIBUTING.md` dispatch the upgrade check of `ci.yml` on the release branch before the merge, with `upgrade_from` set to the previous tag (`ADR-0234` (i)).
+- The midway-failure test of the machine link lease store asserts the injected fault `P0099` first, and then checks that no state changed.
 
 ## [0.10.0] - 2026-12-02
 
