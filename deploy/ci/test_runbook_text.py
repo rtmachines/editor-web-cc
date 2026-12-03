@@ -795,5 +795,81 @@ class UpgradeKeyCheckRunbookTests(unittest.TestCase):
         self.require_key_check()
 
 
+class UpgradeStepSixKeyFileRunbookTests(unittest.TestCase):
+    heading = "Key file of step 6"
+    key_file = '"$RECIPE_SECRETS_DIR/plc_credential_key"'
+    chown = f"chown 65532 {key_file}"
+    chmod = f"chmod 0400 {key_file}"
+    size_check = f"stat -c '%s' {key_file}"
+    form_check = f"grep -c -E '^[0-9a-f]{{64}}$' {key_file}"
+
+    def section(self, text=None):
+        if text is None:
+            section = runbook_heading_section("Upgrade", 3)
+        else:
+            with mock.patch.object(pathlib.Path, "read_text", return_value=text):
+                section = runbook_heading_section("Upgrade", 3)
+
+        in_block = False
+        block = []
+        for line, previous, fence in runbook_fence_lines(section.splitlines()):
+            if previous is None and fence is None:
+                if not in_block and re.fullmatch(rf"{self.heading}(?: \(ADR-.*\))?:\s*", line):
+                    in_block = True
+                    continue
+                if in_block and re.match(r"^#{1,6} |^[A-Z].* \(ADR-.*\):\s*$", line):
+                    break
+            if in_block:
+                block.append(line)
+        self.assertTrue(in_block, f"The Upgrade section lacks {self.heading!r}.")
+        return "\n".join(block)
+
+    def require_existing_key_file_checks(self, text=None):
+        block = self.section(text)
+        self.assertNotRegex(block, r"\bopenssl\s+rand\b", "Remove openssl rand from the step 6 block.")
+        self.assertNotIn("SettingChanged", block, "Remove SettingChanged from the step 6 block.")
+        commands = runbook_inline_code_spans(block)
+        commands.extend(line.strip() for bash in runbook_bash_blocks(block) for line in bash.splitlines())
+        self.assertIn(self.chown, commands, "Set the key file owner with chown.")
+        self.assertIn(self.chmod, commands, "Set the key file mode with chmod.")
+        self.assertIn(self.size_check, commands, "Check the key file size.")
+        self.assertIn(self.form_check, commands, "Check the key file form.")
+
+    def runbook_text(self):
+        commands = f"{self.chown}\n{self.chmod}\n{self.size_check}\n{self.form_check}"
+        return (f"### Upgrade\n\n{self.heading} (ADR-0236):\n\n```bash\n{commands}\n```\n\n"
+                f"Installation of step 2 (ADR-0105):\n\n```bash\n{commands}\n```\n")
+
+    def require_rejection_without_command(self, command, message):
+        text = self.runbook_text().replace(command + "\n", "", 1)
+        with self.assertRaisesRegex(AssertionError, message):
+            self.require_existing_key_file_checks(text)
+
+    def test_negative_case_openssl_rand_in_step_six_fails(self):
+        text = self.runbook_text().replace("```bash\n", "```bash\nopenssl rand -hex 32\n", 1)
+        with self.assertRaisesRegex(AssertionError, "Remove openssl rand"):
+            self.require_existing_key_file_checks(text)
+
+    def test_negative_case_setting_changed_in_step_six_fails(self):
+        text = self.runbook_text().replace("```bash", "The audit entry is `SettingChanged`.\n\n```bash", 1)
+        with self.assertRaisesRegex(AssertionError, "Remove SettingChanged"):
+            self.require_existing_key_file_checks(text)
+
+    def test_negative_case_missing_chown_in_step_six_fails(self):
+        self.require_rejection_without_command(self.chown, "Set the key file owner with chown")
+
+    def test_negative_case_missing_chmod_in_step_six_fails(self):
+        self.require_rejection_without_command(self.chmod, "Set the key file mode with chmod")
+
+    def test_negative_case_missing_size_check_in_step_six_fails(self):
+        self.require_rejection_without_command(self.size_check, "Check the key file size")
+
+    def test_negative_case_missing_form_check_in_step_six_fails(self):
+        self.require_rejection_without_command(self.form_check, "Check the key file form")
+
+    def test_runbook_checks_the_existing_key_file_in_step_six(self):
+        self.require_existing_key_file_checks()
+
+
 if __name__ == "__main__":
     unittest.main()
