@@ -4,17 +4,24 @@ This file records the notable changes of the recipe editor. The format follows [
 
 ## [Unreleased]
 
+### Changed
+
+- A connection form that a person opened before the upgrade has no field `machine_id`. A save of that form gets `422 E-WEB-008` on the field `machine_id`. The person opens the form again (`ADR-0235` (c)).
+- The save of a connection record compares the `row_version` that it locks with the value of its first read. A difference gives `409 E-WEB-013` (`ADR-0235` (h)).
+- The hint of the field `password` says that the stored password stays only on the same mode, host, port, and address (`ADR-0235`).
+- `Cargo.lock` holds `pin-project-lite` 0.2.19 in place of the yanked version 0.2.17, so `cargo deny` passes again.
+- The release steps of `CONTRIBUTING.md` dispatch the upgrade check of `ci.yml` on the release branch before the merge, with `upgrade_from` set to the previous tag (`ADR-0234` (i)).
+- The midway-failure test of the machine link lease store asserts the injected fault `P0099` first, and then checks that no state changed.
+
 ### Fixed
 
-- The connection form sends the hidden field `machine_id`. When a new machine reuses the code of an archived machine, a save of the old form gets `409 E-PLT-057` and changes nothing (`ADR-0235`).
-- A save of a new connection target with an empty password field gets `422 E-PLT-058` on the field `password`. This applies only when both conditions hold. The record holds a stored password. The domain decides that the mode and the login use a password. The person enters the password again (`ADR-0235`).
 - At a site with an adapter, the sections "Restore into production" and "Recover from the WAL archive" send the operator first to `docs/ops/adapter-account.md`. The operator follows the section "Restore the database" there (`ADR-0227`).
 - The upgrade stops before step 1 when the file `plc_credential_key` is missing or empty. Step 6 creates no key. The new runbook section "Create a new PLC credential key" covers a lost key (`ADR-0236`, `ADR-0237`). The list in that section holds only live machines (`ADR-0237`).
 
-### Changed
+### Security
 
-- The release steps of `CONTRIBUTING.md` dispatch the upgrade check of `ci.yml` on the release branch before the merge, with `upgrade_from` set to the previous tag (`ADR-0234` (i)).
-- The midway-failure test of the machine link lease store asserts the injected fault `P0099` first, and then checks that no state changed.
+- A save of a stale connection form can no longer change the connection settings of another machine with the same code. The connection form sends the hidden field `machine_id`. When a new machine reuses the code of an archived machine, a save of the old form gets `409 E-PLT-057` and changes nothing (`ADR-0235`).
+- A stored PLC password stays with the connection target that a person entered it for. A save of a new connection target with an empty password field gets `422 E-PLT-058` on the field `password`. This applies only when both conditions hold. The record holds a stored password. The domain decides that the mode and the login use a password. The person enters the password again (`ADR-0235`).
 
 ## [0.10.0] - 2026-12-02
 
