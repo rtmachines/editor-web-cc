@@ -2006,22 +2006,22 @@ env -u COMPOSE_FILE RECIPE_VERSION=<new tag> docker compose -f compose.yaml run 
 docker compose rm -s -f app
 ```
 
-   Command 1 checks the tag of the set with the new image. This step applies to both states of `.env`.
-   In a plain rollback, `.env` holds the new tag. After a failed upgrade, `.env` holds the previous tag and `COMPOSE_FILE`.
-   The option `-f` and `env -u COMPOSE_FILE` ignore each `COMPOSE_FILE`. The variable `RECIPE_VERSION` selects the new image in both states.
-   Without these parts, the second state runs the check with the previous image. That image stops with `usage: restore-volume <stamp>`. This stop looks like a failed check.
-   The order of the parts matters. The new image with the file `compose.previous.yaml` has no key, so its check stops. The previous image has no mode `--check-only`.
+   Command 1 checks the tag of the set with the new image. This step applies to each state of `.env`.
+   In a plain rollback, `.env` holds the new tag. After a failed upgrade, `.env` holds the previous tag, and `COMPOSE_FILE` only after `no-check`.
+   The option `-f` and `env -u COMPOSE_FILE` ignore each `COMPOSE_FILE`. The variable `RECIPE_VERSION` selects the new image in each state.
+   Without these parts, the check runs with the previous image after a failed upgrade. An image without the tag check stops with `usage: restore-volume <stamp>`. This stop looks like a failed check.
+   The order of the parts matters. The new image with the file `compose.previous.yaml` has no key, so its check stops. An image without the tag check has no mode `--check-only`.
    Delete the container of `backup` before command 1. A weekly `restore-test` of a running `backup` can hold the lock of `restore-volume`.
    Command 1 or the fill of step 3 then stops with a fault that the set does not cause.
    `backup` has `restart: always`, so a reboot or a restart of the container engine starts a stopped container again.
    Delete `app` only after command 1 passes. A failed check then leaves the running `app` unchanged.
    The reason of the delete is the later start of `app`. `app` has `restart: always`, so a stopped container starts again after a reboot or a restart of the container engine.
    Its writes then make the lost period of the rollback longer, and no message shows them. After a failed upgrade, the previous `app` also starts on the schema of the failed `migrate`.
-   The delete applies to both states of `.env`. In a plain rollback, the later start of `app` creates the container again.
+   The delete applies to each state of `.env`. In a plain rollback, the later start of `app` creates the container again.
    A failed command 1 stops the rollback. In a plain rollback, `.env` still holds the new tag.
    Then run [Leave the file compose.previous.yaml](#leave-the-file-composepreviousyaml) with `<write tag>` as the new release tag.
    After that, start `app` and `backup`. Create `backup` again as step 4 of "Restore into production" says.
-   After a failed upgrade, a failed command 1 keeps the previous tag and `COMPOSE_FILE` in `.env`. No step then starts a container of the new image.
+   After a failed upgrade, a failed command 1 keeps the previous tag in `.env`, and `COMPOSE_FILE` only after `no-check`. No step then starts a container of the new image.
    Start only `backup` again with the first block of the section linked above. `app` keeps running.
 
 2. Set `RECIPE_VERSION` in `.env` to the previous tag. Do this only after command 1 of step 1 passes.
@@ -2033,7 +2033,7 @@ docker compose rm -s -f app
    If step 4 fails, end the attempt as step 4 says. `.env` then holds `<tag>` again, because the old volume holds the newer schema (ADR-0105 (c)).
    For a plain rollback, run [Leave the file compose.previous.yaml](#leave-the-file-composepreviousyaml) with `<write tag>` as `<tag>`, the new release tag.
    Run it before you start `app` and `backup`.
-   For a failed upgrade, `.env` keeps the previous tag and `COMPOSE_FILE`. Start only `backup`. See [Failed rollback restore after a failed upgrade](#failed-rollback-restore-after-a-failed-upgrade).
+   For a failed upgrade, `.env` keeps the previous tag, and `COMPOSE_FILE` only after `no-check`. Start only `backup`. See [Failed rollback restore after a failed upgrade](#failed-rollback-restore-after-a-failed-upgrade).
 4. Run the switch. Run step 5 of "Restore into production". If its sub-step 7 fails, run the [Switch back](#switch-back) at once.
 5. Set the role passwords. Run step 6 of "Restore into production".
 6. Start the new WAL line. Run step 7 of "Restore into production". `walarchive` starts with the previous tag, before `app` (ADR-0103 (q), (s)).
@@ -2133,7 +2133,8 @@ Give `.env` back to the operator, for example with `sudo chown`. Then run the fu
 #### Failed rollback restore after a failed upgrade
 
 Use this section after a failed upgrade, when the `_premigrate` restore of [Roll back with the _premigrate set](#roll-back-with-the-_premigrate-set) fails.
-`.env` then holds the previous tag and `COMPOSE_FILE`. No step starts a container of the new image.
+`.env` then holds the previous tag, and `COMPOSE_FILE` only when the probe of the previous image printed `no-check`.
+No step starts a container of the new image.
 Only `backup` starts again. `app` stays stopped until the owner decides the next action.
 
 After a failed check, `app` keeps running, and the first block applies.

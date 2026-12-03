@@ -281,7 +281,7 @@ A task that edits a doc also runs the `ste-lint.py` command of `CLAUDE.md` with 
   - Negative cases: the old step 4 text, and the old text "before step 5".
   - Doc edit, `docs/ops/runbook.md`: step 4 and step 10, part 2, of "Upgrade" (design D8.4).
   - Check: `test_upgrade_runbook.py` and `test_release_examples_text.py` pass.
-- [ ] 4.7 (docs/ops, deploy/ci) The state of `.env` after a failed upgrade (CC-06).
+- [x] 4.7 (docs/ops, deploy/ci) The state of `.env` after a failed upgrade (CC-06).
   - Red test: the new file `deploy/ci/test_failed_upgrade_state_text.py`. No sentence of the runbook says that `.env` holds the previous tag and `COMPOSE_FILE` without the condition `no-check`.
   - The sentence on the mode `--check-only` names an image without the tag check.
   - Negative cases: the old text of each of the four places of design D8.4.
