@@ -63,6 +63,7 @@ fn target_of(error: &PlantError, is_s7: bool) -> Option<String> {
         | PlantError::ConnectionFieldNotInMode { field, .. } => *field,
         PlantError::CommModeNotOnPlatform { .. } => "comm_mode",
         PlantError::AddressNotAmsNetId { .. } | PlantError::AddressNotHttpUrl { .. } => "address",
+        PlantError::PasswordForNewTarget { .. } => "password",
         _other => return None,
     };
     shows_input(is_s7, field).then(|| field.to_owned())

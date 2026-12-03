@@ -262,6 +262,48 @@ async fn a_rack_in_the_mode_opcua_on_an_s7_machine_gives_e_plt_028_under_the_rac
     assert_line_under(oob_form(&reply.body), "rack", "E-PLT-028");
 }
 
+#[tokio::test]
+async fn a_new_host_with_an_empty_password_gives_e_plt_058_under_the_password_and_no_password_text()
+{
+    let world = world();
+    seed(&world, 102, PlcPlatform::CodesysIec);
+    let stored = format!(
+        "row_version=0&host=10.0.0.7&port=4840&address=opc.tcp%3A%2F%2F10.0.0.7%3A4840&comm_mode=OpcUa&login=adapter&password={SECRET}"
+    );
+    let saved = post(&world, "M102", &stored).await;
+    assert!(saved.status.is_success(), "{}", saved.body);
+    let before = world.fixture.snapshot();
+    let moved = "row_version=1&host=10.0.0.8&port=4840&address=opc.tcp%3A%2F%2F10.0.0.8%3A4840&comm_mode=OpcUa&login=adapter&password=";
+    for htmx in [true, false] {
+        let path = "/machines/M102/connection";
+        let sent = format!("{moved}&machine_id={}", id_text_of("M102"));
+        let reply = world.post(&world.engineer, path, &sent, htmx).await;
+        assert_eq!(
+            reply.status,
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "{}",
+            reply.body
+        );
+        assert!(reply.body.contains("E-PLT-058"), "{}", reply.body);
+        assert!(reply.body.contains("href=\"#password\""), "{}", reply.body);
+        let form = if htmx {
+            oob_form(&reply.body)
+        } else {
+            reply.body.as_str()
+        };
+        assert_line_under(form, "password", "E-PLT-058");
+        assert!(!reply.body.contains(SECRET), "{}", reply.body);
+        let (_before, input) = form.split_once("<input id=\"password\"").unwrap();
+        let input = input.split('>').next().unwrap();
+        assert!(!input.contains(" value="), "{input}");
+    }
+    assert_eq!(
+        world.fixture.snapshot(),
+        before,
+        "a refused form writes nothing"
+    );
+}
+
 // --- A bad address of the mode RestApi: E-PLT-055 and an empty address field ----------------------
 
 /// The refused body of a `RestApi` save on `M8`: the address is the only variable part.
