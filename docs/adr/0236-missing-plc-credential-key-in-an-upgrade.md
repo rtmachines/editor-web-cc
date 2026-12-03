@@ -1,6 +1,6 @@
 # ADR-0236: Missing PLC credential key in an upgrade
 
-Status: Accepted. Amends ADR-0154 (ha) (the upgrade stops on a missing key file, and only a separate path creates a new key on purpose). Amended by ADR-0237 (item (c) 2: the list holds only live machines).
+Status: Accepted. Amends ADR-0154 (ha) (the upgrade stops on a missing key file, and only a separate path creates a new key on purpose). Amended by ADR-0237 (item (c) 2: the list holds only live machines). Amended by ADR-0238 (item (o): after a failed check of item (a), the operator first recovers the key from the running `app`. Item (c) creates a key only when that recovery fails).
 Date: 2026-12-03
 Deciders: project owner
 

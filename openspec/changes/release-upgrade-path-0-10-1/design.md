@@ -4,14 +4,15 @@
 
 See `proposal.md`, section "Why". ADR-0238 records the decision. These documents hold the rules:
 
-- ADR-0238 (a), (b): the start release 0.10.0, the key check of an installation of 0.9.0, and step 2 of the runbook section "Upgrade".
+- ADR-0238 (a), (b): the start release 0.10.0, the key check of an older tag, and step 2 of the runbook section "Upgrade".
+- ADR-0238 (o): the recovery of the PLC credential key from the running `app`.
 - ADR-0238 (f), (g): the rollback to 0.10.0 without a count, an adapter step, or a restore.
 - ADR-0238 (h): the reference texts of the older rollbacks.
 - ADR-0238 (i): the order of the archive, the commits, and the release check.
 - ADR-0238 (j): the examples of a release tag and their item in `CONTRIBUTING.md`.
 - ADR-0238 (m): `reliability.md` §7.10 checks the existing key file of `backup_manifest_key` before step 1.
 - ADR-0234 (a) to (h): the upgrade from 0.9.0 with the runbook of tag `v0.10.0`. ADR-0234 (g) keeps the adapter step of a rollback to 0.9.0.
-- ADR-0236 (a), (b): the key check before step 1 and the block "Key file of step 6". They do not change.
+- ADR-0236 (a), (b): the key check before step 1 and the block "Key file of step 6". ADR-0238 (o) amends only the path after a failed check.
 
 Current state at commit `1947b61a`:
 
@@ -31,7 +32,9 @@ Current state at commit `1947b61a`:
 
 - The delta spec states ADR-0238 (a), (b), (f), and (g), and limits the three counts to a rollback to 0.8.0.
 - A text test fails when the runbook names a start release other than 0.10.0, or when one value of the start release is wrong.
-- A text test fails when the key check of an installation of 0.9.0 is missing.
+- A text test fails when the key check of an installation of 0.8.0 or 0.9.0 is missing.
+- A text test fails when a referral to tag `v0.9.0` or `v0.10.0` has no key check.
+- A text test fails when the recovery of the key from the running `app` is missing or incomplete.
 - A text test fails when the rollback text to 0.10.0 is missing, holds a count, holds an adapter step, or holds a fence.
 - A text test fails when the path selector or the start steps keep the old count rule or the old `.env` rule.
 - A text test fails when an example of a release tag is missing or names a release other than 0.10.1.
@@ -40,7 +43,8 @@ Current state at commit `1947b61a`:
 **Non-Goals:**
 
 - No Rust test. No requirement needs a database or a binary. No test runs 0.10.0 against a form of 0.10.1.
-- No change of `CHANGELOG.md` or `README.md` in this change. Other edits of the release write them.
+- No change of `README.md` in this change. Other edits of the release write it and the release lines of `CHANGELOG.md`.
+- Task 4.11 is the one exception: it rewrites the two Security lines of `CHANGELOG.md` (owner decision of 2026-12-03, design D8).
 - No change of the steps of `reliability.md` §7.10 except the key file sentence before step 1.
 
 ## Decisions
@@ -51,7 +55,10 @@ Current state at commit `1947b61a`:
   - A MODIFIED block must copy every scenario. The scenario "Upgrade from 0.7.1" does not apply to the upgrade to 0.10.1, so `openspec validate` refuses a MODIFIED block.
   - Alternative: MODIFIED with a scenario for 0.7.1. That scenario names a release two steps back and adds no rule.
 - The delta adds "Rollback from 0.10.1 to 0.10.0" and "Rollback path of a release without a migration". They hold ADR-0238 (f) and (g).
-- The delta adds "Key check before the upgrade from 0.9.0 to 0.10.0". It holds the key check of ADR-0238 (a).
+- The delta adds "Key check before the runbook of an older tag". It holds the key check of ADR-0238 (a).
+- The delta adds "Recovery of the PLC credential key from the running app" (ADR-0238 (o)).
+- The delta adds "Failed migrate of a release without a migration" (ADR-0238 (f)).
+- The delta modifies "New PLC credential key after a lost key". The new-key section applies only after a failed recovery (ADR-0238 (o)).
 - Each requirement text has at most 500 characters. The main spec has no longer text, and `openspec validate --strict` warns above 500.
 - The delta renames "Key file check of the upgrade from 0.9.0" to "Key file check of the upgrade" and modifies it. Its scenarios name the start release. The next release then needs no new name.
 - The delta modifies "Rollback on the newer schema after the upgrade". The prefix "On a rollback to 0.8.0" limits the three counts to that rollback.
@@ -82,8 +89,8 @@ Four new files hold the new checks. No new check goes into `test_upgrade_path_te
 `deploy/ci/test_start_release_text.py` (the next release changes `NEW_RELEASE`, `START_RELEASE`, and `START_ADR`):
 
 - Lead: the "only from" sentence names `0.10.1` as the target and `0.10.0` as the start.
-- Key check of 0.9.0: the sentence after the sentence with `v0.10.0` names `0.9.0`, the check of the PLC credential key, and "before that upgrade".
-  - The next sentence stops the operator and cites `ADR-0236 (c)`. Both sentences come before the fence with `test -s "$RECIPE_SECRETS_DIR/plc_credential_key"`.
+- Key check of an older tag: design D8.1 replaces the first form of this check. The key check sentence names `0.8.0` and `0.9.0`.
+  - The next sentence stops the upgrade and cites `ADR-0236 (c)`. Both sentences come before the fence with `test -s "$RECIPE_SECRETS_DIR/plc_credential_key"`.
   - The two links after that fence stay. The two sentences hold no second `v0.10.0` and no second `ADR-0238 (a)`.
   - Reason: the negative cases of `test_upgrade_path_text.py` remove one of these values from the lead. A second copy hides the removal.
 - Step 2: its first paragraph holds "the running release is 0.10.0". Its roll forward paragraph holds "`app` runs 0.10.0".
@@ -130,7 +137,7 @@ Four new files hold the new checks. No new check goes into `test_upgrade_path_te
 ### D5. Doc edits
 
 - Lead of "Upgrade": the start release 0.10.0, `ADR-0238 (a)`, and the runbook of tag `v0.10.0` for 0.9.0.
-  - The lead also holds the key check of 0.9.0 and the runbook of tag `v0.9.0` for 0.8.0.
+  - The lead also holds the runbook of tag `v0.9.0` for 0.8.0 and the key check of 0.8.0 and 0.9.0. Design D8.1 gives the final text.
 - Step 2 of "Upgrade": `recipe-server:0.10.0` and `RECIPE_VERSION=0.10.0`. After a rollback on the newer schema, `app` runs 0.10.0, and the operator rolls forward.
 - Text before step 1 and the text blocks after step 24: "from 0.10.0" in place of "from 0.9.0". The probe text names `recipe-pgtools:0.10.0` (ADR-0238 (e)).
 - Step 2, part 3, and the lead of the S7 record check section: the upgrade from 0.10.0 skips that section.
@@ -150,7 +157,7 @@ Four new files hold the new checks. No new check goes into `test_upgrade_path_te
 - Task 1.1 comes first. Tasks 1.2 to 1.5 then write four separate files and import only helpers, so they can run in parallel.
 - Tasks 2.1 to 2.4 edit `docs/ops/runbook.md`. They run one after the other in that order. Each task names the test classes that pass after it.
 - Tasks 2.5 and 2.6 edit `docs/ops/adapter-account.md` and `CONTRIBUTING.md`. They can run in parallel with tasks 2.1 to 2.4.
-- Task 3.1 runs the gates after every task of sections 1 and 2.
+- Task 3.1 runs the gates after every task of sections 1, 2, and 4. Section 4 of `tasks.md` gives the order of the fix tasks.
 - The archive of the change and every commit of the release come before the `workflow_dispatch` run of ADR-0238 (i). The run then tests the final head commit.
 - A commit after that run needs a new run. The merge needs a green job "Upgrade an older volume" for the exact SHA of the final head commit.
 
@@ -159,12 +166,137 @@ Four new files hold the new checks. No new check goes into `test_upgrade_path_te
 - The follow-up of a later release: move the fixed adapter step checks of 0.9.0 out of `test_upgrade_path_text.py`, for example into `test_rollback_0_9_0_text.py`. That release then has room for its constants.
 - `reliability.md` §7.10 step 6 says that `.env` keeps the new tag "because the schema stays newer". It stays, because this change edits §7.10 only for the key file sentence.
 
+### D8. Fixes of the code review
+
+The code review of tasks 1.1 to 2.6 has the findings CO-01 to CO-11 and CC-01 to CC-14. The owner decided these items on 2026-12-03:
+
+- CO-01 and CC-01 are one rule: ADR-0238 (a). The key check runs before each referral to the runbook of tag `v0.9.0` or `v0.10.0`.
+- CC-02 is ADR-0238 (o). The operator first recovers a missing key from the running `app`.
+- The project fixes every finding of each severity, except a finding that the fix plan rejects with evidence.
+- The Security lines of `CHANGELOG.md` state only the effect for the operator. The visible error codes can stay.
+
+Section 4 of `tasks.md` has one task for each fix unit. Each task writes its failing test first. The final texts below are the texts that the checks read.
+
+#### D8.1 Key check before each runbook of an older tag (ADR-0238 (a))
+
+The first paragraph of the lead of "Upgrade" gets these six sentences, in this order:
+
+1. "An upgrade to 0.10.1 starts only from 0.10.0 (ADR-0238 (a))."
+2. "Upgrade an older installation to 0.10.0 first."
+3. "For that upgrade, use the directory `deploy/` and the runbook of tag `v0.10.0`."
+4. "A database of 0.8.0 first upgrades to 0.9.0 with the runbook of tag `v0.9.0` (ADR-0229 (a))."
+5. "On an installation of 0.8.0 or 0.9.0, run the check of the PLC credential key below before each of these upgrades."
+6. "Stop the upgrade when that check fails (ADR-0236 (c), ADR-0237)."
+
+The second paragraph holds the sentences of 0.7.1:
+
+1. "A database of 0.7.1 first upgrades to 0.8.0 with the runbook of tag `v0.8.0` (ADR-0197, ADR-0229 (a))."
+2. "A database of 0.7.1 has no PLC credential key. The runbook of tag `v0.8.0` creates its first key."
+
+The line before the fence of the check is "Before step 1, run the check of the PLC credential key:". It replaces "The check of the PLC credential key is this command:".
+
+The S7 record check section splits its lead into two paragraphs. The second paragraph holds the upgrade chain from 0.7.1 and gets two more sentences after the sentence with `v0.10.0`:
+
+1. "Before each of the last two upgrades, run the check of the PLC credential key of [Upgrade](#upgrade) (ADR-0238 (a))."
+2. "Stop the upgrade when that check fails."
+
+Checks of `deploy/ci/test_start_release_text.py` that change:
+
+- `locate_key_sentences` finds the key check sentence by its text, not by its place after the sentence with `v0.10.0`. The stop sentence follows it.
+- The key check sentence holds `0.8.0`, `0.9.0`, "run the check of the PLC credential key", and "before each of these upgrades". It holds no negation and no "skip".
+- The stop sentence starts with "Stop the upgrade when" and ends the condition with "fails". It holds no negation.
+- The fence of the check holds exactly one line, `test -s "$RECIPE_SECRETS_DIR/plc_credential_key"`. The line before it is the sentence above.
+- `require_no_stale_release` keeps its rule: the lead holds `0.9.0` only in the key check sentence and in the sentence of 0.8.0.
+- A new check reads each paragraph of `docs/ops/runbook.md` outside a fence. A paragraph with "runbook of tag `vX.Y.Z`" must hold an affirmative key check sentence with "before" and a stop sentence.
+  - The named exception is the tag `v0.8.0`, because release 0.7.1 has no key file. Each other tag fails by default, so the ADR of a later release decides it.
+
+`deploy/ci/test_upgrade_path_text.py` keeps its checks. The six sentences keep one `v0.10.0`, one `ADR-0238 (a)`, and one sentence with `0.8.0` and `v0.9.0`.
+
+#### D8.2 Recovery of the key from the running app (ADR-0238 (o))
+
+The paragraph after the fence of the key check gets these sentences:
+
+1. "Stop the upgrade when the check fails. The check runs before any change of `.env` or of the database."
+2. "Do not stop, restart, or recreate `app` then."
+3. "First, do [Recover the PLC credential key from the running app](#recover-the-plc-credential-key-from-the-running-app) (ADR-0238 (o))."
+4. "For a copy of the key file, see [Copy the backups off site](#copy-the-backups-off-site)."
+5. "When the recovery fails and no copy holds the key, see [Create a new PLC credential key](#create-a-new-plc-credential-key)."
+
+The sentences on the manifest key block and the probe go into a new paragraph after it.
+
+A new subsection "Recover the PLC credential key from the running app" comes before "Create a new PLC credential key". Its lead:
+
+- "Use this section when the check of the PLC credential key fails (ADR-0238 (o))."
+- "The running `app` can still read the original key file after a removal or a replacement of the host file."
+- "A stop, a restart, or a recreate of `app` loses that file. Do not stop, restart, or recreate `app` before step 5."
+
+Its steps, in the directory `deploy/` that started the running `app`:
+
+1. Read the image of `app` with `docker inspect --format '{{.Config.Image}}' "$(docker compose ps -q app)"`. The output is `recipe-server:<running tag>`.
+   When no container of `app` runs, the key is lost. Continue with the copies of the secret files.
+2. Copy the key into a new file. The command does not show the key:
+
+   ```bash
+   ( umask 077 && docker run --rm --pid=container:"$(docker compose ps -q app)" --cap-add SYS_PTRACE --user 0 --entrypoint cat recipe-pgtools:<running tag> /proc/1/root/run/secrets/plc_credential_key > "$RECIPE_SECRETS_DIR/plc_credential_key.recovered" )
+   ```
+
+3. Check the size and the form, as the block "Key file of step 6" does. The size is `64` or `65`. The count of lines with 64 lower-case hex characters is `1`.
+   When a check fails, remove the file `plc_credential_key.recovered`. The key is lost. Continue with the copies of the secret files.
+4. Set the owner `65532` and the mode `0400` of the new file with `chown` and `chmod`.
+5. Run `mv -f "$RECIPE_SECRETS_DIR/plc_credential_key.recovered" "$RECIPE_SECRETS_DIR/plc_credential_key"`. The old name holds no file or an empty file, because the check failed.
+6. Start the upgrade again at the check before step 1. The recovered key is the old key, so no person enters a PLC password again.
+
+A paragraph after the steps gives the limits of ADR-0238 (o). A truncated host file is lost. The copy works only while the old container of `app` runs.
+
+The section "Create a new PLC credential key" gets one sentence before its step 1:
+
+- "Before step 1, while `app` still runs, do [Recover the PLC credential key from the running app](#recover-the-plc-credential-key-from-the-running-app). Continue only when it gives no valid key (ADR-0238 (o))."
+
+Its step 6 gets the sentence of CO-09: "On an installation before 0.10.0, that last step is step 24 of the upgrade to 0.10.1."
+
+The new file `deploy/ci/test_plc_key_recovery_text.py` holds the checks. `deploy/ci/test_runbook_text.py` has 714 lines, so it gets no new check.
+
+- The section exists, and its anchor matches the two links.
+- The fence of step 2 holds `umask 077`, `--pid=container:`, `--cap-add SYS_PTRACE`, `--user 0`, `--entrypoint cat`, `recipe-pgtools:<running tag>`, the path `/proc/1/root/run/secrets/plc_credential_key`, and the target `plc_credential_key.recovered`.
+- Step 3 holds the size check and the form check. Step 4 holds `chown 65532` and `chmod 0400`. Step 5 holds the `mv`.
+- The paragraph after the fence of the key check holds "Do not stop, restart, or recreate `app`". Its link to the recovery comes before its link to the new-key section.
+- In "Create a new PLC credential key", the link to the recovery comes before the command that creates a key.
+
+#### D8.3 Texts of the rollback and of the start steps
+
+The text tests pin these texts. Each wording fix goes in the same task as the check that reads it.
+
+- Path lead of "Roll back on the newer schema" (CO-10, CC-14): one paragraph per topic. The sentences of 0.10.1 are these two:
+  1. "For a rollback from 0.10.1 to 0.10.0, skip steps 1 to 9 and every count (ADR-0238 (f))."
+  2. "After that, do the [start steps](#start-steps-of-both-rollbacks) of the rollback from 0.10.1 (ADR-0238 (f))."
+- Lead of "Start steps of both rollbacks" (CO-10):
+  1. "Do these steps when your rollback needs no count, as the rollback from 0.10.1 to 0.10.0 does (ADR-0238 (f))."
+  2. "A rollback to 0.9.0 or to 0.8.0 also uses these steps, but it first needs 0 for each of its counts."
+  3. "These steps apply to each rollback on the newer schema:"
+- The rollback paragraph of 0.10.1, the two reference sentences, and the sentence of `adapter-account.md` keep the texts of tasks 2.3 and 2.5. The checks compare each sentence with these texts.
+- Part 4 of step 12 of "Upgrade" (CO-08) gets two sentences after its first sentence:
+  1. "After a failed `migrate` of a release without a migration, skip this part."
+  2. "The schema stays unchanged, and the running `app` keeps serving (ADR-0238 (f))."
+
+#### D8.4 Fixes without a new rule
+
+- Step 4 of "Upgrade" (CC-05) reads "Load the new images with steps 1 to 5 of the section "Load the images". Do not stop the running stack."
+  - Step 10, part 2, reads "The previous tag is the value of `RECIPE_VERSION` that step 2 printed."
+  - Step 6 of "Load the images" writes `.env`, so the old text gave the new tag.
+- The state of `.env` after a failed upgrade (CC-06) depends on the probe of the previous image. Step 12 adds `COMPOSE_FILE` only for `no-check`.
+  - Two sections name both states: "Roll back with the _premigrate set" and "Failed rollback restore after a failed upgrade".
+  - Each state has the previous tag. Only the state of `no-check` also has `COMPOSE_FILE`.
+  - "The previous image has no mode `--check-only`" becomes "An image without the tag check has no mode `--check-only`". ADR-0174 (aj) limits that fact to the release before ADR-0174.
+  - `reliability.md` §7.10 and the main spec say "keeps the previous tag and `COMPOSE_FILE`". That text keeps a value that exists, so it stays true and does not change.
+- The Security lines of `CHANGELOG.md` (CO-05, CC-04) state only the effect. They can keep `409 E-PLT-057` and `422 E-PLT-058`. They name no field and no condition of the old fault.
+- `deploy/ci/test_upgrade_path_text.py` has 800 lines. The docstring line of CO-11 replaces another docstring line, so the count stays 800.
+
 ## Risks / Trade-offs
 
 - [Three rollbacks now use the subsection "Start steps of both rollbacks".] → The owner decided to keep the heading and its anchor.
   - So no link breaks. The text below the heading names each rollback that uses it.
 - [A form of 0.10.1 holds `machine_id`. After a rollback, 0.10.0 refuses it with `422 E-WEB-008`] → A test of tag `v0.10.0` shows the refusal before the use case. The rollback text tells each person to load the page again.
 - [`test_upgrade_path_text.py` is at the limit of 800 lines] → Task 1.1 changes names in place and keeps the budget of D2. Every new check goes into a new file.
-- [Other release edits change `CHANGELOG.md` and `Cargo.toml` at the same time] → This change edits neither file.
+- [Other release edits change `CHANGELOG.md` and `Cargo.toml` at the same time] → This change edits `Cargo.toml` never and `CHANGELOG.md` only in task 4.11.
 - [A failed key check of 0.9.0 leads to a new key] → The recovery section then runs on a database of 0.9.0.
   - The query of "Create a new PLC credential key" reads `plc_connection.password_sealed` and `machine.archived_at`. Both columns exist since migration `0012`.
