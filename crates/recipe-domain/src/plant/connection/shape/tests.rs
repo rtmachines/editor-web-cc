@@ -3,6 +3,7 @@ use crate::error_codes::ErrorCode;
 use crate::plant::PlcPassword;
 
 mod order;
+mod password_target;
 
 use crate::plant::connection::plc_address::tests::REST_ADDRESS_CASES;
 
@@ -26,7 +27,7 @@ fn s7_fields() -> ConnectionFields {
 }
 
 fn run(platform: PlcPlatform, fields: ConnectionFields) -> Result<ConnectionPlan, PlantErrors> {
-    PlcConnection::for_platform(machine(), platform, fields, PasswordState::Absent)
+    PlcConnection::for_platform(machine(), platform, fields, StoredPassword::Absent)
 }
 
 /// The code and the field name of each error of a refused request.
@@ -40,6 +41,7 @@ fn faults(result: Result<ConnectionPlan, PlantErrors>) -> Vec<(ErrorCode, &'stat
                 | PlantError::ConnectionFieldMissing { field, .. }
                 | PlantError::ConnectionFieldNotInMode { field, .. } => *field,
                 PlantError::CommModeNotOnPlatform { .. } => "comm_mode",
+                PlantError::PasswordForNewTarget { .. } => "password",
                 PlantError::AddressNotAmsNetId { .. } | PlantError::AddressNotHttpUrl { .. } => {
                     "address"
                 }
@@ -162,7 +164,7 @@ fn stored_password_state_does_not_change_the_s7_result() {
         machine(),
         PlcPlatform::S7_300,
         s7_fields(),
-        PasswordState::Stored,
+        StoredPassword::Stored(None),
     )
     .unwrap();
     assert!(matches!(plan.password, PasswordPlan::Clear));
@@ -426,7 +428,8 @@ fn run_stored(
     platform: PlcPlatform,
     fields: ConnectionFields,
 ) -> Result<ConnectionPlan, PlantErrors> {
-    PlcConnection::for_platform(machine(), platform, fields, PasswordState::Stored)
+    let stored = StoredPassword::of_fields(PasswordState::Stored, &fields);
+    PlcConnection::for_platform(machine(), platform, fields, stored)
 }
 
 #[test]
@@ -783,6 +786,8 @@ fn password_plan(
     fields: ConnectionFields,
     stored: PasswordState,
 ) -> PasswordPlan {
+    // The stored password belongs to the target of the request, so it never changes.
+    let stored = StoredPassword::of_fields(stored, &fields);
     PlcConnection::for_platform(machine(), platform, fields, stored)
         .unwrap()
         .password
@@ -996,13 +1001,10 @@ fn e_plt_055_shows_no_part_of_the_refused_address() {
 #[test]
 fn rest_api_without_credentials_gives_clear() {
     for stored in [PasswordState::Absent, PasswordState::Stored] {
-        let plan = PlcConnection::for_platform(
-            machine(),
-            PlcPlatform::CodesysIec,
-            rest_api_fields("https://10.0.0.8/api"),
-            stored,
-        )
-        .unwrap();
+        let fields = rest_api_fields("https://10.0.0.8/api");
+        let stored = StoredPassword::of_fields(stored, &fields);
+        let plan = PlcConnection::for_platform(machine(), PlcPlatform::CodesysIec, fields, stored)
+            .unwrap();
         assert!(
             matches!(plan.connection, PlcConnection::Endpoint { login: None, .. }),
             "{plan:?}"

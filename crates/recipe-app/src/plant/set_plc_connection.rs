@@ -5,7 +5,7 @@ use std::sync::Arc;
 use recipe_domain::audit::{AuditEntry, AuditTarget, RowAction, RowChange};
 use recipe_domain::plant::{
     ConnectionFields, MachineCode, MachineId, PasswordPlan, PasswordState, PlantError,
-    PlcConnection, PlcConnectionId, PlcPlatform,
+    PlcConnection, PlcConnectionId, PlcPlatform, StoredPassword,
 };
 use serde_json::Value;
 use uuid::Uuid;
@@ -69,7 +69,8 @@ struct Unlocked {
     machine: MachineId,
     code: MachineCode,
     platform: PlcPlatform,
-    password: PasswordState,
+    /// The stored password with the connection target of the stored record (ADR-0235 (g)).
+    password: StoredPassword,
 }
 
 /// Return the `row_version` of an image that a write method returned.
@@ -106,7 +107,7 @@ impl SetPlcConnection {
     /// Returns `Forbidden` (`E-WEB-002`) when the role lacks `MachineManage`.
     /// Returns `NotFound` (`E-WEB-005`) when no live machine has the code.
     /// Returns `PlantError::ConnectionMachineMismatch` (`E-PLT-057`) when the form shows another machine.
-    /// Returns `AppError::Plants` (`E-PLT-022` to `E-PLT-026`, `E-PLT-028`) for each field fault.
+    /// Returns `AppError::Plants` (`E-PLT-022` to `E-PLT-026`, `E-PLT-028`, `E-PLT-058`) for each field fault.
     /// Returns `PlantError::MachineArchived` (`E-PLT-010`) when the machine is archived under the lock.
     /// Returns `ConnectionConcurrentEdit` (`E-WEB-013`) when the `row_version` is stale.
     /// Returns `AppError::Storage` or `AppError::AuditWriteFailed` when the database fails.
@@ -216,7 +217,9 @@ impl SetPlcConnection {
             machine: machine.id(),
             code,
             platform: machine.platform(),
-            password: stored.map_or(PasswordState::Absent, |record| record.password),
+            password: stored.map_or(StoredPassword::Absent, |record| {
+                StoredPassword::of_connection(record.password, &record.connection)
+            }),
         })
     }
 }

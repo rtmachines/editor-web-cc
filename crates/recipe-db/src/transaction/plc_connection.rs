@@ -17,7 +17,7 @@ use recipe_app::ports::{
 };
 use recipe_domain::plant::{
     CommMode, ConnectionFields, MachineCode, MachineId, PasswordState, PlcAddress, PlcConnection,
-    PlcConnectionId, PlcHost, PlcLogin, PlcPlatform, Rack, Slot, TcpPort,
+    PlcConnectionId, PlcHost, PlcLogin, PlcPlatform, Rack, Slot, StoredPassword, TcpPort,
 };
 use serde_json::Value;
 use sqlx::PgConnection;
@@ -237,7 +237,9 @@ fn build_connection(
         PlcPlatform::parse(&record.plc_platform).map_err(|error| corrupt(TABLE, error))?;
     let machine =
         MachineCode::parse(&record.machine_code).map_err(|error| corrupt(TABLE, error))?;
-    PlcConnection::for_platform(machine, platform, stored_fields(record)?, password)
+    let fields = stored_fields(record)?;
+    let stored = StoredPassword::of_fields(password, &fields);
+    PlcConnection::for_platform(machine, platform, fields, stored)
         .map(|plan| plan.connection)
         .map_err(|errors| corrupt(TABLE, errors))
 }

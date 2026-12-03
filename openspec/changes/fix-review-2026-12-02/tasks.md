@@ -24,7 +24,7 @@ The plan merges as its own docs pull request before the implementation. Each tas
 
 - [x] 3.1 (recipe-domain, recipe-web, recipe-server) Write failing tests in `src/error_codes/tests.rs` and `src/plant/error/tests.rs` of `recipe-domain` for `PlantError::PasswordForNewTarget { code }` with `E-PLT-058`. Then add the row below to `reliability.md` §1.2. Then add the variant, its row in `src/error_codes.rs`, and the sample in `crates/recipe-server/tests/error_registry/plant.rs`. Add the arm in `data_fields` of `recipe-web/src/error/plant.rs`, the status 422 in `src/error/status.rs`, and the text `error-E-PLT-058` in `i18n/pl.ftl` and `i18n/en.ftl`. Check: `cargo test --workspace --all-features --locked`.
   Row: `| E-PLT-058 | PlantError::PasswordForNewTarget { code } | 422 | The connection of machine {code} has a new mode, host, port, or address. Enter the password again. |` (put each of the first two cells in backticks).
-- [ ] 3.2 (recipe-domain, recipe-app) Write the failing tests first.
+- [x] 3.2 (recipe-domain, recipe-app) Write the failing tests first.
   - `recipe-domain`: a table test for `PlcConnection::for_platform` in `src/plant/connection/`. The same connection target keeps, and a new login keeps. A new mode, host, port, or address with a mode and a login that use a password gives `E-PLT-058` on `password`.
   - The same table: `Ads` and `RestApi` without a login on a changed target give `Clear`. A new password replaces, a mode without credentials clears, and no stored password gives `E-PLT-023`.
   - `recipe-app` `src/plant/set_plc_connection/tests.rs`: a stored `OpcUa` record with a password, a new host, and an empty password field give `AppError::Plants` with `E-PLT-058`. No write and no audit entry occur.
