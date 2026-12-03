@@ -84,6 +84,8 @@ impl ErrorCode {
     pub const PLT_055: Self = Self::new("E-PLT-055");
     /// E-PLT-056, `PlantError::ConnectionNeedsDocumentV2`.
     pub const PLT_056: Self = Self::new("E-PLT-056");
+    /// E-PLT-057, `PlantError::ConnectionMachineMismatch`.
+    pub const PLT_057: Self = Self::new("E-PLT-057");
 
     /// E-RCP-001, `RecipeError::DuplicateReference`.
     pub const RCP_001: Self = Self::new("E-RCP-001");
@@ -467,6 +469,7 @@ pub const REGISTRY: &[ErrorCode] = &[
     ErrorCode::PLT_054,
     ErrorCode::PLT_055,
     ErrorCode::PLT_056,
+    ErrorCode::PLT_057,
     ErrorCode::RCP_001,
     ErrorCode::RCP_002,
     ErrorCode::RCP_003,

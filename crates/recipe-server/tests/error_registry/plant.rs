@@ -48,6 +48,7 @@ fn name_of(error: &PlantError) -> &'static str {
         PlantError::StringEncodingFrozen { .. } => "PlantError::StringEncodingFrozen",
         PlantError::AddressNotHttpUrl { .. } => "PlantError::AddressNotHttpUrl",
         PlantError::ConnectionNeedsDocumentV2 { .. } => "PlantError::ConnectionNeedsDocumentV2",
+        PlantError::ConnectionMachineMismatch { .. } => "PlantError::ConnectionMachineMismatch",
     }
 }
 
@@ -197,6 +198,7 @@ fn connection_errors() -> Vec<PlantError> {
             code: code(),
             mode: CommMode::OpcUa,
         },
+        PlantError::ConnectionMachineMismatch { code: code() },
     ]
 }
 

@@ -548,6 +548,7 @@ error-E-PLT-053 = Platform { $platform } of machine { $code } has no STRING enco
 error-E-PLT-054 = The STRING encoding of machine { $code } cannot change, because the machine has a recipe version.
 error-E-PLT-055 = The address of machine { $code } is not an HTTP address. Use the form http://host/path or https://host:port/path. Do not enter a login, a query, or a fragment.
 error-E-PLT-056 = The connection document v1 cannot hold machine { $code }, because it uses the mode { $mode }. Use the route of the connection document v2.
+error-E-PLT-057 = This connection form is for a different machine. Reload the page of machine { $code } and enter the settings again.
 expected-json = valid JSON text
 expected-depth = a value with at most { $levels } levels
 expected-object = an object with the members { $members }
