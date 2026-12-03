@@ -37,7 +37,7 @@ The review of 2026-12-02 (`docs/plan/review/2026-12-02-full-repo-review.md` §4)
 ## Impact
 
 - Code: `recipe-domain`, `recipe-app`, `recipe-web`, and tests in `recipe-db`, `recipe-server`, and `e2e/`.
-- Docs: ADR-0235, ADR-0236, `docs/adr/README.md`, the Status lines of ADR-0154 and ADR-0230, `api.md`, `domain-model.md`, `data-model.md`.
+- Docs: ADR-0235, ADR-0236, ADR-0237, `docs/adr/README.md`, the Status lines of ADR-0154, ADR-0230, and ADR-0236, `api.md`, `domain-model.md`, `data-model.md`.
 - Docs of the implementation tasks: the two rows of `reliability.md` §1.2, the runbook, `CONTRIBUTING.md`, `CHANGELOG.md`.
 - Tests: `deploy/ci/test_runbook_text.py` and a test of the release steps. No migration and no new route.
 - The plan merges as its own docs pull request before the implementation. It adds no row of `reliability.md` §1.2, because the registry tests read each row.
