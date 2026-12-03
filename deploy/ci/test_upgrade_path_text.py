@@ -2,7 +2,7 @@
 
 The next release changes START_RELEASE, OLDER_RELEASE, OLDER_TARGET, OLDER_TAG, and START_ADR.
 ROLLBACK_090_RELEASE, ADAPTER_ADR, and UPGRADE_HEADING stay fixed: the adapter step checks read them.
-Every negative case builds its edit from these values, the pinned phrases of the checks, and the helpers below.
+Helper users: test_start_release_text.py, test_rollback_0_10_1_text.py, test_rollback_path_text.py.
 No case holds a step number, a release literal, or a copied sentence of the docs.
 The checks read the section "Upgrade", the subsection of COUNTS_090_HEADING, and the section "Roll back with the
 _premigrate set" of `docs/ops/runbook.md`. The cited steps are in the section "Roll back the code" of `docs/ops/adapter-account.md`.

@@ -1,6 +1,6 @@
 """Check the start release of the upgrade to 0.10.1 in the runbook without Docker.
 
-The next release changes NEW_RELEASE, START_RELEASE, START_ADR, and PROBE_ADR.
+The next release changes NEW_RELEASE, START_RELEASE, START_ADR, PROBE_ADR, SKIP_ADR_STEP, and SKIP_ADR_S7.
 STOP_ADR, KEY_CHECK_RELEASE, and OLDER_RELEASE stay fixed: they pin the key check of an installation of 0.8.0 or 0.9.0.
 The ADR of the next release decides the fate of that key check and of its checks.
 Every paragraph of the runbook with a referral to the runbook of an older tag needs the key check, except the tags of EXEMPT_TAGS.
@@ -38,6 +38,8 @@ NEW_RELEASE = "0.10.1"
 START_RELEASE = "0.10.0"
 START_ADR = "ADR-0238 (a)"
 PROBE_ADR = "ADR-0238 (e)"
+SKIP_ADR_STEP = "ADR-0238 (b)"
+SKIP_ADR_S7 = "ADR-0238 (a), (b)"
 
 STOP_ADR = "ADR-0236 (c)"
 KEY_CHECK_RELEASE = "0.9.0"
@@ -58,6 +60,7 @@ EXEMPT_TAGS = (OLDER_RELEASE,)
 RUNNING = re.compile(r"\bthe running release is\b", re.IGNORECASE)
 NO_SECRET = "creates no secret file"
 MANIFEST_BLOCK = "Manifest key file before step 1"
+MANIFEST_NEVER = "Never replace an existing file."
 PROBE_BLOCK = "Probe of the previous image"
 BLOCK_HEADER = re.compile(r"^[A-Z][^\n]*\(ADR-[^\n]*\):$", re.MULTILINE)
 PREVIOUS_TAG = "Set the previous tag in `.env`"
@@ -65,7 +68,8 @@ ADR_CITE = re.compile(r"ADR-\d{4}")
 SKIP_WORD = re.compile(r"\bskips?\b", re.IGNORECASE)
 NEGATION = path_text.NEGATION
 FIRST_STEP = re.compile(r"^1\. ", re.MULTILINE)
-CHECK_WORD = re.compile(r"\bcheck\b", re.IGNORECASE)
+PROBE_PRINTS_CHECK = re.compile(r"\bprints `check`", re.IGNORECASE)
+ROLL_FORWARD_ENV = "`.env` holds the new tag"
 PARAGRAPH_SPLIT = re.compile(r"\n[ \t]*\n")
 
 
@@ -246,22 +250,25 @@ def require_running_release(upgrade):
 
 
 def require_roll_forward_release(upgrade):
-    """The roll forward paragraph of the running release step says that `app` runs the start release."""
+    """The roll forward paragraph of the running release step says that `app` runs the start release and `.env` holds the new tag."""
     step = running_release_step(upgrade)
     paragraphs = [squash(text) for text in PARAGRAPH_SPLIT.split(step) if ROLLBACK_LINK in text]
     if not paragraphs:
         fail(f"no paragraph of the running release step holds {ROLLBACK_LINK!r}: {squash(step)!r}")
-    if not release_text(START_RELEASE, "`app` runs ").search(paragraphs[0]):
+    runs = [line for line in sentences(paragraphs[0]) if release_text(START_RELEASE, "`app` runs ").search(line)]
+    if not runs:
         fail(f"the roll forward paragraph lacks '`app` runs {START_RELEASE}': {paragraphs[0]!r}")
+    if not any(ROLL_FORWARD_ENV in line for line in runs):
+        fail(f"the sentence '`app` runs {START_RELEASE}' of the roll forward paragraph lacks {ROLL_FORWARD_ENV!r}: {runs!r}")
 
 
-def require_skip_sentence(lines, where):
-    """A sentence holds 'from' and the start release, the word skip, and an ADR citation."""
+def require_skip_sentence(lines, where, adr):
+    """A sentence holds 'from' and the start release, the word skip without a negation, and the ADR citation."""
     found = [line for line in lines if release_text(START_RELEASE, "from ").search(line)]
     if not found:
         fail(f"{where} has no sentence with 'from {START_RELEASE}': {lines!r}")
-    if not any(SKIP_WORD.search(line) and ADR_CITE.search(line) for line in found):
-        fail(f"{where} has no sentence 'from {START_RELEASE}' with a skip and an ADR citation: {found!r}")
+    if not any(SKIP_WORD.search(line) and not NEGATION.search(line) and adr in line for line in found):
+        fail(f"{where} has no sentence 'from {START_RELEASE}' with a skip, no negation, and {adr!r}: {found!r}")
 
 
 def require_s7_skip(upgrade, s7_section):
@@ -270,8 +277,8 @@ def require_s7_skip(upgrade, s7_section):
     lines = [line for line in sentences(step) if S7_HEADING in line]
     if not lines:
         fail(f"the running release step has no sentence with the section {S7_HEADING!r}: {step!r}")
-    require_skip_sentence(lines, "the running release step")
-    require_skip_sentence(sentences(section_lead(s7_section)), f"the lead of {S7_HEADING!r}")
+    require_skip_sentence(lines, "the running release step", SKIP_ADR_STEP)
+    require_skip_sentence(sentences(section_lead(s7_section)), f"the lead of {S7_HEADING!r}", SKIP_ADR_S7)
 
 
 def block_span(upgrade, title):
@@ -317,12 +324,18 @@ def require_no_secret_texts(upgrade):
                          (f"the block {PROBE_BLOCK!r}", block_text(upgrade, PROBE_BLOCK))])
 
 
+def require_manifest_never_replace(upgrade):
+    """The block of the manifest key file keeps an existing key file: it holds one sentence MANIFEST_NEVER."""
+    if MANIFEST_NEVER not in sentences(block_text(upgrade, MANIFEST_BLOCK)):
+        fail(f"the block {MANIFEST_BLOCK!r} lacks the sentence {MANIFEST_NEVER!r}")
+
+
 def require_probe_sentence(upgrade):
-    """One sentence of the probe block names the image of the start release and the result check."""
+    """One sentence of the probe block names the image of the start release and says that the probe prints the code span `check`."""
     image = release_text(START_RELEASE, "recipe-pgtools:")
     lines = sentences(block_text(upgrade, PROBE_BLOCK))
-    if not any(image.search(line) and CHECK_WORD.search(line) for line in lines):
-        fail(f"no sentence of the block {PROBE_BLOCK!r} holds 'recipe-pgtools:{START_RELEASE}' and 'check'")
+    if not any(image.search(line) and PROBE_PRINTS_CHECK.search(line) for line in lines):
+        fail(f"no sentence of the block {PROBE_BLOCK!r} holds 'recipe-pgtools:{START_RELEASE}' and 'prints `check`'")
 
 
 def require_step_12_images(upgrade):
@@ -395,6 +408,9 @@ class StartReleaseTextTests(unittest.TestCase):
 
     def test_probe_block_names_the_image_of_the_start_release_and_check(self):
         require_probe_sentence(self.upgrade())
+
+    def test_manifest_key_block_never_replaces_an_existing_file(self):
+        require_manifest_never_replace(self.upgrade())
 
     def test_failed_upgrade_part_shows_the_images_of_the_start_release(self):
         require_step_12_images(self.upgrade())
@@ -490,6 +506,11 @@ class StartReleaseTextTests(unittest.TestCase):
             f"`app` runs {START_RELEASE}", f"`app` runs {KEY_CHECK_RELEASE}"))
         self.assertFails(require_roll_forward_release, text, f"'`app` runs {START_RELEASE}'")
 
+    def test_negative_case_env_holds_the_previous_tag_in_the_roll_forward_paragraph_fails(self):
+        text = rewrite_sentence(self.upgrade(), "`app` runs", ROLLBACK_LINK, change=replacing(
+            ROLL_FORWARD_ENV, "`.env` holds the previous tag"))
+        self.assertFails(require_roll_forward_release, text, f"lacks {ROLL_FORWARD_ENV!r}")
+
     def test_negative_case_old_release_in_the_skip_of_step_2_fails(self):
         text = rewrite_sentence(self.upgrade(), S7_HEADING, change=replacing(
             f"from {START_RELEASE}", f"from {KEY_CHECK_RELEASE}"))
@@ -500,10 +521,28 @@ class StartReleaseTextTests(unittest.TestCase):
             f"from {START_RELEASE}", f"from {KEY_CHECK_RELEASE}"))
         self.assertFails(require_s7_skip, self.upgrade(), f"no sentence with 'from {START_RELEASE}'", s7)
 
+    def test_negative_case_negated_skip_in_step_2_fails(self):
+        text = rewrite_sentence(self.upgrade(), S7_HEADING, change=replacing("skips the", "does not skip the"))
+        self.assertFails(require_s7_skip, text, "with a skip, no negation", self.s7())
+
+    def test_negative_case_negated_skip_in_the_lead_of_the_s7_section_fails(self):
+        s7 = rewrite_sentence(self.s7(), release_text(START_RELEASE, "from "), change=replacing(
+            "it skips this section", "it does not skip this section"))
+        self.assertFails(require_s7_skip, self.upgrade(), "with a skip, no negation", s7)
+
+    def test_negative_case_other_adr_in_the_skip_of_step_2_fails(self):
+        text = rewrite_sentence(self.upgrade(), S7_HEADING, change=replacing(SKIP_ADR_STEP, "ADR-0234 (b)"))
+        self.assertFails(require_s7_skip, text, f"no negation, and {SKIP_ADR_STEP!r}", self.s7())
+
+    def test_negative_case_other_adr_in_the_lead_of_the_s7_section_fails(self):
+        s7 = rewrite_sentence(self.s7(), release_text(START_RELEASE, "from "), change=replacing(
+            SKIP_ADR_S7, "ADR-0234 (a), (b)"))
+        self.assertFails(require_s7_skip, self.upgrade(), f"no negation, and {SKIP_ADR_S7!r}", s7)
+
     def test_negative_case_skip_sentence_without_an_adr_citation_fails(self):
         adr = ADR_CITE.pattern
         text = rewrite_sentence(self.upgrade(), S7_HEADING, change=lambda sentence: re.sub(adr, "ADR", sentence))
-        self.assertFails(require_s7_skip, text, "with a skip and an ADR citation", self.s7())
+        self.assertFails(require_s7_skip, text, f"no negation, and {SKIP_ADR_STEP!r}", self.s7())
 
     def test_negative_case_old_release_in_one_of_three_texts_fails(self):
         upgrade = self.upgrade()
@@ -528,7 +567,16 @@ class StartReleaseTextTests(unittest.TestCase):
 
     def test_negative_case_missing_check_sentence_of_the_probe_block_fails(self):
         text = rewrite_sentence(self.upgrade(), f"recipe-pgtools:{START_RELEASE}", "probe prints", change=drop)
-        self.assertFails(require_probe_sentence, text, f"holds 'recipe-pgtools:{START_RELEASE}' and 'check'")
+        self.assertFails(require_probe_sentence, text, f"holds 'recipe-pgtools:{START_RELEASE}' and 'prints `check`'")
+
+    def test_negative_case_probe_of_the_start_image_prints_no_check_fails(self):
+        text = rewrite_sentence(self.upgrade(), f"recipe-pgtools:{START_RELEASE}", "probe prints",
+                                change=replacing("prints `check`", "prints `no-check`"))
+        self.assertFails(require_probe_sentence, text, "and 'prints `check`'")
+
+    def test_negative_case_manifest_key_block_replaces_an_existing_file_fails(self):
+        text = edit_block(self.upgrade(), MANIFEST_BLOCK, "Never replace", "Always replace")
+        self.assertFails(require_manifest_never_replace, text, f"lacks the sentence {MANIFEST_NEVER!r}")
 
     def test_negative_case_old_image_in_the_failed_upgrade_part_fails(self):
         text = rewrite_sentence(self.upgrade(), f"recipe-server:{START_RELEASE}", f"recipe-pgtools:{START_RELEASE}",
