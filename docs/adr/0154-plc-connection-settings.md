@@ -1,6 +1,6 @@
 # ADR-0154: PLC connection settings of a machine
 
-Status: Accepted. Amended by ADR-0155 (`app_setting` records `security.plc_credential_key_file`). Amended by ADR-0156 (the data block number moves to the machine). Amended by ADR-0165 (the carrier `PlantErrors` gets `code()`). Amended by ADR-0227 (item (ch): the reading of R03 gets A55 next to A47). Amended by ADR-0230 (items (c), (e), (ea): the modes and the fields of each platform). Amended by ADR-0232 (item (j): the route of the connection document v2 and `E-PLT-056` on v1).
+Status: Accepted. Amended by ADR-0155 (`app_setting` records `security.plc_credential_key_file`). Amended by ADR-0156 (the data block number moves to the machine). Amended by ADR-0165 (the carrier `PlantErrors` gets `code()`). Amended by ADR-0227 (item (ch): the reading of R03 gets A55 next to A47). Amended by ADR-0230 (items (c), (e), (ea): the modes and the fields of each platform). Amended by ADR-0232 (item (j): the route of the connection document v2 and `E-PLT-056` on v1). Amended by ADR-0234 (item (ha): through its item (e), the upgrade from 0.9.0 creates no key file). Amended by ADR-0235 (items (h) and (i): the password stays on its connection target. The save checks the machine id and the `row_version` of its unlocked read). Amended by ADR-0236 (item (ha): the upgrade stops on a missing key file, and only a separate path creates a new key on purpose).
 Date: 2026-11-10
 Deciders: project owner
 

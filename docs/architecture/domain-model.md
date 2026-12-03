@@ -365,7 +365,7 @@ Rules of the value objects:
 
 `Endpoint` never holds the mode `S7Comm`. The shape `S7Comm` holds no mode field, because its mode is always `S7Comm`.
 
-`PlcConnection::for_platform(machine, platform, fields, stored)` is the one constructor. `machine` names the machine in each error. `fields` holds an optional parsed value of each field. `stored` tells whether the record holds a password. The result holds the `PlcConnection` and a `PasswordPlan`.
+`PlcConnection::for_platform(machine, platform, fields, stored)` is the one constructor. `machine` names the machine in each error. `fields` holds an optional parsed value of each field. `stored` tells whether the record holds a password. A stored password comes with the connection target of the stored record (ADR-0235 (g)). The result holds the `PlcConnection` and a `PasswordPlan`.
 
 The constructor checks in this order and lists every fault in one `PlantErrors` (ADR-0041, ADR-0230 (e)):
 
@@ -379,7 +379,7 @@ The constructor checks in this order and lists every fault in one `PlantErrors` 
 Rules of the platform shape:
 
 - An empty field text is no value. `recipe-web` turns it into no value before `parse`. An empty field that the mode does not use gives no error.
-- The request field `comm_mode` on an S7 platform accepts `S7Comm`, `OpcUa`, or an empty text. An empty text means `S7Comm`, so a form of release 0.9.0 still works (ADR-0230 (c)).
+- The request field `comm_mode` on an S7 platform accepts `S7Comm`, `OpcUa`, or an empty text. An empty text means `S7Comm` (ADR-0230 (c)).
 - The database stores `S7Comm` as `comm_mode` `NULL` on an S7 row. The system reads such a row as a record in `S7Comm`. No row of release 0.9.0 changes.
 - The record holds no data block number. The machine holds it (ADR-0156 (f)). The data block rule of the machine part applies.
 - Modes of the platform (ADR-0154 (e), ADR-0230 (b)). The table below lists them. The three S7 platforms have the same modes and the same fields.
@@ -408,7 +408,10 @@ An S7 record in `OpcUa` reads, keeps, replaces, and clears its password like an 
 
 `PasswordPlan` (value object, enum) is `Keep`, `Replace(PlcPassword)`, or `Clear`:
 
-- An empty password field with a stored password gives `Keep`. A new password gives `Replace`.
+- An empty password field with a stored password gives `Keep` when the connection target does not change. A new password gives `Replace`.
+- The connection target is the mode, the host, the port, and the address. The login is not part of it. The constructor compares these four values and never the whole shape `Endpoint` (ADR-0235 (f)).
+- The constructor applies the rule where the mode and the login decide that the record uses a password. There, a changed connection target with an empty password field and a stored password gives `E-PLT-058 PasswordForNewTarget` (ADR-0235 (g)).
+- A reader of a stored row passes the connection target of that row, so the rule never refuses a stored row (ADR-0235 (i)).
 - A mode without credentials gives `Clear`. These modes are `S7Comm` and `ModbusTcp`. The command then deletes the stored ciphertext.
 - A change of an S7 record from `OpcUa` to `S7Comm` therefore deletes the stored password. A record in `S7Comm` never holds a password.
 
@@ -876,7 +879,7 @@ Each port has an in-memory adapter for the tests. Each job is one iteration `run
 | `RenameUnit` | Machine | New `name`. Locks: `machine FOR NO KEY UPDATE`, then the unit `FOR UPDATE` | `E-PLT-009 UnitArchived` |
 | `ArchiveUnit` | Machine | `archived_at` on the unit and its descendants. Locks: `machine FOR NO KEY UPDATE`, then the unit rows `FOR UPDATE` in `id` order. Two archives on one machine therefore run one after the other | `E-PLT-008 LastMainUnit`, `E-PLT-009 UnitArchived` (the unit is already archived, ADR-0029), `E-PLT-012 UnitReferencedByDraft`, `E-PLT-014 UnitReferencedByApproved` |
 | `DefineUdt` | PlcType | New struct, or new revision with `supersedes`. Each member carries a `TypeExpr` in `members[i].type`. Locks: `machine FOR SHARE`, then the advisory locks of class 2 in the order below | `E-PLT-005 TypeCycle`, `E-PLT-006 MemberTypeNotOnPlatform`, `E-PLT-013 DerivedTypeInvalid`, `E-PLT-015 DuplicateTypeName`, `E-PLT-016 StructHasNoMembers`, `E-PLT-018 TypeTooLarge`, `E-PLT-021 DuplicateMemberName`, `E-PLT-052 RevisionUnchanged` |
-| `SetPlcConnection` | Machine | New or changed PLC connection record (section 2.1). The `row_version` compare treats no record as 0. Locks: `machine FOR NO KEY UPDATE`, then `plc_connection FOR UPDATE`. Audit entry `PlcConnectionSet` without the password and the ciphertext | `E-PLT-010 MachineArchived`, `E-PLT-022 ConnectionFieldNotOnPlatform`, `E-PLT-023 ConnectionFieldMissing`, `E-PLT-025 CommModeNotOnPlatform`, `E-PLT-026 AddressNotAmsNetId`, `E-PLT-028 ConnectionFieldNotInMode`, `E-PLT-055 AddressNotHttpUrl`, `E-WEB-011 TaskFailed` (seal of the password), `E-WEB-013 ConnectionConcurrentEdit` |
+| `SetPlcConnection` | Machine | New or changed PLC connection record (section 2.1). The id of the live machine must equal the sent `machine_id` (ADR-0235 (b)). The `row_version` compare treats no record as 0. The locked `row_version` must also equal the value of the unlocked read (ADR-0235 (h)). Locks: `machine FOR NO KEY UPDATE`, then `plc_connection FOR UPDATE`. Audit entry `PlcConnectionSet` without the password and the ciphertext | `E-PLT-010 MachineArchived`, `E-PLT-022 ConnectionFieldNotOnPlatform`, `E-PLT-023 ConnectionFieldMissing`, `E-PLT-025 CommModeNotOnPlatform`, `E-PLT-026 AddressNotAmsNetId`, `E-PLT-028 ConnectionFieldNotInMode`, `E-PLT-055 AddressNotHttpUrl`, `E-PLT-057 ConnectionMachineMismatch`, `E-PLT-058 PasswordForNewTarget`, `E-WEB-011 TaskFailed` (seal of the password), `E-WEB-013 ConnectionConcurrentEdit` |
 
 `SetPlcConnection` runs `PlcConnection::for_platform` and seals a new password before its transaction (`reliability.md` 7.4). The modes `S7Comm` and `ModbusTcp` give the password plan `Clear`, so the command deletes a stored password. It reads the platform and the password state without a lock, because the platform of a machine never changes. The `row_version` compare inside the transaction proves that the password state did not change (ADR-0154 (i)).
 
@@ -1126,6 +1129,7 @@ pub fn diff_pairs(pairs: &[DiffPair], trees: &TypeTrees, leaf_rows: u32) -> Diff
 | PLC platform | The controller family that defines which data types exist |
 | Data block number | The default data block of a machine on `S7_300`, `S7_1200`, or `S7_1500`. The adapter uses it for a parameter without `s7_address` (A48, ADR-0156) |
 | PLC connection record | The settings that an external adapter needs for the controller of one machine. At most one per machine. The editor stores them and never connects to a PLC (ADR-0154) |
+| Connection target | The communication mode, the host, the port, and the address of a PLC connection record. The login is not part of it. A stored PLC password stays only on the same connection target (ADR-0235) |
 | Communication mode | The way that the adapter reaches the PLC of one machine, a stored setting of the PLC connection record (`CommMode`). The editor opens no connection in any mode (ADR-0230) |
 | PLC symbol | The name of the PLC variable of one parameter (`PlcSymbol`). The adapter uses it with the modes that address a variable by name (A56, ADR-0231) |
 | Struct (UDT) | User-defined type. Immutable per revision |
