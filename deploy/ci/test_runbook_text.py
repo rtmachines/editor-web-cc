@@ -672,5 +672,74 @@ class RollbackTo090CountRunbookTests(unittest.TestCase):
         self.require_stop_and_delete_before_counts(self.section())
 
 
+class RecoveryAdapterEntryRunbookTests(unittest.TestCase):
+    headings = ("Restore into production", "Recover from the WAL archive")
+    adapter_link = "](adapter-account.md#restore-the-database)"
+    from_step_four = "come from step 4"
+    return_to_step_five = "step 5 of that section"
+
+    def section(self, heading, text=None):
+        if text is None:
+            return runbook_heading_section(heading, 3)
+        with mock.patch.object(pathlib.Path, "read_text", return_value=text):
+            return runbook_heading_section(heading, 3)
+
+    def require_adapter_entry(self, heading, text=None):
+        before_step_one = []
+        for line, previous, fence in runbook_fence_lines(self.section(heading, text).splitlines()):
+            if previous is not None or fence is not None:
+                continue
+            if line.startswith("1. "):
+                break
+            before_step_one.append(line)
+        else:
+            self.fail(f"The section {heading!r} lacks step 1.")
+        introduction = " ".join(" ".join(before_step_one).split())
+        for marker in (self.adapter_link, self.from_step_four, self.return_to_step_five):
+            self.assertIn(marker, introduction, f"The section {heading!r} lacks {marker!r} before step 1.")
+
+    def runbook_text(self, changed_heading=None, misplaced_marker=None):
+        sections = []
+        for heading in self.headings:
+            introduction = [
+                f"At a site with an adapter, start at [Restore the database{self.adapter_link}.",
+                f"If you {self.from_step_four} of that section, continue at step 1 below.",
+                f"After the last step, return to {self.return_to_step_five}.",
+            ]
+            first_step = "1. Start the recovery."
+            if heading == changed_heading:
+                misplaced = next(line for line in introduction if misplaced_marker in line)
+                introduction.remove(misplaced)
+                first_step += " " + misplaced
+            paragraph = "\n".join(introduction)
+            sections.append(f"### {heading}\n\n{paragraph}\n\n{first_step}\n\n")
+        return "".join(sections)
+
+    def require_rejection_when_marker_is_in_step_one(self, marker):
+        for heading in self.headings:
+            with self.subTest(heading=heading):
+                text = self.runbook_text(changed_heading=heading, misplaced_marker=marker)
+                with self.assertRaisesRegex(AssertionError, re.escape(marker) + r".*before step 1"):
+                    self.require_adapter_entry(heading, text)
+
+    def test_negative_case_missing_adapter_link_before_step_one_fails(self):
+        self.require_rejection_when_marker_is_in_step_one(self.adapter_link)
+
+    def test_negative_case_missing_step_four_text_before_step_one_fails(self):
+        self.require_rejection_when_marker_is_in_step_one(self.from_step_four)
+
+    def test_negative_case_missing_step_five_text_before_step_one_fails(self):
+        self.require_rejection_when_marker_is_in_step_one(self.return_to_step_five)
+
+    def test_positive_case_synthetic_recovery_sections_pass(self):
+        text = self.runbook_text()
+        for heading in self.headings:
+            self.require_adapter_entry(heading, text)
+
+    def test_runbook_has_adapter_entry_before_step_one_in_both_recovery_sections(self):
+        for heading in self.headings:
+            self.require_adapter_entry(heading)
+
+
 if __name__ == "__main__":
     unittest.main()
