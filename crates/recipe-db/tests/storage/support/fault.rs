@@ -17,6 +17,15 @@ pub fn assert_statement_fault(error: &AppError) {
     );
 }
 
+/// Assert that a store call failed with `StorageError::Other` and the given SQLSTATE.
+pub fn assert_storage_fault(error: &StorageError, expected_sqlstate: &str) {
+    assert!(
+        matches!(error, StorageError::Other { sqlstate, .. }
+            if sqlstate.as_deref() == Some(expected_sqlstate)),
+        "{error:?}"
+    );
+}
+
 /// Assert that the command failed in the audit insert (`E-AUD-001`).
 pub fn assert_audit_fault(error: &AppError) {
     assert!(

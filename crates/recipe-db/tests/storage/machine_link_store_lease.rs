@@ -17,6 +17,7 @@ use time::OffsetDateTime;
 use uuid::Uuid;
 
 use crate::support::app::{App, Seeded};
+use crate::support::fault::assert_storage_fault;
 use crate::support::fixtures::{self, TWIN_CAT};
 use crate::support::hold::{bounded, wait_until_app_session_waits};
 use crate::support::{Role, gate};
@@ -247,12 +248,23 @@ async fn machine_link_store_lease_a_failed_write_leaves_no_entry_applied() {
     let before_first = deadline(&mut app, first_id).await;
     let before_second = deadline(&mut app, second_id).await;
     let chain = app.head().await;
-    // The lease of the second machine fails after the lease of the first machine.
+    let before_first_text: String =
+        sqlx::query_scalar("SELECT result_deadline::text FROM load_request WHERE id = $1")
+            .bind(first_id)
+            .fetch_one(app.admin())
+            .await
+            .unwrap();
+    // The lease of the second machine fails only after the lease of the first machine moved its
+    // deadline. Else the probe lets the write pass and the report succeeds.
     app.install_probe(
         "load_request",
         "BEFORE",
         "UPDATE",
-        &format!("IF NEW.id = '{second_id}' THEN RAISE EXCEPTION 'injected fault'; END IF;"),
+        &format!(
+            "IF NEW.id = '{second_id}' AND (SELECT result_deadline::text FROM load_request \
+             WHERE id = '{first_id}') <> '{before_first_text}' \
+             THEN RAISE EXCEPTION 'injected fault' USING ERRCODE = 'P0099'; END IF;"
+        ),
     )
     .await;
     let failing = report(
@@ -269,7 +281,7 @@ async fn machine_link_store_lease_a_failed_write_leaves_no_entry_applied() {
         .await
         .expect_err("the lease fails");
 
-    drop(error);
+    assert_storage_fault(&error, "P0099");
     let rows: i64 = sqlx::query_scalar(LINK_ROWS)
         .fetch_one(app.admin())
         .await
