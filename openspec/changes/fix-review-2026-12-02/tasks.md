@@ -18,7 +18,7 @@ The plan merges as its own docs pull request before the implementation. Each tas
   - Then add `machine: MachineId` to `SetPlcConnectionInput` and compare it in `read_unlocked`. Add `machine_id: Option<String>` with `#[serde(default)]` to `ConnectionRequest`, as `design.md` D1 says.
   - Parse it after `row_version`, pass it from `connection_save.rs` into the input, and render it in the three forms. Add `machine_id` to every test body of the connection route and update every user of the input in `recipe-db`.
 - [x] 2.3 (recipe-db) Write a test in `tests/storage/atomic/plc_connection.rs`. It archives `M1`, creates a new `M1`, and saves its record with a password. Then it saves with the id of the old `M1` and `row_version` 1. It expects `E-PLT-057`, the same record and password, and the same audit chain. Prove the red step: the test fails when `read_unlocked` skips the compare.
-- [ ] 2.4 (recipe-web) Write failing route tests for a reuse of the code. Send a valid old form and an old form with the port `0`, each with and without `HX-Request`. Each answer is `409 E-PLT-057` and holds no `form#connection-form` and no field of the new machine. The HTMX answer has `HX-Retarget: #error-panel`, and the other answer is the error page. Then compare the sent id in `refuse`.
+- [x] 2.4 (recipe-web) Write failing route tests for a reuse of the code. Send a valid old form and an old form with the port `0`, each with and without `HX-Request`. Each answer is `409 E-PLT-057` and holds no `form#connection-form` and no field of the new machine. The HTMX answer has `HX-Retarget: #error-panel`, and the other answer is the error page. Then compare the sent id in `refuse`.
 
 ## 3. W-02: stored password on a new connection target
 

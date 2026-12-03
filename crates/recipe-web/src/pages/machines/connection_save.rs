@@ -120,7 +120,7 @@ pub(super) async fn save(
                 expected_row_version,
                 fields.password.is_some(),
             );
-            return Err(refuse(&state, &request, code, sent, |_is_s7| lines).await);
+            return Err(refuse(&state, &request, (code, machine), sent, |_is_s7| lines).await);
         }
     };
     let input = SetPlcConnectionInput {
@@ -144,7 +144,7 @@ pub(super) async fn save(
                 fields.password.is_some(),
             );
             let lines = |is_s7| plant_lines(&errors, is_s7);
-            return Err(refuse(&state, &request, code, sent, lines).await);
+            return Err(refuse(&state, &request, (code, machine), sent, lines).await);
         }
         Err(other) => return Err(other.into()),
     };

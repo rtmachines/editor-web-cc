@@ -11,11 +11,12 @@ use axum::extract::rejection::PathRejection;
 use axum::extract::{Path, State};
 use axum::response::{IntoResponse, Response};
 use recipe_app::auth::Operation;
+use recipe_app::error::AppError;
 use recipe_app::plant::{
     GetPlcConnectionForm, PlcConnectionForm, PlcConnectionFormInput, SetPlcConnectionOutput,
 };
 use recipe_app::ports::NonEmpty;
-use recipe_domain::plant::{CommMode, MachineCode, PlcConnection};
+use recipe_domain::plant::{CommMode, MachineCode, MachineId, PlantError, PlcConnection};
 
 use crate::error::{FieldError, FormErrors, WebError};
 use crate::layout::{Layout, NavTarget};
@@ -292,10 +293,13 @@ pub(super) async fn connection_form(
 /// The sent `row_version` stays in the form, so the next save compares the token that the page
 /// showed. The flag `password_reenter` tells that the request held a password, which the form
 /// does not keep (design D8).
+///
+/// `machine` is the id that the form sent. A live machine with another id owns the code now, so
+/// the answer is `409 E-PLT-057` and shows no form of that machine (ADR-0235 (d)).
 pub(super) async fn refuse(
     state: &WebState,
     request: &PageRequest,
-    code: MachineCode,
+    (code, machine): (MachineCode, MachineId),
     sent: (InputTexts, i64, bool),
     lines: impl FnOnce(bool) -> NonEmpty<FieldError>,
 ) -> WebError {
@@ -303,6 +307,11 @@ pub(super) async fn refuse(
         Ok(form) => form,
         Err(error) => return error,
     };
+    if form.machine != machine {
+        return WebError::App(AppError::Plant(PlantError::ConnectionMachineMismatch {
+            code,
+        }));
+    }
     let (texts, row_version, password_reenter) = sent;
     let t = Texts::new(state.bundles(), request.lang());
     refused(state, request, lines(form.platform.is_s7()), |errors| {
