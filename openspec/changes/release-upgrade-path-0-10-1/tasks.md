@@ -13,7 +13,7 @@ Each negative case changes one item only. It removes one sentence or changes one
 
 ## 1. Text tests of the upgrade path to 0.10.1
 
-- [ ] 1.1 (deploy/ci) Split the start release from the release of the adapter step in `deploy/ci/test_upgrade_path_text.py` (design D2).
+- [x] 1.1 (deploy/ci) Split the start release from the release of the adapter step in `deploy/ci/test_upgrade_path_text.py` (design D2).
   - Add `ROLLBACK_090_RELEASE = "0.9.0"`. Use it in every adapter step check and in its negative cases, in place of `START_RELEASE`.
   - That includes `require_adapter_citations`: the cited step of `adapter-account.md` must hold `ROLLBACK_090_RELEASE`.
   - Set `START_RELEASE = "0.10.0"`, `START_ADR = "ADR-0238 (a)"`, `OLDER_RELEASE = "0.8.0"`, `OLDER_TARGET = "0.9.0"`, and `OLDER_TAG = "v0.9.0"`.
@@ -28,7 +28,7 @@ Each negative case changes one item only. It removes one sentence or changes one
     The start release checks name 0.10.0, and the runbook names 0.9.0. The adapter step checks pass.
   - Check: `wc -l deploy/ci/test_upgrade_path_text.py` gives at most 800.
   - Check: `grep -n START_RELEASE deploy/ci/test_upgrade_path_text.py` shows it only in the start release checks and in their cases.
-- [ ] 1.2 (deploy/ci) Add the new file `deploy/ci/test_start_release_text.py` with the checks of design D3 for the start release.
+- [x] 1.2 (deploy/ci) Add the new file `deploy/ci/test_start_release_text.py` with the checks of design D3 for the start release.
   - Import only helpers and release-free constants. Define `NEW_RELEASE = "0.10.1"`, `START_RELEASE = "0.10.0"`, `START_ADR = "ADR-0238 (a)"`, and `PROBE_ADR = "ADR-0238 (e)"`.
   - Write the docstring. It names these four constants as the constants that the next release changes.
   - Positive checks: write one check for each item of design D3 for this file. The items are these:
@@ -50,7 +50,7 @@ Each negative case changes one item only. It removes one sentence or changes one
     6. The case puts `recipe-server:0.9.0` back into step 12, part 1.
     7. The case removes the `check` sentence of the probe block.
   - Red test: `python3 -I -B deploy/ci/test_start_release_text.py` fails on the runbook of `1947b61a`.
-- [ ] 1.3 (deploy/ci) Add the new file `deploy/ci/test_rollback_0_10_1_text.py` with the checks of design D3 for the rollback text.
+- [x] 1.3 (deploy/ci) Add the new file `deploy/ci/test_rollback_0_10_1_text.py` with the checks of design D3 for the rollback text.
   - Import only helpers and release-free constants. Define `NEW_RELEASE = "0.10.1"` and `PREVIOUS_RELEASE = "0.10.0"`.
   - Also define `START_ADR = "ADR-0238 (a)"`, `ROLLBACK_ADR = "ADR-0238 (f)"`, `ADAPTER_GUIDE_ADR = "ADR-0238 (g)"`, and `REFERENCE_ADR = "ADR-0238 (h)"`.
   - Write the docstring. It names every constant as fixed. The ADR of the next release decides the fate of this file.
@@ -77,7 +77,7 @@ Each negative case changes one item only. It removes one sentence or changes one
     18. The case adds the link `#counts-of-a-rollback-to-090` to that sentence.
     19. The case removes the sentence of 0.10.1 from the section "Roll back the code" of `adapter-account.md`.
   - Red test: `python3 -I -B deploy/ci/test_rollback_0_10_1_text.py` fails on the docs of `1947b61a`.
-- [ ] 1.4 (deploy/ci) Add the new file `deploy/ci/test_rollback_path_text.py` with the checks of design D3 for the rollback path.
+- [x] 1.4 (deploy/ci) Add the new file `deploy/ci/test_rollback_path_text.py` with the checks of design D3 for the rollback path.
   - Import only helpers. Define `ROLLBACK_ADR = "ADR-0238 (f)"` and `COUNT_RELEASES = ("0.9.0", "0.8.0")`.
   - The docstring says that both constants stay fixed.
   - Positive checks: write the checks of design D3 for this file.
@@ -93,7 +93,7 @@ Each negative case changes one item only. It removes one sentence or changes one
     8. The start steps say "Set the previous tag in `.env`." in place of "Keep the new tag in `.env`."
     9. The section "Start app after a rollback" says "After a rollback with the expand pattern".
   - Red test: `python3 -I -B deploy/ci/test_rollback_path_text.py` fails on the runbook of `1947b61a`.
-- [ ] 1.5 (deploy/ci) Add the new file `deploy/ci/test_release_examples_text.py` with the checks of design D3 for the examples.
+- [x] 1.5 (deploy/ci) Add the new file `deploy/ci/test_release_examples_text.py` with the checks of design D3 for the examples.
   - Import only helpers. Define `NEW_RELEASE = "0.10.1"`. The docstring names it as the constant that the next release changes.
   - Find each example by its instruction text. Six examples must exist. An image tag and `RECIPE_VERSION` use `0.10.1`. A Git tag uses `v0.10.1`.
   - Check that step 1 of the section "Release" of `CONTRIBUTING.md` names `docs/ops/runbook.md` and its release examples.
@@ -107,13 +107,13 @@ Each negative case changes one item only. It removes one sentence or changes one
 
 ## 2. Doc edits
 
-- [ ] 2.1 (docs/ops) [mechanical] Set the examples of a release tag in `docs/ops/runbook.md` to 0.10.1 (ADR-0238 (j)).
+- [x] 2.1 (docs/ops) [mechanical] Set the examples of a release tag in `docs/ops/runbook.md` to 0.10.1 (ADR-0238 (j)).
   - Edit lines 309, 310, 312, and 320 of "Load the images" at `1947b61a`.
   - Edit steps 1 and 5 of "Upgrade", at lines 1479 and 1521.
   - Red test: the example checks of task 1.5 fail before the edit.
   - Write `0.10.1` for an image tag and `v0.10.1` for a Git tag. Change no other release literal.
   - Check: the example checks of `test_release_examples_text.py` pass. The `CONTRIBUTING.md` check still fails until task 2.6.
-- [ ] 2.2 (docs/ops) Change the start release of the section "Upgrade" in `docs/ops/runbook.md` to 0.10.0 (ADR-0238 (a), (b), (e)).
+- [x] 2.2 (docs/ops) Change the start release of the section "Upgrade" in `docs/ops/runbook.md` to 0.10.0 (ADR-0238 (a), (b), (e)).
   - Red test: the start release checks of `test_upgrade_path_text.py` and every check of `test_start_release_text.py` fail before the edit.
   - Write the lead in this form, because the checks read these exact phrases (design D5):
     1. "An upgrade to 0.10.1 starts only from 0.10.0 (ADR-0238 (a))."
@@ -137,7 +137,7 @@ Each negative case changes one item only. It removes one sentence or changes one
   - Step 12, part 1: write that after a failed upgrade from 0.10.0, the lines show `recipe-server:0.10.0` and `recipe-pgtools:0.10.0`.
   - Check: `test_upgrade_path_text.py` and `test_start_release_text.py` pass.
   - Check: `python3 -I -B deploy/ci/test_runbook_text.py` and `python3 -I -B deploy/ci/test_upgrade_runbook.py` pass.
-- [ ] 2.3 (docs/ops) Add the rollback text to 0.10.0 in the section "Rollback" of `docs/ops/runbook.md` (ADR-0238 (f), (g), (h)).
+- [x] 2.3 (docs/ops) Add the rollback text to 0.10.0 in the section "Rollback" of `docs/ops/runbook.md` (ADR-0238 (f), (g), (h)).
   - Red test: four checks of task 1.3 fail before the edit.
     They are the rollback paragraph, the order, the reference texts, and the path lead.
   - Add a new paragraph before "The previous release of 0.10.0 is 0.9.0". Write these sentences:
@@ -155,7 +155,7 @@ Each negative case changes one item only. It removes one sentence or changes one
     It skips steps 1 to 9 and every count. It links `#start-steps-of-both-rollbacks` and cites `ADR-0238 (f)`.
   - Check: the checks of task 1.3 pass, except the check of `adapter-account.md` before task 2.5.
   - Check: `test_upgrade_path_text.py` and `test_runbook_text.py` pass.
-- [ ] 2.4 (docs/ops) Change the rollback path of `docs/ops/runbook.md` for a release without a migration (ADR-0238 (f)).
+- [x] 2.4 (docs/ops) Change the rollback path of `docs/ops/runbook.md` for a release without a migration (ADR-0238 (f)).
   - Red test: every check of task 1.4 fails before the edit.
   - Write these exact sentences. The checks of task 1.4 read them.
   - Path selector, bullet of "Roll back on the newer schema": keep the link and the first sentence. Then write:
@@ -178,12 +178,12 @@ Each negative case changes one item only. It removes one sentence or changes one
   - Add no fence before the first SQL fence of "Roll back on the newer schema".
   - Check: every check of task 1.4 passes. Every check of tasks 1.2 and 1.3 that passed before still passes.
   - Check: `cargo test -p recipe-db --test storage rollback_query` passes. It reads the first SQL block after two headings of this section.
-- [ ] 2.5 (docs/ops) Add the rollback from 0.10.1 to "Roll back the code" of `docs/ops/adapter-account.md` (ADR-0238 (g)).
+- [x] 2.5 (docs/ops) Add the rollback from 0.10.1 to "Roll back the code" of `docs/ops/adapter-account.md` (ADR-0238 (g)).
   - Red test: the adapter guide check of task 1.3 fails before the edit.
   - After the list of two rollbacks, write "A rollback from 0.10.1 to 0.10.0 uses no step of this section (ADR-0238 (g))."
   - Add a second sentence: "Each adapter keeps its route."
   - Check: the adapter guide check of `test_rollback_0_10_1_text.py` passes. `test_upgrade_path_text.py` and `test_runbook_text.py` pass.
-- [ ] 2.6 (root) Add the item of the runbook examples to step 1 of the section "Release" of `CONTRIBUTING.md` (ADR-0238 (j)).
+- [x] 2.6 (root) Add the item of the runbook examples to step 1 of the section "Release" of `CONTRIBUTING.md` (ADR-0238 (j)).
   - Red test: the `CONTRIBUTING.md` check of task 1.5 fails before the edit.
   - Write the item "`docs/ops/runbook.md`: Set the release examples to `X.Y.Z` and `vX.Y.Z`."
   - Write a second item: "`deploy/ci/`: Set the release constants of the upgrade path text tests, as the upgrade path ADR says."
