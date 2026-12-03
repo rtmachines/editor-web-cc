@@ -20,8 +20,8 @@ This file records the notable changes of the recipe editor. The format follows [
 
 ### Security
 
-- A save of a stale connection form can no longer change the connection settings of another machine with the same code. The connection form sends the hidden field `machine_id`. When a new machine reuses the code of an archived machine, a save of the old form gets `409 E-PLT-057` and changes nothing (`ADR-0235`).
-- A stored PLC password stays with the connection target that a person entered it for. A save of a new connection target with an empty password field gets `422 E-PLT-058` on the field `password`. This applies only when both conditions hold. The record holds a stored password. The domain decides that the mode and the login use a password. The person enters the password again (`ADR-0235`).
+- A save of an old connection form cannot change the connection of another machine. The save gets `409 E-PLT-057` (`ADR-0235`).
+- A stored PLC password stays with the connection target that a person entered it for. A new target needs the password again (`422 E-PLT-058`, `ADR-0235`).
 
 ## [0.10.0] - 2026-12-02
 

@@ -37,20 +37,22 @@ LIST_PREFIX = re.compile(r"^\s*(?:\d+\.\s+)?")
 
 IMAGE_TAG = NEW_RELEASE
 GIT_TAG = f"v{NEW_RELEASE}"
+NEVER_GIT_TAG = f"Never write the Git tag `{GIT_TAG}`."
 
-# (label, section heading, start of the instruction text, code spans after "for example")
+# (label, section heading, start of the instruction text, code spans after "for example",
+#  sentence that the line must hold or an empty text)
 EXAMPLES = (
-    ("Git tag sentence", LOAD_HEADING, "The Git tag of a release has the form", (GIT_TAG,)),
+    ("Git tag sentence", LOAD_HEADING, "The Git tag of a release has the form", (GIT_TAG,), ""),
     ("image tag sentence", LOAD_HEADING,
-     "The image tag and the value of `RECIPE_VERSION` have the form", (IMAGE_TAG,)),
+     "The image tag and the value of `RECIPE_VERSION` have the form", (IMAGE_TAG,), ""),
     ("release tag sentence", LOAD_HEADING,
-     "In this runbook, a release tag such as", (IMAGE_TAG,)),
+     "In this runbook, a release tag such as", (IMAGE_TAG,), ""),
     ("load step, RECIPE_VERSION", LOAD_HEADING,
-     "Set `RECIPE_VERSION` in `.env` to the image tag", (IMAGE_TAG, GIT_TAG)),
+     "Set `RECIPE_VERSION` in `.env` to the image tag", (IMAGE_TAG, GIT_TAG), NEVER_GIT_TAG),
     ("upgrade step 1, new release tag", UPGRADE_HEADING,
-     "Note the new release tag.", (IMAGE_TAG, GIT_TAG)),
+     "Note the new release tag.", (IMAGE_TAG, GIT_TAG), ""),
     ("upgrade step 5, RECIPE_VERSION", UPGRADE_HEADING,
-     "Set `RECIPE_VERSION` in `.env` to the new release tag", (IMAGE_TAG, GIT_TAG)),
+     "Set `RECIPE_VERSION` in `.env` to the new release tag", (IMAGE_TAG, GIT_TAG), NEVER_GIT_TAG),
 )
 
 SYNTHETIC_SECTIONS = {
@@ -61,13 +63,13 @@ SYNTHETIC_SECTIONS = {
         "In this runbook, a release tag such as `<new tag>` or `<previous tag>` is the image tag, "
         f"for example `{IMAGE_TAG}`.\n"
         "6. Set `RECIPE_VERSION` in `.env` to the image tag, "
-        f"for example `{IMAGE_TAG}`. Never write the Git tag `{GIT_TAG}`.\n"),
+        f"for example `{IMAGE_TAG}`. {NEVER_GIT_TAG}\n"),
     UPGRADE_HEADING: (
         "1. Read the release notes.\n"
         "   Note the new release tag. It is the image tag without `v`, "
         f"for example `{IMAGE_TAG}` for the Git tag `{GIT_TAG}` (section \"Load the images\").\n"
         "5. Set `RECIPE_VERSION` in `.env` to the new release tag, "
-        f"for example `{IMAGE_TAG}`. Never write the Git tag `{GIT_TAG}`.\n"),
+        f"for example `{IMAGE_TAG}`. {NEVER_GIT_TAG}\n"),
 }
 
 SYNTHETIC_RELEASE_STEP = (
@@ -77,7 +79,7 @@ SYNTHETIC_RELEASE_STEP = (
     "   - `deploy/.env.example`: Set `RECIPE_VERSION` to `X.Y.Z`.")
 
 
-def example_problems(label, section, start, expected, text):
+def example_problems(label, section, start, expected, sentence, text):
     """Return the problems of one example in the text of its section."""
     lines = [LIST_PREFIX.sub("", line, count=1) for line in text.splitlines()]
     found = [line for line in lines if line.startswith(start)]
@@ -89,14 +91,16 @@ def example_problems(label, section, start, expected, text):
     spans = tuple(CODE_SPAN.findall(rest))
     if spans != expected:
         return [f"{label}: the example holds {list(spans)}, expected {list(expected)}"]
+    if sentence and sentence not in rest:
+        return [f"{label}: the line {found[0]!r} must hold the sentence {sentence!r}"]
     return []
 
 
 def release_example_problems(sections):
     """Return the problems of the six examples. `sections` maps a heading to its text."""
     problems = []
-    for label, section, start, expected in EXAMPLES:
-        problems.extend(example_problems(label, section, start, expected, sections[section]))
+    for label, section, start, expected, sentence in EXAMPLES:
+        problems.extend(example_problems(label, section, start, expected, sentence, sections[section]))
     return problems
 
 
@@ -149,7 +153,7 @@ class ReleaseExamplesNegativeTests(unittest.TestCase):
         self.assertEqual([], contributing_problems(SYNTHETIC_RELEASE_STEP))
 
     def test_removed_example_fails(self):
-        for label, section, start, _ in EXAMPLES:
+        for label, section, start, _, _ in EXAMPLES:
             with self.subTest(example=label):
                 lines = SYNTHETIC_SECTIONS[section].splitlines(keepends=True)
                 kept = [line for line in lines
@@ -162,7 +166,7 @@ class ReleaseExamplesNegativeTests(unittest.TestCase):
                 self.assertIn(label, problems[0])
 
     def test_old_release_in_one_example_fails(self):
-        for label, section, start, expected in EXAMPLES:
+        for label, section, start, expected, _ in EXAMPLES:
             for tag in expected:
                 with self.subTest(example=label, tag=tag):
                     old_span = f"`{tag.replace(NEW_RELEASE, '0.10.0')}`"
@@ -192,6 +196,15 @@ class ReleaseExamplesNegativeTests(unittest.TestCase):
         problems = release_example_problems(sections)
         self.assertEqual(1, len(problems), problems)
         self.assertIn("upgrade step 5", problems[0])
+
+    def test_changed_never_sentence_fails(self):
+        for heading, label in ((LOAD_HEADING, "load step"), (UPGRADE_HEADING, "upgrade step 5")):
+            for changed in (f"Always write the Git tag `{GIT_TAG}`.", ""):
+                with self.subTest(section=heading, changed=changed):
+                    sections = self.sections(heading, NEVER_GIT_TAG, changed)
+                    problems = release_example_problems(sections)
+                    self.assertEqual(1, len(problems), problems)
+                    self.assertIn(label, problems[0])
 
     def test_missing_runbook_item_in_release_step_fails(self):
         item = f"   - `{RUNBOOK_PATH}`: Set the {RELEASE_EXAMPLES_TEXT} to `X.Y.Z` and `vX.Y.Z`.\n"
