@@ -874,6 +874,8 @@ class UpgradeStepSixKeyFileRunbookTests(unittest.TestCase):
 class CreatePlcCredentialKeyRunbookTests(unittest.TestCase):
     heading = "Create a new PLC credential key"
     secret_link = "[Create the secret files](#create-the-secret-files)"
+    create_key = '( umask 077 && openssl rand -hex 32 > "$RECIPE_SECRETS_DIR/plc_credential_key" )'
+    create_key_block = f"```bash\n{create_key}\n```\n\n"
     restart = "Start the upgrade again at the check before step 1."
     password_stop = ("Tell the persons with the permission `MachineManage` "
                      "to enter no PLC password until the end of this section.")
@@ -886,20 +888,26 @@ class CreatePlcCredentialKeyRunbookTests(unittest.TestCase):
 
     def require_recovery_steps(self, text=None):
         section = self.section(text)
-        prose = " ".join(line for line, previous, fence in runbook_fence_lines(section.splitlines())
-                         if previous is None and fence is None)
-        prose = " ".join(prose.split())
+        lines = section.splitlines()
+        prose = "\n".join(line if previous is None and fence is None else ""
+                          for line, previous, fence in runbook_fence_lines(lines))
         link = re.search(r"\[[^\]]+\]\(#create-the-secret-files\)", prose)
         self.assertIsNotNone(link, "Link to #create-the-secret-files.")
-        self.assertRegex(prose[:link.start()],
-                         r"(?i)\b(?:search|check|look)\b[^.!?]*\b(?:every|each|all) cop(?:y|ies) "
-                         r"of (?:the )?secret files\b", "Search every copy before creating a key.")
+        search = re.search(r"(?i)\b(?:search|check|look)\b[^.!?]*?\b(?:every|each|all)\s+cop(?:y|ies)\s+"
+                           r"of\s+(?:the\s+)?secret\s+files\b", prose[:link.start()])
+        self.assertIsNotNone(search, "Search every copy before creating a key.")
 
         query = (r"(?is)\bSELECT\b[^;]*\b(?:FROM|JOIN)\s+(?:public\.)?plc_connection\b[^;]*"
                  r"\bWHERE\s+\(?\s*(?:\w+\.)?password_sealed\s+IS\s+NOT\s+NULL\b")
-        self.assertTrue(any(re.search(query, block) for block in runbook_bash_blocks(section)),
-                        "Query the machines with password_sealed IS NOT NULL.")
-        lines = section.splitlines()
+        blocks = runbook_bash_blocks(section)
+        query_index = next((index for index, block in enumerate(blocks) if re.search(query, block)), None)
+        self.assertIsNotNone(query_index, "Query the machines with password_sealed IS NOT NULL.")
+        search_line = prose.count("\n", 0, search.end())
+        first_block_after_search = len(runbook_bash_blocks("\n".join(lines[:search_line])))
+        commands = [line.strip() for block in blocks[first_block_after_search:query_index]
+                    for line in block.splitlines()]
+        self.assertIn(self.create_key, commands, "Create the PLC credential key before the SELECT block.")
+
         stop_line = next(
             (index for index, (line, previous, fence) in enumerate(runbook_fence_lines(lines))
              if previous is None and fence is None and self.password_stop in line),
@@ -911,7 +919,7 @@ class CreatePlcCredentialKeyRunbookTests(unittest.TestCase):
         self.assertTrue(any(re.search(query, block) for block in runbook_bash_blocks(after_stop)),
                         stop_message)
 
-        prose = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", prose).replace("`", "")
+        prose = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", " ".join(prose.split())).replace("`", "")
         restart = re.search(r"(?i)\b(?:start|restart|resume) (?:the )?upgrade(?: again)? (?:at|from)\b"
                             r"[^.!?]*\bcheck\b[^.!?]*\bbefore step 1\b", prose)
         self.assertIsNotNone(restart, "Restart the upgrade at the check before step 1.")
@@ -925,6 +933,7 @@ class CreatePlcCredentialKeyRunbookTests(unittest.TestCase):
         return (f"### {self.heading}\n\n{self.password_stop}\n"
                 "Search every copy of the secret files for `plc_credential_key`.\n"
                 f"If none has the key, follow {self.secret_link} for this file.\n\n"
+                f"{self.create_key_block}"
                 "```bash\ndocker compose exec -T -u postgres db psql -d recipe -v ON_ERROR_STOP=1 <<'SQL'\n"
                 "SELECT machine.code FROM plc_connection\n"
                 "JOIN machine ON machine.id = plc_connection.machine_id\n"
@@ -941,6 +950,9 @@ class CreatePlcCredentialKeyRunbookTests(unittest.TestCase):
 
     def test_negative_case_missing_secret_files_link_fails(self):
         self.require_rejection(self.secret_link, "Create the secret files", "Link to #create-the-secret-files")
+
+    def test_negative_case_missing_key_creation_block_fails(self):
+        self.require_rejection(self.create_key_block, "", "Create the PLC credential key before the SELECT block")
 
     def test_negative_case_wrong_password_query_fails(self):
         self.require_rejection("IS NOT NULL", "IS NULL", "Query the machines with password_sealed IS NOT NULL")
