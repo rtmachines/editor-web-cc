@@ -1,6 +1,6 @@
 # ADR-0236: Missing PLC credential key in an upgrade
 
-Status: Proposed. Amends ADR-0154 (ha) (the upgrade stops on a missing key file, and only a separate path creates a new key on purpose).
+Status: Accepted. Amends ADR-0154 (ha) (the upgrade stops on a missing key file, and only a separate path creates a new key on purpose).
 Date: 2026-12-03
 Deciders: project owner
 
