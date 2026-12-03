@@ -414,6 +414,14 @@ pub enum PlantError {
         /// The code of the machine of the target.
         code: MachineCode,
     },
+    /// A changed connection target needs the password again (`E-PLT-058`).
+    #[error(
+        "The connection of machine {code} has a new mode, host, port, or address. Enter the password again."
+    )]
+    PasswordForNewTarget {
+        /// The code of the machine of the target.
+        code: MachineCode,
+    },
 }
 
 impl PlantError {
@@ -458,6 +466,7 @@ impl PlantError {
             Self::AddressNotHttpUrl { .. } => ErrorCode::PLT_055,
             Self::ConnectionNeedsDocumentV2 { .. } => ErrorCode::PLT_056,
             Self::ConnectionMachineMismatch { .. } => ErrorCode::PLT_057,
+            Self::PasswordForNewTarget { .. } => ErrorCode::PLT_058,
         }
     }
 }

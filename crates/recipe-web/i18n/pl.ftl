@@ -549,6 +549,7 @@ error-E-PLT-054 = Kodowania STRING maszyny { $code } nie można zmienić, poniew
 error-E-PLT-055 = Adres maszyny { $code } nie jest adresem HTTP. Użyj postaci http://host/ścieżka albo https://host:port/ścieżka. Nie wpisuj loginu, zapytania ani fragmentu.
 error-E-PLT-056 = Dokument połączenia v1 nie może objąć maszyny { $code }, ponieważ używa ona trybu { $mode }. Użyj trasy dokumentu połączenia v2.
 error-E-PLT-057 = Ten formularz połączenia dotyczy innej maszyny. Załaduj ponownie stronę maszyny { $code } i wpisz ustawienia jeszcze raz.
+error-E-PLT-058 = Połączenie maszyny { $code } ma nowy tryb, host, port lub adres. Wpisz hasło jeszcze raz.
 expected-json = poprawny tekst JSON
 expected-depth = wartość o najwyżej { $levels } poziomach
 expected-object = obiekt ze składnikami { $members }

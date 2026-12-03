@@ -638,6 +638,12 @@ fn connection_samples_machine() -> Vec<(PlantError, Vec<(&'static str, String)>)
             PlantError::ConnectionMachineMismatch {
                 code: machine_code(),
             },
+            vec![code.clone()],
+        ),
+        (
+            PlantError::PasswordForNewTarget {
+                code: machine_code(),
+            },
             vec![code],
         ),
     ]
@@ -648,7 +654,7 @@ fn registry_matches_reliability() {
     let rows = plant_doc_rows();
     let expected: Vec<String> = (1..=6)
         .chain(8..=29)
-        .chain(50..=57)
+        .chain(50..=58)
         .map(|number| format!("E-PLT-{number:03}"))
         .collect();
 
@@ -757,6 +763,14 @@ fn adr_0230_and_adr_0232_errors_have_their_code_status_and_text() {
     assert_eq!(
         mismatch.to_string(),
         "This connection form is for a different machine. Reload the page of machine M8 and enter the settings again."
+    );
+    let password = PlantError::PasswordForNewTarget { code };
+    assert_eq!(password.code(), ErrorCode::PLT_058);
+    assert_eq!(password.code().as_str(), "E-PLT-058");
+    assert!(REGISTRY.contains(&ErrorCode::PLT_058));
+    assert_eq!(
+        password.to_string(),
+        "The connection of machine M8 has a new mode, host, port, or address. Enter the password again."
     );
 }
 

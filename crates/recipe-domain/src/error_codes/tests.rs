@@ -189,6 +189,7 @@ fn plc_comm_driver_codes_are_in_registry_with_their_status() {
         (ErrorCode::PLT_055, "E-PLT-055", "422"),
         (ErrorCode::PLT_056, "E-PLT-056", "409"),
         (ErrorCode::PLT_057, "E-PLT-057", "409"),
+        (ErrorCode::PLT_058, "E-PLT-058", "422"),
         (ErrorCode::RCP_059, "E-RCP-059", "409"),
     ] {
         assert_eq!(code.as_str(), text);
