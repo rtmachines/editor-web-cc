@@ -59,7 +59,7 @@ const PLANT_UNIT_REFUSED: Cover =
     Cover::Corpus("plant_xss_unit_fields_that_the_server_refuses_give_their_error_code");
 
 const PLC_ROW_VERSION: Cover = Cover::NoText(Kind::Parsed("parse::<i64>"));
-const PLC_MACHINE_ID: Cover = Cover::NoText(Kind::Parsed("machine_id"));
+const PLC_MACHINE_ID: Cover = Cover::NoText(Kind::Parsed("machine_id(text)"));
 const PLC_RACK: Cover = Cover::NoText(Kind::Parsed("Rack::parse"));
 const PLC_SLOT: Cover = Cover::NoText(Kind::Parsed("Slot::parse"));
 const PLC_PORT: Cover = Cover::NoText(Kind::Parsed("TcpPort::parse"));
