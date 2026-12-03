@@ -9,7 +9,7 @@ This file records the notable changes of the recipe editor. The format follows [
 - The connection form sends the hidden field `machine_id`. When a new machine reuses the code of an archived machine, a save of the old form gets `409 E-PLT-057` and changes nothing (`ADR-0235`).
 - A save of a new connection target with an empty password field gets `422 E-PLT-058` on the field `password`. This applies only when both conditions hold. The record holds a stored password. The domain decides that the mode and the login use a password. The person enters the password again (`ADR-0235`).
 - At a site with an adapter, the sections "Restore into production" and "Recover from the WAL archive" send the operator first to `docs/ops/adapter-account.md`. The operator follows the section "Restore the database" there (`ADR-0227`).
-- The upgrade stops before step 1 when the file `plc_credential_key` is missing or empty. Step 6 creates no key. The new runbook section "Create a new PLC credential key" covers a lost key (`ADR-0236`).
+- The upgrade stops before step 1 when the file `plc_credential_key` is missing or empty. Step 6 creates no key. The new runbook section "Create a new PLC credential key" covers a lost key (`ADR-0236`, `ADR-0237`). The list in that section holds only live machines (`ADR-0237`).
 
 ### Changed
 
