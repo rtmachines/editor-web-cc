@@ -219,7 +219,7 @@ Order (design D8):
 Each task ends with these checks: every `deploy/ci/test_*.py` file ends with `OK`, `bash deploy/ci/check.sh` gives exit code 0, and each changed test file has at most 800 lines.
 A task that edits a doc also runs the `ste-lint.py` command of `CLAUDE.md` with 0 hard violations.
 
-- [ ] 4.1 (docs/ops, deploy/ci) Key check before each runbook of an older tag (ADR-0238 (a)).
+- [x] 4.1 (docs/ops, deploy/ci) Key check before each runbook of an older tag (ADR-0238 (a)).
   - Findings: CO-01, CC-01, CO-04, CO-07, CC-03, CC-07 items 1 to 3, CC-14 item 1.
   - Red test, in `deploy/ci/test_start_release_text.py`: change the checks as design D8.1 says. Add the referral check over every paragraph of the runbook, with `v0.8.0` as the one named exception.
   - Negative cases, each with its own message:

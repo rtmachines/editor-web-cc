@@ -1360,9 +1360,12 @@ An archived machine and a machine on `CodesysIec` or `TwinCat3` are not in the o
 
 Release 0.7.1 is the only supported start release of the upgrade to 0.8.0 (ADR-0197).
 The upgrade to 0.10.1 starts only from 0.10.0, so it skips this section (ADR-0238 (a), (b)). Migration `0013` already ran on a database of 0.10.0.
+
 On a database of 0.7.1, first upgrade to 0.8.0. Use the directory `deploy/` and the runbook of tag `v0.8.0` for that upgrade (ADR-0229 (a)).
 Then upgrade to 0.9.0 with the runbook of tag `v0.9.0` (ADR-0234 (a)).
 Then upgrade to 0.10.0 with the runbook of tag `v0.10.0` (ADR-0238 (a)).
+Before each of the last two upgrades, run the check of the PLC credential key of [Upgrade](#upgrade) (ADR-0238 (a)).
+Stop the upgrade when that check fails.
 The text below stays as the reference of ADR-0197. Its steps for 0.7.1 apply only to the upgrade to 0.8.0.
 
 On an upgrade from 0.7.1, migration `0013` stops when it finds a live S7 machine without a PLC connection record.
@@ -1463,12 +1466,14 @@ A rollback needs the images of the previous release. See the section "Keep the i
 
 An upgrade to 0.10.1 starts only from 0.10.0 (ADR-0238 (a)). Upgrade an older installation to 0.10.0 first.
 For that upgrade, use the directory `deploy/` and the runbook of tag `v0.10.0`.
-On an installation of 0.9.0, run the check of the PLC credential key below before that upgrade.
-Stop when that check fails (ADR-0236 (c), ADR-0237).
 A database of 0.8.0 first upgrades to 0.9.0 with the runbook of tag `v0.9.0` (ADR-0229 (a)).
-A database of 0.7.1 first upgrades to 0.8.0 with the runbook of tag `v0.8.0` (ADR-0197, ADR-0229 (a)).
+On an installation of 0.8.0 or 0.9.0, run the check of the PLC credential key below before each of these upgrades.
+Stop the upgrade when that check fails (ADR-0236 (c), ADR-0237).
 
-The check of the PLC credential key is this command:
+A database of 0.7.1 first upgrades to 0.8.0 with the runbook of tag `v0.8.0` (ADR-0197, ADR-0229 (a)).
+A database of 0.7.1 has no PLC credential key. The runbook of tag `v0.8.0` creates its first key.
+
+Before step 1, run the check of the PLC credential key:
 
 ```bash
 test -s "$RECIPE_SECRETS_DIR/plc_credential_key"

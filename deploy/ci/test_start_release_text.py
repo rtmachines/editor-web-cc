@@ -1,8 +1,9 @@
 """Check the start release of the upgrade to 0.10.1 in the runbook without Docker.
 
 The next release changes NEW_RELEASE, START_RELEASE, START_ADR, and PROBE_ADR.
-STOP_ADR, KEY_CHECK_RELEASE, and OLDER_RELEASE stay fixed: they pin the key check of an installation of 0.9.0.
+STOP_ADR, KEY_CHECK_RELEASE, and OLDER_RELEASE stay fixed: they pin the key check of an installation of 0.8.0 or 0.9.0.
 The ADR of the next release decides the fate of that key check and of its checks.
+Every paragraph of the runbook with a referral to the runbook of an older tag needs the key check, except the tags of EXEMPT_TAGS.
 The checks name no step number. A failed check gives the missing or unexpected text.
 Every negative case changes one item of the section "Upgrade" or of the S7 record check section.
 The checks read the section "Upgrade" and the section of S7_HEADING of `docs/ops/runbook.md`.
@@ -44,7 +45,16 @@ OLDER_RELEASE = "0.8.0"
 S7_HEADING = "Check the live S7 machines for a PLC connection record"
 KEY_FENCE = 'test -s "$RECIPE_SECRETS_DIR/plc_credential_key"'
 KEY_LINKS = ("(#copy-the-backups-off-site)", "(#create-a-new-plc-credential-key)")
-KEY_SENTENCE_TEXTS = ("the check of the PLC credential key", "before that upgrade")
+KEY_CHECK_TEXT = "run the check of the PLC credential key"
+KEY_BEFORE_TEXT = "before each of these upgrades"
+KEY_SENTENCE_TEXTS = (OLDER_RELEASE, KEY_CHECK_RELEASE, KEY_CHECK_TEXT, KEY_BEFORE_TEXT)
+KEY_FENCE_LEAD = "Before step 1, run"
+KEY_FENCE_LINE = "Before step 1, run the check of the PLC credential key:"
+S7_KEY_TEXTS = (KEY_CHECK_TEXT, "before each of the last two upgrades", "[Upgrade](#upgrade)", START_ADR)
+STOP_START = "Stop the upgrade when"
+STOP_END = "fails"
+TAG_REFERRAL = re.compile(r"\brunbook of tag `v(\d+\.\d+\.\d+)`", re.IGNORECASE)
+EXEMPT_TAGS = (OLDER_RELEASE,)
 RUNNING = re.compile(r"\bthe running release is\b", re.IGNORECASE)
 NO_SECRET = "creates no secret file"
 MANIFEST_BLOCK = "Manifest key file before step 1"
@@ -53,6 +63,7 @@ BLOCK_HEADER = re.compile(r"^[A-Z][^\n]*\(ADR-[^\n]*\):$", re.MULTILINE)
 PREVIOUS_TAG = "Set the previous tag in `.env`"
 ADR_CITE = re.compile(r"ADR-\d{4}")
 SKIP_WORD = re.compile(r"\bskips?\b", re.IGNORECASE)
+NEGATION = path_text.NEGATION
 FIRST_STEP = re.compile(r"^1\. ", re.MULTILINE)
 CHECK_WORD = re.compile(r"\bcheck\b", re.IGNORECASE)
 PARAGRAPH_SPLIT = re.compile(r"\n[ \t]*\n")
@@ -70,19 +81,23 @@ def appending(text):
     return change
 
 
+def read_runbook():
+    """Return the text of the whole runbook."""
+    return path_text.RUNBOOK.read_text(encoding="utf-8")
+
+
 def at(items, index):
     """Return the item at the index, or an empty string when there is none."""
     return items[index] if 0 <= index < len(items) else ""
 
 
 def locate_key_sentences(lead):
-    """Return the key check sentence and the stop sentence. They follow the sentence with the tag of the start release."""
+    """Return the key check sentence and the stop sentence. The key check sentence holds KEY_BEFORE_TEXT. The stop sentence follows it."""
     lines = sentences(lead)
-    tag = release_text(START_RELEASE, "`v")
-    tagged = [index for index, line in enumerate(lines) if tag.search(line)]
-    if len(tagged) != 1:
-        fail(f"the lead needs one sentence with 'v{START_RELEASE}', found {len(tagged)}: {lead!r}")
-    return at(lines, tagged[0] + 1), at(lines, tagged[0] + 2)
+    found = [index for index, line in enumerate(lines) if KEY_BEFORE_TEXT in line.lower()]
+    if len(found) != 1:
+        fail(f"the lead needs one key check sentence with {KEY_BEFORE_TEXT!r}, found {len(found)}: {lead!r}")
+    return lines[found[0]], at(lines, found[0] + 1)
 
 
 def require_lead_target(upgrade):
@@ -95,18 +110,42 @@ def require_lead_target(upgrade):
         fail(f"the sentence 'only from {START_RELEASE}' of the lead lacks 'to {NEW_RELEASE}': {only_from!r}")
 
 
-def require_key_check_sentences(upgrade):
-    """Two sentences before the fence of the key check tell an installation of 0.9.0 to check the key and to stop.
+def stop_defect(stop):
+    """Return the defect of a stop sentence, or an empty string. It has no negation, starts with STOP_START, and ends its condition with STOP_END."""
+    if NEGATION.search(stop):
+        return "holds a negation"
+    if not stop.startswith(STOP_START):
+        return f"does not start with {STOP_START!r}"
+    if not stop.split(" (")[0].rstrip(".").endswith(STOP_END):
+        return f"does not end its condition with {STOP_END!r}"
+    return ""
 
-    The sentences hold no second tag and no second ADR of the start release, so a removal in the lead shows.
+
+def require_stop_sentence(stop, where):
+    defect = stop_defect(stop)
+    if defect:
+        fail(f"{where} {defect}: {stop!r}")
+
+
+def require_no_negation(key, where):
+    """A key check sentence holds no negation and no skip."""
+    if NEGATION.search(key) or SKIP_WORD.search(key):
+        fail(f"{where} holds a negation or 'skip': {key!r}")
+
+
+def require_key_check_sentences(upgrade):
+    """The key check sentence and the stop sentence come before the fence of the key check.
+
+    The key check sentence tells an installation of 0.8.0 or 0.9.0 to run the check before each upgrade.
+    The sentences hold no second ADR of the start release, so a removal in the lead shows.
     """
     lead = section_lead(upgrade)
     key, stop = locate_key_sentences(lead)
-    for text in (KEY_CHECK_RELEASE, *KEY_SENTENCE_TEXTS):
+    for text in KEY_SENTENCE_TEXTS:
         if text.lower() not in key.lower():
-            fail(f"the sentence after the one with 'v{START_RELEASE}' lacks {text!r}: {key!r}")
-    if "stop" not in stop.lower():
-        fail(f"the sentence after the key check sentence does not stop the operator: {stop!r}")
+            fail(f"the key check sentence lacks {text!r}: {key!r}")
+    require_no_negation(key, "the key check sentence")
+    require_stop_sentence(stop, "the stop sentence")
     if STOP_ADR not in stop:
         fail(f"the stop sentence lacks {STOP_ADR!r}: {stop!r}")
     if START_ADR in key or START_ADR in stop:
@@ -119,6 +158,76 @@ def require_key_check_sentences(upgrade):
     for link in KEY_LINKS:
         if lead.find(link, fence) < 0:
             fail(f"the lead lacks {link!r} after the fence {KEY_FENCE!r}")
+
+
+def require_key_fence(upgrade):
+    """The first fence of the lead holds exactly the key command. The line before it tells the operator to run it."""
+    lines = []
+    for line in upgrade.splitlines()[1:]:
+        if re.match(r"^\d+\. ", line):
+            break
+        lines.append(line)
+    marks = [index for index, line in enumerate(lines) if line.startswith("```")]
+    if len(marks) < 2:
+        fail(f"the lead of {UPGRADE_HEADING!r} has no complete fence")
+    body = [line.strip() for line in lines[marks[0] + 1:marks[1]] if line.strip()]
+    if body != [KEY_FENCE]:
+        fail(f"the fence of the key check must hold exactly {KEY_FENCE!r}, found {body!r}")
+    before = next((line.strip() for line in reversed(lines[:marks[0]]) if line.strip()), "")
+    if not before.startswith(KEY_FENCE_LEAD):
+        fail(f"the line before the fence of the key check lacks {KEY_FENCE_LEAD!r}: {before!r}")
+    if before != KEY_FENCE_LINE:
+        fail(f"the line before the fence of the key check is not {KEY_FENCE_LINE!r}: {before!r}")
+
+
+def require_s7_key_check(s7):
+    """The lead of the S7 section holds a key check sentence and a stop sentence after the sentence with the start release tag."""
+    lead = section_lead(s7)
+    lines = sentences(lead)
+    where = f"the lead of {S7_HEADING!r}"
+    chain = [index for index, line in enumerate(lines) if release_text(START_RELEASE, "`v").search(line)]
+    if len(chain) != 1:
+        fail(f"{where} needs one sentence with 'v{START_RELEASE}', found {len(chain)}: {lead!r}")
+    key, stop = at(lines, chain[0] + 1), at(lines, chain[0] + 2)
+    for text in S7_KEY_TEXTS:
+        if text.lower() not in key.lower():
+            fail(f"the sentence after the one with 'v{START_RELEASE}' in {where} lacks {text!r}: {key!r}")
+    require_no_negation(key, f"the key check sentence of {where}")
+    require_stop_sentence(stop, f"the stop sentence of {where}")
+
+
+def prose_paragraphs(text):
+    """Return the paragraphs of a text outside the fences, with one space between words."""
+    paragraphs, current = [], []
+    for line, previous, fence in path_text.runbook_fence_lines(text.splitlines()):
+        if previous is None and fence is None and line.strip():
+            current.append(line)
+        elif current:
+            paragraphs.append(squash(" ".join(current)))
+            current = []
+    if current:
+        paragraphs.append(squash(" ".join(current)))
+    return paragraphs
+
+
+def has_key_check_and_stop(paragraph):
+    """Return whether a key check sentence with 'before' has a stop sentence right after it."""
+    lines = sentences(paragraph)
+    for index, line in enumerate(lines):
+        lower = line.lower()
+        if KEY_CHECK_TEXT.lower() in lower and "before" in lower and not NEGATION.search(line) and not SKIP_WORD.search(line):
+            if not stop_defect(at(lines, index + 1)):
+                return True
+    return False
+
+
+def require_referral_key_checks(runbook):
+    """A paragraph with a referral to the runbook of an older tag holds the key check, except the tags of EXEMPT_TAGS."""
+    for paragraph in prose_paragraphs(runbook):
+        tags = [tag for tag in TAG_REFERRAL.findall(paragraph) if tag not in EXEMPT_TAGS]
+        if tags and not has_key_check_and_stop(paragraph):
+            fail(f"the paragraph with the runbook of tag `v{tags[0]}` lacks a key check sentence with 'before' "
+                 f"and a stop sentence after it: {paragraph!r}")
 
 
 def running_release_step(upgrade):
@@ -260,8 +369,17 @@ class StartReleaseTextTests(unittest.TestCase):
     def test_lead_names_the_new_release_as_the_target(self):
         require_lead_target(self.upgrade())
 
-    def test_key_check_sentence_of_0_9_0_follows_the_tag_sentence_and_a_stop_sentence_follows_it(self):
+    def test_key_check_sentence_has_its_texts_and_a_stop_sentence_follows_it(self):
         require_key_check_sentences(self.upgrade())
+
+    def test_fence_of_the_key_check_holds_one_command_after_the_line_before_step_1(self):
+        require_key_fence(self.upgrade())
+
+    def test_lead_of_the_s7_section_holds_a_key_check_sentence_and_a_stop_sentence(self):
+        require_s7_key_check(self.s7())
+
+    def test_every_runbook_paragraph_with_a_referral_to_an_older_tag_holds_the_key_check(self):
+        require_referral_key_checks(read_runbook())
 
     def test_first_paragraph_of_the_running_release_step_names_the_start_release(self):
         require_running_release(self.upgrade())
@@ -289,28 +407,78 @@ class StartReleaseTextTests(unittest.TestCase):
                                 change=replacing(f"to {NEW_RELEASE}", f"to {START_RELEASE}"))
         self.assertFails(require_lead_target, text, f"lacks 'to {NEW_RELEASE}'")
 
+    def key_sentence(self, change):
+        return rewrite_sentence(self.upgrade(), KEY_CHECK_RELEASE, KEY_BEFORE_TEXT, change=change)
+
+    def stop_sentence(self, change):
+        return rewrite_sentence(self.upgrade(), "stop", STOP_ADR, change=change)
+
     def test_negative_case_missing_key_check_sentence_fails(self):
-        text = rewrite_sentence(self.upgrade(), KEY_CHECK_RELEASE, KEY_SENTENCE_TEXTS[1], change=drop)
-        self.assertFails(require_key_check_sentences, text, f"lacks {KEY_CHECK_RELEASE!r}")
+        text = rewrite_sentence(self.upgrade(), KEY_BEFORE_TEXT, change=drop)
+        self.assertFails(require_key_check_sentences, text, f"needs one key check sentence with {KEY_BEFORE_TEXT!r}")
+
+    def test_negative_case_key_check_sentence_without_0_8_0_fails(self):
+        text = self.key_sentence(replacing(f"{OLDER_RELEASE} or ", ""))
+        self.assertFails(require_key_check_sentences, text, f"the key check sentence lacks {OLDER_RELEASE!r}")
+
+    def test_negative_case_key_check_sentence_says_skip_the_check_fails(self):
+        text = self.key_sentence(replacing("run the check", "skip the check"))
+        self.assertFails(require_key_check_sentences, text, f"the key check sentence lacks {KEY_CHECK_TEXT!r}")
+
+    def test_negative_case_key_check_sentence_with_a_negation_fails(self):
+        text = self.key_sentence(replacing("key below before", "key below and do not skip it before"))
+        self.assertFails(require_key_check_sentences, text, "the key check sentence holds a negation or 'skip'")
+
+    def test_negative_case_stop_sentence_with_a_negation_fails(self):
+        text = self.stop_sentence(replacing("Stop the upgrade", "Do not stop the upgrade"))
+        self.assertFails(require_key_check_sentences, text, "the stop sentence holds a negation")
+
+    def test_negative_case_stop_sentence_says_that_the_check_passes_fails(self):
+        text = self.stop_sentence(replacing("check fails", "check passes"))
+        self.assertFails(require_key_check_sentences, text, f"the stop sentence does not end its condition with {STOP_END!r}")
 
     def test_negative_case_missing_stop_sentence_fails(self):
-        text = rewrite_sentence(self.upgrade(), "stop", STOP_ADR, change=drop)
-        self.assertFails(require_key_check_sentences, text, "does not stop the operator")
+        text = self.stop_sentence(drop)
+        self.assertFails(require_key_check_sentences, text, f"the stop sentence does not start with {STOP_START!r}")
 
     def test_negative_case_key_check_sentence_after_the_fence_fails(self):
-        text = rewrite_sentence(self.upgrade(), KEY_CHECK_RELEASE, KEY_SENTENCE_TEXTS[1],
-                                change=lambda sentence: f"{KEY_FENCE} {sentence}")
+        text = self.key_sentence(lambda sentence: f"{KEY_FENCE} {sentence}")
         self.assertFails(require_key_check_sentences, text, "do not come before the fence")
 
     def test_negative_case_second_adr_in_the_key_check_sentence_fails(self):
-        text = rewrite_sentence(self.upgrade(), KEY_CHECK_RELEASE, KEY_SENTENCE_TEXTS[1],
-                                change=lambda sentence: f"{sentence[:-1]} ({START_ADR}).")
+        text = self.key_sentence(lambda sentence: f"{sentence[:-1]} ({START_ADR}).")
         self.assertFails(require_key_check_sentences, text, f"a second {START_ADR!r}")
 
-    def test_negative_case_second_tag_in_the_key_check_sentence_fails(self):
-        text = rewrite_sentence(self.upgrade(), KEY_CHECK_RELEASE, KEY_SENTENCE_TEXTS[1],
-                                change=appending(f"Use the runbook of tag `v{START_RELEASE}`."))
-        self.assertFails(require_key_check_sentences, text, f"needs one sentence with 'v{START_RELEASE}', found 2")
+    def test_negative_case_sentence_between_the_key_check_and_the_stop_sentence_fails(self):
+        text = self.key_sentence(appending(f"Use the runbook of tag `v{START_RELEASE}`."))
+        self.assertFails(require_key_check_sentences, text, f"the stop sentence does not start with {STOP_START!r}")
+
+    def test_negative_case_commented_key_command_in_the_fence_fails(self):
+        text = self.upgrade().replace(KEY_FENCE, f"# {KEY_FENCE}", 1)
+        self.assertFails(require_key_fence, text, f"the fence of the key check must hold exactly {KEY_FENCE!r}")
+
+    def test_negative_case_line_before_the_fence_without_before_step_1_fails(self):
+        text = rewrite_sentence(self.upgrade(), KEY_FENCE_LINE.lower(), change=replacing(KEY_FENCE_LEAD, "Run"))
+        self.assertFails(require_key_fence, text, f"the line before the fence of the key check lacks {KEY_FENCE_LEAD!r}")
+
+    def test_negative_case_missing_key_check_sentence_in_the_s7_lead_fails(self):
+        text = rewrite_sentence(self.s7(), S7_KEY_TEXTS[1], change=drop)
+        self.assertFails(require_s7_key_check, text, f"in the lead of {S7_HEADING!r} lacks {KEY_CHECK_TEXT!r}")
+
+    def test_negative_case_missing_stop_sentence_in_the_s7_lead_fails(self):
+        text = rewrite_sentence(self.s7(), STOP_START.lower(), "that check fails", change=drop)
+        self.assertFails(require_s7_key_check, text, f"the stop sentence of the lead of {S7_HEADING!r} does not start")
+
+    def test_negative_case_referral_to_an_older_tag_without_a_key_check_fails(self):
+        text = f"{read_runbook()}\n\nUse the runbook of tag `v{START_RELEASE}` for that upgrade.\n"
+        self.assertFails(require_referral_key_checks, text, f"the paragraph with the runbook of tag `v{START_RELEASE}` lacks a key check")
+
+    def test_negative_case_s7_paragraph_without_the_key_check_fails_the_referral_check(self):
+        text = rewrite_sentence(read_runbook(), S7_KEY_TEXTS[1], change=drop)
+        self.assertFails(require_referral_key_checks, text, f"the paragraph with the runbook of tag `v{KEY_CHECK_RELEASE}` lacks a key check")
+
+    def test_positive_case_referral_to_the_exempt_tag_without_a_key_check_passes(self):
+        require_referral_key_checks(f"{read_runbook()}\n\nUse the runbook of tag `v{OLDER_RELEASE}` for that upgrade.\n")
 
     def test_negative_case_running_release_of_step_2_is_old_fails(self):
         text = rewrite_sentence(self.upgrade(), RUNNING, change=replacing(
