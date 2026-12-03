@@ -714,6 +714,10 @@ On a new host, run the section "Restore the key file on a new host" before step 
 If the set is not the newest set, steps 1 to 8 of `restore-volume` are the test of that set (ADR-0103 (b)).
 The login check of step 8 of `restore-test` then has no equal before the switch.
 
+At a site with an adapter, start at [Restore the database](adapter-account.md#restore-the-database).
+That section stops every adapter and every load in its steps 1 to 3.
+If you come from step 4 of that section, continue at step 1 below. After the last step, return to step 5 of that section.
+
 1. Run the restore test as in "Run the restore test". Continue only after it passes. The test checks the newest complete set.
    Read the name of the set in the line `restore test passed`. Restore that set.
 2. Delete the containers of `app` and `backup`. No write after this point reaches the restored cluster, and no retention deletes the set.
@@ -996,6 +1000,10 @@ Choose the target before step 1:
 - A commit in the same second before that entry is also lost.
 - A manual statement as a superuser writes no audit entry. Use its start time from the [change log of the site](#change-log-of-the-site), cut to the full second.
 - Without such a record, the target is an estimate of the operator. The values of step 7 then matter most.
+
+At a site with an adapter, start at [Restore the database](adapter-account.md#restore-the-database).
+That section stops every adapter and every load in its steps 1 to 3.
+If you come from step 4 of that section, continue at step 1 below. After the last step, return to step 5 of that section.
 
 1. Delete the containers of `app` and `backup`. After this point, `app` writes no audit entry.
    A restart of the container engine or of the host starts a stopped container with `restart: always` again, on the old volume.
