@@ -264,7 +264,7 @@ A task that edits a doc also runs the `ste-lint.py` command of `CLAUDE.md` with 
   - Cleanup: use `NEGATION` of `test_upgrade_path_text.py` and its loaded `runbook_text`. Add the two blank lines before `class RollbackCase`.
   - Doc edit, `docs/ops/runbook.md`: the path lead of "Roll back on the newer schema", with one paragraph for each topic (design D8.3).
   - Check: `test_rollback_0_10_1_text.py`, `test_upgrade_path_text.py`, and `test_runbook_text.py` pass. `cargo test -p recipe-db --test storage rollback_query` passes.
-- [ ] 4.5 (docs/ops, deploy/ci) Close the checks of the rollback path.
+- [x] 4.5 (docs/ops, deploy/ci) Close the checks of the rollback path.
   - Findings: CO-03, CC-10 item 1, CC-11, CO-10 items 2 and 3, CO-11 item 1.
   - Red test, in `deploy/ci/test_rollback_path_text.py`:
     1. The sentences of `NO_COUNT` and `KEEP_NEW_TAG` hold no negation. `KEEP_NEW_TAG_SENTENCE` is a full sentence of the subsection.

@@ -1915,8 +1915,8 @@ In a rollback to 0.8.0, keep the adapters stopped while `app` of 0.8.0 runs. Ste
 ##### Start steps of both rollbacks
 
 Do these steps when your rollback needs no count, as the rollback from 0.10.1 to 0.10.0 does (ADR-0238 (f)).
-A rollback to 0.9.0 or to 0.8.0 first needs 0 for each of its counts.
-They apply to each rollback on the newer schema:
+A rollback to 0.9.0 or to 0.8.0 also uses these steps, but it first needs 0 for each of its counts.
+These steps apply to each rollback on the newer schema:
 
 1. Run the command below to start the previous `app` on the newer schema:
 
