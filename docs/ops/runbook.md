@@ -2711,7 +2711,7 @@ These keys have a procedure:
 | Add a trusted proxy | `http.trusted_proxies`, a comma list of networks | Section "A plant device in front of Caddy" |
 | Change or disable the webhook | The file named by `alerts.webhook_url_file` | Sections "Change the webhook" and "Disable the webhook" |
 | Change the login or CSRF key | The files named by `security.login_hmac_key_file` and `security.csrf_signing_key_file` | Section "Key rotation" |
-| Keep the PLC credential key | The file named by `security.plc_credential_key_file` | Sections "Create the secret files" and "Upgrade". The key has no rotation (`reliability.md` 7.1) |
+| Keep the PLC credential key | The file named by `security.plc_credential_key_file` | Sections "Create the secret files", "Upgrade", and [Create a new PLC credential key](#create-a-new-plc-credential-key). The key has no rotation (`reliability.md` 7.1) |
 | Change the password of the role `recipe_app` | The file named by `secrets.app_password_file` | Section "Change a database password" |
 
 No document describes a change of the other keys. These are `db.host`, `db.port`, `db.name`, `db.app_user`, `http.public_port`, and `http.internal_port`.
