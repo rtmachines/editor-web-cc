@@ -871,5 +871,86 @@ class UpgradeStepSixKeyFileRunbookTests(unittest.TestCase):
         self.require_existing_key_file_checks()
 
 
+class CreatePlcCredentialKeyRunbookTests(unittest.TestCase):
+    heading = "Create a new PLC credential key"
+    secret_link = "[Create the secret files](#create-the-secret-files)"
+    restart = "Start the upgrade again at the check before step 1."
+
+    def section(self, text=None):
+        if text is None:
+            return runbook_heading_section(self.heading, 3)
+        with mock.patch.object(pathlib.Path, "read_text", return_value=text):
+            return runbook_heading_section(self.heading, 3)
+
+    def require_recovery_steps(self, text=None):
+        section = self.section(text)
+        prose = " ".join(line for line, previous, fence in runbook_fence_lines(section.splitlines())
+                         if previous is None and fence is None)
+        prose = " ".join(prose.split())
+        link = re.search(r"\[[^\]]+\]\(#create-the-secret-files\)", prose)
+        self.assertIsNotNone(link, "Link to #create-the-secret-files.")
+        self.assertRegex(prose[:link.start()],
+                         r"(?i)\b(?:search|check|look)\b[^.!?]*\b(?:every|each|all) cop(?:y|ies) "
+                         r"of (?:the )?secret files\b", "Search every copy before creating a key.")
+
+        query = (r"(?is)\bSELECT\b[^;]*\b(?:FROM|JOIN)\s+(?:public\.)?plc_connection\b[^;]*"
+                 r"\bWHERE\s+\(?\s*(?:\w+\.)?password_sealed\s+IS\s+NOT\s+NULL\b")
+        self.assertTrue(any(re.search(query, block) for block in runbook_bash_blocks(section)),
+                        "Query the machines with password_sealed IS NOT NULL.")
+
+        prose = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", prose).replace("`", "")
+        restart = re.search(r"(?i)\b(?:start|restart|resume) (?:the )?upgrade(?: again)? (?:at|from)\b"
+                            r"[^.!?]*\bcheck\b[^.!?]*\bbefore step 1\b", prose)
+        self.assertIsNotNone(restart, "Restart the upgrade at the check before step 1.")
+        entry = re.search(r"(?i)\b(?:after the upgrade|when the upgrade (?:ends|is complete))\b"
+                          r"[^.!?]*\b(?:enter|re-?enter)s?\b[^.!?]*\bpassword\b[^.!?]*", prose)
+        self.assertIsNotNone(entry, "Enter the PLC password after the upgrade.")
+        self.assertRegex(entry.group(), r"\bMachineManage\b", "Require MachineManage to enter the password.")
+        self.assertLess(restart.end(), entry.start(), "Put the password entry after the restart.")
+
+    def runbook_text(self):
+        return (f"### {self.heading}\n\nSearch every copy of the secret files for `plc_credential_key`.\n"
+                f"If none has the key, follow {self.secret_link} for this file.\n\n"
+                "```bash\ndocker compose exec -T -u postgres db psql -d recipe -v ON_ERROR_STOP=1 <<'SQL'\n"
+                "SELECT machine.code FROM plc_connection\n"
+                "JOIN machine ON machine.id = plc_connection.machine_id\n"
+                "WHERE plc_connection.password_sealed IS NOT NULL\nORDER BY machine.code;\nSQL\n```\n\n"
+                f"{self.restart}\n"
+                "After the upgrade, a person with `MachineManage` enters the password for each listed machine.\n")
+
+    def require_rejection(self, old, new, message):
+        with self.assertRaisesRegex(AssertionError, message):
+            self.require_recovery_steps(self.runbook_text().replace(old, new))
+
+    def test_negative_case_search_of_one_copy_fails(self):
+        self.require_rejection("every copy", "one copy", "Search every copy")
+
+    def test_negative_case_missing_secret_files_link_fails(self):
+        self.require_rejection(self.secret_link, "Create the secret files", "Link to #create-the-secret-files")
+
+    def test_negative_case_wrong_password_query_fails(self):
+        self.require_rejection("IS NOT NULL", "IS NULL", "Query the machines with password_sealed IS NOT NULL")
+
+    def test_negative_case_wrong_restart_point_fails(self):
+        self.require_rejection("the check before step 1", "step 1", "Restart the upgrade at the check before step 1")
+
+    def test_negative_case_password_entry_without_machine_manage_fails(self):
+        self.require_rejection(" with `MachineManage`", "", "Require MachineManage")
+
+    def test_negative_case_password_entry_before_upgrade_ends_fails(self):
+        self.require_rejection("After the upgrade", "During the upgrade", "Enter the PLC password after the upgrade")
+
+    def test_negative_case_password_entry_before_restart_fails(self):
+        text = self.runbook_text().replace(self.restart + "\n", "") + self.restart
+        with self.assertRaisesRegex(AssertionError, "Put the password entry after the restart"):
+            self.require_recovery_steps(text)
+
+    def test_positive_case_synthetic_key_recovery_passes(self):
+        self.require_recovery_steps(self.runbook_text())
+
+    def test_runbook_has_plc_credential_key_recovery_steps(self):
+        self.require_recovery_steps()
+
+
 if __name__ == "__main__":
     unittest.main()
