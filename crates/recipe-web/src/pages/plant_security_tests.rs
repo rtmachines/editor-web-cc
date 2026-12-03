@@ -40,7 +40,7 @@ const COMMANDS: [(&str, &str); 15] = [
     ("/machines/{code}/load-requests/{request_id}/release", ""),
     (
         "/machines/{code}/connection",
-        "row_version=0&host=10.0.0.5&rack=0&slot=2",
+        "row_version=0&host=10.0.0.5&rack=0&slot=2&machine_id=73570001-0000-0000-0000-000000000007",
     ),
     (
         "/machines/{code}/units",

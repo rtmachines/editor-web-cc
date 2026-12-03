@@ -51,6 +51,8 @@ struct ModeOption {
 struct ConnectionFormView {
     action: String,
     csrf_token: String,
+    /// The id of the machine that the form belongs to. The hidden field `machine_id` holds it.
+    machine_id: String,
     row_version: i64,
     is_s7: bool,
     host: String,
@@ -164,6 +166,7 @@ impl ConnectionFormView {
         Self {
             action: format!("/machines/{}/connection", form.code),
             csrf_token,
+            machine_id: form.machine.to_string(),
             row_version: form.row_version,
             is_s7: form.platform.is_s7(),
             host: stored.host,

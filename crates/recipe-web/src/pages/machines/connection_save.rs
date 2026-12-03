@@ -111,6 +111,7 @@ pub(super) async fn save(
     check_permission(&state, &request).await?;
     let Form(fields) = form?;
     let expected_row_version = fields.expected_row_version()?;
+    let machine = fields.machine()?;
     let parsed = match fields.fields() {
         Ok(parsed) => parsed,
         Err(lines) => {
@@ -124,6 +125,7 @@ pub(super) async fn save(
     };
     let input = SetPlcConnectionInput {
         code,
+        machine,
         expected_row_version,
         fields: parsed,
     };

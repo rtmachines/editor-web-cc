@@ -386,7 +386,7 @@ async fn connection_form_loaded_before_a_data_block_change_gets_409_e_web_013_on
         .post(
             &world.engineer,
             "/machines/M7/connection",
-            "row_version=0&host=10.0.0.5&rack=0&slot=2",
+            "row_version=0&host=10.0.0.5&rack=0&slot=2&machine_id=73570001-0000-0000-0000-000000000007",
             true,
         )
         .await;
@@ -408,7 +408,9 @@ async fn connection_form_loaded_before_a_data_block_change_gets_409_e_web_013_on
     assert_eq!(changed.status, StatusCode::OK, "{}", changed.body);
     let after_change = world.fixture.snapshot();
 
-    let stale_body = format!("row_version={loaded}&host=10.0.0.9&rack=1&slot=3");
+    let stale_body = format!(
+        "row_version={loaded}&host=10.0.0.9&rack=1&slot=3&machine_id=73570001-0000-0000-0000-000000000007"
+    );
     let stale = world
         .post(
             &world.engineer,

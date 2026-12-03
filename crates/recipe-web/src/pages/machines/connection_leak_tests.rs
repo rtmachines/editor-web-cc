@@ -31,15 +31,15 @@ const RECIPE_REFERENCE: &str = "R-400";
 const TRANSFER_PATH: &str = "/export/v1/machines/M102/connection?recipe=R-400";
 
 /// A valid save of `M102` in the mode `OpcUa` with a login and the probe password.
-const VALID_BODY: &str = "row_version=0&host=10.0.0.7&port=4840&address=opc.tcp%3A%2F%2Fplc&comm_mode=OpcUa&login=adapter&password=S3cret-PLC";
+const VALID_BODY: &str = "row_version=0&host=10.0.0.7&port=4840&address=opc.tcp%3A%2F%2Fplc&comm_mode=OpcUa&login=adapter&password=S3cret-PLC&machine_id=73570030-0000-0000-0000-000000000066";
 /// A save with a host that does not parse. The domain never sees it.
-const BAD_HOST_BODY: &str = "row_version=0&host=bad%20host&port=4840&address=opc.tcp%3A%2F%2Fplc&comm_mode=OpcUa&login=adapter&password=S3cret-PLC";
+const BAD_HOST_BODY: &str = "row_version=0&host=bad%20host&port=4840&address=opc.tcp%3A%2F%2Fplc&comm_mode=OpcUa&login=adapter&password=S3cret-PLC&machine_id=73570030-0000-0000-0000-000000000066";
 /// A save that parses but breaks a rule of the domain: the mode `OpcUa` without a port.
-const NO_PORT_BODY: &str = "row_version=0&host=10.0.0.7&port=&address=opc.tcp%3A%2F%2Fplc&comm_mode=OpcUa&login=adapter&password=S3cret-PLC";
+const NO_PORT_BODY: &str = "row_version=0&host=10.0.0.7&port=&address=opc.tcp%3A%2F%2Fplc&comm_mode=OpcUa&login=adapter&password=S3cret-PLC&machine_id=73570030-0000-0000-0000-000000000066";
 /// A save with an unknown key. The form body has changed, so the answer is one `E-WEB-008` line.
-const UNKNOWN_KEY_BODY: &str = "row_version=0&host=10.0.0.7&port=4840&address=opc.tcp%3A%2F%2Fplc&comm_mode=OpcUa&login=adapter&password=S3cret-PLC&extra=1";
+const UNKNOWN_KEY_BODY: &str = "row_version=0&host=10.0.0.7&port=4840&address=opc.tcp%3A%2F%2Fplc&comm_mode=OpcUa&login=adapter&password=S3cret-PLC&extra=1&machine_id=73570030-0000-0000-0000-000000000066";
 /// A save that repeats the password key.
-const REPEATED_KEY_BODY: &str = "row_version=0&host=10.0.0.7&port=4840&address=opc.tcp%3A%2F%2Fplc&comm_mode=OpcUa&login=adapter&password=S3cret-PLC&password=S3cret-PLC";
+const REPEATED_KEY_BODY: &str = "row_version=0&host=10.0.0.7&port=4840&address=opc.tcp%3A%2F%2Fplc&comm_mode=OpcUa&login=adapter&password=S3cret-PLC&password=S3cret-PLC&machine_id=73570030-0000-0000-0000-000000000066";
 
 /// Build the world with the machine `M102` and the account of the transfer client.
 fn leak_world() -> (World, MachineId) {

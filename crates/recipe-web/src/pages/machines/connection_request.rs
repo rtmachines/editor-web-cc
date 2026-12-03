@@ -11,7 +11,8 @@ use std::fmt;
 
 use recipe_app::ports::NonEmpty;
 use recipe_domain::plant::{
-    CommMode, ConnectionFields, PlcAddress, PlcHost, PlcLogin, PlcPassword, Rack, Slot, TcpPort,
+    CommMode, ConnectionFields, MachineId, PlcAddress, PlcHost, PlcLogin, PlcPassword, Rack, Slot,
+    TcpPort,
 };
 use serde::{Deserialize, Deserializer};
 use zeroize::Zeroizing;
@@ -19,6 +20,7 @@ use zeroize::Zeroizing;
 use super::connection::InputTexts;
 use crate::error::{FieldError, FieldReason, WebError};
 use crate::pages::form_fields::FieldLines;
+use crate::pages::path_values::machine_id;
 
 /// The text of the password field of the connection form.
 ///
@@ -82,6 +84,10 @@ where
 #[serde(deny_unknown_fields)]
 pub(super) struct ConnectionRequest {
     row_version: String,
+    /// The id of the machine that the form showed. The field is optional here, so a missing field
+    /// gives the line `E-WEB-008` of its input and not a rejection of the whole form (design D1).
+    #[serde(default)]
+    machine_id: Option<String>,
     #[serde(default)]
     host: Option<String>,
     #[serde(default)]
@@ -140,6 +146,20 @@ impl ConnectionRequest {
             .flatten()
             .ok_or(WebError::BadRequest {
                 field: "row_version",
+                reason: FieldReason::Reload,
+            })
+    }
+
+    /// Read the id of the machine that the form showed (ADR-0235).
+    ///
+    /// A missing field and a text that is no hyphenated UUID both give the line `E-WEB-008` with
+    /// the reason reload.
+    pub(super) fn machine(&self) -> Result<MachineId, WebError> {
+        self.machine_id
+            .as_deref()
+            .and_then(|text| machine_id(text).ok())
+            .ok_or(WebError::BadRequest {
+                field: "machine_id",
                 reason: FieldReason::Reload,
             })
     }

@@ -5,8 +5,8 @@ use recipe_domain::audit::{AuditAction, SecurityEventKind};
 use recipe_domain::error_codes::ErrorCode;
 use recipe_domain::identity::Role;
 use recipe_domain::plant::{
-    CommMode, ConnectionFields, DataBlockNumber, MachineCode, MachineId, PasswordState, PlcAddress,
-    PlcConnection, PlcHost, PlcLogin, PlcPassword, PlcPlatform, Rack, Slot, TcpPort,
+    CommMode, ConnectionFields, DataBlockNumber, MachineCode, MachineId, PasswordState, PlantError,
+    PlcAddress, PlcConnection, PlcHost, PlcLogin, PlcPassword, PlcPlatform, Rack, Slot, TcpPort,
 };
 use serde_json::json;
 use uuid::Uuid;
@@ -33,9 +33,15 @@ fn use_case_with(context: AppContext, cipher: &MemoryCredentialCipher) -> SetPlc
     SetPlcConnection::new(context, Arc::new(cipher.clone()))
 }
 
+/// The id that the fixture gives to the machine with the code `M<n>`.
+fn machine_of(code: &str) -> MachineId {
+    mid(code.trim_start_matches('M').parse().unwrap())
+}
+
 fn input(code: &str) -> SetPlcConnectionInput {
     SetPlcConnectionInput {
         code: MachineCode::parse(code).unwrap(),
+        machine: machine_of(code),
         expected_row_version: 0,
         fields: ConnectionFields::default(),
     }
@@ -44,6 +50,7 @@ fn input(code: &str) -> SetPlcConnectionInput {
 fn save(code: &str, expected_row_version: i64, fields: ConnectionFields) -> SetPlcConnectionInput {
     SetPlcConnectionInput {
         code: MachineCode::parse(code).unwrap(),
+        machine: machine_of(code),
         expected_row_version,
         fields,
     }

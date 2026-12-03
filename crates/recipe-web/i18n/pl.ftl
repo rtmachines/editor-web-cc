@@ -629,6 +629,7 @@ field-s7-address = Adres PLC
 field-plc-symbol = Symbol PLC
 field-ordinal = Kolejność w jednostce
 field-row-version = Numer zmiany
+field-machine-id = Identyfikator maszyny
 field-load-request-id = Formularz wgrania
 field-value-type = Typ pól wartości
 field-limit-mode = Tryb limitów

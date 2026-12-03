@@ -9,7 +9,7 @@ use recipe_app::export::{ExportPlcConnection, ExportPlcConnectionInput};
 use recipe_app::memory::MemoryCredentialCipher;
 use recipe_app::plant::{SetPlcConnection, SetPlcConnectionInput};
 use recipe_domain::plant::{
-    CommMode, ConnectionFields, PlcAddress, PlcHost, PlcLogin, PlcPassword, TcpPort,
+    CommMode, ConnectionFields, MachineId, PlcAddress, PlcHost, PlcLogin, PlcPassword, TcpPort,
 };
 use recipe_domain::recipe::ReferenceNumber;
 use uuid::Uuid;
@@ -56,6 +56,7 @@ async fn setup(app: &mut App) -> Setup {
 fn save_input(setup: &Setup, expected: i64, host: &str) -> SetPlcConnectionInput {
     SetPlcConnectionInput {
         code: setup.seed.code,
+        machine: MachineId::from(setup.seed.id),
         expected_row_version: expected,
         fields: ConnectionFields {
             host: Some(PlcHost::parse(host).unwrap()),

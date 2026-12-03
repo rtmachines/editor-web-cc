@@ -19,7 +19,8 @@ use crate::test_support::{Fixture, post_fields};
 /// The path of the connection route of the S7 machine `M7`.
 const SAVE_PATH: &str = "/machines/M7/connection";
 /// A valid save of `M7`.
-const S7_BODY: &str = "row_version=0&host=10.0.0.5&rack=0&slot=2";
+const S7_BODY: &str =
+    "row_version=0&host=10.0.0.5&rack=0&slot=2&machine_id=73570001-0000-0000-0000-000000000007";
 /// The stale-save sentence in English (`reliability.md` section 1.2, `E-WEB-013`).
 const STALE_SENTENCE: &str = "Another user changed the connection settings of machine M7.";
 
@@ -54,7 +55,7 @@ async fn save_once(world: &World) {
 /// The path of the connection route of the archived machine `M3`.
 const ARCHIVED_PATH: &str = "/machines/M3/connection";
 /// A valid save of the `TwinCat3` machine `M3` that holds the record at `row_version` 1.
-const ADS_BODY: &str = "row_version=1&host=10.0.0.6&port=48898&address=192.168.1.10.1.1&comm_mode=Ads&login=&password=";
+const ADS_BODY: &str = "row_version=1&host=10.0.0.6&port=48898&address=192.168.1.10.1.1&comm_mode=Ads&login=&password=&machine_id=73570030-0000-0000-0000-000000000003";
 /// The instant of the archive of `M3`, in Unix seconds.
 const ARCHIVED_AT_SECONDS: i64 = 1_700_000_000;
 

@@ -16,10 +16,12 @@ use recipe_app::plant::{
     SetPlcConnectionOutput,
 };
 use recipe_domain::error_codes::ErrorCode;
-use recipe_domain::plant::{CommMode, ConnectionFields, MachineCode, PlcAddress, PlcHost, TcpPort};
+use recipe_domain::plant::{
+    CommMode, ConnectionFields, MachineCode, MachineId, PlcAddress, PlcHost, TcpPort,
+};
 use uuid::Uuid;
 
-use crate::support::app::App;
+use crate::support::app::{App, Seeded};
 use crate::support::fixtures::TWIN_CAT;
 use crate::support::gate::{self, assert_no_deadlock, error_code};
 
@@ -43,9 +45,10 @@ fn who(app: &App) -> (AppContext, CurrentUser, RequestMeta) {
 }
 
 /// A save of an `Ads` record of a `TwinCat3` machine. Only `host` differs between two saves.
-fn save_input(code: MachineCode, expected: i64, host: &str) -> SetPlcConnectionInput {
+fn save_input(machine: &Seeded, expected: i64, host: &str) -> SetPlcConnectionInput {
     SetPlcConnectionInput {
-        code,
+        code: machine.code,
+        machine: MachineId::from(machine.id),
         expected_row_version: expected,
         fields: ConnectionFields {
             host: Some(PlcHost::parse(host).unwrap()),
@@ -108,8 +111,8 @@ async fn count_all(app: &mut App, query: &str) -> i64 {
 async fn two_first_saves_give_one_record_and_one_e_web_013() {
     let mut app = App::create_with(&gate::pool()).await;
     let machine = app.seed_machine(TWIN_CAT, &["U1"]).await;
-    let winner = save(&app, save_input(machine.code, 0, "plc-winner.plant.local"));
-    let loser = save(&app, save_input(machine.code, 0, "plc-loser.plant.local"));
+    let winner = save(&app, save_input(&machine, 0, "plc-winner.plant.local"));
+    let loser = save(&app, save_input(&machine, 0, "plc-loser.plant.local"));
     app.install_gate("plc_connection", "INSERT", "true").await;
 
     let (winner, loser) = gate::run(&mut app, winner, loser).await;
@@ -128,8 +131,8 @@ async fn two_saves_with_one_row_version_give_one_e_web_013() {
     let mut app = App::create_with(&gate::pool()).await;
     let machine = app.seed_machine(TWIN_CAT, &["U1"]).await;
     seed_record(&mut app, machine.id).await;
-    let winner = save(&app, save_input(machine.code, 1, "plc-winner.plant.local"));
-    let loser = save(&app, save_input(machine.code, 1, "plc-loser.plant.local"));
+    let winner = save(&app, save_input(&machine, 1, "plc-winner.plant.local"));
+    let loser = save(&app, save_input(&machine, 1, "plc-loser.plant.local"));
     app.install_gate("plc_connection", "UPDATE", "true").await;
 
     let (winner, loser) = gate::run(&mut app, winner, loser).await;
@@ -154,7 +157,7 @@ async fn save_against_archive_machine_gives_e_plt_010_when_the_archive_commits_f
     let mut app = App::create_with(&gate::pool()).await;
     let machine = app.seed_machine(TWIN_CAT, &["U1"]).await;
     let archive = archive(&app, machine.code);
-    let save = save(&app, save_input(machine.code, 0, "plc-late.plant.local"));
+    let save = save(&app, save_input(&machine, 0, "plc-late.plant.local"));
     app.install_gate("machine", "UPDATE", ARCHIVING).await;
 
     let (archive, save) = gate::run(&mut app, archive, save).await;
@@ -173,7 +176,7 @@ async fn save_against_archive_machine_gives_e_plt_010_when_the_archive_commits_f
 async fn save_against_archive_machine_commits_before_the_archive_when_the_save_goes_first() {
     let mut app = App::create_with(&gate::pool()).await;
     let machine = app.seed_machine(TWIN_CAT, &["U1"]).await;
-    let save = save(&app, save_input(machine.code, 0, "plc-early.plant.local"));
+    let save = save(&app, save_input(&machine, 0, "plc-early.plant.local"));
     let archive = archive(&app, machine.code);
     app.install_gate("plc_connection", "INSERT", "true").await;
 

@@ -6,7 +6,7 @@
 use axum::http::StatusCode;
 use recipe_domain::plant::PlcPlatform;
 
-use super::connection_tests::seed;
+use super::connection_tests::{id_text_of, seed};
 use crate::i18n::Lang;
 use crate::pages::test_helpers::{
     assert_clean_html, assert_error, assert_htmx_error, summary_lines,
@@ -19,7 +19,8 @@ const FORM_START: &str = "<form id=\"connection-form\" ";
 /// The attribute that swaps the form out of band (ADR-0041 (e)).
 const OOB: &str = " hx-swap-oob=\"true\"";
 /// A body for the S7 machine `M7` with a bad host and a rack of 8.
-const S7_BAD_BODY: &str = "row_version=0&host=-bad-&rack=8&slot=2";
+const S7_BAD_BODY: &str =
+    "row_version=0&host=-bad-&rack=8&slot=2&machine_id=73570001-0000-0000-0000-000000000007";
 /// A secret that a test types into the password field.
 const SECRET: &str = "S3cret-PLC";
 
@@ -43,7 +44,12 @@ fn assert_line_under(form: &str, id: &str, code: &str) {
 /// Post `body` to the connection route of `path` as the ProcessEngineer with HTMX.
 async fn post(world: &World, machine: &str, body: &str) -> crate::test_support::Reply {
     let path = format!("/machines/{machine}/connection");
-    world.post(&world.engineer, &path, body, true).await
+    let sent = if body.contains("machine_id=") {
+        body.to_owned()
+    } else {
+        format!("{body}&machine_id={}", id_text_of(machine))
+    };
+    world.post(&world.engineer, &path, &sent, true).await
 }
 
 // --- A text that does not parse: E-WEB-008 under its input ---------------------------------------
@@ -299,6 +305,7 @@ async fn a_rest_address_with_userinfo_gives_a_422_page_without_htmx_and_without_
     seed(&world, 8, PlcPlatform::TwinCat3);
     let path = "/machines/M8/connection";
     let body = rest_body("https%3A%2F%2Fadapter%3Asecret%4010.0.0.8%2Fapi");
+    let body = format!("{body}&machine_id={}", id_text_of("M8"));
     let reply = world.post(&world.engineer, path, &body, false).await;
     assert_error(
         &reply,

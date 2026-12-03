@@ -337,3 +337,33 @@ async fn a_save_on_an_s7_machine_writes_the_copy_from_the_machine_number() {
         .unwrap();
     assert_eq!(stored_copy(&fixture).await, json!(78));
 }
+
+#[tokio::test]
+async fn the_id_of_another_machine_gives_plt_057_before_every_field_fault_and_writes_nothing() {
+    let fixture = Fixture::new();
+    fixture.seed_machine_on(PlcPlatform::S7_1500, 2, "M1");
+    let fields = ConnectionFields {
+        port: Some(TcpPort::parse("502").unwrap()),
+        ..s7_fields()
+    };
+    let sent = SetPlcConnectionInput {
+        machine: mid(1),
+        ..save("M1", 0, fields)
+    };
+    let error = use_case(fixture.context())
+        .execute(&actor(Role::Administrator), &meta(), sent)
+        .await
+        .unwrap_err();
+    assert_eq!(error.code(), ErrorCode::PLT_057);
+    assert!(matches!(
+        error,
+        AppError::Plant(PlantError::ConnectionMachineMismatch { code })
+            if code == MachineCode::parse("M1").unwrap()
+    ));
+    assert!(fixture.store.audit_entries().is_empty());
+    assert!(fixture.store.state().connections.is_empty());
+    assert_eq!(
+        fixture.store.journal(),
+        vec![JournalEntry::Begin(Isolation::ReadOnly)]
+    );
+}

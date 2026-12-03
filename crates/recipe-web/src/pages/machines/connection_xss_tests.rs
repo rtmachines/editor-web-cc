@@ -26,8 +26,9 @@ const MAX_LOGIN_CHARS: usize = 64;
 /// The longest address (`plc_address.rs` of `recipe-domain`).
 const MAX_ADDRESS_CHARS: usize = 200;
 /// A valid form of the IEC machine. The mode `OpcUa` needs a password. A test replaces one value.
-const IEC_FIELDS: [(&str, &str); 7] = [
+const IEC_FIELDS: [(&str, &str); 8] = [
     ("row_version", "0"),
+    ("machine_id", "73570030-0000-0000-0000-000000000066"),
     ("host", "10.0.0.7"),
     ("port", "4840"),
     ("address", "opc.tcp://plc"),
@@ -36,8 +37,9 @@ const IEC_FIELDS: [(&str, &str); 7] = [
     ("password", "S3cret-PLC"),
 ];
 /// A valid form of the mode `RestApi` on the machine `M102`. A test replaces the address.
-const REST_FIELDS: [(&str, &str); 5] = [
+const REST_FIELDS: [(&str, &str); 6] = [
     ("row_version", "0"),
+    ("machine_id", "73570030-0000-0000-0000-000000000066"),
     ("host", "10.0.0.7"),
     ("port", "443"),
     ("address", "https://adapter.example/api"),
@@ -48,8 +50,9 @@ const USERINFO_SECRET: &str = "secret";
 /// A `RestApi` address with userinfo. It must never come back in a refused form (ADR-0230 (k)).
 const USERINFO_URL: &str = "https://adapter:secret@10.0.0.8/api";
 /// A valid form of the S7 machine `M7`. A test replaces the host.
-const S7_FIELDS: [(&str, &str); 4] = [
+const S7_FIELDS: [(&str, &str); 5] = [
     ("row_version", "0"),
+    ("machine_id", "73570001-0000-0000-0000-000000000007"),
     ("host", "10.0.0.5"),
     ("rack", "0"),
     ("slot", "2"),

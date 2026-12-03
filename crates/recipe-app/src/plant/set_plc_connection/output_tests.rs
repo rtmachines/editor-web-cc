@@ -79,6 +79,7 @@ async fn run(
     );
     let input = SetPlcConnectionInput {
         code: MachineCode::parse(code).unwrap(),
+        machine: mid(code.trim_start_matches('M').parse().unwrap()),
         expected_row_version,
         fields,
     };

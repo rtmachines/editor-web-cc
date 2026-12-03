@@ -26,6 +26,8 @@ use crate::ports::{
 pub struct SetPlcConnectionInput {
     /// The code of the live machine in the URL.
     pub code: MachineCode,
+    /// The id of the machine that the form showed. A reuse of the code gives another id (ADR-0235).
+    pub machine: MachineId,
     /// The `row_version` of the record that the form showed. A machine without a record counts as 0.
     pub expected_row_version: i64,
     /// The parsed fields of the form. An empty field is `None`.
@@ -103,6 +105,7 @@ impl SetPlcConnection {
     ///
     /// Returns `Forbidden` (`E-WEB-002`) when the role lacks `MachineManage`.
     /// Returns `NotFound` (`E-WEB-005`) when no live machine has the code.
+    /// Returns `PlantError::ConnectionMachineMismatch` (`E-PLT-057`) when the form shows another machine.
     /// Returns `AppError::Plants` (`E-PLT-022` to `E-PLT-026`, `E-PLT-028`) for each field fault.
     /// Returns `PlantError::MachineArchived` (`E-PLT-010`) when the machine is archived under the lock.
     /// Returns `ConnectionConcurrentEdit` (`E-WEB-013`) when the `row_version` is stale.
@@ -115,7 +118,7 @@ impl SetPlcConnection {
         input: SetPlcConnectionInput,
     ) -> Result<SetPlcConnectionOutput, AppError> {
         authorize(Self::OPERATION, user, meta, self.ctx.security.as_ref()).await?;
-        let unlocked = self.read_unlocked(input.code).await?;
+        let unlocked = self.read_unlocked(input.code, input.machine).await?;
         let plan = PlcConnection::for_platform(
             unlocked.code,
             unlocked.platform,
@@ -186,7 +189,14 @@ impl SetPlcConnection {
     ///
     /// The transaction is `ReadOnly` and ends before the function returns. The platform of a
     /// machine never changes, and the `row_version` compare of step 5 proves the password state.
-    async fn read_unlocked(&self, code: MachineCode) -> Result<Unlocked, AppError> {
+    ///
+    /// The method compares the id of the form with the id of the live machine before any field
+    /// check, so a reused code wins over every field fault (ADR-0235).
+    async fn read_unlocked(
+        &self,
+        code: MachineCode,
+        sent: MachineId,
+    ) -> Result<Unlocked, AppError> {
         let mut tx = self.ctx.uow.begin(Isolation::ReadOnly).await?;
         let machine = tx
             .plant()
@@ -195,6 +205,9 @@ impl SetPlcConnection {
             .ok_or(AppError::NotFound {
                 entity: Missing::Machine(code),
             })?;
+        if machine.id() != sent {
+            return Err(PlantError::ConnectionMachineMismatch { code }.into());
+        }
         let stored = tx
             .plc_connections()
             .connection_by_machine(machine.id())
