@@ -1873,9 +1873,14 @@ Use this path when the migration follows the expand pattern, or when the release
 Never use it for a rollback from 0.8.0 to 0.7.1.
 
 The migrations `0017` to `0020` follow the expand pattern. A rollback from 0.9.0 to 0.8.0 has three more conditions (ADR-0229 (g)).
+
 The migrations `0021` to `0023` of 0.10.0 also follow the expand pattern (ADR-0234 (c)).
-For a rollback from 0.10.1 to 0.10.0, skip steps 1 to 9 and every count, then do the [start steps](#start-steps-of-both-rollbacks) (ADR-0238 (f)).
+
+For a rollback from 0.10.1 to 0.10.0, skip steps 1 to 9 and every count (ADR-0238 (f)).
+After that, do the [start steps](#start-steps-of-both-rollbacks) of the rollback from 0.10.1 (ADR-0238 (f)).
+
 For a rollback from 0.10.0 to 0.9.0, skip steps 1 to 9 below. Do the steps of [Counts of a rollback to 0.9.0](#counts-of-a-rollback-to-090) (ADR-0234 (f)).
+
 Release 0.8.0 does not read `machine.string_encoding`. It can export a `Utf8` machine with `loadable` `true`, and the transfer client then writes Latin-1 bytes.
 Release 0.8.0 also reads the unknown audit action `MachineStringEncodingSet` as corrupt (ADR-0202 (q)).
 It reads the seven load actions of ADR-0227 as corrupt too (ADR-0227 (bq)).

@@ -251,7 +251,7 @@ A task that edits a doc also runs the `ste-lint.py` command of `CLAUDE.md` with 
     4. Step 2 cites `ADR-0234 (b)`. The skip sentence of step 2 cites `ADR-0238 (b)`, and the S7 lead cites `ADR-0238 (a), (b)`.
     5. The manifest key block says "Always replace an existing file". The block holds "Never replace an existing file."
   - A case passes on the real runbook before its check exists. Record the passing run of each case on the old check as the red state.
-- [ ] 4.4 (docs/ops, deploy/ci) Close the checks of the rollback text of 0.10.1.
+- [x] 4.4 (docs/ops, deploy/ci) Close the checks of the rollback text of 0.10.1.
   - Findings: CO-02, CO-06 item 2, CC-10 item 2, CC-12, CO-10 item 1, CC-14 item 2, CO-11 items 2 and 3.
   - Red test, in `deploy/ci/test_rollback_0_10_1_text.py`:
     1. Each sentence of the rollback paragraph equals one of the six sentences of task 2.3. The paragraph holds each of them once.
