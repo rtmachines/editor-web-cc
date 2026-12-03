@@ -4,6 +4,7 @@ ROLLBACK_ADR, COUNT_RELEASES, START_STEPS_LEAD, and START_COMMAND stay fixed. Th
 The checks read the section "Rollback" before its first subsection, the leads of "Roll back on the newer schema"
 and "Roll back with the _premigrate set", the subsection "Start steps of both rollbacks", and the lead of
 "Start app after a rollback" of `docs/ops/runbook.md`.
+The check of the failed upgrade reads part 4 of step 12 of "Upgrade" (CO-08, design D8.3).
 Every negative case puts one old text back into the real section and keeps the other texts.
 A case adds or changes a text that the real runbook must hold. A positive check asserts that text, so no case fails at its setup.
 The module imports only helpers of test_upgrade_path_text.py and no test class.
@@ -83,6 +84,17 @@ OLD_RESTORE_NO_MIGRATION = "Use it also when the release has no migration."
 OLD_RESTORE_0_10_1 = "Use this restore for 0.10.1 as well."
 OLD_NEWER_NEVER_0_10_1 = "Never use it for a rollback from 0.10.1 to 0.10.0."
 OLD_START_APP = "After a rollback with the expand pattern, `.env` keeps the new tag."
+
+UPGRADE_HEADING = "Upgrade"
+FAILED_UPGRADE_STEP = "12. If `backup-premigrate` or `migrate` fails, stop."
+PART_4 = re.compile(r"^[ \t]+4\. (.*)\Z", re.MULTILINE | re.DOTALL)
+PART_4_SENTENCES = (
+    "Skip this part after a failed `backup-premigrate`.",
+    "After a failed `migrate` of a release without a migration, skip this part.",
+    "The schema stays unchanged, and the running `app` keeps serving (ADR-0238 (f)).",
+)
+PART_4_TOPICS = ("skip this part", "keeps serving")
+PART_4_LINE_BREAK = "\n       "
 
 
 def rollback_intro(section):
@@ -206,7 +218,31 @@ def require_start_app_lead(section):
              f"and {START_APP_SENTENCE[1]!r}: {lead!r}")
 
 
+def failed_upgrade_part_4(upgrade):
+    """Return the sentences of part 4 of step 12 of 'Upgrade'. Fail unless one step and one part 4 exist."""
+    steps = [step for step in path_text.runbook_numbered_steps(upgrade) if step.startswith(FAILED_UPGRADE_STEP)]
+    if len(steps) != 1:
+        fail(f"{UPGRADE_HEADING!r} needs one step that starts with {FAILED_UPGRADE_STEP!r}, found {len(steps)}")
+    part = PART_4.search(steps[0])
+    if part is None:
+        fail(f"step 12 of {UPGRADE_HEADING!r} has no part 4: {squash(steps[0])!r}")
+    return sentences(part.group(1))
+
+
+def require_failed_migrate_hint(upgrade):
+    """Part 4 of step 12 holds the two sentences of design D8.3 after its first sentence, without a negation."""
+    lines = failed_upgrade_part_4(upgrade)
+    for line in lines:
+        if NEGATION.search(line) and any(topic in line.lower() for topic in PART_4_TOPICS):
+            fail(f"part 4 of step 12 has a negated sentence on skipping the part or on the running app: {line!r}")
+    if tuple(lines[:len(PART_4_SENTENCES)]) != PART_4_SENTENCES:
+        fail(f"part 4 of step 12 does not start with the three sentences of design D8.3 {PART_4_SENTENCES!r}: {lines!r}")
+
+
 class RollbackPathRunbookTests(unittest.TestCase):
+    def upgrade(self):
+        return read_section(UPGRADE_HEADING, 3)
+
     def intro(self):
         return rollback_intro(read_section(ROLLBACK_SECTION, 3))
 
@@ -236,6 +272,9 @@ class RollbackPathRunbookTests(unittest.TestCase):
 
     def test_start_app_names_a_rollback_on_the_newer_schema(self):
         require_start_app_lead(self.start_app())
+
+    def test_part_4_of_step_12_skips_a_failed_migrate_of_a_release_without_a_migration(self):
+        require_failed_migrate_hint(self.upgrade())
 
     def edit_bullet(self, link, *needles, change):
         intro = self.intro()
@@ -391,5 +430,43 @@ class RollbackPathRunbookTests(unittest.TestCase):
             require_start_app_lead(text)
 
 
+    def test_negative_case_10_part_4_without_a_sentence_of_design_d8_3_fails(self):
+        for sentence in PART_4_SENTENCES[1:]:
+            with self.subTest(sentence=sentence):
+                text = replace_once(self.upgrade(), sentence, "")
+                with self.assertRaisesRegex(AssertionError, "does not start with the three sentences"):
+                    require_failed_migrate_hint(text)
+    def test_negative_case_10_part_4_that_does_not_skip_the_part_fails(self):
+        skip = PART_4_SENTENCES[1]
+        for name, new in (("do not skip", skip.replace("skip", "do not skip")), ("never skip", skip.replace("skip", "never skip"))):
+            with self.subTest(case=name):
+                text = replace_once(self.upgrade(), skip, new)
+                with self.assertRaisesRegex(AssertionError, "negated sentence on skipping the part"):
+                    require_failed_migrate_hint(text)
+    def test_negative_case_10_part_4_that_does_not_keep_the_app_serving_fails(self):
+        serving = PART_4_SENTENCES[2]
+        text = replace_once(self.upgrade(), serving, serving.replace("keeps serving", "does not keep serving").replace("keeps", "does not keep"))
+        with self.assertRaisesRegex(AssertionError, "negated sentence on skipping the part or on the running app|does not start with"):
+            require_failed_migrate_hint(text)
+    def test_negative_case_10_part_4_with_a_changed_sentence_fails(self):
+        cases = (("no ADR", PART_4_SENTENCES[2], PART_4_SENTENCES[2].replace(" (ADR-0238 (f))", "")),
+                 ("other ADR", PART_4_SENTENCES[2], PART_4_SENTENCES[2].replace("0238", "0234")),
+                 ("restore", PART_4_SENTENCES[1], "After a failed `migrate` of a release without a migration, restore the set."))
+        for name, old, new in cases:
+            with self.subTest(case=name):
+                with self.assertRaisesRegex(AssertionError, "does not start with the three sentences"):
+                    require_failed_migrate_hint(replace_once(self.upgrade(), old, new))
+    def test_negative_case_10_part_4_with_the_sentences_before_the_first_sentence_fails(self):
+        first, skip, serving = PART_4_SENTENCES
+        joined = PART_4_LINE_BREAK.join(PART_4_SENTENCES)
+        text = replace_once(self.upgrade(), joined, PART_4_LINE_BREAK.join((skip, serving, first)))
+        with self.assertRaisesRegex(AssertionError, "does not start with the three sentences"):
+            require_failed_migrate_hint(text)
+    def test_negative_case_10_two_sentences_in_another_part_of_step_12_fail(self):
+        skip, serving = PART_4_SENTENCES[1:]
+        text = replace_once(self.upgrade(), f"{PART_4_LINE_BREAK}{skip}{PART_4_LINE_BREAK}{serving}", "")
+        text = replace_once(text, "1. Set the previous tag in `.env`.", f"1. {skip} {serving} Set the previous tag in `.env`.")
+        with self.assertRaisesRegex(AssertionError, "does not start with the three sentences"):
+            require_failed_migrate_hint(text)
 if __name__ == "__main__":
     unittest.main()

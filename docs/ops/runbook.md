@@ -1572,7 +1572,10 @@ Both are after step 24. An upgrade from 0.10.0 creates no secret file (ADR-0238 
        After a failed upgrade from 0.10.0, they show `recipe-server:0.10.0` and `recipe-pgtools:0.10.0`.
     2. If the probe of the previous image printed `no-check`, add the line `COMPOSE_FILE=compose.yaml:compose.previous.yaml` to `.env`. Delete each older line `COMPOSE_FILE`.
     3. For the same probe result, run `docker compose up -d --no-deps --force-recreate backup`. The running `backup` then runs the previous image without the key and without the weekly `restore-test`.
-    4. Skip this part after a failed `backup-premigrate`. The case "Step 8 or 9 fails" of the text block "Recovery after a failure between two steps" applies then.
+    4. Skip this part after a failed `backup-premigrate`.
+       After a failed `migrate` of a release without a migration, skip this part.
+       The schema stays unchanged, and the running `app` keeps serving (ADR-0238 (f)).
+       After a failed `backup-premigrate`, the case "Step 8 or 9 fails" of the text block "Recovery after a failure between two steps" applies.
        For a `_premigrate` restore after a failed `migrate`, use [Roll back with the _premigrate set](#roll-back-with-the-_premigrate-set).
        `<stamp>` there is the `_premigrate` set that step 8 of this upgrade wrote. `<new tag>` there is the tag that step 1 of "Upgrade" noted.
 13. Start the guard step. Write the start time into the change log ([rule](#change-log-of-the-site)). Run `docker compose exec -u postgres db psql -d recipe`.

@@ -288,7 +288,7 @@ A task that edits a doc also runs the `ste-lint.py` command of `CLAUDE.md` with 
   - Doc edit, `docs/ops/runbook.md`: steps 1 to 3 of "Roll back with the _premigrate set".
   - Also the lead of "Failed rollback restore after a failed upgrade".
   - Check: the new file, `test_runbook_text.py`, and `test_upgrade_runbook.py` pass.
-- [ ] 4.8 (docs/ops, deploy/ci) A failed `migrate` of a release without a migration (CO-08). ADR-0238 (f).
+- [x] 4.8 (docs/ops, deploy/ci) A failed `migrate` of a release without a migration (CO-08). ADR-0238 (f).
   - Red test, in `deploy/ci/test_rollback_path_text.py`: part 4 of step 12 holds the two sentences of design D8.3, without a negation.
   - Negative cases: the sentence is missing, and the sentence says "do not skip this part".
   - Doc edit, `docs/ops/runbook.md`: part 4 of step 12 of "Upgrade".
