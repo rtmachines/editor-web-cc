@@ -47,12 +47,12 @@ The upgrade section of the runbook SHALL check the file `plc_credential_key` wit
 - **THEN** the test fails
 
 ### Requirement: New PLC credential key after a lost key
-The runbook SHALL hold the section "Create a new PLC credential key". It SHALL apply only when no copy of the secret files holds the key. It SHALL create a new key on purpose and list each machine with a stored PLC password. Each listed machine SHALL get a new password entry (R31, R34, A47).
+The runbook SHALL hold the section "Create a new PLC credential key". It SHALL apply only when no copy of the secret files holds the key. It SHALL create a new key on purpose and list each live machine with a stored PLC password. Each listed machine SHALL get a new password entry (R31, R34, A47).
 
 #### Scenario: No copy holds the key
 - **GIVEN** a host without the file `plc_credential_key` and no copy of the secret files that holds it
 - **WHEN** the operator follows the section "Create a new PLC credential key"
-- **THEN** the operator creates a new key and gets the list of machines with a stored PLC password
+- **THEN** the operator creates a new key and gets the list of live machines with a stored PLC password
 - **AND** the operator starts the upgrade again at the check before step 1
 - **AND** after the upgrade, a person with `MachineManage` enters the PLC password again for each listed machine
 
