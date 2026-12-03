@@ -27,6 +27,36 @@ async fn keep_leaves_the_stored_ciphertext_and_does_not_seal() {
 }
 
 #[tokio::test]
+async fn an_empty_password_field_on_a_new_host_gives_e_plt_058_and_writes_nothing() {
+    let fixture = Fixture::new();
+    fixture.seed_machine_on(PlcPlatform::TwinCat3, 2, "M2");
+    let before = sealed_before(mid(2), "stored-secret");
+    fixture
+        .store
+        .seed_connection(mid(2), &opcua_record(), Some(before.clone()));
+    let fields = ConnectionFields {
+        host: Some(PlcHost::parse("other.local").unwrap()),
+        ..opcua_fields(None)
+    };
+    let cipher = MemoryCredentialCipher::default();
+    let error = use_case_with(fixture.context(), &cipher)
+        .execute(&actor(Role::Administrator), &meta(), save("M2", 1, fields))
+        .await
+        .unwrap_err();
+    assert_eq!(error.code(), ErrorCode::PLT_058);
+    assert!(matches!(error, AppError::Plants(_)));
+    assert_eq!(
+        fixture.store.journal(),
+        vec![JournalEntry::Begin(Isolation::ReadOnly)]
+    );
+    assert!(fixture.store.audit_entries().is_empty());
+    assert!(cipher.calls().is_empty());
+    let (sealed, state) = stored_password(&fixture, mid(2)).await;
+    assert_eq!(sealed, Some(before));
+    assert_eq!(state, PasswordState::Stored);
+}
+
+#[tokio::test]
 async fn replace_stores_the_new_sealed_password_and_keeps_it_out_of_the_entry() {
     let fixture = Fixture::new();
     fixture.seed_machine_on(PlcPlatform::TwinCat3, 2, "M2");

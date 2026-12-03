@@ -1,8 +1,8 @@
 //! Platform shape of a PLC connection (ADR-0154, design decision D3).
 
 use super::{
-    AmsNetId, CommMode, ConnectionFields, PasswordPlan, PasswordState, PlcAddress, PlcHost,
-    PlcLogin, PlcPassword, Rack, Slot, TcpPort,
+    AmsNetId, CommMode, ConnectionFields, ConnectionTarget, PasswordPlan, PasswordState,
+    PlcAddress, PlcHost, PlcLogin, PlcPassword, Rack, Slot, StoredPassword, TcpPort,
 };
 use crate::plant::{MachineCode, PlantError, PlantErrors, PlcPlatform};
 
@@ -58,14 +58,14 @@ impl PlcConnection {
         machine: MachineCode,
         platform: PlcPlatform,
         fields: ConnectionFields,
-        stored: PasswordState,
+        stored: StoredPassword,
     ) -> Result<ConnectionPlan, PlantErrors> {
         let mut faults = Faults::new(machine, platform);
         let is_s7_comm = platform.is_s7() && matches!(fields.mode, None | Some(CommMode::S7Comm));
         let built = if is_s7_comm {
             s7_comm_plan(&mut faults, fields)
         } else {
-            endpoint_plan(&mut faults, fields, stored)
+            endpoint_plan(&mut faults, fields, &stored)
         };
         faults.finish(built)
     }
@@ -79,6 +79,12 @@ struct Faults {
 }
 
 impl Faults {
+    /// Record `E-PLT-058` on the field `password`.
+    fn push_password_for_new_target(&mut self) {
+        self.errors
+            .push(PlantError::PasswordForNewTarget { code: self.machine });
+    }
+
     fn new(machine: MachineCode, platform: PlcPlatform) -> Self {
         Self {
             machine,
@@ -249,30 +255,125 @@ fn s7_comm_plan(faults: &mut Faults, fields: ConnectionFields) -> Option<Connect
     })
 }
 
+/// The four values of a request that make its connection target.
+struct Request<'a> {
+    mode: CommMode,
+    host: &'a PlcHost,
+    port: TcpPort,
+    address: &'a PlcAddress,
+}
+
+impl Request<'_> {
+    /// Return whether the request names the stored target.
+    fn is_on(&self, stored: &ConnectionTarget) -> bool {
+        stored.is_for(self.mode, self.host, self.port, self.address)
+    }
+}
+
+/// The request needs a password again, because the connection target changed (`E-PLT-058`).
+struct TargetChanged;
+
+/// Return whether the mode and the login use a password (ADR-0235 (g)).
+fn mode_uses_password(mode: CommMode, has_login: bool) -> bool {
+    match mode {
+        CommMode::OpcUa | CommMode::CodesysV3 => true,
+        CommMode::Ads | CommMode::RestApi => has_login,
+        CommMode::S7Comm | CommMode::ModbusTcp => false,
+    }
+}
+
 /// Derive the action on the stored password from the mode, the login, and the request.
 ///
 /// A mode without credentials gives `Clear`. This covers `S7Comm` and `ModbusTcp`, and `Ads` or
-/// `RestApi` without a login.
+/// `RestApi` without a login. It holds on every connection target.
 /// `OpcUa`, `CodesysV3`, and `Ads` or `RestApi` with a login use a password. They give `Replace`
-/// for a new password and `Keep` for a stored one.
+/// for a new password and `Keep` for a stored one on the same connection target (ADR-0235 (g)).
+/// A stored password on a changed target without a new password is `TargetChanged`.
 /// The case of a mode with credentials, no new password, and no stored password is a fault
 /// that `Faults::check_missing_credentials` records. Its plan is `Clear` and the caller never uses
 /// it.
 fn password_plan(
-    mode: CommMode,
+    request: &Request<'_>,
     has_login: bool,
     new: Option<PlcPassword>,
-    stored: PasswordState,
+    stored: &StoredPassword,
+) -> Result<PasswordPlan, TargetChanged> {
+    match (mode_uses_password(request.mode, has_login), new, stored) {
+        (true, Some(new), _) => Ok(PasswordPlan::Replace(new)),
+        (true, None, StoredPassword::Stored(Some(target))) if request.is_on(target) => {
+            Ok(PasswordPlan::Keep)
+        }
+        (true, None, StoredPassword::Stored(_)) => Err(TargetChanged),
+        (true, None, StoredPassword::Absent) | (false, _, _) => Ok(PasswordPlan::Clear),
+    }
+}
+
+/// The mode of a request and the presence of its credentials and S7 fields.
+struct UsedFields<'a> {
+    mode: Option<CommMode>,
+    has_login: bool,
+    has_new_password: bool,
+    has_s7_fields: &'a [(&'static str, bool)],
+}
+
+impl UsedFields<'_> {
+    /// Return whether an empty password field meets a stored password of another target.
+    ///
+    /// The rule needs a mode, because only the mode decides that a password is in use.
+    fn is_target_changed(
+        &self,
+        stored: &StoredPassword,
+        host: Option<&PlcHost>,
+        port: Option<TcpPort>,
+        address: Option<&PlcAddress>,
+    ) -> bool {
+        self.mode.is_some_and(|mode| {
+            !self.has_new_password
+                && mode_uses_password(mode, self.has_login)
+                && stored.differs_in(mode, host, port, address)
+        })
+    }
+}
+
+/// Record the faults that depend on the mode of a request.
+fn check_mode_fields(
+    faults: &mut Faults,
+    used: &UsedFields<'_>,
+    address: Option<&PlcAddress>,
+    stored: &StoredPassword,
+) {
+    let (has_login, has_new_password) = (used.has_login, used.has_new_password);
+    if let Some(mode) = used.mode {
+        faults.check_missing_credentials(mode, has_login, has_new_password, stored.state());
+        faults.check_mode(mode);
+    }
+    match (used.mode, address) {
+        (Some(CommMode::Ads), Some(address)) => faults.check_ams_net_id(address),
+        (Some(CommMode::RestApi), Some(address)) => faults.check_rest_url(address),
+        _ => {}
+    }
+    if let Some(mode) = used.mode {
+        if faults.platform.is_s7() {
+            faults.refuse_in_mode(mode, used.has_s7_fields);
+        }
+        faults.check_refused_credentials(mode, has_login, has_new_password);
+    }
+}
+
+/// Derive the password plan of a complete request and record `E-PLT-058` on a changed target.
+fn endpoint_password(
+    faults: &mut Faults,
+    request: &Request<'_>,
+    has_login: bool,
+    new: Option<PlcPassword>,
+    stored: &StoredPassword,
 ) -> PasswordPlan {
-    let uses_password = match mode {
-        CommMode::OpcUa | CommMode::CodesysV3 => true,
-        CommMode::Ads | CommMode::RestApi => has_login,
-        CommMode::S7Comm | CommMode::ModbusTcp => false,
-    };
-    match (uses_password, new, stored) {
-        (true, Some(new), _) => PasswordPlan::Replace(new),
-        (true, None, PasswordState::Stored) => PasswordPlan::Keep,
-        (true, None, PasswordState::Absent) | (false, _, _) => PasswordPlan::Clear,
+    match password_plan(request, has_login, new, stored) {
+        Ok(plan) => plan,
+        Err(TargetChanged) => {
+            faults.push_password_for_new_target();
+            PasswordPlan::Clear
+        }
     }
 }
 
@@ -285,7 +386,7 @@ fn password_plan(
 fn endpoint_plan(
     faults: &mut Faults,
     fields: ConnectionFields,
-    stored: PasswordState,
+    stored: &StoredPassword,
 ) -> Option<ConnectionPlan> {
     let has_s7_fields = [
         ("rack", fields.rack.is_some()),
@@ -300,25 +401,27 @@ fn endpoint_plan(
     let mode = faults.require("comm_mode", fields.mode);
     let has_login = fields.login.is_some();
     let has_new_password = fields.password.is_some();
-    if let Some(mode) = mode {
-        faults.check_missing_credentials(mode, has_login, has_new_password, stored);
-        faults.check_mode(mode);
-    }
-    match (mode, &address) {
-        (Some(CommMode::Ads), Some(address)) => faults.check_ams_net_id(address),
-        (Some(CommMode::RestApi), Some(address)) => faults.check_rest_url(address),
-        _ => {}
-    }
-    if let Some(mode) = mode {
-        if faults.platform.is_s7() {
-            faults.refuse_in_mode(mode, &has_s7_fields);
-        }
-        faults.check_refused_credentials(mode, has_login, has_new_password);
-    }
+    let used = UsedFields {
+        mode,
+        has_login,
+        has_new_password,
+        has_s7_fields: &has_s7_fields,
+    };
+    check_mode_fields(faults, &used, address.as_ref(), stored);
+    let is_target_changed = used.is_target_changed(stored, host.as_ref(), port, address.as_ref());
     let (Some(host), Some(port), Some(address), Some(mode)) = (host, port, address, mode) else {
+        if is_target_changed {
+            faults.push_password_for_new_target();
+        }
         return None;
     };
-    let password = password_plan(mode, fields.login.is_some(), fields.password, stored);
+    let request = Request {
+        mode,
+        host: &host,
+        port,
+        address: &address,
+    };
+    let password = endpoint_password(faults, &request, has_login, fields.password, stored);
     Some(ConnectionPlan {
         connection: PlcConnection::Endpoint {
             host,

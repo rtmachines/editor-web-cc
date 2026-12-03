@@ -253,6 +253,30 @@ async fn two_first_saves_that_race_give_one_record_and_one_web_013() {
 }
 
 #[tokio::test]
+async fn a_race_that_changes_only_the_unlocked_version_shows_a_different_expected_value() {
+    let fixture = Fixture::new();
+    fixture.seed_machine_on(PlcPlatform::S7_1500, 1, "M1");
+    // The form sent version 1. The unlocked read saw no record (0). The hook seeds the record
+    // at version 1, so the locked value equals the sent value and only the unlocked one differs.
+    let context = fixture.context_racing(|store| {
+        store.seed_connection(mid(1), &s7_record(), None);
+    });
+    let error = use_case(context)
+        .execute(
+            &actor(Role::Administrator),
+            &meta(),
+            save("M1", 1, s7_fields()),
+        )
+        .await
+        .unwrap_err();
+    assert!(matches!(
+        error,
+        AppError::ConnectionConcurrentEdit { expected, actual, .. } if expected != actual
+    ));
+    assert!(fixture.store.audit_entries().is_empty());
+}
+
+#[tokio::test]
 async fn a_machine_archived_between_the_read_and_the_lock_gives_plt_010_and_writes_nothing() {
     let fixture = Fixture::new();
     let machine = fixture.seed_machine_on(PlcPlatform::S7_1500, 1, "M1");
@@ -336,4 +360,34 @@ async fn a_save_on_an_s7_machine_writes_the_copy_from_the_machine_number() {
         .await
         .unwrap();
     assert_eq!(stored_copy(&fixture).await, json!(78));
+}
+
+#[tokio::test]
+async fn the_id_of_another_machine_gives_plt_057_before_every_field_fault_and_writes_nothing() {
+    let fixture = Fixture::new();
+    fixture.seed_machine_on(PlcPlatform::S7_1500, 2, "M1");
+    let fields = ConnectionFields {
+        port: Some(TcpPort::parse("502").unwrap()),
+        ..s7_fields()
+    };
+    let sent = SetPlcConnectionInput {
+        machine: mid(1),
+        ..save("M1", 0, fields)
+    };
+    let error = use_case(fixture.context())
+        .execute(&actor(Role::Administrator), &meta(), sent)
+        .await
+        .unwrap_err();
+    assert_eq!(error.code(), ErrorCode::PLT_057);
+    assert!(matches!(
+        error,
+        AppError::Plant(PlantError::ConnectionMachineMismatch { code })
+            if code == MachineCode::parse("M1").unwrap()
+    ));
+    assert!(fixture.store.audit_entries().is_empty());
+    assert!(fixture.store.state().connections.is_empty());
+    assert_eq!(
+        fixture.store.journal(),
+        vec![JournalEntry::Begin(Isolation::ReadOnly)]
+    );
 }

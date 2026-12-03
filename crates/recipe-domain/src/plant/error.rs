@@ -406,6 +406,22 @@ pub enum PlantError {
         /// The mode of the connection record.
         mode: CommMode,
     },
+    /// The connection form belongs to a different machine than the target of the save (`E-PLT-057`).
+    #[error(
+        "This connection form is for a different machine. Reload the page of machine {code} and enter the settings again."
+    )]
+    ConnectionMachineMismatch {
+        /// The code of the machine of the target.
+        code: MachineCode,
+    },
+    /// A changed connection target needs the password again (`E-PLT-058`).
+    #[error(
+        "The connection of machine {code} has a new mode, host, port, or address. Enter the password again."
+    )]
+    PasswordForNewTarget {
+        /// The code of the machine of the target.
+        code: MachineCode,
+    },
 }
 
 impl PlantError {
@@ -449,6 +465,8 @@ impl PlantError {
             Self::StringEncodingFrozen { .. } => ErrorCode::PLT_054,
             Self::AddressNotHttpUrl { .. } => ErrorCode::PLT_055,
             Self::ConnectionNeedsDocumentV2 { .. } => ErrorCode::PLT_056,
+            Self::ConnectionMachineMismatch { .. } => ErrorCode::PLT_057,
+            Self::PasswordForNewTarget { .. } => ErrorCode::PLT_058,
         }
     }
 }

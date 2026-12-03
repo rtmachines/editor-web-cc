@@ -17,6 +17,7 @@ use time::OffsetDateTime;
 use uuid::Uuid;
 
 use crate::support::app::{App, Seeded};
+use crate::support::fault::assert_storage_fault;
 use crate::support::fixtures::{self, TWIN_CAT};
 use crate::support::hold::{bounded, wait_until_app_session_waits};
 use crate::support::{Role, gate};
@@ -234,6 +235,36 @@ async fn machine_link_store_lease_a_request_of_another_account_gives_claim_lost_
     );
 }
 
+/// The deadline of a request as text, exactly as PostgreSQL stores it.
+async fn deadline_text(app: &mut App, id: Uuid) -> String {
+    sqlx::query_scalar("SELECT result_deadline::text FROM load_request WHERE id = $1")
+        .bind(id)
+        .fetch_one(app.admin())
+        .await
+        .unwrap()
+}
+
+/// The lease of the second machine fails only after the lease of the first machine moved its
+/// deadline. Else the probe lets the write pass and the report succeeds.
+async fn install_second_lease_fault(
+    app: &mut App,
+    first_id: Uuid,
+    second_id: Uuid,
+    before_first_text: &str,
+) {
+    app.install_probe(
+        "load_request",
+        "BEFORE",
+        "UPDATE",
+        &format!(
+            "IF NEW.id = '{second_id}' AND (SELECT result_deadline::text FROM load_request \
+             WHERE id = '{first_id}') <> '{before_first_text}' \
+             THEN RAISE EXCEPTION 'injected fault' USING ERRCODE = 'P0099'; END IF;"
+        ),
+    )
+    .await;
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn machine_link_store_lease_a_failed_write_leaves_no_entry_applied() {
     let mut app = App::create().await;
@@ -247,14 +278,8 @@ async fn machine_link_store_lease_a_failed_write_leaves_no_entry_applied() {
     let before_first = deadline(&mut app, first_id).await;
     let before_second = deadline(&mut app, second_id).await;
     let chain = app.head().await;
-    // The lease of the second machine fails after the lease of the first machine.
-    app.install_probe(
-        "load_request",
-        "BEFORE",
-        "UPDATE",
-        &format!("IF NEW.id = '{second_id}' THEN RAISE EXCEPTION 'injected fault'; END IF;"),
-    )
-    .await;
+    let before_first_text = deadline_text(&mut app, first_id).await;
+    install_second_lease_fault(&mut app, first_id, second_id, &before_first_text).await;
     let failing = report(
         &app,
         (run(), 1),
@@ -269,7 +294,7 @@ async fn machine_link_store_lease_a_failed_write_leaves_no_entry_applied() {
         .await
         .expect_err("the lease fails");
 
-    drop(error);
+    assert_storage_fault(&error, "P0099");
     let rows: i64 = sqlx::query_scalar(LINK_ROWS)
         .fetch_one(app.admin())
         .await

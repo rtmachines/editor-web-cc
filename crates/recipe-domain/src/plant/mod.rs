@@ -35,9 +35,10 @@ mod unit_usage;
 
 pub use array_dimension::{ArrayDimension, ArrayDimensionReason, ArrayDimensions};
 pub use connection::{
-    AmsNetId, AmsNetIdReason, CommMode, ConnectionFields, ConnectionPlan, ConnectionTextReason,
-    HostReason, ModeReason, PasswordPlan, PasswordState, PlcAddress, PlcConnection, PlcHost,
-    PlcLogin, PlcPassword, Rack, RangeReason, RestUrlReason, Slot, TcpPort,
+    AmsNetId, AmsNetIdReason, CommMode, ConnectionFields, ConnectionPlan, ConnectionTarget,
+    ConnectionTextReason, HostReason, ModeReason, PasswordPlan, PasswordState, PlcAddress,
+    PlcConnection, PlcHost, PlcLogin, PlcPassword, Rack, RangeReason, RestUrlReason, Slot,
+    StoredPassword, TcpPort,
 };
 pub use data_block_number::{DataBlockNumber, check_data_block};
 pub use error::{DerivedTypeReason, PlantError, TypeLimit};

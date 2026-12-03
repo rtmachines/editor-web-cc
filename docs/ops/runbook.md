@@ -49,6 +49,7 @@ The rules behind the steps are in [reliability.md](../architecture/reliability.m
   - [Concurrent index on an audit object](#concurrent-index-on-an-audit-object)
 - [Major upgrade](#major-upgrade)
 - [Key rotation](#key-rotation)
+  - [Create a new PLC credential key](#create-a-new-plc-credential-key)
 - [Certificate rotation](#certificate-rotation)
 - [Change a database password](#change-a-database-password)
   - [Check the log of db for a password](#check-the-log-of-db-for-a-password)
@@ -714,6 +715,10 @@ On a new host, run the section "Restore the key file on a new host" before step 
 If the set is not the newest set, steps 1 to 8 of `restore-volume` are the test of that set (ADR-0103 (b)).
 The login check of step 8 of `restore-test` then has no equal before the switch.
 
+At a site with an adapter, start at [Restore the database](adapter-account.md#restore-the-database).
+That section stops every adapter and every load in its steps 1 to 3.
+If you come from step 4 of that section, continue at step 1 below. After the last step, return to step 5 of that section.
+
 1. Run the restore test as in "Run the restore test". Continue only after it passes. The test checks the newest complete set.
    Read the name of the set in the line `restore test passed`. Restore that set.
 2. Delete the containers of `app` and `backup`. No write after this point reaches the restored cluster, and no retention deletes the set.
@@ -996,6 +1001,10 @@ Choose the target before step 1:
 - A commit in the same second before that entry is also lost.
 - A manual statement as a superuser writes no audit entry. Use its start time from the [change log of the site](#change-log-of-the-site), cut to the full second.
 - Without such a record, the target is an estimate of the operator. The values of step 7 then matter most.
+
+At a site with an adapter, start at [Restore the database](adapter-account.md#restore-the-database).
+That section stops every adapter and every load in its steps 1 to 3.
+If you come from step 4 of that section, continue at step 1 below. After the last step, return to step 5 of that section.
 
 1. Delete the containers of `app` and `backup`. After this point, `app` writes no audit entry.
    A restart of the container engine or of the host starts a stopped container with `restart: always` again, on the old volume.
@@ -1455,6 +1464,14 @@ An upgrade to 0.10.0 starts only from 0.9.0 (ADR-0234 (a)). Upgrade an older ins
 For that upgrade, use the directory `deploy/` and the runbook of tag `v0.9.0`. A database of 0.8.0 follows ADR-0229 there.
 A database of 0.7.1 first upgrades to 0.8.0 with the runbook of tag `v0.8.0` (ADR-0197, ADR-0229 (a)).
 
+Before step 1, run the check of the PLC credential key:
+
+```bash
+test -s "$RECIPE_SECRETS_DIR/plc_credential_key"
+```
+
+Stop the upgrade when the check fails. The check runs before any change of `.env` or of the database. For a copy of the key file, see [Copy the backups off site](#copy-the-backups-off-site).
+When no copy holds the key, see [Create a new PLC credential key](#create-a-new-plc-credential-key).
 Before step 1, do the check of the text block "Manifest key file before step 1" and run the "Probe of the previous image".
 Both are after step 24. An upgrade from 0.9.0 creates no secret file (ADR-0234 (e)).
 
@@ -1596,44 +1613,37 @@ The file `compose.previous.yaml` also turns off the weekly `restore-test` of the
 When the result is `check`, no step adds the file, and the previous image gets the key.
 The image `recipe-pgtools:0.9.0` holds the file, so the probe prints `check` in an upgrade from 0.9.0 (ADR-0234 (e)).
 
-Key file of step 6 (ADR-0154):
+Key file of step 6 (ADR-0236):
 The new `app` refuses to start when the file `plc_credential_key` is missing or has a wrong form.
-A release before this change has no such file. Run the steps before step 8, so `docker compose up` finds the file.
+This block checks the existing file. It creates no key. Run the steps before step 8, so `docker compose up` finds the file.
 Never replace an existing file. A new key makes every stored PLC password unreadable.
-The first start of the new `app` finds no row of `security.plc_credential_key_file` in `app_setting`. It writes one entry `SettingChanged` with the old value `null` and the path as the new value (ADR-0155).
 
-1. Create the file when it does not exist:
-
-```bash
-[ -e "$RECIPE_SECRETS_DIR/plc_credential_key" ] || ( umask 077 && openssl rand -hex 32 > "$RECIPE_SECRETS_DIR/plc_credential_key" )
-```
-
-2. Set the owner and the mode of the file:
+1. Set the owner and the mode of the file:
 
 ```bash
 chown 65532 "$RECIPE_SECRETS_DIR/plc_credential_key"
 chmod 0400 "$RECIPE_SECRETS_DIR/plc_credential_key"
 ```
 
-3. Read the size of the file. Check that the output is `64` or `65`. The value `65` includes the final line feed:
+2. Read the size of the file. Check that the output is `64` or `65`. The value `65` includes the final line feed:
 
 ```bash
 stat -c '%s' "$RECIPE_SECRETS_DIR/plc_credential_key"
 ```
 
-4. Count the lines that hold 64 lower-case hex characters. Check that the output is `1`:
+3. Count the lines that hold 64 lower-case hex characters. Check that the output is `1`:
 
 ```bash
 grep -c -E '^[0-9a-f]{64}$' "$RECIPE_SECRETS_DIR/plc_credential_key"
 ```
 
-5. Read the owner and the mode. Check that the output is `400 65532`:
+4. Read the owner and the mode. Check that the output is `400 65532`:
 
 ```bash
 stat -c '%a %u' "$RECIPE_SECRETS_DIR/plc_credential_key"
 ```
 
-6. Stop the upgrade when a check fails. Do not run `docker compose up` before the file passes.
+5. Stop the upgrade when a check fails. Do not run `docker compose up` before the file passes.
 
 Installation of step 2 (ADR-0105 (e), (i)):
 Each release has its own directory `deploy/`. Keep the directory of the running release unchanged. A major upgrade needs it.
@@ -2353,7 +2363,8 @@ The old volume stays unchanged.
 ## Key rotation
 
 The files `login_hmac_key` and `csrf_signing_key` hold one key per line, the newest key first (ADR-0035).
-The file `plc_credential_key` is not part of this section. It holds one key and has no rotation (`reliability.md` 7.1).
+The file `plc_credential_key` holds one key and has no rotation (`reliability.md` 7.1).
+When no copy holds that file, the subsection [Create a new PLC credential key](#create-a-new-plc-credential-key) creates a new key (ADR-0236).
 The file `backup_manifest_key` has its own subsection, "Rotate the manifest key".
 
 1. Run the command below once for each key file. Use `login_hmac_key` and `csrf_signing_key` for `<name>`.
@@ -2527,6 +2538,51 @@ chmod 0400 "$RECIPE_SECRETS_DIR/backup_manifest_key"
 The Compose file mounts the file as `/run/secrets/backup_manifest_key` in the services `backup`, `backup-premigrate`, and `restore-volume`.
 No other service mounts it. Compose reads the host file when it starts the container (ADR-0174 (m)).
 
+### Create a new PLC credential key
+
+A new key cannot open a stored PLC password of the old key. A person must enter each live machine's stored password again.
+
+1. Search every copy of the secret files for the file `plc_credential_key`.
+   For a copy of the key file, see [Copy the backups off site](#copy-the-backups-off-site).
+   If a copy holds the key, restore the file to `RECIPE_SECRETS_DIR` and leave this section.
+   Continue only when no copy holds the key (ADR-0236 (c)).
+2. Tell the persons with the permission `MachineManage` to enter no PLC password until the upgrade ends.
+3. Create the new key on purpose. Use the command of step 2 of [Create the secret files](#create-the-secret-files) for this one file:
+
+```bash
+( umask 077 && openssl rand -hex 32 > "$RECIPE_SECRETS_DIR/plc_credential_key" )
+```
+
+4. Set the owner and the mode, as in step 7 of "Create the secret files":
+
+```bash
+chown 65532 "$RECIPE_SECRETS_DIR/plc_credential_key"
+chmod 0400 "$RECIPE_SECRETS_DIR/plc_credential_key"
+```
+
+5. Run the query below. Keep the list.
+
+```bash
+docker compose exec -T -u postgres db psql -d recipe -v ON_ERROR_STOP=1 <<'SQL'
+SELECT machine.code
+FROM plc_connection
+JOIN machine ON machine.id = plc_connection.machine_id
+WHERE plc_connection.password_sealed IS NOT NULL
+  AND machine.archived_at IS NULL
+ORDER BY machine.code;
+SQL
+```
+
+The list holds only live machines with stored passwords, and no route opens any unreadable password that an archived machine keeps (ADR-0237).
+
+6. Start the upgrade again at the check before step 1 of [Upgrade](#upgrade).
+   The new `app` reads the new key at its start (ADR-0236 (d)).
+   After the last step of the upgrade, return to step 7 of this section.
+7. Tell the persons with the permission `MachineManage` that the stop in step 2 ends now.
+   After the upgrade, a person with `MachineManage` enters the PLC password again in the connection form of each listed machine.
+
+Until a person enters the password again, the connection document of a listed machine gives `500 E-WEB-014` (ADR-0236 (da)).
+
 ## Certificate rotation
 
 1. Keep a copy of the old pair:
@@ -2658,7 +2714,7 @@ These keys have a procedure:
 | Add a trusted proxy | `http.trusted_proxies`, a comma list of networks | Section "A plant device in front of Caddy" |
 | Change or disable the webhook | The file named by `alerts.webhook_url_file` | Sections "Change the webhook" and "Disable the webhook" |
 | Change the login or CSRF key | The files named by `security.login_hmac_key_file` and `security.csrf_signing_key_file` | Section "Key rotation" |
-| Keep the PLC credential key | The file named by `security.plc_credential_key_file` | Sections "Create the secret files" and "Upgrade". The key has no rotation (`reliability.md` 7.1) |
+| Keep the PLC credential key | The file named by `security.plc_credential_key_file` | Sections "Create the secret files", "Upgrade", and [Create a new PLC credential key](#create-a-new-plc-credential-key). The key has no rotation (`reliability.md` 7.1) |
 | Change the password of the role `recipe_app` | The file named by `secrets.app_password_file` | Section "Change a database password" |
 
 No document describes a change of the other keys. These are `db.host`, `db.port`, `db.name`, `db.app_user`, `http.public_port`, and `http.internal_port`.

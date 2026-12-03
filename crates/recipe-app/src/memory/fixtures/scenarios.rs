@@ -215,6 +215,7 @@ pub(crate) fn archive_machine_input() -> ArchiveMachineInput {
 pub(crate) fn set_plc_connection_input() -> SetPlcConnectionInput {
     SetPlcConnectionInput {
         code: MachineCode::parse("M1").unwrap(),
+        machine: mid(1),
         expected_row_version: 0,
         fields: ConnectionFields::default(),
     }

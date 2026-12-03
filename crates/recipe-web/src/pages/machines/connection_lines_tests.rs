@@ -6,7 +6,7 @@
 use axum::http::StatusCode;
 use recipe_domain::plant::PlcPlatform;
 
-use super::connection_tests::seed;
+use super::connection_tests::{id_text_of, seed};
 use crate::i18n::Lang;
 use crate::pages::test_helpers::{
     assert_clean_html, assert_error, assert_htmx_error, summary_lines,
@@ -19,7 +19,8 @@ const FORM_START: &str = "<form id=\"connection-form\" ";
 /// The attribute that swaps the form out of band (ADR-0041 (e)).
 const OOB: &str = " hx-swap-oob=\"true\"";
 /// A body for the S7 machine `M7` with a bad host and a rack of 8.
-const S7_BAD_BODY: &str = "row_version=0&host=-bad-&rack=8&slot=2";
+const S7_BAD_BODY: &str =
+    "row_version=0&host=-bad-&rack=8&slot=2&machine_id=73570001-0000-0000-0000-000000000007";
 /// A secret that a test types into the password field.
 const SECRET: &str = "S3cret-PLC";
 
@@ -43,7 +44,12 @@ fn assert_line_under(form: &str, id: &str, code: &str) {
 /// Post `body` to the connection route of `path` as the ProcessEngineer with HTMX.
 async fn post(world: &World, machine: &str, body: &str) -> crate::test_support::Reply {
     let path = format!("/machines/{machine}/connection");
-    world.post(&world.engineer, &path, body, true).await
+    let sent = if body.contains("machine_id=") {
+        body.to_owned()
+    } else {
+        format!("{body}&machine_id={}", id_text_of(machine))
+    };
+    world.post(&world.engineer, &path, &sent, true).await
 }
 
 // --- A text that does not parse: E-WEB-008 under its input ---------------------------------------
@@ -256,6 +262,48 @@ async fn a_rack_in_the_mode_opcua_on_an_s7_machine_gives_e_plt_028_under_the_rac
     assert_line_under(oob_form(&reply.body), "rack", "E-PLT-028");
 }
 
+#[tokio::test]
+async fn a_new_host_with_an_empty_password_gives_e_plt_058_under_the_password_and_no_password_text()
+{
+    let world = world();
+    seed(&world, 102, PlcPlatform::CodesysIec);
+    let stored = format!(
+        "row_version=0&host=10.0.0.7&port=4840&address=opc.tcp%3A%2F%2F10.0.0.7%3A4840&comm_mode=OpcUa&login=adapter&password={SECRET}"
+    );
+    let saved = post(&world, "M102", &stored).await;
+    assert!(saved.status.is_success(), "{}", saved.body);
+    let before = world.fixture.snapshot();
+    let moved = "row_version=1&host=10.0.0.8&port=4840&address=opc.tcp%3A%2F%2F10.0.0.8%3A4840&comm_mode=OpcUa&login=adapter&password=";
+    for htmx in [true, false] {
+        let path = "/machines/M102/connection";
+        let sent = format!("{moved}&machine_id={}", id_text_of("M102"));
+        let reply = world.post(&world.engineer, path, &sent, htmx).await;
+        assert_eq!(
+            reply.status,
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "{}",
+            reply.body
+        );
+        assert!(reply.body.contains("E-PLT-058"), "{}", reply.body);
+        assert!(reply.body.contains("href=\"#password\""), "{}", reply.body);
+        let form = if htmx {
+            oob_form(&reply.body)
+        } else {
+            reply.body.as_str()
+        };
+        assert_line_under(form, "password", "E-PLT-058");
+        assert!(!reply.body.contains(SECRET), "{}", reply.body);
+        let (_before, input) = form.split_once("<input id=\"password\"").unwrap();
+        let input = input.split('>').next().unwrap();
+        assert!(!input.contains(" value="), "{input}");
+    }
+    assert_eq!(
+        world.fixture.snapshot(),
+        before,
+        "a refused form writes nothing"
+    );
+}
+
 // --- A bad address of the mode RestApi: E-PLT-055 and an empty address field ----------------------
 
 /// The refused body of a `RestApi` save on `M8`: the address is the only variable part.
@@ -299,6 +347,7 @@ async fn a_rest_address_with_userinfo_gives_a_422_page_without_htmx_and_without_
     seed(&world, 8, PlcPlatform::TwinCat3);
     let path = "/machines/M8/connection";
     let body = rest_body("https%3A%2F%2Fadapter%3Asecret%4010.0.0.8%2Fapi");
+    let body = format!("{body}&machine_id={}", id_text_of("M8"));
     let reply = world.post(&world.engineer, path, &body, false).await;
     assert_error(
         &reply,

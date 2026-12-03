@@ -63,6 +63,7 @@ fn target_of(error: &PlantError, is_s7: bool) -> Option<String> {
         | PlantError::ConnectionFieldNotInMode { field, .. } => *field,
         PlantError::CommModeNotOnPlatform { .. } => "comm_mode",
         PlantError::AddressNotAmsNetId { .. } | PlantError::AddressNotHttpUrl { .. } => "address",
+        PlantError::PasswordForNewTarget { .. } => "password",
         _other => return None,
     };
     shows_input(is_s7, field).then(|| field.to_owned())
@@ -111,6 +112,7 @@ pub(super) async fn save(
     check_permission(&state, &request).await?;
     let Form(fields) = form?;
     let expected_row_version = fields.expected_row_version()?;
+    let machine = fields.machine()?;
     let parsed = match fields.fields() {
         Ok(parsed) => parsed,
         Err(lines) => {
@@ -119,11 +121,12 @@ pub(super) async fn save(
                 expected_row_version,
                 fields.password.is_some(),
             );
-            return Err(refuse(&state, &request, code, sent, |_is_s7| lines).await);
+            return Err(refuse(&state, &request, (code, machine), sent, |_is_s7| lines).await);
         }
     };
     let input = SetPlcConnectionInput {
         code,
+        machine,
         expected_row_version,
         fields: parsed,
     };
@@ -142,7 +145,7 @@ pub(super) async fn save(
                 fields.password.is_some(),
             );
             let lines = |is_s7| plant_lines(&errors, is_s7);
-            return Err(refuse(&state, &request, code, sent, lines).await);
+            return Err(refuse(&state, &request, (code, machine), sent, lines).await);
         }
         Err(other) => return Err(other.into()),
     };

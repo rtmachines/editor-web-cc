@@ -147,6 +147,26 @@ fn xss_coverage_refuses_a_parsed_kind_that_the_module_does_not_call_for_the_fiel
 }
 
 #[test]
+fn xss_coverage_refuses_a_parser_call_marker_when_the_function_only_reads_the_field() {
+    let text = "#[derive(Deserialize)]\n#[serde(deny_unknown_fields)]\nstruct Form {\n    role: String,\n}\nfn handle(form: Form) {\n    let kept = form.role;\n}\n";
+    let table: &[Entry] = &[(
+        "pages/form.rs",
+        "Form",
+        "role",
+        Cover::NoText(Kind::Parsed("role_id(text)")),
+    )];
+
+    let faults = faults_of(text, table);
+
+    assert_eq!(
+        faults,
+        [
+            "the entry pages/form.rs Form.role has the kind Parsed, but no read of `.role` has `role_id(text)` within three lines and no other field"
+        ]
+    );
+}
+
+#[test]
 fn xss_coverage_refuses_the_unread_kind_on_a_named_field() {
     let table: &[Entry] = &[("pages/form.rs", "Form", "text", Cover::NoText(Kind::Unread))];
 

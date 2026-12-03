@@ -202,7 +202,13 @@ This section describes the release steps of the maintainer. Commit `7f102d1` (re
    - `Cargo.lock`: Update the version of the workspace crates.
    - `README.md`: Update the release line and the list "Known gaps of X.Y.Z".
    - `deploy/.env.example`: Set `RECIPE_VERSION` to `X.Y.Z`.
-2. Run the checks of section "Local checks" and merge the pull request after one review.
+2. Run the checks of section "Local checks".
+   1. Dispatch `ci.yml` on the release branch with `upgrade_from=v<previous>`.
+   2. Use the head commit of the release pull request.
+   3. Wait for the job "Upgrade an older volume" to pass.
+   4. A new commit needs a new dispatch.
+   5. If the job fails, fix the release branch and run the job again before the merge.
+   6. Merge the pull request after one review and after the job passes.
 3. Check that the job `load` is green on `main` for the merge commit that gets the tag (ADR-0128 (d)).
 4. Tag that commit `vX.Y.Z` and push the tag.
 5. Build both images from the tag, as ADR-0064 (i) describes. Save each image with `docker save`, as ADR-0064 (j) requires.

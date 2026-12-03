@@ -21,6 +21,16 @@ use crate::test_support::text;
 const MACHINE_TAG: u32 = 0x7357_0030;
 /// The first field of the identifier of a unit that `seed` makes.
 const UNIT_TAG: u32 = 0x7357_0031;
+/// Return the id text of the machine with the code `code`: the `M7` of the world, or a machine
+/// that `seed` makes with the number of the code.
+pub(crate) fn id_text_of(code: &str) -> String {
+    if code == "M7" {
+        return crate::test_support::plant::M7_ID.to_string();
+    }
+    let number: u32 = code.trim_start_matches('M').parse().unwrap();
+    Uuid::from_fields(MACHINE_TAG, 0, 0, &id_tail(number)).to_string()
+}
+
 /// The text that a sealed password of a test record holds. It must never reach a page.
 const SEALED_TEXT: &str = "S3cret-PLC";
 
@@ -278,6 +288,37 @@ async fn connection_form_password_hint_tells_whether_the_record_holds_a_password
         assert!(!stored.body.contains(&none_text), "{}", stored.body);
         assert!(none.body.contains(&none_text), "{}", none.body);
         assert!(!none.body.contains(&stored_text), "{}", none.body);
+    }
+}
+
+#[tokio::test]
+async fn connection_form_stored_password_hint_names_the_same_target_rule() {
+    let world = world();
+    let with_password = seed(&world, 101, PlcPlatform::TwinCat3);
+    let sealed = SealedSecret::from_bytes(SEALED_TEXT.as_bytes().to_vec());
+    world
+        .fixture
+        .store
+        .seed_connection(with_password, &ads_record(), Some(sealed));
+    let expected = [
+        (
+            Lang::En,
+            "The system stores a password. Leave the field empty to keep it on the same mode, host, port, and address.",
+        ),
+        (
+            Lang::Pl,
+            "System przechowuje hasło. Zostaw pole puste, aby je zachować przy tym samym trybie, hoście, porcie i adresie.",
+        ),
+    ];
+    for (lang, hint) in expected {
+        let reply = world
+            .get(
+                &world.engineer,
+                "/machines/M101/connection/edit",
+                &[cookie_of(lang)],
+            )
+            .await;
+        assert!(reply.body.contains(hint), "{hint}: {}", reply.body);
     }
 }
 
@@ -569,4 +610,21 @@ async fn connection_form_for_an_operator_gives_403_and_no_form() {
         .await;
     assert_error(&reply, StatusCode::FORBIDDEN, "E-WEB-002", "operator");
     assert!(!reply.body.contains("connection-form"), "{}", reply.body);
+}
+
+// --- Spec "Machine identity of the connection form" (ADR-0235) ---------------------------------
+
+#[tokio::test]
+async fn connection_form_holds_the_hidden_machine_id_of_the_live_machine() {
+    let world = world();
+    let reply = world
+        .get_en(&world.engineer, "/machines/M7/connection/edit")
+        .await;
+    assert_eq!(reply.status, StatusCode::OK, "{}", reply.body);
+    let form = form_of(main_of(&reply.body));
+    let expected = format!(
+        "<input type=\"hidden\" name=\"machine_id\" value=\"{}\">",
+        world.ids.m7
+    );
+    assert!(form.contains(&expected), "{form}");
 }

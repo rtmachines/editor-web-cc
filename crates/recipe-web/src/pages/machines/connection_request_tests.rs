@@ -8,7 +8,7 @@ use axum::http::{Request, StatusCode, header};
 use recipe_domain::plant::PlcPlatform;
 
 use super::connection_request::{ConnectionRequest, SecretField};
-use super::connection_tests::seed;
+use super::connection_tests::{id_text_of, seed};
 use crate::pages::test_helpers::assert_error;
 use crate::test_support::plant::world;
 
@@ -109,9 +109,12 @@ async fn the_debug_of_the_request_hides_the_password_and_every_text() {
 async fn an_empty_host_gives_e_plt_023_and_writes_nothing() {
     let world = world();
     let before = world.fixture.snapshot();
-    let body = "row_version=0&host=&rack=0&slot=2";
+    let body = format!(
+        "row_version=0&host=&rack=0&slot=2&machine_id={}",
+        id_text_of("M7")
+    );
     let reply = world
-        .post(&world.engineer, "/machines/M7/connection", body, true)
+        .post(&world.engineer, "/machines/M7/connection", &body, true)
         .await;
     assert_error(
         &reply,
@@ -126,10 +129,12 @@ async fn an_empty_host_gives_e_plt_023_and_writes_nothing() {
 async fn an_empty_port_on_an_s7_1500_machine_has_no_effect() {
     let world = world();
     seed(&world, 105, PlcPlatform::S7_1500);
-    let body =
-        "row_version=0&host=10.0.0.5&rack=0&slot=1&port=&address=&comm_mode=&login=&password=";
+    let body = format!(
+        "row_version=0&host=10.0.0.5&rack=0&slot=1&port=&address=&comm_mode=&login=&password=&machine_id={}",
+        id_text_of("M105")
+    );
     let reply = world
-        .post(&world.engineer, "/machines/M105/connection", body, true)
+        .post(&world.engineer, "/machines/M105/connection", &body, true)
         .await;
     assert_eq!(reply.status, StatusCode::OK, "{}", reply.body);
     assert_eq!(reply.header("hx-trigger"), "{\"rowVersion\": 1}");
@@ -139,9 +144,12 @@ async fn an_empty_port_on_an_s7_1500_machine_has_no_effect() {
 async fn a_port_with_a_value_on_an_s7_1500_machine_gives_e_plt_028() {
     let world = world();
     seed(&world, 105, PlcPlatform::S7_1500);
-    let body = "row_version=0&host=10.0.0.5&rack=0&slot=1&port=4840";
+    let body = format!(
+        "row_version=0&host=10.0.0.5&rack=0&slot=1&port=4840&machine_id={}",
+        id_text_of("M105")
+    );
     let reply = world
-        .post(&world.engineer, "/machines/M105/connection", body, true)
+        .post(&world.engineer, "/machines/M105/connection", &body, true)
         .await;
     assert_error(
         &reply,

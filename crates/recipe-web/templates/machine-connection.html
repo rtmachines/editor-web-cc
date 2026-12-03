@@ -10,6 +10,7 @@
 {% else %}<form id="connection-form" method="post" action="{{ form.action }}" hx-boost="true" hx-target="#connection-status" hx-swap="innerHTML" hx-push-url="false" hx-sync="closest form:drop"{% if form.oob %} hx-swap-oob="true"{% endif %}>
 <input type="hidden" name="csrf_token" value="{{ form.csrf_token }}">
 <input type="hidden" name="row_version" value="{{ form.row_version }}">
+<input type="hidden" name="machine_id" value="{{ form.machine_id }}">
 {{ fields::named(t, "host", "host", t.get("field-plc-host"), t.get("connection-host-hint"), "text", true, true, 253, "off", form.host, form.errors.lines("host")) }}
 {% if form.is_s7 %}{{ fields::named(t, "rack", "rack", t.get("field-plc-rack"), t.get("connection-rack-hint"), "text", false, true, 1, "off", form.rack, form.errors.lines("rack")) }}
 {{ fields::named(t, "slot", "slot", t.get("field-plc-slot"), t.get("connection-slot-hint"), "text", false, true, 2, "off", form.slot, form.errors.lines("slot")) }}

@@ -14,11 +14,12 @@ use crate::test_support::plant::{HTMX, World, cookie_of, main_of, text_with, wor
 use crate::test_support::text;
 
 /// A valid body for the S7 machine `M7` without a record.
-const S7_BODY: &str = "row_version=0&host=10.0.0.5&rack=0&slot=2";
+const S7_BODY: &str =
+    "row_version=0&host=10.0.0.5&rack=0&slot=2&machine_id=73570001-0000-0000-0000-000000000007";
 /// A valid body for a `TwinCat3` machine without a record: mode `Ads` without a login.
-const ADS_BODY: &str = "row_version=0&host=10.0.0.6&port=48898&address=192.168.1.10.1.1&comm_mode=Ads&login=&password=";
+const ADS_BODY: &str = "row_version=0&host=10.0.0.6&port=48898&address=192.168.1.10.1.1&comm_mode=Ads&login=&password=&machine_id=73570030-0000-0000-0000-000000000065";
 /// A valid body for a `CodesysIec` machine without a record: mode `OpcUa` with a login.
-const OPC_BODY: &str = "row_version=0&host=10.0.0.7&port=4840&address=opc.tcp%3A%2F%2Fplc&comm_mode=OpcUa&login=adapter&password=S3cret-PLC";
+const OPC_BODY: &str = "row_version=0&host=10.0.0.7&port=4840&address=opc.tcp%3A%2F%2Fplc&comm_mode=OpcUa&login=adapter&password=S3cret-PLC&machine_id=73570030-0000-0000-0000-000000000066";
 
 // --- Success: 200 with HX-Trigger, 303 without HX-Request --------------------------------------
 
@@ -310,7 +311,8 @@ async fn a_valid_htmx_save_without_a_password_shows_the_no_password_state() {
 #[tokio::test]
 async fn a_valid_save_after_a_refused_save_answers_a_form_without_error_lines() {
     let world = world();
-    let refused_body = "row_version=0&host=-bad-&rack=0&slot=2";
+    let refused_body =
+        "row_version=0&host=-bad-&rack=0&slot=2&machine_id=73570001-0000-0000-0000-000000000007";
     let refused = world
         .post(
             &world.engineer,
@@ -500,4 +502,82 @@ async fn connection_save_builds_the_form_from_the_command_output_and_reads_nothi
     for value in ["10.0.0.5", "0", "2", "1"] {
         assert!(form.contains(&format!(" value=\"{value}\"")), "{value}");
     }
+}
+
+// --- Machine identity of the form (ADR-0235) ---------------------------------------------------
+
+/// The hidden input of the machine id of `M7`.
+const M7_ID_INPUT: &str =
+    "<input type=\"hidden\" name=\"machine_id\" value=\"73570001-0000-0000-0000-000000000007\">";
+
+#[tokio::test]
+async fn the_saved_form_holds_the_machine_id() {
+    let world = world();
+    let reply = world
+        .post(&world.engineer, "/machines/M7/connection", S7_BODY, true)
+        .await;
+    assert_eq!(reply.status, StatusCode::OK, "{}", reply.body);
+    assert!(
+        oob_form(&reply.body).contains(M7_ID_INPUT),
+        "{}",
+        reply.body
+    );
+}
+
+#[tokio::test]
+async fn the_refused_form_holds_the_machine_id_and_the_sent_row_version() {
+    let world = world();
+    let body = S7_BODY.replace("rack=0", "rack=x");
+    let reply = world
+        .post(&world.engineer, "/machines/M7/connection", &body, true)
+        .await;
+    assert_error(
+        &reply,
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "E-WEB-008",
+        "refused",
+    );
+    let form = oob_form(&reply.body);
+    assert!(form.contains(M7_ID_INPUT), "{form}");
+    assert!(
+        form.contains("<input type=\"hidden\" name=\"row_version\" value=\"0\">"),
+        "{form}"
+    );
+    let stale = body.replace("row_version=0", "row_version=5");
+    let reply = world
+        .post(&world.engineer, "/machines/M7/connection", &stale, true)
+        .await;
+    assert_eq!(
+        reply.status,
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "{}",
+        reply.body
+    );
+    assert!(
+        oob_form(&reply.body).contains("name=\"row_version\" value=\"5\""),
+        "{}",
+        reply.body
+    );
+}
+
+#[tokio::test]
+async fn connection_save_refuses_a_missing_or_malformed_machine_id_and_writes_nothing() {
+    let world = world();
+    let before = world.fixture.snapshot();
+    let without = "row_version=0&host=10.0.0.5&rack=0&slot=2";
+    let malformed = "row_version=0&host=10.0.0.5&rack=0&slot=2&machine_id=abc";
+    let label = text(Lang::En, "field-machine-id");
+    let reason = text(Lang::En, "reason-reload");
+    for (what, body) in [("missing", without), ("malformed", malformed)] {
+        for htmx in [true, false] {
+            let reply = world
+                .post(&world.engineer, "/machines/M7/connection", body, htmx)
+                .await;
+            let what = format!("{what}, htmx {htmx}");
+            assert_error(&reply, StatusCode::UNPROCESSABLE_ENTITY, "E-WEB-008", &what);
+            assert!(reply.body.contains(&label), "{what}: {}", reply.body);
+            assert!(reply.body.contains(&reason), "{what}: {}", reply.body);
+        }
+    }
+    assert_eq!(world.fixture.snapshot(), before);
 }

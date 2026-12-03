@@ -70,7 +70,7 @@ ADR-0236 gives the rule.
 - The stop text links to the runbook section "Copy the backups off site" and to the new section "Create a new PLC credential key".
 - The block "Key file of step 6" loses its step 1 (`openssl rand`) and the text about a release without the file. It also loses the promise of a `SettingChanged` entry. ADR-0155 writes that entry only when the row is missing, and the row exists since 0.8.0.
 - The other steps of the block stay. They set the owner and the mode and check the size, the form, the owner, and the mode.
-- The new section follows ADR-0236 (c) and (d). The password entry comes after the upgrade, because `serve` reads the key only at its start. Its query lists each machine with `plc_connection.password_sealed IS NOT NULL`, in the form of the query of `adapter-account.md` step 10.
+- The new section follows ADR-0236 (c) and (d). The password entry comes after the upgrade, because `serve` reads the key only at its start. Its query lists each machine with `plc_connection.password_sealed IS NOT NULL`, in the form of the query of `adapter-account.md` step 10. The query lists only live machines (`machine.archived_at IS NULL`, ADR-0237).
 - Tests in `test_runbook_text.py` read the check before step 1, the block of step 6, and the new section. Each test has a positive case and a negative case for each rule.
 
 ### D5: Release step of the upgrade check (W-08)

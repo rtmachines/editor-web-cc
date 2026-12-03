@@ -70,7 +70,7 @@ const COMMANDS: [(&str, &str, &str); 6] = [
     ),
     (
         "/machines/M7/connection",
-        "row_version=0&host=10.0.0.5&rack=0&slot=2",
+        "row_version=0&host=10.0.0.5&rack=0&slot=2&machine_id=73570001-0000-0000-0000-000000000007",
         "connection-status",
     ),
 ];
@@ -333,7 +333,7 @@ async fn plant_sweep_redirects_hold_no_token_and_send_the_csp() {
         ),
         (
             "/machines/M7/connection",
-            "row_version=0&host=10.0.0.5&rack=0&slot=2",
+            "row_version=0&host=10.0.0.5&rack=0&slot=2&machine_id=73570001-0000-0000-0000-000000000007",
         ),
     ];
     for (path, body) in commands {

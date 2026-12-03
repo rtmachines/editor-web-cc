@@ -172,6 +172,8 @@ mod connection_refusal_tests;
 #[cfg(test)]
 mod connection_request_tests;
 #[cfg(test)]
+mod connection_reuse_tests;
+#[cfg(test)]
 mod connection_save_tests;
 #[cfg(test)]
 mod connection_tests;

@@ -3,7 +3,8 @@
 use async_trait::async_trait;
 use recipe_domain::plant::{
     CommMode, ConnectionFields, DataBlockNumber, MachineCode, MachineId, PasswordState, PlcAddress,
-    PlcConnection, PlcConnectionId, PlcHost, PlcLogin, PlcPlatform, Rack, Slot, TcpPort,
+    PlcConnection, PlcConnectionId, PlcHost, PlcLogin, PlcPlatform, Rack, Slot, StoredPassword,
+    TcpPort,
 };
 use recipe_domain::timestamp::Timestamp;
 use serde_json::Value;
@@ -275,9 +276,10 @@ impl ConnectionRow {
         } else {
             PasswordState::Absent
         };
+        let fields = self.shape.to_fields();
+        let stored = StoredPassword::of_fields(password, &fields);
         let plan =
-            PlcConnection::for_platform(machine, self.platform, self.shape.to_fields(), password)
-                .map_err(|_| {
+            PlcConnection::for_platform(machine, self.platform, fields, stored).map_err(|_| {
                 StorageError::invariant("a stored connection breaks the rules of its platform")
             })?;
         Ok(StoredConnection {

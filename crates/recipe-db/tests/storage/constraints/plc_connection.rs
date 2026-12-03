@@ -14,8 +14,8 @@
 //! tests are in the module `keys`.
 
 use recipe_domain::plant::{
-    CommMode, ConnectionFields, DataBlockNumber, MachineCode, PasswordState, PlcAddress,
-    PlcConnection, PlcHost, PlcLogin, PlcPassword, PlcPlatform, Rack, Slot, TcpPort,
+    CommMode, ConnectionFields, DataBlockNumber, MachineCode, PlcAddress, PlcConnection, PlcHost,
+    PlcLogin, PlcPassword, PlcPlatform, Rack, Slot, StoredPassword, TcpPort,
 };
 use sqlx::PgConnection;
 use uuid::Uuid;
@@ -263,7 +263,7 @@ fn domain_accepts(case: &Case) -> bool {
     parsed.is_valid
         && db_number_accepted(&mut parsed, platform, db_number.as_deref())
         && parsed.is_valid
-        && PlcConnection::for_platform(code, platform, fields, PasswordState::Absent).is_ok()
+        && PlcConnection::for_platform(code, platform, fields, StoredPassword::Absent).is_ok()
 }
 
 /// Tell whether the copy `db_number` of a row suits its platform. The domain connection no longer

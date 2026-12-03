@@ -167,3 +167,39 @@ async fn postgres_only_a_change_of_an_s7_record_to_s7_comm_clears_the_password()
     assert_eq!(stored.row_version, 2);
     assert_eq!(read_sealed(&h, machine).await, None);
 }
+
+/// Insert an `OpcUa` record with a login and a stored password (task 3.3, design D2).
+async fn insert_stored_opc_ua_record(h: &PgHarness, n: u128, code: &str) -> MachineId {
+    let machine = save_machine(h, n, code, PlcPlatform::CodesysIec).await;
+    insert_connection(
+        h,
+        machine,
+        &s7_opc_ua_connection(),
+        Some(&sealed(&SEALED_BYTES)),
+    )
+    .await;
+    machine
+}
+
+#[tokio::test]
+async fn postgres_only_the_form_reader_of_a_stored_opc_ua_record_gives_the_state_stored() {
+    let h = PgHarness::create().await;
+    let machine = insert_stored_opc_ua_record(&h, 84, "M84").await;
+
+    let stored = read_back(&h, machine).await;
+
+    assert_eq!(stored.password, PasswordState::Stored);
+}
+
+#[tokio::test]
+async fn postgres_only_the_document_reader_of_a_stored_opc_ua_record_gives_the_state_stored() {
+    let h = PgHarness::create().await;
+    let machine = insert_stored_opc_ua_record(&h, 85, "M85").await;
+    let mut tx = begin(&h).await;
+
+    let shared = tx.plc_connections().lock_connection_shared(machine).await;
+
+    let shared = shared.unwrap().expect("the record exists");
+    assert_eq!(shared.stored.password, PasswordState::Stored);
+    assert_eq!(shared.sealed, Some(sealed(&SEALED_BYTES)));
+}

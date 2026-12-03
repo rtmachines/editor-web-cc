@@ -5,7 +5,7 @@ use std::sync::Arc;
 use recipe_domain::audit::{AuditEntry, AuditTarget, RowAction, RowChange};
 use recipe_domain::plant::{
     ConnectionFields, MachineCode, MachineId, PasswordPlan, PasswordState, PlantError,
-    PlcConnection, PlcConnectionId, PlcPlatform,
+    PlcConnection, PlcConnectionId, PlcPlatform, StoredPassword,
 };
 use serde_json::Value;
 use uuid::Uuid;
@@ -26,6 +26,8 @@ use crate::ports::{
 pub struct SetPlcConnectionInput {
     /// The code of the live machine in the URL.
     pub code: MachineCode,
+    /// The id of the machine that the form showed. A reuse of the code gives another id (ADR-0235).
+    pub machine: MachineId,
     /// The `row_version` of the record that the form showed. A machine without a record counts as 0.
     pub expected_row_version: i64,
     /// The parsed fields of the form. An empty field is `None`.
@@ -67,7 +69,29 @@ struct Unlocked {
     machine: MachineId,
     code: MachineCode,
     platform: PlcPlatform,
-    password: PasswordState,
+    /// The stored password with the connection target of the stored record (ADR-0235 (g)).
+    password: StoredPassword,
+    /// The `row_version` of the stored record. A machine without a record counts as 0.
+    row_version: i64,
+}
+
+/// Build the save result from the identity of the machine, the saved connection, and the write.
+fn save_output(
+    machine: (MachineId, MachineCode, PlcPlatform),
+    connection: PlcConnection,
+    written: &Written,
+) -> SetPlcConnectionOutput {
+    let (machine, code, platform) = machine;
+    SetPlcConnectionOutput {
+        form: PlcConnectionForm {
+            machine,
+            code,
+            platform,
+            connection: Some(connection),
+            row_version: written.row_version,
+            password_set: written.password_set,
+        },
+    }
 }
 
 /// Return the `row_version` of an image that a write method returned.
@@ -103,7 +127,8 @@ impl SetPlcConnection {
     ///
     /// Returns `Forbidden` (`E-WEB-002`) when the role lacks `MachineManage`.
     /// Returns `NotFound` (`E-WEB-005`) when no live machine has the code.
-    /// Returns `AppError::Plants` (`E-PLT-022` to `E-PLT-026`, `E-PLT-028`) for each field fault.
+    /// Returns `PlantError::ConnectionMachineMismatch` (`E-PLT-057`) when the form shows another machine.
+    /// Returns `AppError::Plants` (`E-PLT-022` to `E-PLT-026`, `E-PLT-028`, `E-PLT-058`) for each field fault.
     /// Returns `PlantError::MachineArchived` (`E-PLT-010`) when the machine is archived under the lock.
     /// Returns `ConnectionConcurrentEdit` (`E-WEB-013`) when the `row_version` is stale.
     /// Returns `AppError::Storage` or `AppError::AuditWriteFailed` when the database fails.
@@ -115,7 +140,7 @@ impl SetPlcConnection {
         input: SetPlcConnectionInput,
     ) -> Result<SetPlcConnectionOutput, AppError> {
         authorize(Self::OPERATION, user, meta, self.ctx.security.as_ref()).await?;
-        let unlocked = self.read_unlocked(input.code).await?;
+        let unlocked = self.read_unlocked(input.code, input.machine).await?;
         let plan = PlcConnection::for_platform(
             unlocked.code,
             unlocked.platform,
@@ -128,7 +153,10 @@ impl SetPlcConnection {
             tx.as_mut(),
             unlocked.machine,
             input.code,
-            input.expected_row_version,
+            RowVersions {
+                sent: input.expected_row_version,
+                unlocked: unlocked.row_version,
+            },
         )
         .await?;
         let written = write_record(
@@ -139,6 +167,11 @@ impl SetPlcConnection {
             locked,
         )
         .await?;
+        let output = save_output(
+            (unlocked.machine, unlocked.code, unlocked.platform),
+            plan.connection,
+            &written,
+        );
         let entries = NonEmpty::new(AuditEntry::row(
             RowAction::PlcConnectionSet,
             AuditTarget::plc_connection(written.connection_id, unlocked.machine),
@@ -146,16 +179,7 @@ impl SetPlcConnection {
             audit_context(user, meta),
         ));
         self.ctx.uow.commit(tx, entries).await?;
-        Ok(SetPlcConnectionOutput {
-            form: PlcConnectionForm {
-                machine: unlocked.machine,
-                code: unlocked.code,
-                platform: unlocked.platform,
-                connection: Some(plan.connection),
-                row_version: written.row_version,
-                password_set: written.password_set,
-            },
-        })
+        Ok(output)
     }
 
     /// Step 3 of design D6: turn the password plan into the write of the column `password_sealed`.
@@ -186,7 +210,14 @@ impl SetPlcConnection {
     ///
     /// The transaction is `ReadOnly` and ends before the function returns. The platform of a
     /// machine never changes, and the `row_version` compare of step 5 proves the password state.
-    async fn read_unlocked(&self, code: MachineCode) -> Result<Unlocked, AppError> {
+    ///
+    /// The method compares the id of the form with the id of the live machine before any field
+    /// check, so a reused code wins over every field fault (ADR-0235).
+    async fn read_unlocked(
+        &self,
+        code: MachineCode,
+        sent: MachineId,
+    ) -> Result<Unlocked, AppError> {
         let mut tx = self.ctx.uow.begin(Isolation::ReadOnly).await?;
         let machine = tx
             .plant()
@@ -195,6 +226,9 @@ impl SetPlcConnection {
             .ok_or(AppError::NotFound {
                 entity: Missing::Machine(code),
             })?;
+        if machine.id() != sent {
+            return Err(PlantError::ConnectionMachineMismatch { code }.into());
+        }
         let stored = tx
             .plc_connections()
             .connection_by_machine(machine.id())
@@ -203,9 +237,24 @@ impl SetPlcConnection {
             machine: machine.id(),
             code,
             platform: machine.platform(),
-            password: stored.map_or(PasswordState::Absent, |record| record.password),
+            row_version: stored.as_ref().map_or(0, |record| record.row_version),
+            password: stored.map_or(StoredPassword::Absent, |record| {
+                StoredPassword::of_connection(record.password, &record.connection)
+            }),
         })
     }
+}
+
+/// The two `row_version` values that step 5 compares with the locked read (design D2).
+///
+/// The type solves one problem: a save can commit between the unlocked read and the lock, and
+/// the sent value alone cannot show it. The stored password was planned from the unlocked read.
+#[derive(Clone, Copy)]
+struct RowVersions {
+    /// The value that the form sent.
+    sent: i64,
+    /// The value that the unlocked read of step 2 saw.
+    unlocked: i64,
 }
 
 /// Step 4 and step 5 of design D6: lock the machine and the record, then compare the `row_version`.
@@ -217,13 +266,14 @@ impl SetPlcConnection {
 ///
 /// Returns `NotFound` (`E-WEB-005`) when the machine row is gone.
 /// Returns `PlantError::MachineArchived` (`E-PLT-010`) when the machine is archived.
-/// Returns `ConnectionConcurrentEdit` (`E-WEB-013`) when the `row_version` is stale.
+/// Returns `ConnectionConcurrentEdit` (`E-WEB-013`) when the sent, the unlocked, and the locked
+/// `row_version` differ.
 /// Returns `AppError::Storage` when a lock statement fails.
 async fn lock_for_write(
     tx: &mut dyn Transaction,
     machine: MachineId,
     code: MachineCode,
-    expected_row_version: i64,
+    versions: RowVersions,
 ) -> Result<Option<Locked<StoredConnection>>, AppError> {
     let locked_machine = tx
         .plant()
@@ -240,10 +290,16 @@ async fn lock_for_write(
         .lock_connection_for_update(machine)
         .await?;
     let actual = locked.as_ref().map_or(0, |held| held.state.row_version);
-    if actual != expected_row_version {
+    if actual != versions.sent || actual != versions.unlocked {
+        // `expected` is the value that differs from `actual`, so the error shows a difference.
+        let expected = if versions.sent == actual {
+            versions.unlocked
+        } else {
+            versions.sent
+        };
         return Err(AppError::ConnectionConcurrentEdit {
             code,
-            expected: expected_row_version,
+            expected,
             actual,
         });
     }

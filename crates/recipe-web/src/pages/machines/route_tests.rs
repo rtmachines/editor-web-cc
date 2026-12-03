@@ -71,7 +71,7 @@ pub(crate) fn route_rows() -> Vec<(Endpoint, [Want; 6])> {
             endpoint(
                 Method::POST,
                 "/machines/{code}/connection",
-                "row_version=0&host=10.0.0.5&rack=0&slot=2",
+                "row_version=0&host=10.0.0.5&rack=0&slot=2&machine_id=73570001-0000-0000-0000-000000000007",
             ),
             [Login, connected, connected, Forbidden, Password, Login],
         ),

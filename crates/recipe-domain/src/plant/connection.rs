@@ -22,7 +22,7 @@ pub use ams_net_id::{AmsNetId, AmsNetIdReason};
 pub use comm_mode::{CommMode, ModeReason};
 pub use fields::ConnectionFields;
 pub use host::{HostReason, PlcHost};
-pub use password_plan::{PasswordPlan, PasswordState};
+pub use password_plan::{ConnectionTarget, PasswordPlan, PasswordState, StoredPassword};
 pub use plc_address::{PlcAddress, RestUrlReason};
 pub use plc_login::PlcLogin;
 pub use plc_password::PlcPassword;

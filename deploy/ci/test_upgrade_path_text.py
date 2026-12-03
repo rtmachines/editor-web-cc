@@ -6,6 +6,7 @@ No case holds a step number, a release literal, or a copied sentence of the docs
 The texts that the checks read are the section "Upgrade", the subsection "Counts of a rollback to 0.9.0",
 and the section "Roll back with the _premigrate set" of `docs/ops/runbook.md`.
 The cited steps are in the section "Roll back the code" of `docs/ops/adapter-account.md`.
+The release procedure is in the section "Release" of `CONTRIBUTING.md`.
 """
 
 import importlib.util
@@ -34,6 +35,15 @@ RESTORE_LINK = runbook_text.RESTORE_LINK
 REPO = pathlib.Path(__file__).resolve().parents[2]
 RUNBOOK = REPO / "docs" / "ops" / "runbook.md"
 ADAPTER_GUIDE = REPO / "docs" / "ops" / "adapter-account.md"
+CONTRIBUTING = REPO / "CONTRIBUTING.md"
+
+RELEASE_HEADING = "Release"
+RELEASE_DISPATCH = "upgrade_from=v<previous>"
+RELEASE_BRANCH = "on the release branch with"
+RELEASE_WAIT = 'Wait for the job "Upgrade an older volume" to pass.'
+RELEASE_MERGE = "merge the pull request"
+RELEASE_TAG = re.compile(r"^\d+\. tag\b", re.IGNORECASE | re.MULTILINE)
+RELEASE_PHRASES = ("head commit", "new dispatch")
 
 START_RELEASE = "0.9.0"
 UPGRADE_HEADING = "Upgrade"
@@ -300,11 +310,30 @@ def require_adapter_citations(adapter_text, roll_back_section):
             require_stop_rules(step, f"step {number} of {ADAPTER_GUIDE_HEADING!r}")
 
 
-
-
 def read_section(title, level, path=None):
     """Read a section from the runbook, or from the given file."""
     return runbook_heading_section(title, level, path)
+
+
+def require_release_upgrade_check(section):
+    """Check the dispatch, job success, merge, and tag of a release."""
+    steps = "\n".join(squash(step) for step in runbook_numbered_steps(section))
+    command = f"Dispatch `ci.yml` {RELEASE_BRANCH} `{RELEASE_DISPATCH}`."
+    dispatch = re.search(rf"(?<!\S)\d+\. {re.escape(command)}", steps)
+    if dispatch is None:
+        fail(f"dispatch ci.yml on the release branch with {RELEASE_DISPATCH}")
+    merge = steps.lower().find(RELEASE_MERGE)
+    if merge == -1 or dispatch.start() >= merge:
+        fail("the release dispatch must come before the merge")
+    wait = re.search(rf"(?<!\S)\d+\. {re.escape(RELEASE_WAIT)}", steps)
+    if wait is None or not dispatch.end() <= wait.start() < merge:
+        fail("wait for the upgrade job before the merge and after the dispatch")
+    tag = RELEASE_TAG.search(steps)
+    if tag is None or merge >= tag.start():
+        fail("the release merge must come before the tag")
+    for phrase in RELEASE_PHRASES:
+        if phrase not in steps:
+            fail(f"the {RELEASE_HEADING!r} steps lack {phrase!r}")
 
 
 def replace_once(text, old, new=""):
@@ -718,6 +747,53 @@ class UpgradePath090RunbookTests(unittest.TestCase):
                 text = rewrite_sentence(self.premigrate(), needed, change=replacing(needed, "this"))
                 with self.assertRaisesRegex(AssertionError, re.escape(f"lacks {needed!r}")):
                     require_premigrate_paragraph(text)
+
+
+class ReleaseUpgradeCheckTests(unittest.TestCase):
+    def release(self):
+        return read_section(RELEASE_HEADING, 2, path=CONTRIBUTING)
+
+    def move_after_merge(self, instruction):
+        section = self.release()
+        line = next(line for line in section.splitlines() if holds(line, instruction))
+        merge = next(line for line in section.splitlines() if holds(line, RELEASE_MERGE))
+        return replace_once(replace_once(section, line + "\n"), merge, f"{merge}\n{line}")
+
+    def test_release_dispatches_the_upgrade_check_before_merge_and_tag(self):
+        require_release_upgrade_check(self.release())
+
+    def test_release_dispatch_on_main_fails(self):
+        text = replace_once(self.release(), RELEASE_BRANCH, "on `main` with")
+        with self.assertRaisesRegex(AssertionError, "dispatch ci.yml on the release branch"):
+            require_release_upgrade_check(text)
+
+    def test_release_dispatch_or_wait_after_merge_fails(self):
+        cases = ((RELEASE_DISPATCH, "dispatch must come before the merge"),
+                 (RELEASE_WAIT, "wait for the upgrade job before the merge"))
+        for instruction, message in cases:
+            text = self.move_after_merge(instruction)
+            with self.subTest(instruction=instruction), self.assertRaisesRegex(AssertionError, message):
+                require_release_upgrade_check(text)
+
+    def test_release_tag_before_merge_fails(self):
+        section = self.release()
+        steps = runbook_numbered_steps(section)
+        tag = next(step for step in steps if RELEASE_TAG.match(step))
+        merge = next(step for step in steps if holds(step, RELEASE_MERGE))
+        text = swap_step(swap_step(section, tag, ""), merge, tag.rstrip() + "\n" + merge)
+        with self.assertRaisesRegex(AssertionError, "merge must come before the tag"):
+            require_release_upgrade_check(text)
+
+    def test_release_without_each_required_text_fails(self):
+        section = self.release()
+        cases = [(phrase, f"lack {phrase!r}") for phrase in RELEASE_PHRASES]
+        cases.extend(((RELEASE_DISPATCH, "dispatch ci.yml on the release branch"),
+                      (RELEASE_WAIT, "wait for the upgrade job before the merge")))
+        for phrase, message in cases:
+            with self.subTest(phrase=phrase):
+                text = replace_once(section, phrase, "the release check")
+                with self.assertRaisesRegex(AssertionError, re.escape(message)):
+                    require_release_upgrade_check(text)
 
 
 if __name__ == "__main__":
