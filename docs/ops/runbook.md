@@ -49,6 +49,7 @@ The rules behind the steps are in [reliability.md](../architecture/reliability.m
   - [Concurrent index on an audit object](#concurrent-index-on-an-audit-object)
 - [Major upgrade](#major-upgrade)
 - [Key rotation](#key-rotation)
+  - [Create a new PLC credential key](#create-a-new-plc-credential-key)
 - [Certificate rotation](#certificate-rotation)
 - [Change a database password](#change-a-database-password)
   - [Check the log of db for a password](#check-the-log-of-db-for-a-password)
@@ -1470,6 +1471,7 @@ test -s "$RECIPE_SECRETS_DIR/plc_credential_key"
 ```
 
 Stop the upgrade when the check fails. The check runs before any change of `.env` or of the database. For a copy of the key file, see [Copy the backups off site](#copy-the-backups-off-site).
+When no copy holds the key, see [Create a new PLC credential key](#create-a-new-plc-credential-key).
 Before step 1, do the check of the text block "Manifest key file before step 1" and run the "Probe of the previous image".
 Both are after step 24. An upgrade from 0.9.0 creates no secret file (ADR-0234 (e)).
 
@@ -2361,7 +2363,8 @@ The old volume stays unchanged.
 ## Key rotation
 
 The files `login_hmac_key` and `csrf_signing_key` hold one key per line, the newest key first (ADR-0035).
-The file `plc_credential_key` is not part of this section. It holds one key and has no rotation (`reliability.md` 7.1).
+The file `plc_credential_key` holds one key and has no rotation (`reliability.md` 7.1).
+When no copy holds that file, the subsection [Create a new PLC credential key](#create-a-new-plc-credential-key) creates a new key (ADR-0236).
 The file `backup_manifest_key` has its own subsection, "Rotate the manifest key".
 
 1. Run the command below once for each key file. Use `login_hmac_key` and `csrf_signing_key` for `<name>`.
@@ -2534,6 +2537,43 @@ chmod 0400 "$RECIPE_SECRETS_DIR/backup_manifest_key"
 
 The Compose file mounts the file as `/run/secrets/backup_manifest_key` in the services `backup`, `backup-premigrate`, and `restore-volume`.
 No other service mounts it. Compose reads the host file when it starts the container (ADR-0174 (m)).
+
+### Create a new PLC credential key
+
+Use this section only when no copy of the secret files holds the file `plc_credential_key` (ADR-0236 (c)).
+A new key cannot open a stored PLC password of the old key. A person must enter each such password again.
+
+1. Search every copy of the secret files for the file `plc_credential_key`. Continue only when no copy holds it.
+2. Create the new key on purpose. Use the command of step 2 of [Create the secret files](#create-the-secret-files) for this one file:
+
+```bash
+( umask 077 && openssl rand -hex 32 > "$RECIPE_SECRETS_DIR/plc_credential_key" )
+```
+
+3. Set the owner and the mode, as in step 7 of "Create the secret files":
+
+```bash
+chown 65532 "$RECIPE_SECRETS_DIR/plc_credential_key"
+chmod 0400 "$RECIPE_SECRETS_DIR/plc_credential_key"
+```
+
+4. Run the query below. It lists each machine whose connection record holds a stored password. Keep the list.
+
+```bash
+docker compose exec -T -u postgres db psql -d recipe -v ON_ERROR_STOP=1 <<'SQL'
+SELECT machine.code
+FROM plc_connection
+JOIN machine ON machine.id = plc_connection.machine_id
+WHERE plc_connection.password_sealed IS NOT NULL
+ORDER BY machine.code;
+SQL
+```
+
+5. Start the upgrade again at the check before step 1. The new `app` reads the new key at its start.
+6. Do not enter a PLC password before the upgrade ends. The `serve` command reads the key file only at its start (ADR-0236 (d)).
+7. After the upgrade, a person with `MachineManage` enters the PLC password again in the connection form of each listed machine.
+
+Until a person enters the password again, the connection document of a listed machine gives `500 E-WEB-014` (ADR-0236 (da)).
 
 ## Certificate rotation
 
