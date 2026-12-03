@@ -684,5 +684,48 @@ class FailedRollbackRunbookTests(unittest.TestCase):
                         self.assertNotEqual(done.returncode, 0, f"glob accepted {name}")
 
 
+def loads_images_with_steps_one_to_five(step):
+    """Return True when the step names steps 1 to 5 of "Load the images"."""
+    return re.match(
+        r'4\. Load the new images with steps 1 to 5 of the section "Load the images"\. ',
+        step) is not None
+
+
+def previous_tag_comes_from_step_two(item):
+    """Return True when the item reads the previous tag that step 2 printed."""
+    return ("The previous tag is the value of `RECIPE_VERSION` that step 2 printed."
+            in item and "before step 5" not in item)
+
+
+class RunbookPreviousTagTests(unittest.TestCase):
+    OLD_STEP_FOUR = 'Load the new images as in the section "Load the images". Do not stop the running stack.'
+    OLD_ITEM = ("Write the previous tag and the new tag into the entry. "
+                "The previous tag is the value of `RECIPE_VERSION` before step 5.")
+
+    def test_step_four_names_steps_one_to_five_of_load_the_images(self):
+        step = runbook_step("Upgrade", "4. Load the new images")
+        self.assertTrue(loads_images_with_steps_one_to_five(step), step)
+
+    def test_old_step_four_text_is_rejected(self):
+        self.assertFalse(loads_images_with_steps_one_to_five("4. " + self.OLD_STEP_FOUR))
+        self.assertFalse(loads_images_with_steps_one_to_five(
+            '4. Load the new images with steps 1 to 7 of the section "Load the images". Do not stop.'))
+
+    def test_change_log_entry_takes_the_previous_tag_from_step_two(self):
+        step = runbook_step("Upgrade", "10. Write the change log")
+        item = re.search(r"^ +2\. Write the previous tag[^\n]*", step, re.M)
+        self.assertIsNotNone(item, step)
+        self.assertTrue(previous_tag_comes_from_step_two(item.group()), item.group())
+
+    def test_old_previous_tag_text_is_rejected(self):
+        self.assertFalse(previous_tag_comes_from_step_two(self.OLD_ITEM))
+        self.assertFalse(previous_tag_comes_from_step_two(
+            self.OLD_ITEM.replace("before step 5", "that step 2 printed before step 5")))
+
+    def test_step_two_prints_the_previous_tag(self):
+        step = runbook_step("Upgrade", "2. Check that the running release")
+        self.assertIn("grep '^RECIPE_VERSION=' .env", step)
+
+
 if __name__ == "__main__":
     unittest.main()

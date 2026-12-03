@@ -1531,7 +1531,7 @@ Both are after step 24. An upgrade from 0.10.0 creates no secret file (ADR-0238 
    docker compose -f compose.yaml -f compose.previous.yaml run --rm --no-deps backup restore-test
    ```
 
-4. Load the new images as in the section "Load the images". Do not stop the running stack.
+4. Load the new images with steps 1 to 5 of the section "Load the images". Do not stop the running stack.
 5. Set `RECIPE_VERSION` in `.env` to the new release tag, for example `0.10.1`. Never write the Git tag `v0.10.1`.
    Run [Leave the file compose.previous.yaml](#leave-the-file-composepreviousyaml) with `<write tag>` as the new release tag.
    The copied `.env` can hold `COMPOSE_FILE` from an earlier rollback. That section deletes it.
@@ -1551,7 +1551,7 @@ Both are after step 24. An upgrade from 0.10.0 creates no secret file (ADR-0238 
        docker compose exec -T -u postgres db psql -d recipe -At -c "SELECT 'Database system identifier: ' || system_identifier FROM pg_control_system() UNION ALL SELECT 'Latest checkpoint''s TimeLineID: ' || timeline_id FROM pg_control_checkpoint()"
        ```
 
-    2. Write the previous tag and the new tag into the entry. The previous tag is the value of `RECIPE_VERSION` before step 5.
+    2. Write the previous tag and the new tag into the entry. The previous tag is the value of `RECIPE_VERSION` that step 2 printed.
     3. Read the time and write it into the entry as the start time of `migrate`. Do this before sub-step 4:
 
        ```bash

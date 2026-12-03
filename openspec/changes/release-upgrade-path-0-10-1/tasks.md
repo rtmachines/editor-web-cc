@@ -276,7 +276,7 @@ A task that edits a doc also runs the `ste-lint.py` command of `CLAUDE.md` with 
   - Replace the three needle errors of CO-03 with positive checks of the same texts. Remove the unused import `holds`.
   - Doc edit, `docs/ops/runbook.md`: the lead of "Start steps of both rollbacks" (design D8.3).
   - Check: `test_rollback_path_text.py` and `test_rollback_0_10_1_text.py` pass. `cargo test -p recipe-db --test storage rollback_query` passes.
-- [ ] 4.6 (docs/ops, deploy/ci) The previous tag of the change log entry (CC-05).
+- [x] 4.6 (docs/ops, deploy/ci) The previous tag of the change log entry (CC-05).
   - Red test, in `deploy/ci/test_upgrade_runbook.py`: the step that loads the images names "steps 1 to 5" of "Load the images". Step 10, part 2, takes the previous tag from step 2.
   - Negative cases: the old step 4 text, and the old text "before step 5".
   - Doc edit, `docs/ops/runbook.md`: step 4 and step 10, part 2, of "Upgrade" (design D8.4).
