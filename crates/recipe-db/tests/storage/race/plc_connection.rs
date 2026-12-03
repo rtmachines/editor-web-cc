@@ -15,6 +15,7 @@ use recipe_app::plant::{
     ArchiveMachine, ArchiveMachineInput, SetPlcConnection, SetPlcConnectionInput,
     SetPlcConnectionOutput,
 };
+use recipe_app::ports::CredentialCipher;
 use recipe_domain::error_codes::ErrorCode;
 use recipe_domain::plant::{
     CommMode, ConnectionFields, MachineCode, MachineId, PlcAddress, PlcHost, PlcLogin, PlcPassword,
@@ -245,4 +246,88 @@ async fn save_between_the_unlocked_read_and_the_lock_gives_e_web_013() {
         .unwrap();
     assert_eq!(login.as_deref(), Some("transfer"));
     assert!(has_password);
+}
+
+/// The host that the `OpcUa` record and request R share.
+const OPC_HOST: &str = "plc-opc.plant.local";
+/// The sealed password bytes that the `OpcUa` record holds before save S.
+const OPC_STORED_SEALED: &[u8] = b"sealed-before-save-s";
+/// The sealed password of save S, read back as bytes.
+const RECORD_SEALED: &str = "SELECT password_sealed FROM plc_connection WHERE machine_id = $1";
+
+/// Insert an `OpcUa` record with a login and a stored password at `row_version` 4.
+///
+/// Every step after the insert writes the same host, so the target of the record stays `OPC_HOST`.
+async fn seed_opc_record(app: &mut App, machine: Uuid) {
+    sqlx::query(
+        "INSERT INTO plc_connection \
+         (machine_id, plc_platform, host, port, address, comm_mode, login, password_sealed) \
+         VALUES ($1, 'TwinCat3', $2, 851, '5.12.34.56.1.1', 'OpcUa', 'transfer', $3)",
+    )
+    .bind(machine)
+    .bind(OPC_HOST)
+    .bind(OPC_STORED_SEALED)
+    .execute(app.migrator())
+    .await
+    .unwrap();
+    for _ in 2..=4 {
+        sqlx::query("UPDATE plc_connection SET host = $2 WHERE machine_id = $1")
+            .bind(machine)
+            .bind(OPC_HOST)
+            .execute(app.migrator())
+            .await
+            .unwrap();
+    }
+}
+
+/// A save of an `OpcUa` record with the login `transfer` and no password field (plan `Keep`).
+fn keep_input(machine: &Seeded, expected: i64, host: &str) -> SetPlcConnectionInput {
+    let mut input = save_input(machine, expected, host);
+    input.fields.mode = Some(CommMode::parse("OpcUa").unwrap());
+    input.fields.login = Some(PlcLogin::parse("transfer").unwrap());
+    input
+}
+
+/// The scenario of the delta spec with a stored password. Request R plans `Keep` and S replaces it.
+///
+/// A check that skips the unlocked compare for the plan `Keep` lets R write the stale plan over
+/// the password of S.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn save_between_the_unlocked_read_and_the_lock_keeps_the_password_of_s_when_r_plans_keep() {
+    let mut app = App::create_with(&gate::pool()).await;
+    let machine = app.seed_machine(TWIN_CAT, &["U1"]).await;
+    seed_opc_record(&mut app, machine.id).await;
+    assert_eq!(app.count(RECORD_VERSION, machine.id).await, 4);
+    let mut saved = keep_input(&machine, 4, "plc-s.plant.local");
+    saved.fields.password = Some(PlcPassword::parse("password-of-save-s").unwrap());
+    let expected_sealed = MemoryCredentialCipher::default()
+        .seal(
+            MachineId::from(machine.id),
+            &PlcPassword::parse("password-of-save-s").unwrap(),
+        )
+        .unwrap();
+    let winner = save(&app, saved);
+    let loser = save(&app, keep_input(&machine, 5, OPC_HOST));
+    app.install_gate("plc_connection", "UPDATE", "true").await;
+
+    let (winner, loser) = gate::run(&mut app, winner, loser).await;
+
+    assert_no_deadlock(&winner);
+    assert_no_deadlock(&loser);
+    assert_eq!(winner.unwrap().form.row_version, 5);
+    assert_eq!(error_code(&loser), ErrorCode::WEB_013);
+    assert_eq!(app.count(RECORD_VERSION, machine.id).await, 5);
+    assert_eq!(count_all(&mut app, SAVE_ENTRIES).await, 1);
+    let host: String = sqlx::query_scalar(RECORD_HOST)
+        .bind(machine.id)
+        .fetch_one(app.admin())
+        .await
+        .unwrap();
+    assert_eq!(host, "plc-s.plant.local");
+    let sealed: Vec<u8> = sqlx::query_scalar(RECORD_SEALED)
+        .bind(machine.id)
+        .fetch_one(app.admin())
+        .await
+        .unwrap();
+    assert_eq!(sealed, expected_sealed.as_bytes());
 }
