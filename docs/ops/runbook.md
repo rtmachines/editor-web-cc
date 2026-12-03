@@ -762,7 +762,7 @@ docker compose run --rm --no-deps -T -v "<new volume>:/var/lib/postgresql/data" 
    To end the attempt, set `RECIPE_VERSION` in `.env` to `<tag>`. Do this before you start a container.
    For a plain rollback, `<tag>` is the new release tag. Run [Leave the file compose.previous.yaml](#leave-the-file-composepreviousyaml) with `<write tag>` as `<tag>`.
    Then start `app` with `docker compose up -d --no-deps app`. Create `backup` again with `docker compose up -d --no-deps --force-recreate backup`.
-   For a failed upgrade, `.env` keeps the previous tag and `COMPOSE_FILE`. Start no `app` and no container of the new image. See [Failed rollback restore after a failed upgrade](#failed-rollback-restore-after-a-failed-upgrade).
+   For a failed upgrade, `.env` keeps the previous tag, and `COMPOSE_FILE` only after `no-check`. Start no `app` and no container of the new image. See [Failed rollback restore after a failed upgrade](#failed-rollback-restore-after-a-failed-upgrade).
    In every other case, start `app` with `docker compose up -d --no-deps app`. Then start `backup` with `docker compose up -d --no-deps backup`.
    In a plain rollback, the old volume fits `<tag>` only.
    After a failed upgrade, the old volume holds the schema of the failed `migrate`. That schema can match no image (ADR-0083).

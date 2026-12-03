@@ -3,7 +3,8 @@
 The probe of the previous image prints `check` or `no-check`. Step 12 of "Upgrade" adds `COMPOSE_FILE` only for `no-check`.
 So every state of `.env` after a failed upgrade has the previous tag, and only the state of `no-check` has `COMPOSE_FILE`.
 The checks read the section "Roll back with the _premigrate set" and the section "Failed rollback restore after a failed upgrade"
-of `docs/ops/runbook.md`. A sentence that holds `.env`, the previous tag, and `COMPOSE_FILE` must give the condition `no-check`.
+of `docs/ops/runbook.md`. They also read each prose sentence of the whole runbook outside fences, for example in "Restore into production".
+A sentence that holds `.env`, the previous tag, and `COMPOSE_FILE` must give the condition `no-check`.
 The sentence on the mode `--check-only` names an image without the tag check, not the previous image.
 Every negative case puts one old text back into the real section and keeps the other texts.
 The module imports only helpers of test_upgrade_path_text.py and no test class.
@@ -30,6 +31,8 @@ rewrite_sentence = path_text.rewrite_sentence
 sentences = path_text.sentences
 
 FAILED_HEADING = "Failed rollback restore after a failed upgrade"
+RESTORE_HEADING = "Restore into production"
+RUNBOOK_STATE_SENTENCES = 5
 STATE_PARTS = ("`.env`", "previous tag", "`COMPOSE_FILE`")
 STATE_CONDITION = re.compile(r"`COMPOSE_FILE`\W.*\bonly (?:after|when|if)\b.*`no-check`")
 CHECK_ONLY = "no mode `--check-only`"
@@ -41,6 +44,13 @@ OLD_STEP_1_FAILED_CHECK = "After a failed upgrade, a failed command 1 keeps the 
 OLD_STEP_3_STATE = "For a failed upgrade, `.env` keeps the previous tag and `COMPOSE_FILE`."
 OLD_FAILED_LEAD = "`.env` then holds the previous tag and `COMPOSE_FILE`."
 OLD_CHECK_ONLY = "The previous image has no mode `--check-only`."
+
+
+def runbook_prose():
+    """Return the lines of the whole runbook outside fences."""
+    lines = path_text.RUNBOOK.read_text(encoding="utf-8").splitlines()
+    return "\n".join(line for line, previous, fence in path_text.runbook_fence_lines(lines)
+                     if previous is None and fence is None)
 
 
 def state_sentences(section):
@@ -79,11 +89,15 @@ class FailedUpgradeStateTests(unittest.TestCase):
         require_conditional_states(self.premigrate(), PREMIGRATE_HEADING, 3)
         require_conditional_states(self.failed(), FAILED_HEADING, 1)
 
+    def test_every_state_sentence_of_the_whole_runbook_gives_the_condition_for_compose_file(self):
+        require_conditional_states(runbook_prose(), "the runbook", RUNBOOK_STATE_SENTENCES)
+
     def test_the_check_only_sentence_names_an_image_without_the_tag_check(self):
         require_check_only_sentence(self.premigrate())
 
     def edit(self, title, *needles, change):
-        return rewrite_sentence(read_section(title, 4), *needles, change=change)
+        level = 3 if title == RESTORE_HEADING else 4
+        return rewrite_sentence(read_section(title, level), *needles, change=change)
 
     def old_state(self, title, needle, old):
         text = self.edit(title, needle, change=lambda _: old)
@@ -101,6 +115,11 @@ class FailedUpgradeStateTests(unittest.TestCase):
 
     def test_negative_case_4_lead_of_the_failed_restore_without_the_condition_fails(self):
         self.old_state(FAILED_HEADING, "`.env` then holds the previous tag", OLD_FAILED_LEAD)
+
+    def test_negative_case_9_restore_into_production_state_without_the_condition_fails(self):
+        text = self.edit(RESTORE_HEADING, "for a failed upgrade, `.env` keeps", change=lambda _: OLD_STEP_3_STATE)
+        with self.assertRaisesRegex(AssertionError, "without the condition `no-check`"):
+            require_conditional_states(text, RESTORE_HEADING, 1)
 
     def test_negative_case_5_check_only_sentence_with_the_previous_image_fails(self):
         text = self.edit(PREMIGRATE_HEADING, CHECK_ONLY, change=lambda _: OLD_CHECK_ONLY)

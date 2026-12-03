@@ -306,6 +306,11 @@ A task that edits a doc also runs the `ste-lint.py` command of `CLAUDE.md` with 
     1. "A save of an old connection form cannot change the connection of another machine. The save gets `409 E-PLT-057` (`ADR-0235`)."
     2. "A stored PLC password stays with the connection target that a person entered it for. A new target needs the password again (`422 E-PLT-058`, `ADR-0235`)."
   - Check: the `ste-lint.py` command of `CLAUDE.md` gives 0 hard violations.
+- [x] 4.12 (docs/ops, deploy/ci) The state of `.env` after a failed upgrade in every section (CC-06 rest).
+  - Red test, in `deploy/ci/test_failed_upgrade_state_text.py`: each prose sentence of the whole runbook outside fences that names `.env`, the previous tag, and `COMPOSE_FILE` gives the condition `no-check`.
+  - Negative case: the old text of the sentence in "Restore into production".
+  - Doc edit, `docs/ops/runbook.md`: the sentence on a failed upgrade in "Restore into production".
+  - Check: `test_failed_upgrade_state_text.py`, `test_runbook_text.py`, and `test_upgrade_runbook.py` pass.
 
 ## Workflow follow-up
 
