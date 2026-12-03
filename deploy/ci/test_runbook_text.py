@@ -736,9 +736,49 @@ class RecoveryAdapterEntryRunbookTests(unittest.TestCase):
         for heading in self.headings:
             self.require_adapter_entry(heading, text)
 
-    def test_runbook_has_adapter_entry_before_step_one_in_both_recovery_sections(self):
+    def require_adapter_restore_steps(self):
+        heading = "Restore the database"
+        guide_path = pathlib.Path(__file__).resolve().parents[2] / "docs" / "ops" / "adapter-account.md"
+        steps = runbook_numbered_steps(runbook_heading_section(heading, 2, guide_path))
+        self.assertGreaterEqual(len(steps), 4, f"{heading} lacks step 4.")
+        self.assertTrue(steps[3].startswith("4. "), f"{heading} must number its fourth step 4.")
+        restore_step = "\n".join(
+            line for line, previous, fence in runbook_fence_lines(steps[3].splitlines())
+            if previous is None and fence is None
+        )
+        for anchor in ("restore-into-production", "recover-from-the-wal-archive"):
+            link = f"](runbook.md#{anchor})"
+            self.assertIn(link, restore_step, f"{heading} step 4 lacks {link!r}.")
+        self.assertTrue(len(steps) >= 5 and steps[4].startswith("5. "),
+                        f"{heading} must have step 5 immediately after step 4.")
+
+    def require_recovery_cross_references(self):
         for heading in self.headings:
             self.require_adapter_entry(heading)
+        self.require_adapter_restore_steps()
+
+    def test_negative_case_inserted_adapter_step_moves_the_restore(self):
+        guide = (
+            "## Restore the database\n\n"
+            "1. Stop load requests.\n"
+            "2. Stop every adapter.\n"
+            "3. Wait for each load to end.\n"
+            "4. Check the backup set.\n"
+            "5. Run [Restore into production](runbook.md#restore-into-production)\n"
+            "   or [Recover from the WAL archive](runbook.md#recover-from-the-wal-archive).\n"
+            "6. Check that the app is healthy.\n"
+        )
+        runbook_text = self.runbook_text()
+
+        def read_text(path, **_):
+            return guide if path.name == "adapter-account.md" else runbook_text
+
+        with mock.patch.object(pathlib.Path, "read_text", autospec=True, side_effect=read_text):
+            with self.assertRaisesRegex(AssertionError, "Restore the database step 4 lacks"):
+                self.require_recovery_cross_references()
+
+    def test_runbook_and_adapter_guide_agree_on_recovery_steps(self):
+        self.require_recovery_cross_references()
 
 
 class UpgradeKeyCheckRunbookTests(unittest.TestCase):
