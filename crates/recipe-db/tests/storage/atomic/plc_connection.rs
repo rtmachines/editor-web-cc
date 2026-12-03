@@ -247,10 +247,8 @@ async fn a_failed_audit_insert_of_the_export_leaves_no_entry_and_returns_no_pass
     );
 }
 
-#[tokio::test]
-async fn a_save_with_the_id_of_an_archived_machine_of_the_same_code_changes_nothing() {
-    let mut app = App::create().await;
-    let old = setup(&mut app).await;
+/// Archive the machine of `old` and create a live machine with the same code and one unit.
+async fn reseed_under_archived_id(app: &mut App, old: &Setup) -> Setup {
     sqlx::query("UPDATE machine SET archived_at = now() WHERE id = $1")
         .bind(old.seed.id)
         .execute(app.migrator())
@@ -265,14 +263,22 @@ async fn a_save_with_the_id_of_an_archived_machine_of_the_same_code_changes_noth
     .await
     .unwrap();
     fixtures::unit(app.migrator(), new_id, "U1").await;
-    let current = Setup {
+    Setup {
         seed: Seeded {
             code: old.seed.code,
             id: new_id,
         },
         reference: old.reference.clone(),
         cipher: old.cipher.clone(),
-    };
+    }
+}
+
+#[tokio::test]
+async fn a_save_with_the_id_of_an_archived_machine_of_the_same_code_changes_nothing() {
+    let mut app = App::create().await;
+    let old = setup(&mut app).await;
+    let current = reseed_under_archived_id(&mut app, &old).await;
+    let new_id = current.seed.id;
     first_save(&mut app, &current).await;
     let state = record_state(&mut app, new_id).await;
     let password: String = sqlx::query_scalar(RECORD_PASSWORD)

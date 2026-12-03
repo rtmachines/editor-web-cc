@@ -235,6 +235,36 @@ async fn machine_link_store_lease_a_request_of_another_account_gives_claim_lost_
     );
 }
 
+/// The deadline of a request as text, exactly as PostgreSQL stores it.
+async fn deadline_text(app: &mut App, id: Uuid) -> String {
+    sqlx::query_scalar("SELECT result_deadline::text FROM load_request WHERE id = $1")
+        .bind(id)
+        .fetch_one(app.admin())
+        .await
+        .unwrap()
+}
+
+/// The lease of the second machine fails only after the lease of the first machine moved its
+/// deadline. Else the probe lets the write pass and the report succeeds.
+async fn install_second_lease_fault(
+    app: &mut App,
+    first_id: Uuid,
+    second_id: Uuid,
+    before_first_text: &str,
+) {
+    app.install_probe(
+        "load_request",
+        "BEFORE",
+        "UPDATE",
+        &format!(
+            "IF NEW.id = '{second_id}' AND (SELECT result_deadline::text FROM load_request \
+             WHERE id = '{first_id}') <> '{before_first_text}' \
+             THEN RAISE EXCEPTION 'injected fault' USING ERRCODE = 'P0099'; END IF;"
+        ),
+    )
+    .await;
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn machine_link_store_lease_a_failed_write_leaves_no_entry_applied() {
     let mut app = App::create().await;
@@ -248,25 +278,8 @@ async fn machine_link_store_lease_a_failed_write_leaves_no_entry_applied() {
     let before_first = deadline(&mut app, first_id).await;
     let before_second = deadline(&mut app, second_id).await;
     let chain = app.head().await;
-    let before_first_text: String =
-        sqlx::query_scalar("SELECT result_deadline::text FROM load_request WHERE id = $1")
-            .bind(first_id)
-            .fetch_one(app.admin())
-            .await
-            .unwrap();
-    // The lease of the second machine fails only after the lease of the first machine moved its
-    // deadline. Else the probe lets the write pass and the report succeeds.
-    app.install_probe(
-        "load_request",
-        "BEFORE",
-        "UPDATE",
-        &format!(
-            "IF NEW.id = '{second_id}' AND (SELECT result_deadline::text FROM load_request \
-             WHERE id = '{first_id}') <> '{before_first_text}' \
-             THEN RAISE EXCEPTION 'injected fault' USING ERRCODE = 'P0099'; END IF;"
-        ),
-    )
-    .await;
+    let before_first_text = deadline_text(&mut app, first_id).await;
+    install_second_lease_fault(&mut app, first_id, second_id, &before_first_text).await;
     let failing = report(
         &app,
         (run(), 1),

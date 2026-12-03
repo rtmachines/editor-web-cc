@@ -75,6 +75,25 @@ struct Unlocked {
     row_version: i64,
 }
 
+/// Build the save result from the identity of the machine, the saved connection, and the write.
+fn save_output(
+    machine: (MachineId, MachineCode, PlcPlatform),
+    connection: PlcConnection,
+    written: &Written,
+) -> SetPlcConnectionOutput {
+    let (machine, code, platform) = machine;
+    SetPlcConnectionOutput {
+        form: PlcConnectionForm {
+            machine,
+            code,
+            platform,
+            connection: Some(connection),
+            row_version: written.row_version,
+            password_set: written.password_set,
+        },
+    }
+}
+
 /// Return the `row_version` of an image that a write method returned.
 fn row_version_of(image: &RowImage) -> Result<i64, StorageError> {
     image
@@ -148,6 +167,11 @@ impl SetPlcConnection {
             locked,
         )
         .await?;
+        let output = save_output(
+            (unlocked.machine, unlocked.code, unlocked.platform),
+            plan.connection,
+            &written,
+        );
         let entries = NonEmpty::new(AuditEntry::row(
             RowAction::PlcConnectionSet,
             AuditTarget::plc_connection(written.connection_id, unlocked.machine),
@@ -155,16 +179,7 @@ impl SetPlcConnection {
             audit_context(user, meta),
         ));
         self.ctx.uow.commit(tx, entries).await?;
-        Ok(SetPlcConnectionOutput {
-            form: PlcConnectionForm {
-                machine: unlocked.machine,
-                code: unlocked.code,
-                platform: unlocked.platform,
-                connection: Some(plan.connection),
-                row_version: written.row_version,
-                password_set: written.password_set,
-            },
-        })
+        Ok(output)
     }
 
     /// Step 3 of design D6: turn the password plan into the write of the column `password_sealed`.
