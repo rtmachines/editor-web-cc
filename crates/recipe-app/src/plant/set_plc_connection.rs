@@ -71,6 +71,8 @@ struct Unlocked {
     platform: PlcPlatform,
     /// The stored password with the connection target of the stored record (ADR-0235 (g)).
     password: StoredPassword,
+    /// The `row_version` of the stored record. A machine without a record counts as 0.
+    row_version: i64,
 }
 
 /// Return the `row_version` of an image that a write method returned.
@@ -132,7 +134,10 @@ impl SetPlcConnection {
             tx.as_mut(),
             unlocked.machine,
             input.code,
-            input.expected_row_version,
+            RowVersions {
+                sent: input.expected_row_version,
+                unlocked: unlocked.row_version,
+            },
         )
         .await?;
         let written = write_record(
@@ -217,11 +222,24 @@ impl SetPlcConnection {
             machine: machine.id(),
             code,
             platform: machine.platform(),
+            row_version: stored.as_ref().map_or(0, |record| record.row_version),
             password: stored.map_or(StoredPassword::Absent, |record| {
                 StoredPassword::of_connection(record.password, &record.connection)
             }),
         })
     }
+}
+
+/// The two `row_version` values that step 5 compares with the locked read (design D2).
+///
+/// The type solves one problem: a save can commit between the unlocked read and the lock, and
+/// the sent value alone cannot show it. The stored password was planned from the unlocked read.
+#[derive(Clone, Copy)]
+struct RowVersions {
+    /// The value that the form sent.
+    sent: i64,
+    /// The value that the unlocked read of step 2 saw.
+    unlocked: i64,
 }
 
 /// Step 4 and step 5 of design D6: lock the machine and the record, then compare the `row_version`.
@@ -233,13 +251,14 @@ impl SetPlcConnection {
 ///
 /// Returns `NotFound` (`E-WEB-005`) when the machine row is gone.
 /// Returns `PlantError::MachineArchived` (`E-PLT-010`) when the machine is archived.
-/// Returns `ConnectionConcurrentEdit` (`E-WEB-013`) when the `row_version` is stale.
+/// Returns `ConnectionConcurrentEdit` (`E-WEB-013`) when the sent, the unlocked, and the locked
+/// `row_version` differ.
 /// Returns `AppError::Storage` when a lock statement fails.
 async fn lock_for_write(
     tx: &mut dyn Transaction,
     machine: MachineId,
     code: MachineCode,
-    expected_row_version: i64,
+    versions: RowVersions,
 ) -> Result<Option<Locked<StoredConnection>>, AppError> {
     let locked_machine = tx
         .plant()
@@ -256,10 +275,10 @@ async fn lock_for_write(
         .lock_connection_for_update(machine)
         .await?;
     let actual = locked.as_ref().map_or(0, |held| held.state.row_version);
-    if actual != expected_row_version {
+    if actual != versions.sent || actual != versions.unlocked {
         return Err(AppError::ConnectionConcurrentEdit {
             code,
-            expected: expected_row_version,
+            expected: versions.sent,
             actual,
         });
     }

@@ -17,7 +17,8 @@ use recipe_app::plant::{
 };
 use recipe_domain::error_codes::ErrorCode;
 use recipe_domain::plant::{
-    CommMode, ConnectionFields, MachineCode, MachineId, PlcAddress, PlcHost, TcpPort,
+    CommMode, ConnectionFields, MachineCode, MachineId, PlcAddress, PlcHost, PlcLogin, PlcPassword,
+    TcpPort,
 };
 use uuid::Uuid;
 
@@ -31,6 +32,9 @@ const RECORD_ROWS: &str = "SELECT count(*) FROM plc_connection WHERE machine_id 
 const RECORD_VERSION: &str = "SELECT row_version FROM plc_connection WHERE machine_id = $1";
 /// The host of the record of a machine.
 const RECORD_HOST: &str = "SELECT host FROM plc_connection WHERE machine_id = $1";
+/// The login and the presence of the sealed password of the record of a machine.
+const RECORD_CREDENTIALS: &str =
+    "SELECT login, password_sealed IS NOT NULL FROM plc_connection WHERE machine_id = $1";
 /// Counts the audit entries of the save action.
 const SAVE_ENTRIES: &str = "SELECT count(*) FROM audit_log WHERE action = 'PlcConnectionSet'";
 /// Counts the machines that carry an archive mark.
@@ -189,4 +193,56 @@ async fn save_against_archive_machine_commits_before_the_archive_when_the_save_g
     assert_eq!(app.count(RECORD_ROWS, machine.id).await, 1);
     assert_eq!(app.count(ARCHIVED_ROWS, machine.id).await, 1);
     assert_eq!(count_all(&mut app, SAVE_ENTRIES).await, 1);
+}
+
+/// Raise the `row_version` of the seeded record to `target` with updates of the owner role.
+async fn raise_row_version(app: &mut App, machine: Uuid, target: i64) {
+    for step in 2..=target {
+        sqlx::query("UPDATE plc_connection SET host = $2 WHERE machine_id = $1")
+            .bind(machine)
+            .bind(format!("plc-step-{step}.plant.local"))
+            .execute(app.migrator())
+            .await
+            .unwrap();
+    }
+}
+
+/// Save S commits between the unlocked read and the lock of request R (design D2, ADR-0235).
+///
+/// R reads `row_version` 4 without a lock, because S has not committed. R sends 5, which is the
+/// value that S writes. The locked read of R gives 5, so only the unlocked read shows the change.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn save_between_the_unlocked_read_and_the_lock_gives_e_web_013() {
+    let mut app = App::create_with(&gate::pool()).await;
+    let machine = app.seed_machine(TWIN_CAT, &["U1"]).await;
+    seed_record(&mut app, machine.id).await;
+    raise_row_version(&mut app, machine.id, 4).await;
+    let mut saved = save_input(&machine, 4, "plc-s.plant.local");
+    saved.fields.login = Some(PlcLogin::parse("transfer").unwrap());
+    saved.fields.password = Some(PlcPassword::parse("password-of-save-s").unwrap());
+    let winner = save(&app, saved);
+    let loser = save(&app, save_input(&machine, 5, "plc-r.plant.local"));
+    app.install_gate("plc_connection", "UPDATE", "true").await;
+
+    let (winner, loser) = gate::run(&mut app, winner, loser).await;
+
+    assert_no_deadlock(&winner);
+    assert_no_deadlock(&loser);
+    assert_eq!(winner.unwrap().form.row_version, 5);
+    assert_eq!(error_code(&loser), ErrorCode::WEB_013);
+    assert_eq!(app.count(RECORD_VERSION, machine.id).await, 5);
+    assert_eq!(count_all(&mut app, SAVE_ENTRIES).await, 1);
+    let host: String = sqlx::query_scalar(RECORD_HOST)
+        .bind(machine.id)
+        .fetch_one(app.admin())
+        .await
+        .unwrap();
+    assert_eq!(host, "plc-s.plant.local");
+    let (login, has_password): (Option<String>, bool) = sqlx::query_as(RECORD_CREDENTIALS)
+        .bind(machine.id)
+        .fetch_one(app.admin())
+        .await
+        .unwrap();
+    assert_eq!(login.as_deref(), Some("transfer"));
+    assert!(has_password);
 }
