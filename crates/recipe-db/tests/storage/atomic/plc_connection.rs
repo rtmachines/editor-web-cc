@@ -8,6 +8,7 @@ use std::sync::Arc;
 use recipe_app::export::{ExportPlcConnection, ExportPlcConnectionInput};
 use recipe_app::memory::MemoryCredentialCipher;
 use recipe_app::plant::{SetPlcConnection, SetPlcConnectionInput};
+use recipe_domain::error_codes::ErrorCode;
 use recipe_domain::plant::{
     CommMode, ConnectionFields, MachineId, PlcAddress, PlcHost, PlcLogin, PlcPassword, TcpPort,
 };
@@ -23,6 +24,9 @@ const PASSWORD: &str = "s3cret-pw-9";
 /// The `row_version` and the host of the record of a machine.
 const RECORD_STATE: &str = "SELECT row_version::text || ' ' || host FROM plc_connection \
                             WHERE machine_id = $1";
+/// The sealed password of the record of a machine, as hexadecimal text.
+const RECORD_PASSWORD: &str = "SELECT encode(password_sealed, 'hex') FROM plc_connection \
+                               WHERE machine_id = $1";
 /// Counts the records of a machine.
 const RECORD_ROWS: &str = "SELECT count(*) FROM plc_connection WHERE machine_id = $1";
 /// Counts the audit entries of an action for one machine.
@@ -241,4 +245,60 @@ async fn a_failed_audit_insert_of_the_export_leaves_no_entry_and_returns_no_pass
         record_state(&mut app, setup.seed.id).await,
         "1 plc-first.plant.local"
     );
+}
+
+#[tokio::test]
+async fn a_save_with_the_id_of_an_archived_machine_of_the_same_code_changes_nothing() {
+    let mut app = App::create().await;
+    let old = setup(&mut app).await;
+    sqlx::query("UPDATE machine SET archived_at = now() WHERE id = $1")
+        .bind(old.seed.id)
+        .execute(app.migrator())
+        .await
+        .unwrap();
+    let new_id: Uuid = sqlx::query_scalar(
+        "INSERT INTO machine (code, name, plc_platform, db_number) \
+         SELECT code, name, plc_platform, db_number FROM machine WHERE id = $1 RETURNING id",
+    )
+    .bind(old.seed.id)
+    .fetch_one(app.migrator())
+    .await
+    .unwrap();
+    fixtures::unit(app.migrator(), new_id, "U1").await;
+    let current = Setup {
+        seed: Seeded {
+            code: old.seed.code,
+            id: new_id,
+        },
+        reference: old.reference.clone(),
+        cipher: old.cipher.clone(),
+    };
+    first_save(&mut app, &current).await;
+    let state = record_state(&mut app, new_id).await;
+    let password: String = sqlx::query_scalar(RECORD_PASSWORD)
+        .bind(new_id)
+        .fetch_one(app.admin())
+        .await
+        .unwrap();
+    let before = app.head().await;
+
+    let error = set_use_case(&app, &old)
+        .execute(
+            &app.user,
+            &app.meta,
+            save_input(&old, 1, "plc-stale.plant.local"),
+        )
+        .await
+        .unwrap_err();
+
+    assert_eq!(error.code(), ErrorCode::PLT_057, "{error:?}");
+    assert_eq!(record_state(&mut app, new_id).await, state);
+    let kept: String = sqlx::query_scalar(RECORD_PASSWORD)
+        .bind(new_id)
+        .fetch_one(app.admin())
+        .await
+        .unwrap();
+    assert_eq!(kept, password);
+    assert_eq!(app.count(RECORD_ROWS, old.seed.id).await, 0);
+    app.assert_chain_unchanged(&before).await;
 }
