@@ -179,3 +179,32 @@ fn e_plt_058_follows_the_other_field_faults() {
         ]
     );
 }
+
+#[test]
+fn changed_host_with_an_empty_port_lists_the_port_then_e_plt_058() {
+    let fields = ConnectionFields {
+        host: Some(PlcHost::parse("192.168.1.99").unwrap()),
+        port: None,
+        ..stored_fields()
+    };
+    assert_eq!(
+        faults(run_against_stored(PlcPlatform::CodesysIec, fields)),
+        vec![
+            (ErrorCode::PLT_023, "port"),
+            (ErrorCode::PLT_058, "password")
+        ]
+    );
+}
+
+#[test]
+fn same_host_with_an_empty_port_gives_no_e_plt_058() {
+    let fields = ConnectionFields {
+        port: None,
+        ..stored_fields()
+    };
+    let fault_fields = faults(run_against_stored(PlcPlatform::CodesysIec, fields));
+    assert!(
+        fault_fields.iter().all(|(_, field)| *field != "password"),
+        "{fault_fields:?}"
+    );
+}

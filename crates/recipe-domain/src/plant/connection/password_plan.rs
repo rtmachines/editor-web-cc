@@ -91,6 +91,23 @@ impl ConnectionTarget {
     ) -> bool {
         self.mode == mode && self.host == *host && self.port == port && self.address == *address
     }
+
+    /// Return whether a present request value differs from this target.
+    ///
+    /// A missing value cannot differ. The check solves one problem: `E-PLT-058` must reach the
+    /// first form answer when another value of the target is missing (ADR-0041).
+    pub(super) fn differs_in(
+        &self,
+        mode: CommMode,
+        host: Option<&PlcHost>,
+        port: Option<TcpPort>,
+        address: Option<&PlcAddress>,
+    ) -> bool {
+        self.mode != mode
+            || host.is_some_and(|host| self.host != *host)
+            || port.is_some_and(|port| self.port != port)
+            || address.is_some_and(|address| self.address != *address)
+    }
 }
 
 /// The stored password of a machine with the target that it belongs to (ADR-0235 (g)).
@@ -126,6 +143,21 @@ impl StoredPassword {
         match state {
             PasswordState::Absent => Self::Absent,
             PasswordState::Stored => Self::Stored(ConnectionTarget::from_fields(fields)),
+        }
+    }
+
+    /// Return whether a stored password exists and a present request value leaves its target.
+    pub(super) fn differs_in(
+        &self,
+        mode: CommMode,
+        host: Option<&PlcHost>,
+        port: Option<TcpPort>,
+        address: Option<&PlcAddress>,
+    ) -> bool {
+        match self {
+            Self::Absent => false,
+            Self::Stored(None) => true,
+            Self::Stored(Some(target)) => target.differs_in(mode, host, port, address),
         }
     }
 
