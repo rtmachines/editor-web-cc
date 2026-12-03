@@ -1463,6 +1463,13 @@ An upgrade to 0.10.0 starts only from 0.9.0 (ADR-0234 (a)). Upgrade an older ins
 For that upgrade, use the directory `deploy/` and the runbook of tag `v0.9.0`. A database of 0.8.0 follows ADR-0229 there.
 A database of 0.7.1 first upgrades to 0.8.0 with the runbook of tag `v0.8.0` (ADR-0197, ADR-0229 (a)).
 
+Before step 1, run the check of the PLC credential key:
+
+```bash
+test -s "$RECIPE_SECRETS_DIR/plc_credential_key"
+```
+
+Stop the upgrade when the check fails. The check runs before any change of `.env` or of the database. For a copy of the key file, see [Copy the backups off site](#copy-the-backups-off-site).
 Before step 1, do the check of the text block "Manifest key file before step 1" and run the "Probe of the previous image".
 Both are after step 24. An upgrade from 0.9.0 creates no secret file (ADR-0234 (e)).
 
@@ -1604,44 +1611,37 @@ The file `compose.previous.yaml` also turns off the weekly `restore-test` of the
 When the result is `check`, no step adds the file, and the previous image gets the key.
 The image `recipe-pgtools:0.9.0` holds the file, so the probe prints `check` in an upgrade from 0.9.0 (ADR-0234 (e)).
 
-Key file of step 6 (ADR-0154):
+Key file of step 6 (ADR-0236):
 The new `app` refuses to start when the file `plc_credential_key` is missing or has a wrong form.
-A release before this change has no such file. Run the steps before step 8, so `docker compose up` finds the file.
+This block checks the existing file. It creates no key. Run the steps before step 8, so `docker compose up` finds the file.
 Never replace an existing file. A new key makes every stored PLC password unreadable.
-The first start of the new `app` finds no row of `security.plc_credential_key_file` in `app_setting`. It writes one entry `SettingChanged` with the old value `null` and the path as the new value (ADR-0155).
 
-1. Create the file when it does not exist:
-
-```bash
-[ -e "$RECIPE_SECRETS_DIR/plc_credential_key" ] || ( umask 077 && openssl rand -hex 32 > "$RECIPE_SECRETS_DIR/plc_credential_key" )
-```
-
-2. Set the owner and the mode of the file:
+1. Set the owner and the mode of the file:
 
 ```bash
 chown 65532 "$RECIPE_SECRETS_DIR/plc_credential_key"
 chmod 0400 "$RECIPE_SECRETS_DIR/plc_credential_key"
 ```
 
-3. Read the size of the file. Check that the output is `64` or `65`. The value `65` includes the final line feed:
+2. Read the size of the file. Check that the output is `64` or `65`. The value `65` includes the final line feed:
 
 ```bash
 stat -c '%s' "$RECIPE_SECRETS_DIR/plc_credential_key"
 ```
 
-4. Count the lines that hold 64 lower-case hex characters. Check that the output is `1`:
+3. Count the lines that hold 64 lower-case hex characters. Check that the output is `1`:
 
 ```bash
 grep -c -E '^[0-9a-f]{64}$' "$RECIPE_SECRETS_DIR/plc_credential_key"
 ```
 
-5. Read the owner and the mode. Check that the output is `400 65532`:
+4. Read the owner and the mode. Check that the output is `400 65532`:
 
 ```bash
 stat -c '%a %u' "$RECIPE_SECRETS_DIR/plc_credential_key"
 ```
 
-6. Stop the upgrade when a check fails. Do not run `docker compose up` before the file passes.
+5. Stop the upgrade when a check fails. Do not run `docker compose up` before the file passes.
 
 Installation of step 2 (ADR-0105 (e), (i)):
 Each release has its own directory `deploy/`. Keep the directory of the running release unchanged. A major upgrade needs it.
