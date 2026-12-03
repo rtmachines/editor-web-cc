@@ -291,6 +291,37 @@ async fn connection_form_password_hint_tells_whether_the_record_holds_a_password
     }
 }
 
+#[tokio::test]
+async fn connection_form_stored_password_hint_names_the_same_target_rule() {
+    let world = world();
+    let with_password = seed(&world, 101, PlcPlatform::TwinCat3);
+    let sealed = SealedSecret::from_bytes(SEALED_TEXT.as_bytes().to_vec());
+    world
+        .fixture
+        .store
+        .seed_connection(with_password, &ads_record(), Some(sealed));
+    let expected = [
+        (
+            Lang::En,
+            "The system stores a password. Leave the field empty to keep it on the same mode, host, port, and address.",
+        ),
+        (
+            Lang::Pl,
+            "System przechowuje hasło. Zostaw pole puste, aby je zachować przy tym samym trybie, hoście, porcie i adresie.",
+        ),
+    ];
+    for (lang, hint) in expected {
+        let reply = world
+            .get(
+                &world.engineer,
+                "/machines/M101/connection/edit",
+                &[cookie_of(lang)],
+            )
+            .await;
+        assert!(reply.body.contains(hint), "{hint}: {}", reply.body);
+    }
+}
+
 // --- Spec "Connection of a machine": the stored values and the lock token ----------------------
 
 #[tokio::test]
