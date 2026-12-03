@@ -144,7 +144,8 @@ pub enum AppError {
     ConnectionConcurrentEdit {
         /// The code of the machine.
         code: MachineCode,
-        /// The row version that the caller sent. A machine without a record counts as 0.
+        /// The sent row version, or the row version of the unlocked read when only that value differs.
+        /// A machine without a record counts as 0.
         expected: i64,
         /// The row version that the record holds. A machine without a record counts as 0.
         actual: i64,
