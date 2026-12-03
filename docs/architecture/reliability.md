@@ -1043,7 +1043,7 @@ Disk space policy (Assumption A24):
 
 ### 7.10 Upgrade procedure
 
-Before step 1, create the key file of the secret `backup_manifest_key` (7.1, 7.7).
+Before step 1, check that the key file of the secret `backup_manifest_key` exists and is not empty (7.1, 7.7). A failed check stops the upgrade. Never replace an existing file, because a new key makes a restore refuse each set of the old key (ADR-0174 (x)). Only the upgrade from a release before 0.8.0 creates the file (ADR-0238 (m)).
 
 1. Read the release notes. Note whether the migration follows the expand pattern. Note the new release tag. Only command 1 of the `_premigrate` restore in step 6 uses it, as `<new tag>` (ADR-0174 (aj)).
 2. Load the new image files with `docker load`. Compare the SHA-256 of each file before the load and the image ID after it (ADR-0064 (j), (k)). Do not stop the running stack yet.
@@ -1083,7 +1083,7 @@ Before step 1, create the key file of the secret `backup_manifest_key` (7.1, 7.7
    - If the test names a `_premigrate` set of the same UTC minute, run commands 2 and 3 again in a later minute.
    - In the first release with the guard of 7.7, the new `walarchive` of command 1 needs the file of step 2. Without the file, it refuses to start (ADR-0104 (a)).
    - In the first upgrade to a release with ADR-0151, the alerts `restore_test` and `base_backup` can be active. This holds from step 4 until step 5 ends (ADR-0151 (n)).
-6. Rollback: `RECIPE_VERSION=<previous tag> docker compose up -d --no-deps app`. Without `--no-deps`, the previous `migrate` runs against the newer schema and fails, and `app` does not start (ADR-0082 (b)). `deploy/.env` keeps the new tag, because the schema stays newer (ADR-0083 (c)).
+6. Rollback: `RECIPE_VERSION=<previous tag> docker compose up -d --no-deps app`. Without `--no-deps`, the previous `migrate` runs against the newer schema and fails, and `app` does not start (ADR-0082 (b)). `deploy/.env` keeps the new tag, because the schema can be newer than the previous release (ADR-0083 (c)). A release without a migration leaves the schema equal (ADR-0238 (f)).
    - If the migration did not follow the expand pattern, restore the `_premigrate` dump into a new volume. Use the order of 7.7, "Restore into production" (ADR-0103 (b), (q)). The previous image does not check the tag of that set. Three commands run first, in this order (ADR-0174 (aj)):
       1. In the new `deploy/`, run `env -u COMPOSE_FILE RECIPE_VERSION=<new tag> docker compose -f compose.yaml run --rm restore-volume --check-only <stamp>`.
       2. Only on exit code 0, set the previous tag in `deploy/.env`. When the probe finds no tag check, also set `COMPOSE_FILE` there.

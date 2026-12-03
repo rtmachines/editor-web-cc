@@ -1,6 +1,6 @@
 # ADR-0234: Upgrade path from release 0.9.0 to release 0.10.0
 
-Status: Accepted. Amends ADR-0229 (the runbook of tag `v0.9.0` holds the upgrade steps from 0.8.0. The runbook of 0.10.0 keeps the rollback text to 0.8.0 as a reference).
+Status: Accepted. Amends ADR-0229 (the runbook of tag `v0.9.0` holds the upgrade steps from 0.8.0. The runbook of 0.10.0 keeps the rollback text to 0.8.0 as a reference). Amended by ADR-0238 (the runbook of tag `v0.10.0` holds the upgrade steps from 0.9.0. The runbook of 0.10.1 keeps the rollback text to 0.9.0 as a reference. Item (j): the examples name 0.10.1).
 Date: 2026-12-02
 Deciders: project owner
 
