@@ -745,6 +745,7 @@ class UpgradeKeyCheckRunbookTests(unittest.TestCase):
     key_check = 'test -s "$RECIPE_SECRETS_DIR/plc_credential_key"'
     stop_text = "Stop the upgrade if the check fails."
     backup_link = "[Copy the backups off site](#copy-the-backups-off-site)"
+    recovery_link = "[Create a new PLC credential key](#create-a-new-plc-credential-key)"
 
     def section(self, text=None):
         if text is None:
@@ -769,10 +770,12 @@ class UpgradeKeyCheckRunbookTests(unittest.TestCase):
                          "Tell the operator to stop the upgrade before step 1.")
         self.assertRegex(prose, r"\[[^\]]+\]\(#copy-the-backups-off-site\)",
                          "Link to #copy-the-backups-off-site before step 1.")
+        self.assertRegex(prose, r"\[[^\]]+\]\(#create-a-new-plc-credential-key\)",
+                         "Link to #create-a-new-plc-credential-key before step 1.")
 
     def runbook_text(self):
         return (f"### Upgrade\n\nRun `{self.key_check}`.\n{self.stop_text}\n"
-                f"See {self.backup_link}.\n\n1. Read the release notes.")
+                f"See {self.backup_link}.\nSee {self.recovery_link}.\n\n1. Read the release notes.")
 
     def test_negative_case_wrong_key_file_fails(self):
         text = self.runbook_text().replace("plc_credential_key", "backup_manifest_key")
@@ -791,13 +794,20 @@ class UpgradeKeyCheckRunbookTests(unittest.TestCase):
         with self.assertRaisesRegex(AssertionError, "#copy-the-backups-off-site before step 1"):
             self.require_key_check(text)
 
+    def test_negative_case_no_recovery_link_before_step_one_fails(self):
+        text = self.runbook_text().replace(self.recovery_link, "Create a new PLC credential key")
+        text += f" See {self.recovery_link}."
+        with self.assertRaisesRegex(AssertionError, "#create-a-new-plc-credential-key before step 1"):
+            self.require_key_check(text)
+
     def test_runbook_has_plc_credential_key_check_before_step_one(self):
         self.require_key_check()
 
 
 class UpgradeStepSixKeyFileRunbookTests(unittest.TestCase):
     heading = "Key file of step 6"
-    key_file = '"$RECIPE_SECRETS_DIR/plc_credential_key"'
+    key_name = "plc_credential_key"
+    key_file = f'"$RECIPE_SECRETS_DIR/{key_name}"'
     chown = f"chown 65532 {key_file}"
     chmod = f"chmod 0400 {key_file}"
     size_check = f"stat -c '%s' {key_file}"
@@ -829,7 +839,19 @@ class UpgradeStepSixKeyFileRunbookTests(unittest.TestCase):
         self.assertNotRegex(block, r"\bopenssl\s+rand\b", "Remove openssl rand from the step 6 block.")
         self.assertNotIn("SettingChanged", block, "Remove SettingChanged from the step 6 block.")
         commands = runbook_inline_code_spans(block)
-        commands.extend(line.strip() for bash in runbook_bash_blocks(block) for line in bash.splitlines())
+        key_path = (rf'"(?:[^"\n]*/)?{self.key_name}"'
+                    rf"|'(?:[^'\n]*/)?{self.key_name}'"
+                    rf"""|(?:[^\s"'<>|&();]*/)?{self.key_name}""")
+        redirect = rf">>?[ \t]*(?:{key_path})(?=$|[\s<>|&();])"
+        write_message = "Remove writes to the PLC credential key file from step 6."
+        for bash in runbook_bash_blocks(block):
+            for line in bash.replace("\\\n", "").splitlines():
+                self.assertNotRegex(line, redirect, write_message)
+                for command in runbook.docker_calls.shell_commands(line):
+                    if pathlib.PurePosixPath(command[0]).name == "tee":
+                        targets = [pathlib.PurePosixPath(path).name for path in command[1:]]
+                        self.assertNotIn(self.key_name, targets, write_message)
+            commands.extend(line.strip() for line in bash.splitlines())
         self.assertIn(self.chown, commands, "Set the key file owner with chown.")
         self.assertIn(self.chmod, commands, "Set the key file mode with chmod.")
         self.assertIn(self.size_check, commands, "Check the key file size.")
@@ -849,6 +871,19 @@ class UpgradeStepSixKeyFileRunbookTests(unittest.TestCase):
         text = self.runbook_text().replace("```bash\n", "```bash\nopenssl rand -hex 32\n", 1)
         with self.assertRaisesRegex(AssertionError, "Remove openssl rand"):
             self.require_existing_key_file_checks(text)
+
+    def test_negative_case_writes_to_key_file_in_step_six_fail(self):
+        commands = (
+            f"head -c 32 /dev/urandom | od -An -tx1 > {self.key_file}",
+            "printf '%s' key >>${RECIPE_SECRETS_DIR}/plc_credential_key",
+            f"printf '%s' key | tee {self.key_file}",
+            f"printf '%s' key | tee -a other-file {self.key_file}",
+        )
+        for command in commands:
+            with self.subTest(command=command):
+                text = self.runbook_text().replace("```bash\n", f"```bash\n{command}\n", 1)
+                with self.assertRaisesRegex(AssertionError, "writes to the PLC credential key file"):
+                    self.require_existing_key_file_checks(text)
 
     def test_negative_case_setting_changed_in_step_six_fails(self):
         text = self.runbook_text().replace("```bash", "The audit entry is `SettingChanged`.\n\n```bash", 1)
