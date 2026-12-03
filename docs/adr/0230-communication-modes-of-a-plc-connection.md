@@ -1,6 +1,6 @@
 # ADR-0230: Communication modes of a PLC connection
 
-Status: Accepted. Amends ADR-0154 (c), (e), (ea) (the modes and the fields of each platform). Amends ADR-0156 (k) (a second S7 form of `plc_connection_shape` before the contract step). Amends ADR-0041 (e) (the answer of a refused `RestApi` form clears the field `address`). Amends ADR-0229 (g) to (j) (its three counts apply only to a rollback to 0.8.0)
+Status: Accepted. Amends ADR-0154 (c), (e), (ea) (the modes and the fields of each platform). Amends ADR-0156 (k) (a second S7 form of `plc_connection_shape` before the contract step). Amends ADR-0041 (e) (the answer of a refused `RestApi` form clears the field `address`). Amends ADR-0229 (g) to (j) (its three counts apply only to a rollback to 0.8.0). Amended by ADR-0235 (item (c): a form without `machine_id`, also a form of 0.9.0, gets `422 E-WEB-008`. Item (f): the stored password stays only on the same connection target)
 Date: 2026-11-30
 Deciders: project owner
 
