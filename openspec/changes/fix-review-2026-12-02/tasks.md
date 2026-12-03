@@ -57,7 +57,7 @@ The plan merges as its own docs pull request before the implementation. Each tas
 
 ## 7. W-10: midway-failure test of the adapter report
 
-- [ ] 7.1 (recipe-db) Add a helper to `tests/storage/support/fault.rs` that asserts `StorageError::Other` with a given SQLSTATE. In `tests/storage/machine_link_store_lease.rs`, replace `drop(error)` with that assertion and the SQLSTATE `P0099`. Run the test and see it fail on the current probe, which raises `P0001`. Then change the probe, as `design.md` D6 says. Check: `cargo test -p recipe-db --test storage machine_link_store_lease`.
+- [x] 7.1 (recipe-db) Add a helper to `tests/storage/support/fault.rs` that asserts `StorageError::Other` with a given SQLSTATE. In `tests/storage/machine_link_store_lease.rs`, replace `drop(error)` with that assertion and the SQLSTATE `P0099`. Run the test and see it fail on the current probe, which raises `P0001`. Then change the probe, as `design.md` D6 says. Check: `cargo test -p recipe-db --test storage machine_link_store_lease`.
 
 ## 8. Release notes
 
