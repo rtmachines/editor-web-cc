@@ -15,6 +15,8 @@ use crate::memory::{JournalEntry, Lock, LockMode, MemoryClock, MemoryStore, Memo
 use crate::ports::{Isolation, NonEmpty, PasswordWrite, SealedSecret, Transaction, UnitOfWork};
 use recipe_domain::error_codes::ErrorCode;
 
+mod stored_password;
+
 const NOW_SECONDS: i64 = 1_000;
 
 fn store() -> MemoryStore {
