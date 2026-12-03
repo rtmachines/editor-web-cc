@@ -4,8 +4,8 @@ The plan merges as its own docs pull request before the implementation. Each tas
 
 ## 1. Status of the decisions
 
-- [ ] 1.1 (docs/adr) [mechanical] After the owner approves this file, set the Status of ADR-0235 to "Accepted" and keep its amend notes. Change its row in `docs/adr/README.md` the same way. Check: `openspec validate fix-review-2026-12-02 --strict` and ste-lint report no fault.
-- [ ] 1.2 (docs/adr) [mechanical] After the owner approves this file, set the Status of ADR-0236 to "Accepted" and keep its amend note. Change its row in `docs/adr/README.md` the same way. Check: ste-lint reports 0 hard violations on `docs/adr/`.
+- [x] 1.1 (docs/adr) [mechanical] After the owner approves this file, set the Status of ADR-0235 to "Accepted" and keep its amend notes. Change its row in `docs/adr/README.md` the same way. Check: `openspec validate fix-review-2026-12-02 --strict` and ste-lint report no fault.
+- [x] 1.2 (docs/adr) [mechanical] After the owner approves this file, set the Status of ADR-0236 to "Accepted" and keep its amend note. Change its row in `docs/adr/README.md` the same way. Check: ste-lint reports 0 hard violations on `docs/adr/`.
 
 ## 2. W-01: machine identity of the connection form
 
@@ -39,21 +39,21 @@ The plan merges as its own docs pull request before the implementation. Each tas
 
 ## 4. W-03: adapter entry of the production recovery sections
 
-- [ ] 4.1 (deploy/ci) Write a failing test class in `deploy/ci/test_runbook_text.py` in the pattern of `RollbackCountRunbookTests`, as `design.md` D3 says. It reads "Restore into production" and "Recover from the WAL archive" before step 1. Each needs the link `adapter-account.md#restore-the-database`, the text "come from step 4", and the text "step 5 of that section". Add a positive case and one negative case for each missing text. Check: `python3 -I -B deploy/ci/test_runbook_text.py` fails.
-- [ ] 4.2 (docs/ops) [mechanical] Add one paragraph before step 1 of each of the two sections, as `design.md` D3 says. Do not change a step number. Check: `bash deploy/ci/check.sh` passes. Also check that ste-lint reports 0 hard violations on `docs/ops/runbook.md`.
+- [x] 4.1 (deploy/ci) Write a failing test class in `deploy/ci/test_runbook_text.py` in the pattern of `RollbackCountRunbookTests`, as `design.md` D3 says. It reads "Restore into production" and "Recover from the WAL archive" before step 1. Each needs the link `adapter-account.md#restore-the-database`, the text "come from step 4", and the text "step 5 of that section". Add a positive case and one negative case for each missing text. Check: `python3 -I -B deploy/ci/test_runbook_text.py` fails.
+- [x] 4.2 (docs/ops) [mechanical] Add one paragraph before step 1 of each of the two sections, as `design.md` D3 says. Do not change a step number. Check: `bash deploy/ci/check.sh` passes. Also check that ste-lint reports 0 hard violations on `docs/ops/runbook.md`.
 
 ## 5. W-04: key file of the upgrade from 0.9.0
 
-- [ ] 5.1 (deploy/ci) Write a failing test in `deploy/ci/test_runbook_text.py` for the check before step 1 of the section "Upgrade". The check holds `test -s "$RECIPE_SECRETS_DIR/plc_credential_key"`, a text that stops the upgrade, and the link `#copy-the-backups-off-site`. Add negative cases: another file, no stop, and no link. Check: `python3 -I -B deploy/ci/test_runbook_text.py` fails.
-- [ ] 5.2 (deploy/ci) Write a failing test for the block "Key file of step 6". The block holds no `openssl rand` and no `SettingChanged`. It still holds `chown`, `chmod`, and the size and form checks. Add a negative case for each rule. Check: `python3 -I -B deploy/ci/test_runbook_text.py` fails.
-- [ ] 5.3 (docs/ops) [mechanical] Write the check before step 1 and the block of step 6 again. Follow `design.md` D4 and ADR-0236 (a), (b). Check: `bash deploy/ci/check.sh` passes. Also check that ste-lint reports 0 hard violations on `docs/ops/runbook.md`.
-- [ ] 5.4 (deploy/ci) Write a failing test for the runbook section "Create a new PLC credential key". It holds the search of every copy of the secret files and the link to the section "Create the secret files". It also holds a query with `password_sealed IS NOT NULL` and the restart at the check before step 1. The new password entry with `MachineManage` comes after that restart. Add a negative case for each rule. Check: `python3 -I -B deploy/ci/test_runbook_text.py` fails.
-- [ ] 5.5 (docs/ops) [mechanical] Write the section "Create a new PLC credential key", as ADR-0236 (c), (d), and (da) say. Add it to the table of contents of the runbook. Link to it from the stop text of the check before step 1. Check: `bash deploy/ci/check.sh` passes. Also check that ste-lint reports 0 hard violations on `docs/ops/runbook.md`.
+- [x] 5.1 (deploy/ci) Write a failing test in `deploy/ci/test_runbook_text.py` for the check before step 1 of the section "Upgrade". The check holds `test -s "$RECIPE_SECRETS_DIR/plc_credential_key"`, a text that stops the upgrade, and the link `#copy-the-backups-off-site`. Add negative cases: another file, no stop, and no link. Check: `python3 -I -B deploy/ci/test_runbook_text.py` fails.
+- [x] 5.2 (deploy/ci) Write a failing test for the block "Key file of step 6". The block holds no `openssl rand` and no `SettingChanged`. It still holds `chown`, `chmod`, and the size and form checks. Add a negative case for each rule. Check: `python3 -I -B deploy/ci/test_runbook_text.py` fails.
+- [x] 5.3 (docs/ops) [mechanical] Write the check before step 1 and the block of step 6 again. Follow `design.md` D4 and ADR-0236 (a), (b). Check: `bash deploy/ci/check.sh` passes. Also check that ste-lint reports 0 hard violations on `docs/ops/runbook.md`.
+- [x] 5.4 (deploy/ci) Write a failing test for the runbook section "Create a new PLC credential key". It holds the search of every copy of the secret files and the link to the section "Create the secret files". It also holds a query with `password_sealed IS NOT NULL` and the restart at the check before step 1. The new password entry with `MachineManage` comes after that restart. Add a negative case for each rule. Check: `python3 -I -B deploy/ci/test_runbook_text.py` fails.
+- [x] 5.5 (docs/ops) [mechanical] Write the section "Create a new PLC credential key", as ADR-0236 (c), (d), and (da) say. Add it to the table of contents of the runbook. Link to it from the stop text of the check before step 1. Check: `bash deploy/ci/check.sh` passes. Also check that ste-lint reports 0 hard violations on `docs/ops/runbook.md`.
 
 ## 6. W-08: release step of the upgrade check
 
-- [ ] 6.1 (deploy/ci) Write a failing test in `deploy/ci/test_upgrade_path_text.py`, as `design.md` D5 says. It reads the section "Release" of `CONTRIBUTING.md`. The dispatch with `upgrade_from=v<previous>` comes before the merge, and the merge comes before the tag. The text holds "head commit", "Upgrade an older volume", and "new dispatch". Add negative cases: the dispatch after the merge, and no "new dispatch". Check: `python3 -I -B deploy/ci/test_upgrade_path_text.py` fails.
-- [ ] 6.2 (CONTRIBUTING.md) [mechanical] Add the sub-items of `design.md` D5 to step 2 of the section "Release", before its merge sentence. Do not renumber a step. Check: `bash deploy/ci/check.sh` passes. Also check that ste-lint reports 0 hard violations on `CONTRIBUTING.md`.
+- [x] 6.1 (deploy/ci) Write a failing test in `deploy/ci/test_upgrade_path_text.py`, as `design.md` D5 says. It reads the section "Release" of `CONTRIBUTING.md`. The dispatch with `upgrade_from=v<previous>` comes before the merge, and the merge comes before the tag. The text holds "head commit", "Upgrade an older volume", and "new dispatch". Add negative cases: the dispatch after the merge, and no "new dispatch". Check: `python3 -I -B deploy/ci/test_upgrade_path_text.py` fails.
+- [x] 6.2 (CONTRIBUTING.md) [mechanical] Add the sub-items of `design.md` D5 to step 2 of the section "Release", before its merge sentence. Do not renumber a step. Check: `bash deploy/ci/check.sh` passes. Also check that ste-lint reports 0 hard violations on `CONTRIBUTING.md`.
 
 ## 7. W-10: midway-failure test of the adapter report
 
@@ -61,7 +61,7 @@ The plan merges as its own docs pull request before the implementation. Each tas
 
 ## 8. Release notes
 
-- [ ] 8.1 (CHANGELOG.md) [mechanical] Add the entries of W-01, W-02, W-03, W-04 with the new lost-key section, and W-08 under `## [Unreleased]`. Check: ste-lint reports 0 hard violations on `CHANGELOG.md`.
+- [x] 8.1 (CHANGELOG.md) [mechanical] Add the entries of W-01, W-02, W-03, W-04 with the new lost-key section, and W-08 under `## [Unreleased]`. Check: ste-lint reports 0 hard violations on `CHANGELOG.md`.
 
 ## 9. Gates
 
