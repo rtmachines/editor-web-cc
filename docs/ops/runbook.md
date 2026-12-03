@@ -2542,7 +2542,7 @@ No other service mounts it. Compose reads the host file when it starts the conta
 
 Search every copy of the secret files for the file `plc_credential_key`.
 Use this section only when no copy of the secret files holds the file `plc_credential_key` (ADR-0236 (c)).
-A new key cannot open a stored PLC password of the old key. A person must enter each such password again.
+A new key cannot open a stored PLC password of the old key. A person must enter each live machine's stored password again.
 
 1. Tell the persons with the permission `MachineManage` to enter no PLC password until the end of this section.
 2. Continue only when no copy holds the key.
@@ -2559,7 +2559,7 @@ chown 65532 "$RECIPE_SECRETS_DIR/plc_credential_key"
 chmod 0400 "$RECIPE_SECRETS_DIR/plc_credential_key"
 ```
 
-5. Run the query below. It lists each machine whose connection record holds a stored password. Keep the list.
+5. Run the query below. Keep the list.
 
 ```bash
 docker compose exec -T -u postgres db psql -d recipe -v ON_ERROR_STOP=1 <<'SQL'
@@ -2567,9 +2567,12 @@ SELECT machine.code
 FROM plc_connection
 JOIN machine ON machine.id = plc_connection.machine_id
 WHERE plc_connection.password_sealed IS NOT NULL
+  AND machine.archived_at IS NULL
 ORDER BY machine.code;
 SQL
 ```
+
+The list holds only live machines with stored passwords, and no route opens any unreadable password that an archived machine keeps (ADR-0237).
 
 6. Start the upgrade again at the check before step 1. The new `app` reads the new key at its start (ADR-0236 (d)).
    After the last step of the upgrade, return to step 7 below.

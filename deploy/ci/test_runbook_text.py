@@ -937,6 +937,9 @@ class CreatePlcCredentialKeyRunbookTests(unittest.TestCase):
         blocks = runbook_bash_blocks(section)
         query_index = next((index for index, block in enumerate(blocks) if re.search(query, block)), None)
         self.assertIsNotNone(query_index, "Query the machines with password_sealed IS NOT NULL.")
+        live_query = query + r"\s+AND\s+machine\.archived_at\s+IS\s+NULL\b"
+        self.assertIsNotNone(re.search(live_query, blocks[query_index]),
+                             "Limit the query to live machines with machine.archived_at IS NULL.")
         search_line = prose.count("\n", 0, search.end())
         first_block_after_search = len(runbook_bash_blocks("\n".join(lines[:search_line])))
         commands = [line.strip() for block in blocks[first_block_after_search:query_index]
@@ -972,7 +975,8 @@ class CreatePlcCredentialKeyRunbookTests(unittest.TestCase):
                 "```bash\ndocker compose exec -T -u postgres db psql -d recipe -v ON_ERROR_STOP=1 <<'SQL'\n"
                 "SELECT machine.code FROM plc_connection\n"
                 "JOIN machine ON machine.id = plc_connection.machine_id\n"
-                "WHERE plc_connection.password_sealed IS NOT NULL\nORDER BY machine.code;\nSQL\n```\n\n"
+                "WHERE plc_connection.password_sealed IS NOT NULL\n"
+                "  AND machine.archived_at IS NULL\nORDER BY machine.code;\nSQL\n```\n\n"
                 f"{self.restart}\n"
                 "After the upgrade, a person with `MachineManage` enters the password for each listed machine.\n")
 
@@ -991,6 +995,9 @@ class CreatePlcCredentialKeyRunbookTests(unittest.TestCase):
 
     def test_negative_case_wrong_password_query_fails(self):
         self.require_rejection("IS NOT NULL", "IS NULL", "Query the machines with password_sealed IS NOT NULL")
+
+    def test_negative_case_query_without_archive_filter_fails(self):
+        self.require_rejection("  AND machine.archived_at IS NULL\n", "", "Limit the query to live machines")
 
     def test_negative_case_password_stop_after_restart_fails(self):
         text = self.runbook_text().replace(self.password_stop + "\n", "")
