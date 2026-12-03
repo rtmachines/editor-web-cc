@@ -208,3 +208,148 @@ fn same_host_with_an_empty_port_gives_no_e_plt_058() {
         "{fault_fields:?}"
     );
 }
+
+/// The faults of a request with a missing value and a changed value: the missing value, then
+/// `E-PLT-058` (ADR-0041, ADR-0235 (g)).
+fn missing_then_password(field: &'static str) -> Vec<(ErrorCode, &'static str)> {
+    vec![
+        (ErrorCode::PLT_023, field),
+        (ErrorCode::PLT_058, "password"),
+    ]
+}
+
+#[test]
+fn changed_mode_with_an_empty_host_lists_the_host_then_e_plt_058() {
+    let fields = ConnectionFields {
+        mode: Some(CommMode::CodesysV3),
+        host: None,
+        ..stored_fields()
+    };
+    assert_eq!(
+        faults(run_against_stored(PlcPlatform::CodesysIec, fields)),
+        missing_then_password("host")
+    );
+}
+
+#[test]
+fn changed_port_with_an_empty_host_lists_the_host_then_e_plt_058() {
+    let fields = ConnectionFields {
+        port: Some(TcpPort::parse("4841").unwrap()),
+        host: None,
+        ..stored_fields()
+    };
+    assert_eq!(
+        faults(run_against_stored(PlcPlatform::CodesysIec, fields)),
+        missing_then_password("host")
+    );
+}
+
+#[test]
+fn changed_address_with_an_empty_port_lists_the_port_then_e_plt_058() {
+    let fields = ConnectionFields {
+        address: Some(PlcAddress::parse("PLC2").unwrap()),
+        port: None,
+        ..stored_fields()
+    };
+    assert_eq!(
+        faults(run_against_stored(PlcPlatform::CodesysIec, fields)),
+        missing_then_password("port")
+    );
+}
+
+#[test]
+fn changed_host_with_an_empty_address_lists_the_address_then_e_plt_058() {
+    let fields = ConnectionFields {
+        host: Some(PlcHost::parse("192.168.1.99").unwrap()),
+        address: None,
+        ..stored_fields()
+    };
+    assert_eq!(
+        faults(run_against_stored(PlcPlatform::CodesysIec, fields)),
+        missing_then_password("address")
+    );
+}
+
+#[test]
+fn stored_password_without_a_stored_target_and_an_empty_port_lists_both_faults() {
+    let fields = ConnectionFields {
+        port: None,
+        ..stored_fields()
+    };
+    let result = PlcConnection::for_platform(
+        machine(),
+        PlcPlatform::CodesysIec,
+        fields,
+        StoredPassword::Stored(None),
+    );
+    assert_eq!(faults(result), missing_then_password("port"));
+}
+
+#[test]
+fn empty_mode_with_a_changed_host_and_a_stored_password_gives_no_e_plt_058() {
+    let fields = ConnectionFields {
+        mode: None,
+        host: Some(PlcHost::parse("192.168.1.99").unwrap()),
+        ..stored_fields()
+    };
+    assert_eq!(
+        faults(run_against_stored(PlcPlatform::CodesysIec, fields)),
+        vec![(ErrorCode::PLT_023, "comm_mode")]
+    );
+}
+
+#[test]
+fn empty_mode_with_a_stored_password_without_a_target_gives_no_e_plt_058() {
+    let fields = ConnectionFields {
+        mode: None,
+        ..stored_fields()
+    };
+    let result = PlcConnection::for_platform(
+        machine(),
+        PlcPlatform::CodesysIec,
+        fields,
+        StoredPassword::Stored(None),
+    );
+    assert_eq!(faults(result), vec![(ErrorCode::PLT_023, "comm_mode")]);
+}
+
+#[test]
+fn each_empty_value_on_the_stored_target_lists_only_that_value() {
+    let on_target = [
+        (
+            "host",
+            ConnectionFields {
+                host: None,
+                ..stored_fields()
+            },
+        ),
+        (
+            "port",
+            ConnectionFields {
+                port: None,
+                ..stored_fields()
+            },
+        ),
+        (
+            "address",
+            ConnectionFields {
+                address: None,
+                ..stored_fields()
+            },
+        ),
+        (
+            "comm_mode",
+            ConnectionFields {
+                mode: None,
+                ..stored_fields()
+            },
+        ),
+    ];
+    for (field, fields) in on_target {
+        assert_eq!(
+            faults(run_against_stored(PlcPlatform::CodesysIec, fields)),
+            vec![(ErrorCode::PLT_023, field)],
+            "{field}"
+        );
+    }
+}
