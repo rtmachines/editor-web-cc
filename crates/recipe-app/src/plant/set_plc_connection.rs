@@ -291,9 +291,15 @@ async fn lock_for_write(
         .await?;
     let actual = locked.as_ref().map_or(0, |held| held.state.row_version);
     if actual != versions.sent || actual != versions.unlocked {
+        // `expected` is the value that differs from `actual`, so the error shows a difference.
+        let expected = if versions.sent == actual {
+            versions.unlocked
+        } else {
+            versions.sent
+        };
         return Err(AppError::ConnectionConcurrentEdit {
             code,
-            expected: versions.sent,
+            expected,
             actual,
         });
     }

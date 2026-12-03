@@ -253,6 +253,30 @@ async fn two_first_saves_that_race_give_one_record_and_one_web_013() {
 }
 
 #[tokio::test]
+async fn a_race_that_changes_only_the_unlocked_version_shows_a_different_expected_value() {
+    let fixture = Fixture::new();
+    fixture.seed_machine_on(PlcPlatform::S7_1500, 1, "M1");
+    // The form sent version 1. The unlocked read saw no record (0). The hook seeds the record
+    // at version 1, so the locked value equals the sent value and only the unlocked one differs.
+    let context = fixture.context_racing(|store| {
+        store.seed_connection(mid(1), &s7_record(), None);
+    });
+    let error = use_case(context)
+        .execute(
+            &actor(Role::Administrator),
+            &meta(),
+            save("M1", 1, s7_fields()),
+        )
+        .await
+        .unwrap_err();
+    assert!(matches!(
+        error,
+        AppError::ConnectionConcurrentEdit { expected, actual, .. } if expected != actual
+    ));
+    assert!(fixture.store.audit_entries().is_empty());
+}
+
+#[tokio::test]
 async fn a_machine_archived_between_the_read_and_the_lock_gives_plt_010_and_writes_nothing() {
     let fixture = Fixture::new();
     let machine = fixture.seed_machine_on(PlcPlatform::S7_1500, 1, "M1");
