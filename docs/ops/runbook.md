@@ -2540,12 +2540,13 @@ No other service mounts it. Compose reads the host file when it starts the conta
 
 ### Create a new PLC credential key
 
-Search every copy of the secret files for the file `plc_credential_key`.
-Use this section only when no copy of the secret files holds the file `plc_credential_key` (ADR-0236 (c)).
 A new key cannot open a stored PLC password of the old key. A person must enter each live machine's stored password again.
 
-1. Tell the persons with the permission `MachineManage` to enter no PLC password until the end of this section.
-2. Continue only when no copy holds the key.
+1. Search every copy of the secret files for the file `plc_credential_key`.
+   For a copy of the key file, see [Copy the backups off site](#copy-the-backups-off-site).
+   If a copy holds the key, restore the file to `RECIPE_SECRETS_DIR` and leave this section.
+   Continue only when no copy holds the key (ADR-0236 (c)).
+2. Tell the persons with the permission `MachineManage` to enter no PLC password until the upgrade ends.
 3. Create the new key on purpose. Use the command of step 2 of [Create the secret files](#create-the-secret-files) for this one file:
 
 ```bash
@@ -2574,9 +2575,11 @@ SQL
 
 The list holds only live machines with stored passwords, and no route opens any unreadable password that an archived machine keeps (ADR-0237).
 
-6. Start the upgrade again at the check before step 1. The new `app` reads the new key at its start (ADR-0236 (d)).
-   After the last step of the upgrade, return to step 7 below.
-7. After the upgrade, a person with `MachineManage` enters the PLC password again in the connection form of each listed machine.
+6. Start the upgrade again at the check before step 1 of [Upgrade](#upgrade).
+   The new `app` reads the new key at its start (ADR-0236 (d)).
+   After the last step of the upgrade, return to step 7 of this section.
+7. Tell the persons with the permission `MachineManage` that the stop in step 2 ends now.
+   After the upgrade, a person with `MachineManage` enters the PLC password again in the connection form of each listed machine.
 
 Until a person enters the password again, the connection document of a listed machine gives `500 E-WEB-014` (ADR-0236 (da)).
 

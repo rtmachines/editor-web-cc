@@ -576,8 +576,10 @@ class CreatePlcCredentialKeyRunbookTests(unittest.TestCase):
     create_key = '( umask 077 && openssl rand -hex 32 > "$RECIPE_SECRETS_DIR/plc_credential_key" )'
     create_key_block = f"```bash\n{create_key}\n```\n\n"
     restart = "Start the upgrade again at the check before step 1."
+    copy_search = "Search every copy of the secret files for `plc_credential_key`."
     password_stop = ("Tell the persons with the permission `MachineManage` "
-                     "to enter no PLC password until the end of this section.")
+                     "to enter no PLC password")
+    stop_until = "until the upgrade ends."
 
     def section(self, text=None):
         if text is None:
@@ -592,9 +594,9 @@ class CreatePlcCredentialKeyRunbookTests(unittest.TestCase):
                           for line, previous, fence in runbook_fence_lines(lines))
         link = re.search(r"\[[^\]]+\]\(#create-the-secret-files\)", prose)
         self.assertIsNotNone(link, "Link to #create-the-secret-files.")
-        search = re.search(r"(?i)\b(?:search|check|look)\b[^.!?]*?\b(?:every|each|all)\s+cop(?:y|ies)\s+"
+        search = re.search(r"(?im)^\d+\. (?:search|check|look)\b[^.!?]*?\b(?:every|each|all)\s+cop(?:y|ies)\s+"
                            r"of\s+(?:the\s+)?secret\s+files\b", prose[:link.start()])
-        self.assertIsNotNone(search, "Search every copy before creating a key.")
+        self.assertIsNotNone(search, "Search every copy in a numbered step before creating a key.")
 
         query = (r"(?is)\bSELECT\b[^;]*\b(?:FROM|JOIN)\s+(?:public\.)?plc_connection\b[^;]*"
                  r"\bWHERE\s+\(?\s*(?:\w+\.)?password_sealed\s+IS\s+NOT\s+NULL\b")
@@ -617,6 +619,9 @@ class CreatePlcCredentialKeyRunbookTests(unittest.TestCase):
         )
         stop_message = "Put the MachineManage password stop before the SELECT block."
         self.assertIsNotNone(stop_line, stop_message)
+        self.assertLess(search_line, stop_line, "Search the copies before the MachineManage password stop.")
+        self.assertIn(f"{self.password_stop} {self.stop_until}", lines[stop_line],
+                      "Keep the MachineManage password stop until the upgrade ends.")
         after_stop = "\n".join(lines[stop_line + 1:])
         self.assertTrue(any(re.search(query, block) for block in runbook_bash_blocks(after_stop)),
                         stop_message)
@@ -632,8 +637,8 @@ class CreatePlcCredentialKeyRunbookTests(unittest.TestCase):
         self.assertLess(restart.end(), entry.start(), "Put the password entry after the restart.")
 
     def runbook_text(self):
-        return (f"### {self.heading}\n\n{self.password_stop}\n"
-                "Search every copy of the secret files for `plc_credential_key`.\n"
+        return (f"### {self.heading}\n\n1. {self.copy_search}\n"
+                f"2. {self.password_stop} {self.stop_until}\n"
                 f"If none has the key, follow {self.secret_link} for this file.\n\n"
                 f"{self.create_key_block}"
                 "```bash\ndocker compose exec -T -u postgres db psql -d recipe -v ON_ERROR_STOP=1 <<'SQL'\n"
@@ -651,6 +656,20 @@ class CreatePlcCredentialKeyRunbookTests(unittest.TestCase):
     def test_negative_case_search_of_one_copy_fails(self):
         self.require_rejection("every copy", "one copy", "Search every copy")
 
+    def test_negative_case_unnumbered_search_fails(self):
+        self.require_rejection(f"1. {self.copy_search}", self.copy_search, "Search every copy in a numbered step")
+
+    def test_negative_case_search_after_password_stop_fails(self):
+        self.require_rejection(
+            f"1. {self.copy_search}\n2. {self.password_stop} {self.stop_until}",
+            f"1. {self.password_stop} {self.stop_until}\n2. {self.copy_search}",
+            "Search the copies before the MachineManage password stop",
+        )
+
+    def test_negative_case_password_stop_until_end_of_section_fails(self):
+        self.require_rejection(self.stop_until, "until the end of this section.",
+                               "Keep the MachineManage password stop until the upgrade ends")
+
     def test_negative_case_missing_secret_files_link_fails(self):
         self.require_rejection(self.secret_link, "Create the secret files", "Link to #create-the-secret-files")
 
@@ -664,8 +683,9 @@ class CreatePlcCredentialKeyRunbookTests(unittest.TestCase):
         self.require_rejection("  AND machine.archived_at IS NULL\n", "", "Limit the query to live machines")
 
     def test_negative_case_password_stop_after_restart_fails(self):
-        text = self.runbook_text().replace(self.password_stop + "\n", "")
-        text = text.replace(self.restart, f"{self.restart}\n{self.password_stop}")
+        stop = f"2. {self.password_stop} {self.stop_until}"
+        text = self.runbook_text().replace(stop + "\n", "")
+        text = text.replace(self.restart, f"{self.restart}\n{stop}")
         with self.assertRaisesRegex(AssertionError, "Put the MachineManage password stop before the SELECT block"):
             self.require_recovery_steps(text)
 
