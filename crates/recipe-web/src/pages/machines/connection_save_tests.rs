@@ -566,11 +566,18 @@ async fn connection_save_refuses_a_missing_or_malformed_machine_id_and_writes_no
     let before = world.fixture.snapshot();
     let without = "row_version=0&host=10.0.0.5&rack=0&slot=2";
     let malformed = "row_version=0&host=10.0.0.5&rack=0&slot=2&machine_id=abc";
+    let label = text(Lang::En, "field-machine-id");
+    let reason = text(Lang::En, "reason-reload");
     for (what, body) in [("missing", without), ("malformed", malformed)] {
-        let reply = world
-            .post(&world.engineer, "/machines/M7/connection", body, true)
-            .await;
-        assert_error(&reply, StatusCode::UNPROCESSABLE_ENTITY, "E-WEB-008", what);
+        for htmx in [true, false] {
+            let reply = world
+                .post(&world.engineer, "/machines/M7/connection", body, htmx)
+                .await;
+            let what = format!("{what}, htmx {htmx}");
+            assert_error(&reply, StatusCode::UNPROCESSABLE_ENTITY, "E-WEB-008", &what);
+            assert!(reply.body.contains(&label), "{what}: {}", reply.body);
+            assert!(reply.body.contains(&reason), "{what}: {}", reply.body);
+        }
     }
     assert_eq!(world.fixture.snapshot(), before);
 }
