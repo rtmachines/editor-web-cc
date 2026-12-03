@@ -2540,24 +2540,26 @@ No other service mounts it. Compose reads the host file when it starts the conta
 
 ### Create a new PLC credential key
 
+Search every copy of the secret files for the file `plc_credential_key`.
 Use this section only when no copy of the secret files holds the file `plc_credential_key` (ADR-0236 (c)).
 A new key cannot open a stored PLC password of the old key. A person must enter each such password again.
 
-1. Search every copy of the secret files for the file `plc_credential_key`. Continue only when no copy holds it.
-2. Create the new key on purpose. Use the command of step 2 of [Create the secret files](#create-the-secret-files) for this one file:
+1. Tell the persons with the permission `MachineManage` to enter no PLC password until the end of this section.
+2. Continue only when no copy holds the key.
+3. Create the new key on purpose. Use the command of step 2 of [Create the secret files](#create-the-secret-files) for this one file:
 
 ```bash
 ( umask 077 && openssl rand -hex 32 > "$RECIPE_SECRETS_DIR/plc_credential_key" )
 ```
 
-3. Set the owner and the mode, as in step 7 of "Create the secret files":
+4. Set the owner and the mode, as in step 7 of "Create the secret files":
 
 ```bash
 chown 65532 "$RECIPE_SECRETS_DIR/plc_credential_key"
 chmod 0400 "$RECIPE_SECRETS_DIR/plc_credential_key"
 ```
 
-4. Run the query below. It lists each machine whose connection record holds a stored password. Keep the list.
+5. Run the query below. It lists each machine whose connection record holds a stored password. Keep the list.
 
 ```bash
 docker compose exec -T -u postgres db psql -d recipe -v ON_ERROR_STOP=1 <<'SQL'
@@ -2569,8 +2571,8 @@ ORDER BY machine.code;
 SQL
 ```
 
-5. Start the upgrade again at the check before step 1. The new `app` reads the new key at its start.
-6. Do not enter a PLC password before the upgrade ends. The `serve` command reads the key file only at its start (ADR-0236 (d)).
+6. Start the upgrade again at the check before step 1. The new `app` reads the new key at its start (ADR-0236 (d)).
+   After the last step of the upgrade, return to step 7 below.
 7. After the upgrade, a person with `MachineManage` enters the PLC password again in the connection form of each listed machine.
 
 Until a person enters the password again, the connection document of a listed machine gives `500 E-WEB-014` (ADR-0236 (da)).
