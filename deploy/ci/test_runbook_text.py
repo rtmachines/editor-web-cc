@@ -741,5 +741,59 @@ class RecoveryAdapterEntryRunbookTests(unittest.TestCase):
             self.require_adapter_entry(heading)
 
 
+class UpgradeKeyCheckRunbookTests(unittest.TestCase):
+    key_check = 'test -s "$RECIPE_SECRETS_DIR/plc_credential_key"'
+    stop_text = "Stop the upgrade if the check fails."
+    backup_link = "[Copy the backups off site](#copy-the-backups-off-site)"
+
+    def section(self, text=None):
+        if text is None:
+            return runbook_heading_section("Upgrade", 3)
+        with mock.patch.object(pathlib.Path, "read_text", return_value=text):
+            return runbook_heading_section("Upgrade", 3)
+
+    def require_key_check(self, text=None):
+        introduction = []
+        prose = []
+        for line, previous, fence in runbook_fence_lines(self.section(text).splitlines()):
+            if previous is None and fence is None:
+                if line.startswith("1. "):
+                    break
+                prose.append(line)
+            introduction.append(line)
+        else:
+            self.fail("The Upgrade section lacks step 1.")
+        self.assertIn(self.key_check, "\n".join(introduction), "Check the PLC credential key before step 1.")
+        prose = " ".join(" ".join(prose).split())
+        self.assertRegex(prose, r"(?i)\b(?:stop|do not start|do not continue) (?:the|this) upgrade\b",
+                         "Tell the operator to stop the upgrade before step 1.")
+        self.assertRegex(prose, r"\[[^\]]+\]\(#copy-the-backups-off-site\)",
+                         "Link to #copy-the-backups-off-site before step 1.")
+
+    def runbook_text(self):
+        return (f"### Upgrade\n\nRun `{self.key_check}`.\n{self.stop_text}\n"
+                f"See {self.backup_link}.\n\n1. Read the release notes.")
+
+    def test_negative_case_wrong_key_file_fails(self):
+        text = self.runbook_text().replace("plc_credential_key", "backup_manifest_key")
+        text += f" Run `{self.key_check}`."
+        with self.assertRaisesRegex(AssertionError, "Check the PLC credential key before step 1"):
+            self.require_key_check(text)
+
+    def test_negative_case_no_stop_before_step_one_fails(self):
+        text = self.runbook_text().replace(self.stop_text + "\n", "") + " " + self.stop_text
+        with self.assertRaisesRegex(AssertionError, "stop the upgrade before step 1"):
+            self.require_key_check(text)
+
+    def test_negative_case_no_backup_link_before_step_one_fails(self):
+        text = self.runbook_text().replace(self.backup_link, "Copy the backups off site")
+        text += f" See {self.backup_link}."
+        with self.assertRaisesRegex(AssertionError, "#copy-the-backups-off-site before step 1"):
+            self.require_key_check(text)
+
+    def test_runbook_has_plc_credential_key_check_before_step_one(self):
+        self.require_key_check()
+
+
 if __name__ == "__main__":
     unittest.main()
