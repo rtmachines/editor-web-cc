@@ -573,7 +573,7 @@ Each function of a changed test file has at most 50 lines. `deploy/ci/test_runbo
 A task that edits a doc also runs the `ste-lint.py` command of `CLAUDE.md` with 0 hard violations.
 A test-only task has no red run on the real runbook. Its red state is the named mutation of the archive, which passes the old tests and fails the new check.
 
-- [ ] 8.1 (docs/ops, deploy/ci) The key check text with the `if` form, the new route, and the form check (R5C-02, R5C-03, R5O-08). ADR-0238 (a), (p).
+- [x] 8.1 (docs/ops, deploy/ci) The key check text with the `if` form, the new route, and the form check (R5C-02, R5C-03, R5O-08). ADR-0238 (a), (p).
   - Red test, in `deploy/ci/test_plc_key_recovery_text.py`: `KEY_FENCE` and `KEY_TEXT_LINES` equal design D12.3.
   - The fence constants of `deploy/ci/test_runbook_text.py` and `deploy/ci/test_start_release_text.py` get the fence of design D12.3.
   - Red state: the old fence and the old paragraph 4 fail the new compare.

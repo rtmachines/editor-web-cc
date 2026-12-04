@@ -1,7 +1,7 @@
 """Check the key check text and the new key section of the runbook without Docker.
 
 The checks read the section "Upgrade" and the subsection of NEW_KEY_HEADING of `docs/ops/runbook.md`.
-The key check text equals the text of design D11.2 of the change line by line.
+The key check text equals the text of design D12.3 of the change line by line.
 The new key section equals the text of design D11.4 line by line. No test runs a command of the runbook.
 The runbook has no recovery of the key from the running app (ADR-0238 (o)).
 Every negative case changes one item of the key check text, of the new key section, or of the runbook.
@@ -37,7 +37,8 @@ runbook_inline_code_spans = runbook_text.runbook_inline_code_spans
 RECOVER_HEADING = "Recover the PLC credential key from the running app"
 NEW_KEY_HEADING = "Create a new PLC credential key"
 KEY_FILE_TEXT = runbook_text.runbook.KEY_FILE_TEXT
-KEY_FENCE = (f"test -f {KEY_FILE_TEXT} && test -s {KEY_FILE_TEXT}; " + r"printf 'exit %s\n' " + '"$?"')
+KEY_FENCE = (f"if test -f {KEY_FILE_TEXT} && test -s {KEY_FILE_TEXT}; then "
+             + r"printf 'exit 0\n'; else printf 'exit 1\n'; fi")
 KEY_BLOCK = "Key file of step 6"
 KEY_TEXT_FIRST = "Before step 1, run the check of the PLC credential key as `root`:"
 KEY_TEXT_LAST = "Install Perl from the distribution if the command fails."
@@ -51,9 +52,15 @@ KEY_TEXT_LINES = (
     "Load the values of `.env` with `. ./.env`. Then run the check again.", "",
     "After a failed check, do not stop, restart, or recreate `app`.",
     "For a copy of the key file, see [Copy the backups off site](#copy-the-backups-off-site).",
-    "When no copy holds the key, see [Create a new PLC credential key](#create-a-new-plc-credential-key).",
-    "One operator does this check and these sections. "
+    "Then do step 1 of [Create a new PLC credential key](#create-a-new-plc-credential-key). "
+    "Step 1 restores and checks each copy.",
+    "Do the other steps of that section only when no copy passes step 1.", "",
+    "One operator does this check and that section. "
     "No other person writes to `RECIPE_SECRETS_DIR` during that time (ADR-0238 (s)).", "",
+    "Where the runbook asks for the check before the runbook of an older tag, also run the form check there (ADR-0238 (p)).",
+    'After the check passes, run the command of step 2 of the text block "Key file of step 6".',
+    "Continue only when the output is `valid`. A valid file also passes the size check and the line count of the older runbook.",
+    "After `invalid`, do the steps of a failed check above. After another output, fix the cause and run the command again.", "",
     'Before step 1, do the check of the text block "Manifest key file before step 1" and run the "Probe of the previous image".',
     "Both are after step 24. An upgrade from 0.10.0 creates no secret file (ADR-0238 (e)).", "",
     'Before step 1, also run `perl -v`. The form check of the text block "Key file of step 6" needs it. '
@@ -190,7 +197,7 @@ def require_no_recovery(text):
 
 
 def require_key_check_text(upgrade):
-    """The text from the line before the fence of the key check to the paragraph on `perl -v` equals design D10.3."""
+    """The text from the line before the fence of the key check to the paragraph on `perl -v` equals design D12.3."""
     lines = upgrade.splitlines()
     first = next((n for n, line in enumerate(lines) if line.strip() == KEY_TEXT_FIRST), None)
     last = next((n for n, line in enumerate(lines) if line.startswith("1. ")), None)
@@ -303,7 +310,12 @@ class PlcKeyRecoveryTextTests(unittest.TestCase):
     def test_negative_case_key_check_text_with_one_changed_line_fails(self):
         for old, new in (("The check runs before", "The check may run before"),
                          ("Go to the directory", "Go to a directory"),
-                         ("When no copy holds the key", "When a copy holds the key"),
+                         ("Then do step 1 of", "Then do step 2 of"),
+                         ("Do the other steps of that section only", "Do the other steps of that section also"),
+                         ("this check and that section", "this check and these sections"),
+                         ("also run the form check there", "also run the size check there"),
+                         ("Continue only when the output is `valid`", "Continue when the output is `valid`"),
+                         ("After `invalid`, do the steps", "After `invalid`, ignore the steps"),
                          ("No other person writes", "Another person writes"),
                          ("For a copy of the key file, see", "For a copy of the file, see"),
                          ("Install Perl from", "Install Python from"),
@@ -312,13 +324,19 @@ class PlcKeyRecoveryTextTests(unittest.TestCase):
                 self.assertFails(require_key_check_text, replace_once(self.upgrade(), old, new),
                                  "the key check text differs at item")
 
+    def test_negative_case_key_check_text_with_the_fence_of_design_d11_2_fails(self):
+        old_fence = (f"test -f {KEY_FILE_TEXT} && test -s {KEY_FILE_TEXT}; " + r"printf 'exit %s\n' " + '"$?"')
+        self.assertIn(KEY_FENCE, self.upgrade())
+        self.assertFails(require_key_check_text, replace_once(self.upgrade(), KEY_FENCE, old_fence),
+                         "the key check text differs at item")
+
     def test_negative_case_key_check_text_with_a_line_of_the_recovery_fails(self):
         link = f"[{RECOVER_HEADING}]{RECOVER_LINK}"
         text = replace_once(self.upgrade(), "After a failed check,", f"First, do {link}. After a failed check,")
         self.assertFails(require_key_check_text, text, "the key check text differs at item")
 
     def test_negative_case_key_check_text_with_an_added_line_fails(self):
-        text = replace_once(self.upgrade(), "When no copy holds the key,", "One more line.\nWhen no copy holds the key,")
+        text = replace_once(self.upgrade(), "Then do step 1 of", "One more line.\nThen do step 1 of")
         self.assertFails(require_key_check_text, text, "the key check text needs")
 
     def test_negative_case_new_key_section_with_one_changed_line_fails(self):

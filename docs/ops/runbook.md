@@ -1477,7 +1477,7 @@ A database of 0.7.1 has no PLC credential key. The runbook of tag `v0.8.0` creat
 Before step 1, run the check of the PLC credential key as `root`:
 
 ```bash
-test -f "${RECIPE_SECRETS_DIR:?}/plc_credential_key" && test -s "${RECIPE_SECRETS_DIR:?}/plc_credential_key"; printf 'exit %s\n' "$?"
+if test -f "${RECIPE_SECRETS_DIR:?}/plc_credential_key" && test -s "${RECIPE_SECRETS_DIR:?}/plc_credential_key"; then printf 'exit 0\n'; else printf 'exit 1\n'; fi
 ```
 
 The check passes only when the output is `exit 0`. Stop the upgrade when the check fails.
@@ -1488,8 +1488,15 @@ Go to the directory `deploy/` that started the running `app`. Load the values of
 
 After a failed check, do not stop, restart, or recreate `app`.
 For a copy of the key file, see [Copy the backups off site](#copy-the-backups-off-site).
-When no copy holds the key, see [Create a new PLC credential key](#create-a-new-plc-credential-key).
-One operator does this check and these sections. No other person writes to `RECIPE_SECRETS_DIR` during that time (ADR-0238 (s)).
+Then do step 1 of [Create a new PLC credential key](#create-a-new-plc-credential-key). Step 1 restores and checks each copy.
+Do the other steps of that section only when no copy passes step 1.
+
+One operator does this check and that section. No other person writes to `RECIPE_SECRETS_DIR` during that time (ADR-0238 (s)).
+
+Where the runbook asks for the check before the runbook of an older tag, also run the form check there (ADR-0238 (p)).
+After the check passes, run the command of step 2 of the text block "Key file of step 6".
+Continue only when the output is `valid`. A valid file also passes the size check and the line count of the older runbook.
+After `invalid`, do the steps of a failed check above. After another output, fix the cause and run the command again.
 
 Before step 1, do the check of the text block "Manifest key file before step 1" and run the "Probe of the previous image".
 Both are after step 24. An upgrade from 0.10.0 creates no secret file (ADR-0238 (e)).
