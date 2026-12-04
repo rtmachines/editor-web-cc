@@ -386,7 +386,7 @@ A task that edits a doc also runs the `ste-lint.py` command of `CLAUDE.md` with 
   - One more negative case: an S7 key check only for a site with a key file.
   - Doc edit, `docs/ops/runbook.md`: split the S7 paragraph (design D9.4).
   - Check: `test_start_release_text.py`, `test_upgrade_path_text.py`, and `test_runbook_text.py` pass.
-- [ ] 5.7 (deploy/ci) Bind the step 2 texts and the probe text to their objects (RC-11). Test only.
+- [x] 5.7 (deploy/ci) Bind the step 2 texts and the probe text to their objects (RC-11). Test only.
   - Red test, in `deploy/ci/test_start_release_text.py`: the roll forward sentence names the `.env` of the running stack. The skip sentence names the whole S7 section. The probe sentence names the upgrade from 0.10.0 and the result `check`.
   - Negative cases: only a copy of `.env` holds the new tag. The operator skips the lead and does the S7 section. The probe prints `check` in a test and `no-check` in the upgrade from 0.10.0.
   - A case passes on the real runbook before its check exists. Record the passing run of each case on the old check as the red state.
