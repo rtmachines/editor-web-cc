@@ -7,9 +7,11 @@ of `docs/ops/runbook.md`. They also read each prose sentence of the whole runboo
 A sentence that holds `.env`, the previous tag, and `COMPOSE_FILE` must give the condition `no-check`.
 The sentence on the mode `--check-only` names an image without the tag check, not the previous image.
 Every negative case puts one old text back into the real section and keeps the other texts.
-Pinned runs (D10.7 items 1 to 6) compare whole sentences, in order, with their approved text: parts 2 and 3 of step 12,
+Pinned items (D10.7 items 1 to 6, D12.6) compare the whole item with its approved text: parts 2 and 3 of step 12,
 the case "Step 8 or 9 fails", step 2 of the _premigrate rollback, the sentence of "Leave the file compose.previous.yaml",
 the state sentences and the three sentences of step 6 in `reliability.md`, and the lead of the failed restore.
+The five state sentences of the runbook sit in four of these items (R5C-07). Each item is found by a key that is not in the sentence
+under test, and it is compared whole, so a sentence before or after a pinned sentence fails the compare (R5C-08).
 The module imports only helpers of test_upgrade_path_text.py and no test class.
 """
 
@@ -73,6 +75,54 @@ FAILED_LEAD = ("Use this section after a failed upgrade, when the `_premigrate` 
                "No step starts a container of the new image.",
                "Only `backup` starts again.", "`app` stays stopped until the owner decides the next action.")
 
+STATE_FAILED_UPGRADE = "For a failed upgrade, `.env` keeps the previous tag, and `COMPOSE_FILE` only after `no-check`."
+STATE_STEP_1 = "After a failed upgrade, `.env` holds the previous tag, and `COMPOSE_FILE` only after `no-check`."
+STATE_STEP_1_CHECK = ("After a failed upgrade, a failed command 1 keeps the previous tag in `.env`, "
+                      "and `COMPOSE_FILE` only after `no-check`.")
+RESTORE_STEP_4_ITEM = " ".join((
+    "The last output line holds `restore volume completed`, the name of the set, and the field `system_identifier`. Note that field.",
+    "If the command exits with a code other than 0, read its `ERROR` line. The new volume holds no production data and `.env` does not name it.",
+    "Delete the new volume with `docker volume rm <new volume>`, fix the cause, and start again at step 3 (ADR-0103 (i)).",
+    "To end the attempt, set `RECIPE_VERSION` in `.env` to `<tag>`. Do this before you start a container.",
+    "For a plain rollback, `<tag>` is the new release tag. Run [Leave the file compose.previous.yaml](#leave-the-file-composepreviousyaml) "
+    "with `<write tag>` as `<tag>`.",
+    "Then start `app` with `docker compose up -d --no-deps app`. Create `backup` again with `docker compose up -d --no-deps --force-recreate backup`.",
+    STATE_FAILED_UPGRADE + " Start no `app` and no container of the new image. "
+    "See [Failed rollback restore after a failed upgrade](#failed-rollback-restore-after-a-failed-upgrade).",
+    "In every other case, start `app` with `docker compose up -d --no-deps app`. Then start `backup` with `docker compose up -d --no-deps backup`.",
+    "In a plain rollback, the old volume fits `<tag>` only.",
+    "After a failed upgrade, the old volume holds the schema of the failed `migrate`. That schema can match no image (ADR-0083).",
+    'In a major upgrade, run these commands in the directory of `<old tag>` (section "Major upgrade", ADR-0105 (c), (e)).'))
+PREMIGRATE_STEP_1_ITEM = " ".join((
+    "Command 1 checks the tag of the set with the new image. This step applies to each state of `.env`.",
+    "In a plain rollback, `.env` holds the new tag. " + STATE_STEP_1,
+    "The option `-f` and `env -u COMPOSE_FILE` ignore each `COMPOSE_FILE`. The variable `RECIPE_VERSION` selects the new image in each state.",
+    "Without these parts, the check runs with the previous image after a failed upgrade. "
+    "An image without the tag check stops with `usage: restore-volume <stamp>`. This stop looks like a failed check.",
+    "The order of the parts matters. The new image with the file `compose.previous.yaml` has no key, so its check stops. "
+    "An image without the tag check has no mode `--check-only`.",
+    "Delete the container of `backup` before command 1. A weekly `restore-test` of a running `backup` can hold the lock of `restore-volume`.",
+    "Command 1 or the fill of step 3 then stops with a fault that the set does not cause.",
+    "`backup` has `restart: always`, so a reboot or a restart of the container engine starts a stopped container again.",
+    "Delete `app` only after command 1 passes. A failed check then leaves the running `app` unchanged.",
+    "The reason of the delete is the later start of `app`. `app` has `restart: always`, "
+    "so a stopped container starts again after a reboot or a restart of the container engine.",
+    "Its writes then make the lost period of the rollback longer, and no message shows them. "
+    "After a failed upgrade, the previous `app` also starts on the schema of the failed `migrate`.",
+    "The delete applies to each state of `.env`. In a plain rollback, the later start of `app` creates the container again.",
+    "A failed command 1 stops the rollback. In a plain rollback, `.env` still holds the new tag.",
+    "Then run [Leave the file compose.previous.yaml](#leave-the-file-composepreviousyaml) with `<write tag>` as the new release tag.",
+    'After that, start `app` and `backup`. Create `backup` again as step 4 of "Restore into production" says.',
+    STATE_STEP_1_CHECK + " No step then starts a container of the new image.",
+    "Start only `backup` again with the first block of the section linked above. `app` keeps running."))
+PREMIGRATE_STEP_3_ITEM = " ".join((
+    '3. Fill the new volume. Run step 4 of "Restore into production" with `<stamp>` of the `_premigrate` set.',
+    "If step 4 fails, end the attempt as step 4 says. `.env` then holds `<tag>` again, because the old volume holds the newer schema (ADR-0105 (c)).",
+    "For a plain rollback, run [Leave the file compose.previous.yaml](#leave-the-file-composepreviousyaml) "
+    "with `<write tag>` as `<tag>`, the new release tag.",
+    "Run it before you start `app` and `backup`.",
+    STATE_FAILED_UPGRADE + " Start only `backup`. "
+    "See [Failed rollback restore after a failed upgrade](#failed-rollback-restore-after-a-failed-upgrade)."))
 KEY_STEP_8_OR_9 = "- Step 8 or 9 fails"
 KEY_PREMIGRATE_STEP_2 = "2. Set `RECIPE_VERSION` in `.env` to the previous tag."
 KEY_LEAVE = "The other edits that write a previous tag need no exit."
@@ -84,6 +134,11 @@ KEY_710_RUNS = ("- If the migration did not follow the expand pattern", "- Witho
 HEADING_78 = "7.8 Volumes, resources, disk full"
 HEADING_710 = "7.10 Upgrade procedure"
 SWITCH_HEADING = "Switch back"
+KEY_STEP_12 = "12. If `backup-premigrate` or `migrate` fails"
+KEY_PREMIGRATE_STEP_1 = "Command 1 checks the tag of the set with the new image."
+KEY_PREMIGRATE_STEP_3 = "3. Fill the new volume."
+KEY_RESTORE_STEP_4 = "The last output line holds `restore volume completed`"
+LEVEL_3_HEADINGS = (UPGRADE_HEADING, SWITCH_HEADING, RESTORE_HEADING)
 
 # D11.6: three sentences on `COMPOSE_FILE` in the runbook (R4O-04) and three in `reliability.md` 7.10 (R4O-05).
 # Each item is cut first. It must equal its approved text and accepts no prefix (R4C-09).
@@ -136,6 +191,58 @@ PINNED_BLOCKS = (
      "set the previous tag and `COMPOSE_FILE` in `deploy/.env`.", "sub-item 2 of the _premigrate bullet of step 6"),
 )
 
+# D12.6 (R5C-07, R5C-08): the five state sentences and the other pinned runs, each as the whole item. Fields as in PINNED_BLOCKS.
+# The key is not in the sentence under test. The sources "prose" and "step12" load the runbook outside fences and the text of step 12.
+ITEM_LEAVE = (KEY_LEAVE + ' Step 12 of "Upgrade", step 2 of [Roll back with the _premigrate set](#roll-back-with-the-_premigrate-set), '
+              'and the fault list of "Upgrade" write the previous tag. ' + LEAVE_SENTENCE[0])
+ITEM_78 = ("- A run can fail before the operator sets the new name. Before `app` and `backup` start again, the operator sets the tag of the old volume "
+           "in `deploy/.env` (ADR-0105 (c)). After a failed upgrade, only `backup` starts again, by the rule of 7.10 step 6. "
+           + " ".join(RELIABILITY_78_STATE))
+ITEM_710_RUN_1 = ("- If the migration did not follow the expand pattern, restore the `_premigrate` dump into a new volume. "
+                  'Use the order of 7.7, "Restore into production" (ADR-0103 (b), (q)). ' + RELIABILITY_710_SENTENCES[0][0]
+                  + " Three commands run first, in this order (ADR-0174 (aj)):")
+ITEM_710_RUN_2 = ("- Without these parts, the second state runs the check with the previous image. " + RELIABILITY_710_SENTENCES[1][0])
+WHERE_STEP_1 = "step 1 of the _premigrate rollback"
+WHERE_RESTORE = "step 4 of Restore into production"
+WHERE_STEP_3 = "step 3 of the _premigrate rollback"
+WHERE_LEAD = "the lead of the failed restore"
+WHERE_LEAVE = "the sentence on `COMPOSE_FILE` of the leave section"
+STATE_ITEMS = (
+    ("step12", UPGRADE_HEADING, "    2. ", "2. " + " ".join(STEP_12_PARTS[:2]),
+     "If the probe of the previous image printed `no-check`, add", "Add", "part 2 of step 12"),
+    ("step12", UPGRADE_HEADING, "    3. ", "3. " + " ".join(STEP_12_PARTS[2:]),
+     "For the same probe result, run", "Run", "part 3 of step 12"),
+    ("prose", None, KEY_STEP_8_OR_9, "- " + " ".join(STEP_8_OR_9_CASE),
+     "If the probe printed `no-check`, also do", "Also do", 'the case "Step 8 or 9 fails"'),
+    ("runbook", PREMIGRATE_HEADING, KEY_PREMIGRATE_STEP_2,
+     " ".join((KEY_PREMIGRATE_STEP_2, "Do this only after command 1 of step 1 passes.") + PREMIGRATE_STEP_2[:3]
+              + (PREMIGRATE_STEP_2[3], "Load the values into the shell again with `. ./.env`.",
+                 "`walarchive` and `backup` then start with the previous image (ADR-0103 (q)).")),
+     "If the probe of the previous image printed `no-check`, add", "Add", "step 2 of the _premigrate rollback"),
+    ("runbook", LEAVE_HEADING, KEY_LEAVE, ITEM_LEAVE, LEAVE_SENTENCE[0], "They set `COMPOSE_FILE`.", WHERE_LEAVE),
+    ("reliability", HEADING_78, KEY_78, ITEM_78, " only when the probe finds no tag check (ADR-0174 (aj), ADR-0238 (q))",
+     " (ADR-0174 (aj))", "the state sentences of reliability.md 7.8"),
+    ("reliability", HEADING_710, KEY_710_STATE, "- " + " ".join(RELIABILITY_710_STATE),
+     " there only when the probe finds no tag check (ADR-0238 (q))", " there", "the state sentences of reliability.md 7.10"),
+    ("reliability", HEADING_710, KEY_710_RUNS[0], ITEM_710_RUN_1,
+     "When the probe finds no tag check, the previous", "The previous", "the first run of reliability.md 7.10 step 6"),
+    ("reliability", HEADING_710, KEY_710_RUNS[1], ITEM_710_RUN_2,
+     "An image without the tag check stops with", "The previous image stops with", "the second run of reliability.md 7.10 step 6"),
+    ("reliability", HEADING_710, KEY_710_RUNS[2], "- " + " ".join(RELIABILITY_710_SENTENCES[2]),
+     "An image without the tag check has no mode", "The previous image has no mode", "the third run of reliability.md 7.10 step 6"),
+    ("runbook", FAILED_HEADING, KEY_FAILED_LEAD, " ".join(FAILED_LEAD),
+     "printed `no-check`", "printed `no-check` or `check`", WHERE_LEAD),
+    ("runbook", RESTORE_HEADING, KEY_RESTORE_STEP_4, RESTORE_STEP_4_ITEM,
+     "`COMPOSE_FILE` only after `no-check`", "`COMPOSE_FILE`", WHERE_RESTORE),
+    ("runbook", PREMIGRATE_HEADING, KEY_PREMIGRATE_STEP_1, PREMIGRATE_STEP_1_ITEM, STATE_STEP_1,
+     "After a failed upgrade, `.env` holds the previous tag and `COMPOSE_FILE`.", WHERE_STEP_1),
+    ("runbook", PREMIGRATE_HEADING, KEY_PREMIGRATE_STEP_3, PREMIGRATE_STEP_3_ITEM,
+     "`COMPOSE_FILE` only after `no-check`. Start only", "`COMPOSE_FILE`. Start only", WHERE_STEP_3),
+)
+# The five runbook sentences on the state of `.env` after a failed upgrade, and the item of each (R5C-07).
+STATE_CASES = ((STATE_FAILED_UPGRADE, WHERE_RESTORE), (STATE_STEP_1, WHERE_STEP_1), (STATE_STEP_1_CHECK, WHERE_STEP_1),
+               (STATE_FAILED_UPGRADE, WHERE_STEP_3), (FAILED_LEAD[1], WHERE_LEAD))
+
 OLD_STEP_1_STATE ="After a failed upgrade, `.env` holds the previous tag and `COMPOSE_FILE`."
 OLD_STEP_1_FAILED_CHECK = "After a failed upgrade, a failed command 1 keeps the previous tag and `COMPOSE_FILE` in `.env`."
 OLD_STEP_3_STATE = "For a failed upgrade, `.env` keeps the previous tag and `COMPOSE_FILE`."
@@ -181,12 +288,6 @@ def require_check_only_sentence(section):
             fail(f"the sentence with {CHECK_ONLY!r} must name an image {IMAGE_WITHOUT_CHECK!r}, not the previous image: {line!r}")
 
 
-def bare_sentences(text):
-    """Return the sentences of a text without list markers and step numbers."""
-    found = (re.sub(r"^(?:[-*]|\d+\.)\s+", "", line) for line in sentences(text))
-    return [line for line in found if not re.fullmatch(r"\d+\.", line)]
-
-
 def indent_of(line):
     return len(line) - len(line.lstrip(" "))
 
@@ -216,18 +317,31 @@ def require_block(text, key, expected, where):
         fail(f"{where} differs from its approved text {expected!r}: {block!r}")
 
 
-def require_run(text, key, run, where):
-    """The item at `key` (the whole text when `key` is None) holds the sentences of the run, whole and in order."""
-    found = bare_sentences(text if key is None else cut_item(text, key))
-    size = len(run)
-    for start in range(len(found) - size + 1):
-        if tuple(found[start:start + size]) == run:
-            return
-    fail(f"{where} lacks the approved sentences {list(run)!r}")
-
-
 def reliability_section(heading):
     return read_section(heading, 3, RELIABILITY)
+
+
+def step_text(section, key):
+    """Return the numbered step that starts with `key`, nested items included, up to the next step."""
+    lines = section.splitlines()
+    starts = [index for index, line in enumerate(lines) if line.startswith(key)]
+    if len(starts) != 1:
+        fail(f"the step needs one line that starts with {key!r}, found {len(starts)}")
+    end = starts[0] + 1
+    while end < len(lines) and not re.match(r"\d+\. ", lines[end]):
+        end += 1
+    return "\n".join(lines[starts[0]:end])
+
+
+def load_text(source, heading):
+    """Load the text that holds a pinned item: a runbook section, a section of `reliability.md`, the prose, or step 12."""
+    if source == "reliability":
+        return reliability_section(heading)
+    if source == "prose":
+        return runbook_prose()
+    if source == "step12":
+        return step_text(read_section(UPGRADE_HEADING, 3), KEY_STEP_12)
+    return read_section(heading, 3 if heading in LEVEL_3_HEADINGS else 4)
 
 
 class FailedUpgradeStateTests(unittest.TestCase):
@@ -316,112 +430,35 @@ class FailedUpgradeStateTests(unittest.TestCase):
             require_check_only_sentence(text)
 
 
-class PinnedSentenceTests(unittest.TestCase):
-    """Items 1 to 6 of D10.7 and D11.6: an item equals its approved text, and one changed line gives one message."""
+class PinnedItemTests(unittest.TestCase):
+    """D11.6 (R4O-04, R4O-05) and D12.6 (R5C-07, R5C-08): each pinned item equals its approved text, whole."""
 
-    def pinned_cases(self):
-        yield read_section(UPGRADE_HEADING, 3), None, STEP_12_PARTS, "parts 2 and 3 of step 12"
-        yield runbook_prose(), KEY_STEP_8_OR_9, STEP_8_OR_9_CASE, 'the case "Step 8 or 9 fails"'
-        yield read_section(PREMIGRATE_HEADING, 4), KEY_PREMIGRATE_STEP_2, PREMIGRATE_STEP_2, "step 2 of the _premigrate rollback"
-        yield read_section(LEAVE_HEADING, 4), KEY_LEAVE, LEAVE_SENTENCE, "the sentence on `COMPOSE_FILE` of the leave section"
-        yield reliability_section(HEADING_78), KEY_78, RELIABILITY_78_STATE, "the state sentences of reliability.md 7.8"
-        yield reliability_section(HEADING_710), KEY_710_STATE, RELIABILITY_710_STATE, "the state sentences of reliability.md 7.10"
-        for key, run in zip(KEY_710_RUNS, RELIABILITY_710_SENTENCES):
-            yield reliability_section(HEADING_710), key, run, "the sentences of reliability.md 7.10 step 6"
-        yield read_section(FAILED_HEADING, 4), KEY_FAILED_LEAD, FAILED_LEAD, "the lead of the failed restore"
+    rows = PINNED_BLOCKS + STATE_ITEMS
 
-    def test_every_pinned_block_equals_its_approved_text(self):
-        for text, key, run, where in self.pinned_cases():
-            with self.subTest(where=where, first=run[0][:40]):
-                require_run(text, key, run, where)
-
-    def mutated(self, text, old, new):
-        return path_text.replace_once(text, old, new)
-
-    def assert_lacks(self, text, key, run, where):
-        with self.assertRaisesRegex(AssertionError, "lacks the approved sentences"):
-            require_run(text, key, run, where)
-
-    def test_negative_case_12_step_12_part_2_without_the_condition_fails(self):
-        text = self.mutated(read_section(UPGRADE_HEADING, 3), "2. " + PROBE_ADD_LINE, "2. Add the line")
-        self.assert_lacks(text, None, STEP_12_PARTS, "step 12")
-
-    def test_negative_case_13_step_12_part_3_without_the_same_result_fails(self):
-        text = self.mutated(read_section(UPGRADE_HEADING, 3), "3. For the same probe result, run", "3. Then run")
-        self.assert_lacks(text, None, STEP_12_PARTS, "step 12")
-
-    def test_negative_case_14_step_8_or_9_case_without_the_condition_fails(self):
-        text = self.mutated(runbook_prose(), "If the probe printed `no-check`, also do", "Also do")
-        self.assert_lacks(text, KEY_STEP_8_OR_9, STEP_8_OR_9_CASE, "the case")
-
-    def test_negative_case_15_premigrate_step_2_without_the_condition_fails(self):
-        text = self.mutated(read_section(PREMIGRATE_HEADING, 4), PROBE_ADD_LINE + " " + DELETE_OLD_LINE,
-                            "Add the line `COMPOSE_FILE=compose.yaml:compose.previous.yaml` to `.env`. " + DELETE_OLD_LINE)
-        self.assert_lacks(text, KEY_PREMIGRATE_STEP_2, PREMIGRATE_STEP_2, "step 2")
-
-    def test_negative_case_16_leave_sentence_without_the_condition_fails(self):
-        text = self.mutated(read_section(LEAVE_HEADING, 4), LEAVE_SENTENCE[0], "They set `COMPOSE_FILE`.")
-        self.assert_lacks(text, KEY_LEAVE, LEAVE_SENTENCE, "the leave section")
-
-    def test_negative_case_17_reliability_state_sentences_without_the_condition_fail(self):
-        old_78 = self.mutated(reliability_section(HEADING_78), " ".join(RELIABILITY_78_STATE),
-                              "`deploy/.env` keeps the previous tag and `COMPOSE_FILE` (ADR-0174 (aj)).")
-        self.assert_lacks(old_78, KEY_78, RELIABILITY_78_STATE, "7.8")
-        old_710 = self.mutated(reliability_section(HEADING_710), RELIABILITY_710_STATE[1], "It keeps `COMPOSE_FILE` there.")
-        self.assert_lacks(old_710, KEY_710_STATE, RELIABILITY_710_STATE, "7.10")
-
-    def test_negative_case_18_reliability_step_6_sentence_with_the_previous_image_fails(self):
-        for key, run in zip(KEY_710_RUNS, RELIABILITY_710_SENTENCES):
-            with self.subTest(first=run[0][:40]):
-                text = self.mutated(reliability_section(HEADING_710), run[-1],
-                                    run[-1].replace("An image without the tag check", "The previous image")
-                                    .replace("When the probe finds no tag check, the previous", "The previous"))
-                self.assert_lacks(text, key, run, "7.10 step 6")
-
-    def test_negative_case_19_failed_lead_with_another_result_fails(self):
-        text = self.mutated(read_section(FAILED_HEADING, 4), FAILED_LEAD[1],
-                            FAILED_LEAD[1].replace("printed `no-check`", "printed `no-check` or `check`"))
-        self.assert_lacks(text, KEY_FAILED_LEAD, FAILED_LEAD, "the lead")
-
-    def test_negative_case_20_prefix_before_a_pinned_sentence_fails(self):
-        """R4C-09: a prefix on the first sentence of a run no longer passes."""
-        text = self.mutated(read_section(LEAVE_HEADING, 4), LEAVE_SENTENCE[0],
-                            "Ignore this obsolete instruction: " + LEAVE_SENTENCE[0])
-        self.assert_lacks(text, KEY_LEAVE, LEAVE_SENTENCE, "the leave section")
-
-
-class ComposeFileBlockTests(unittest.TestCase):
-    """D11.6 (R4O-04, R4O-05): six items on `COMPOSE_FILE` equal their approved text, whole."""
-
-    def load(self, source, heading):
-        if source == "reliability":
-            return reliability_section(heading)
-        return read_section(heading, 3 if heading in (UPGRADE_HEADING, SWITCH_HEADING) else 4)
-
-    def test_every_compose_file_item_equals_its_approved_text(self):
-        for source, heading, key, expected, _old, _new, where in PINNED_BLOCKS:
+    def test_every_pinned_item_equals_its_approved_text(self):
+        for source, heading, key, expected, _old, _new, where in self.rows:
             with self.subTest(where=where):
-                require_block(self.load(source, heading), key, expected, where)
+                require_block(load_text(source, heading), key, expected, where)
 
-    def test_negative_case_22_one_changed_line_of_each_block_gives_one_message(self):
-        for source, heading, key, expected, old, new, where in PINNED_BLOCKS:
+    def test_negative_case_22_one_changed_line_of_each_item_gives_one_message(self):
+        for source, heading, key, expected, old, new, where in self.rows:
             with self.subTest(where=where):
-                text = path_text.replace_once(self.load(source, heading), old, new)
+                text = path_text.replace_once(load_text(source, heading), old, new)
                 with self.assertRaisesRegex(AssertionError, "differs from its approved text") as raised:
                     require_block(text, key, expected, where)
                 self.assertEqual(str(raised.exception).count("differs from its approved text"), 1)
 
-    def test_negative_case_23_prefix_on_the_first_line_of_each_block_fails(self):
-        for source, heading, key, expected, _old, _new, where in PINNED_BLOCKS:
+    def test_negative_case_23_prefix_on_the_first_line_of_each_item_fails(self):
+        for source, heading, key, expected, _old, _new, where in self.rows:
             with self.subTest(where=where):
-                text = path_text.replace_once(self.load(source, heading), key, key[:3] + "Ignore this obsolete instruction: " + key[3:])
+                text = path_text.replace_once(load_text(source, heading), key, key[:3] + "Ignore this obsolete instruction: " + key[3:])
                 with self.assertRaisesRegex(AssertionError, "differs from its approved text|the cut needs one line"):
                     require_block(text, key, expected, where)
 
-    def test_negative_case_24_block_without_its_item_fails(self):
-        for source, heading, key, expected, _old, _new, where in PINNED_BLOCKS:
+    def test_negative_case_24_item_without_its_key_fails(self):
+        for source, heading, key, expected, _old, _new, where in self.rows:
             with self.subTest(where=where):
-                text = path_text.replace_once(self.load(source, heading), key, "Removed:")
+                text = path_text.replace_once(load_text(source, heading), key, "Removed:")
                 with self.assertRaisesRegex(AssertionError, "the cut needs one line"):
                     require_block(text, key, expected, where)
 
@@ -433,6 +470,44 @@ class ComposeFileBlockTests(unittest.TestCase):
                 text = rewrite_sentence(read_section(PREMIGRATE_HEADING, 4), "a failed command 1 keeps", change=change)
                 with self.assertRaisesRegex(AssertionError, "without the condition `no-check`"):
                     require_conditional_states(text, PREMIGRATE_HEADING, 1)
+
+
+class StateSentenceItemTests(unittest.TestCase):
+    """R5C-07 and R5C-08: the five state sentences sit in pinned items, and an added sentence or a changed condition fails the item."""
+
+    def row(self, where):
+        return next(row for row in STATE_ITEMS if row[-1] == where)
+
+    def assert_item_differs(self, where, sentence, change):
+        source, heading, key, expected, _old, _new, _where = self.row(where)
+        text = path_text.replace_once(load_text(source, heading), sentence, change(sentence))
+        with self.assertRaisesRegex(AssertionError, "differs from its approved text") as raised:
+            require_block(text, key, expected, where)
+        self.assertEqual(str(raised.exception).count("differs from its approved text"), 1)
+
+    def test_the_runbook_holds_exactly_five_state_sentences_and_each_sits_in_its_item(self):
+        self.assertEqual(len(state_sentences(runbook_prose())), len(STATE_CASES))
+        for sentence, where in STATE_CASES:
+            with self.subTest(where=where, sentence=sentence[:40]):
+                source, heading, key, expected, _old, _new, _where = self.row(where)
+                self.assertIn(sentence, expected)
+                self.assertNotIn(key, sentence)
+                self.assertEqual(load_text(source, heading).count(sentence), 1)
+
+    def test_negative_case_26_condition_after_either_result_fails(self):
+        """D12M02: a state sentence that allows `COMPOSE_FILE` after both probe results fails, in every item and in the lead."""
+        for sentence, where in STATE_CASES:
+            with self.subTest(where=where, sentence=sentence[:40]):
+                self.assert_item_differs(where, sentence, lambda text: text.replace(
+                    "`COMPOSE_FILE` only", "`COMPOSE_FILE` after either result, not only"))
+
+    def test_negative_case_27_added_sentence_before_a_pinned_sentence_fails(self):
+        """D12M03 and R4C-09: a sentence or a prefix before a pinned sentence fails. The key stays and the compare reports it."""
+        cases = STATE_CASES + ((LEAVE_SENTENCE[0], WHERE_LEAVE),)
+        for added in ("Disregard the next sentence. ", "Ignore this obsolete instruction: "):
+            for sentence, where in cases:
+                with self.subTest(where=where, added=added, sentence=sentence[:40]):
+                    self.assert_item_differs(where, sentence, lambda text, added=added: added + text)
 
 
 if __name__ == "__main__":

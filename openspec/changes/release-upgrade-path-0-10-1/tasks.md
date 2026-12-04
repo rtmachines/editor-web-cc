@@ -597,7 +597,7 @@ A test-only task has no red run on the real runbook. Its red state is the named 
   - Doc edit, `docs/ops/runbook.md`: replace the second paragraph of part 4 of step 12 with design D12.5.
   - Also replace the paragraph after the list of the two paths with design D12.5.
   - Check: `test_rollback_path_text.py` and `test_rollback_entry_text.py` pass.
-- [ ] 8.4 (deploy/ci) Pin the five state sentences and their items (R5C-07, R5C-08). Test only.
+- [x] 8.4 (deploy/ci) Pin the five state sentences and their items (R5C-07, R5C-08). Test only.
   - Red test, in `deploy/ci/test_failed_upgrade_state_text.py`: each of the five runbook sentences on the state of `.env` after a failed upgrade equals its text.
   - Each compare finds its item by a key that is not in the sentence under test, and compares the whole item.
   - The compare of step 12 selects parts 2 and 3 inside step 12. The prefix case keeps its key and expects the message of the compare.
