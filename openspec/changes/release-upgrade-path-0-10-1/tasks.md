@@ -462,7 +462,7 @@ A test-only task has no red run on the real runbook. Its red state is the named 
   - Negative case: one changed line of the section, for example the line of mutation R3C-10a.
   - Doc edit, `docs/ops/runbook.md`: replace the whole section with design D10.5.
   - Check: `test_plc_key_recovery_text.py` and `test_runbook_text.py` pass. The anchor of the section matches each link.
-- [ ] 6.5 (deploy/ci) Pin the texts on `COMPOSE_FILE` in the runbook and in `reliability.md` (R3O-04, R3O-07, R3C-07, R3C-13). Test only.
+- [x] 6.5 (deploy/ci) Pin the texts on `COMPOSE_FILE` in the runbook and in `reliability.md` (R3O-04, R3O-07, R3C-07, R3C-13). Test only.
   - Red test, in `deploy/ci/test_failed_upgrade_state_text.py`: each text of items 1 to 6 of the list of design D10.7 equals its approved text.
   - Red state: mutations N11, N12, N17, P01, P02, P08, P10, and R3C-13a pass the old tests. Each one fails the new checks.
   - Negative case: one changed line for each pinned block.
