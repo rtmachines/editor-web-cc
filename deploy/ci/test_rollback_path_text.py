@@ -83,6 +83,18 @@ OLD_EACH_OTHER_CASE = "Use it in each other case."
 OLD_RESTORE_NO_MIGRATION = "Use it also when the release has no migration."
 OLD_RESTORE_0_10_1 = "Use this restore for 0.10.1 as well."
 OLD_NEWER_NEVER_0_10_1 = "Never use it for a rollback from 0.10.1 to 0.10.0."
+OLD_RESTORE_ALL_RELEASES = "Use this restore for all releases."
+RESTORE_NO_EXPAND = "does not follow the expand pattern"
+RESTORE_EXPAND = "follows the expand pattern"
+RESTORE_COUNT = "is not 0"
+RESTORE_FIXED_MESSAGE = "does not equal its two conditions"
+RESTORE_LINK_TEXT = f"[{PREMIGRATE_HEADING}]({RESTORE_LINK})"
+NEWER_LINK_TEXT = f"[{NEWER_HEADING}]({ROLLBACK_LINK})"
+RESTORE_SENTENCES = (
+    f"- {RESTORE_LINK_TEXT} restores the `_premigrate` dump into a new volume.",
+    f"Use it when the release has a migration that {RESTORE_NO_EXPAND}.",
+    f"Use it also when a count of {NEWER_LINK_TEXT} {RESTORE_COUNT} (ADR-0229 (j)).",
+)
 OLD_START_APP = "After a rollback with the expand pattern, `.env` keeps the new tag."
 
 UPGRADE_HEADING = "Upgrade"
@@ -143,6 +155,15 @@ def require_path_selector(intro):
     if OTHER_CASE.search(restore):
         fail(f"the path selector bullet of {PREMIGRATE_HEADING!r} holds {EVERY_OTHER_CASE!r}: {restore!r}")
     reject_without_migration(restore, f"the path selector bullet of {PREMIGRATE_HEADING!r}")
+    require_restore_conditions(intro)
+
+
+def require_restore_conditions(intro):
+    """The bullet of the restore holds its link sentence and its two conditions, and no other sentence."""
+    restore = path_bullet(intro, RESTORE_LINK)
+    if tuple(sentences(restore)) != RESTORE_SENTENCES:
+        fail(f"the path selector bullet of {PREMIGRATE_HEADING!r} does not equal its two conditions {RESTORE_SENTENCES!r}: "
+             f"{sentences(restore)!r}")
 
 
 def require_newer_schema_lead(section):
@@ -300,6 +321,19 @@ class RollbackPathRunbookTests(unittest.TestCase):
                 with self.assertRaisesRegex(AssertionError, "names a release without a migration or 0.10.1"):
                     require_path_selector(text)
 
+    def test_negative_case_1_restore_bullet_with_an_added_sentence_fails(self):
+        text = self.append_to_bullet(RESTORE_LINK, OLD_RESTORE_ALL_RELEASES)
+        with self.assertRaisesRegex(AssertionError, RESTORE_FIXED_MESSAGE):
+            require_path_selector(text)
+
+    def test_negative_case_1_restore_bullet_with_a_changed_condition_fails(self):
+        for old, new in ((RESTORE_NO_EXPAND, RESTORE_EXPAND), (RESTORE_COUNT, "is 0")):
+            with self.subTest(old=old):
+                intro = self.intro()
+                bullet = path_bullet(intro, RESTORE_LINK)
+                with self.assertRaisesRegex(AssertionError, RESTORE_FIXED_MESSAGE):
+                    require_path_selector(replace_once(intro, bullet, replace_once(bullet, old, new)))
+
     def test_negative_case_2_newer_bullet_without_the_release_without_a_migration_fails(self):
         text = self.edit_bullet(ROLLBACK_LINK, NO_MIGRATION, change=drop)
         with self.assertRaisesRegex(AssertionError, "lacks a sentence for a release that adds no migration"):
@@ -370,13 +404,14 @@ class RollbackPathRunbookTests(unittest.TestCase):
 
     def test_negative_case_5_start_steps_with_a_changed_lead_sentence_fail(self):
         steps = self.start_steps()
-        cases = (("old last sentence", ("apply to each rollback",), lambda _: OLD_APPLY_ONLY),
-                 ("both rollbacks", ("apply to each rollback",), lambda _: OLD_BOTH_ROLLBACKS),
-                 ("no ADR", (NO_COUNT,), replacing(ROLLBACK_ADR, "this ADR")))
-        for name, needles, change in cases:
+        equal = "does not equal the three sentences of design D8.3"
+        cases = (("old last sentence", ("apply to each rollback",), lambda _: OLD_APPLY_ONLY, equal),
+                 ("both rollbacks", ("apply to each rollback",), lambda _: OLD_BOTH_ROLLBACKS, equal),
+                 ("no ADR", (NO_COUNT,), replacing(ROLLBACK_ADR, "this ADR"), "lacks a sentence with 'needs no count'"))
+        for name, needles, change, expected in cases:
             with self.subTest(case=name):
                 text = rewrite_sentence(steps, *needles, change=change)
-                with self.assertRaisesRegex(AssertionError, "does not equal the three sentences of design D8.3|lacks a sentence"):
+                with self.assertRaisesRegex(AssertionError, expected):
                     require_start_steps_lead(text)
 
     def test_negative_case_6_start_steps_for_both_rollbacks_fail(self):
@@ -429,13 +464,13 @@ class RollbackPathRunbookTests(unittest.TestCase):
         with self.assertRaisesRegex(AssertionError, "lacks a sentence with 'after a rollback on the newer schema'"):
             require_start_app_lead(text)
 
-
     def test_negative_case_10_part_4_without_a_sentence_of_design_d8_3_fails(self):
         for sentence in PART_4_SENTENCES[1:]:
             with self.subTest(sentence=sentence):
                 text = replace_once(self.upgrade(), sentence, "")
                 with self.assertRaisesRegex(AssertionError, "does not start with the three sentences"):
                     require_failed_migrate_hint(text)
+
     def test_negative_case_10_part_4_that_does_not_skip_the_part_fails(self):
         skip = PART_4_SENTENCES[1]
         for name, new in (("do not skip", skip.replace("skip", "do not skip")), ("never skip", skip.replace("skip", "never skip"))):
@@ -443,11 +478,13 @@ class RollbackPathRunbookTests(unittest.TestCase):
                 text = replace_once(self.upgrade(), skip, new)
                 with self.assertRaisesRegex(AssertionError, "negated sentence on skipping the part"):
                     require_failed_migrate_hint(text)
+
     def test_negative_case_10_part_4_that_does_not_keep_the_app_serving_fails(self):
         serving = PART_4_SENTENCES[2]
         text = replace_once(self.upgrade(), serving, serving.replace("keeps serving", "does not keep serving").replace("keeps", "does not keep"))
-        with self.assertRaisesRegex(AssertionError, "negated sentence on skipping the part or on the running app|does not start with"):
+        with self.assertRaisesRegex(AssertionError, "does not start with the three sentences"):
             require_failed_migrate_hint(text)
+
     def test_negative_case_10_part_4_with_a_changed_sentence_fails(self):
         cases = (("no ADR", PART_4_SENTENCES[2], PART_4_SENTENCES[2].replace(" (ADR-0238 (f))", "")),
                  ("other ADR", PART_4_SENTENCES[2], PART_4_SENTENCES[2].replace("0238", "0234")),
@@ -456,17 +493,21 @@ class RollbackPathRunbookTests(unittest.TestCase):
             with self.subTest(case=name):
                 with self.assertRaisesRegex(AssertionError, "does not start with the three sentences"):
                     require_failed_migrate_hint(replace_once(self.upgrade(), old, new))
+
     def test_negative_case_10_part_4_with_the_sentences_before_the_first_sentence_fails(self):
         first, skip, serving = PART_4_SENTENCES
         joined = PART_4_LINE_BREAK.join(PART_4_SENTENCES)
         text = replace_once(self.upgrade(), joined, PART_4_LINE_BREAK.join((skip, serving, first)))
         with self.assertRaisesRegex(AssertionError, "does not start with the three sentences"):
             require_failed_migrate_hint(text)
+
     def test_negative_case_10_two_sentences_in_another_part_of_step_12_fail(self):
         skip, serving = PART_4_SENTENCES[1:]
         text = replace_once(self.upgrade(), f"{PART_4_LINE_BREAK}{skip}{PART_4_LINE_BREAK}{serving}", "")
         text = replace_once(text, "1. Set the previous tag in `.env`.", f"1. {skip} {serving} Set the previous tag in `.env`.")
         with self.assertRaisesRegex(AssertionError, "does not start with the three sentences"):
             require_failed_migrate_hint(text)
+
+
 if __name__ == "__main__":
     unittest.main()

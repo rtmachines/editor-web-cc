@@ -372,7 +372,7 @@ A task that edits a doc also runs the `ste-lint.py` command of `CLAUDE.md` with 
   - More negative cases: write "After each failed `migrate`, also of a release without a migration" in part 4. Offer the restore in each case in "Step 11 fails". Drop "of a release with a migration" from the lead.
   - Doc edit, `docs/ops/runbook.md`: the three texts of design D9.3.
   - Check: `test_rollback_path_text.py`, `test_start_release_text.py`, and `test_upgrade_path_text.py` pass.
-- [ ] 5.5 (deploy/ci) Close the check of the path selector and clean `deploy/ci/test_rollback_path_text.py` (RC-12, RO-10, RC-18). Test only.
+- [x] 5.5 (deploy/ci) Close the check of the path selector and clean `deploy/ci/test_rollback_path_text.py` (RC-12, RO-10, RC-18). Test only.
   - Red test: the bullet of the `_premigrate` restore in the path selector holds its fixed sentences only. The test reads both permitted conditions of the restore.
   - Negative cases: append "Use this restore for all releases.", and change "does not follow the expand pattern" to "follows the expand pattern".
   - Each negative case expects one message. The cases at the old lines 379 and 449 get one message each.
