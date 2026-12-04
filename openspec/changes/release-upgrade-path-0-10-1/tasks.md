@@ -674,7 +674,7 @@ A test-only task has no red run on the real runbook. Its red state is the named 
   - It also lists each diagnostic on a line of tasks 9.1 to 9.4.
   - Edit: put parentheses around each string element of more than one line, combine the nested `with` statements, and sort the import block. Each expected string keeps its bytes.
   - Check: the script prints `0 diagnostics`. Every test file passes, with the same count of tests.
-- [ ] 9.6 (deploy/ci) Run the mutation sets again. Test only.
+- [x] 9.6 (deploy/ci) Run the mutation sets again. Test only.
   - The orchestrator copies the head with `git archive HEAD | tar -x` into a scratch directory.
   - It runs `review3/tools/mut.py` with the seven sets of task 8.7 and with `verify5/muts_d13.json` of the release archive.
   - A mutation of a removed or rewritten text gives "NOT APPLIED". Each other mutation must fail a test.
