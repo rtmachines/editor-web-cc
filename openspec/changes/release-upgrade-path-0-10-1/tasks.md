@@ -193,7 +193,7 @@ Each negative case changes one item only. It removes one sentence or changes one
 
 This section has no red test, because its task writes no code. It is not an implementation task.
 
-- [ ] 3.1 (workspace) Run each command below in `/home/rtm/editor-web-cc-release-0.10.1`. Record the last lines of each in the pull request.
+- [x] 3.1 (workspace) Run each command below in `/home/rtm/editor-web-cc-release-0.10.1`. Record the last lines of each in the pull request.
   1. `cargo fmt --check`: exit code 0 and no output.
   2. `cargo clippy --all-targets --all-features -- -D warnings`: exit code 0 and no line that starts with `warning` or `error`.
   3. `cargo test --workspace --all-features --locked`: exit code 0. Each line `test result:` says `ok` and `0 failed`. The `recipe-db` tests need Docker.
