@@ -1573,10 +1573,13 @@ Both are after step 24. An upgrade from 0.10.0 creates no secret file (ADR-0238 
     2. If the probe of the previous image printed `no-check`, add the line `COMPOSE_FILE=compose.yaml:compose.previous.yaml` to `.env`. Delete each older line `COMPOSE_FILE`.
     3. For the same probe result, run `docker compose up -d --no-deps --force-recreate backup`. The running `backup` then runs the previous image without the key and without the weekly `restore-test`.
     4. Skip this part after a failed `backup-premigrate`.
-       After a failed `migrate` of a release without a migration, skip this part.
+       Then the case "Step 8 or 9 fails" of the text block "Recovery after a failure between two steps" applies.
+
+       After a failed `migrate` of a release without a migration, skip this part too.
        The schema stays unchanged, and the running `app` keeps serving (ADR-0238 (f)).
-       After a failed `backup-premigrate`, the case "Step 8 or 9 fails" of the text block "Recovery after a failure between two steps" applies.
-       For a `_premigrate` restore after a failed `migrate`, use [Roll back with the _premigrate set](#roll-back-with-the-_premigrate-set).
+       Find the cause of the failure in the output of `migrate`. Then start the upgrade again at step 1.
+
+       After a failed `migrate` of a release with a migration, a `_premigrate` restore uses [Roll back with the _premigrate set](#roll-back-with-the-_premigrate-set).
        `<stamp>` there is the `_premigrate` set that step 8 of this upgrade wrote. `<new tag>` there is the tag that step 1 of "Upgrade" noted.
 13. Start the guard step. Write the start time into the change log ([rule](#change-log-of-the-site)). Run `docker compose exec -u postgres db psql -d recipe`.
 14. In a second terminal, print the guard statement with the command below. Paste the output into `psql`.
@@ -1799,7 +1802,7 @@ Choose one of two actions (ADR-0083). The first is a forward fix. The second is 
 Recovery after a failure between two steps (ADR-0097 (h2)):
 
 - Step 8 or 9 fails: nothing changed. Set the previous tag in `.env` and stop. If the probe printed `no-check`, also do parts 2 and 3 of step 12.
-- Step 11 fails: follow step 12 and ADR-0083. The guard function stays old. For a `_premigrate` restore, use [Roll back with the _premigrate set](#roll-back-with-the-_premigrate-set).
+- Step 11 fails: follow step 12. The guard function stays old. A release without a migration needs no restore (part 4 of step 12, ADR-0238 (f)). For a release with a migration, choose a forward fix or a restore with [Roll back with the _premigrate set](#roll-back-with-the-_premigrate-set) (ADR-0083).
 - A step from 13 to 17 fails: the schema is new and the guard function is old. Run steps 13 to 17 again. Run no `backup-now` until step 17 passes.
 - A step of the segment check fails: nothing changed, and the step wrote no file. Read the `ERROR` line. Stop the upgrade, except for the case without a complete segment and without a `.partial` file. The error `the file .system-identifier exists, but the sync of the directory failed` is the exception. The file exists, so a second run prints `The segment check does not run.` Check the disk of the WAL archive before the next step.
 - A command of the list of step 23 fails: keep the new `app` and every set. Read the `ERROR` line (ADR-0083 (f)).
@@ -1964,7 +1967,7 @@ SQL
 
 Use this path when the release has a migration that does not follow the expand pattern.
 Use it also when a count of [Roll back on the newer schema](#roll-back-on-the-newer-schema) is not 0 (ADR-0229 (j)).
-Use it also for a `_premigrate` restore after a failed upgrade.
+Use it also for a `_premigrate` restore after a failed upgrade of a release with a migration.
 
 Warning: this restore loses every change and audit entry after the `_premigrate` dump.
 The lost period runs from the `_premigrate` dump to the stop of `app`.

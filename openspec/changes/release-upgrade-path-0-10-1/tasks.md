@@ -364,7 +364,7 @@ A task that edits a doc also runs the `ste-lint.py` command of `CLAUDE.md` with 
   - Doc edit, `docs/ops/runbook.md`: the lead and step 6 of "Create a new PLC credential key" (design D9.2).
   - Also change the check of the new-key steps in `deploy/ci/test_runbook_text.py`, which now reads the old return text.
   - Check: `test_plc_key_recovery_text.py`, `test_runbook_text.py`, and `test_start_release_text.py` pass.
-- [ ] 5.4 (docs/ops, deploy/ci) The `_premigrate` restore after a failed `migrate` (RO-06, RO-09, RC-01, RC-17 part 4). ADR-0238 (f).
+- [x] 5.4 (docs/ops, deploy/ci) The `_premigrate` restore after a failed `migrate` (RO-06, RO-09, RC-01, RC-17 part 4). ADR-0238 (f).
   - Red test, in `deploy/ci/test_rollback_path_text.py`: part 4 of step 12 holds the three paragraphs of design D9.3 exactly, in this order.
   - The case "Step 11 fails" equals its text of design D9.3.
   - The third sentence of the lead of "Roll back with the _premigrate set" equals its text of design D9.3.
