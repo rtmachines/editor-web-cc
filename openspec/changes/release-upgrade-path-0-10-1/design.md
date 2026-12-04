@@ -37,11 +37,11 @@ Current state at commit `1947b61a`:
 - A text test fails when the runbook names a start release other than 0.10.0, or when one value of the start release is wrong.
 - A text test fails when the key check of an installation of 0.8.0 or 0.9.0 is missing.
 - A text test fails when a referral to tag `v0.9.0` or `v0.10.0` has no key check.
-- A text test fails when the section "Create a new PLC credential key" differs from D13.4, or when the runbook still holds the recovery.
-- A text test fails when the key check text differs from D13.3, for example when a symbolic link can pass it.
+- A text test fails when the section "Create a new PLC credential key" differs from D13.4 with paragraph 4 of D14.4. It also fails when the runbook still holds the recovery.
+- A text test fails when the key check text differs from D14.2, for example when a symbolic link can pass it.
 - A text test fails when step 6 of the new-key section lacks the new directory `deploy/` or its `.env` for a stop in the key block.
 - A text test fails when a runbook fence line or code span names `plc_credential_key` and is not on the allow-list of D12.6.
-- A text test fails when `plc_credential_key` stands in the runbook outside a line or a span of that allow-list, in any Markdown form (D13.6).
+- A text test fails when `plc_credential_key` stands in the runbook outside a line or a span of that allow-list, in any Markdown form (D13.6). An allow-list line after a line that ends with `\` does not count (D14.7).
 - A text test fails when the rollback text to 0.10.0 is missing, holds a count, holds an adapter step, or holds a fence.
 - A text test fails when the path selector or the start steps keep the old count rule or the old `.env` rule.
 - A text test fails when an example of a release tag is missing or names a release other than 0.10.1.
@@ -52,7 +52,7 @@ Current state at commit `1947b61a`:
 - No Rust test. No requirement needs a database or a binary. No test runs 0.10.0 against a form of 0.10.1.
 - No change of `README.md` in this change. Other edits of the release write it and the release lines of `CHANGELOG.md`.
 - Tasks 4.11, 5.12, and 6.8 are the exceptions. They rewrite the Security lines of `CHANGELOG.md` (owner decisions of 2026-12-03 and 2026-12-04, design D8, D9, D10).
-- No fix of the known gaps of D13.1 (owner decision of 2026-12-04). The release notes list them.
+- No fix of the known gaps of D13.1 and D14.1 (owner decisions of 2026-12-04). The release notes list them.
 - No change of the steps of `reliability.md` §7.10 except the key file sentence before step 1. ADR-0238 (q) also changes one state sentence of §7.8 and of §7.10, and three sentences of §7.10 step 6 on the previous image.
 
 ## Decisions
@@ -2016,6 +2016,254 @@ D13 replaces two rows of the table of D12.2 (V5C-04). Part 4 of step 12 and the 
   - The fences of steps 3 to 5 of the new-key section stay byte-equal too. Probes P1c and P1d stay valid.
 - The scratch run of `stat` on a link in D13.3 checks a fact of an existing command. It is not a probe of a new command.
 
+### D14. Fixes of the route-table check
+
+The route-table check of section 9 has the findings V6O-01 to V6O-06 and V6C-01 to V6C-07. The owner decided these items on 2026-12-04:
+
+- The key check fails for a symbolic link. The operator then goes to step 1 of the new-key section. Step 3 there moves the link into a kept directory.
+- The file that the link names counts as a copy of the key file, so step 1 can restore it as a regular file.
+- Each route to step 1 of the block "Key file of step 6" passed the new key check. Or the key name holds a regular file that the new-key section wrote. D14.5 shows each route.
+- Section 10 also fixes V6O-01, V6O-02, V6C-02, and V6O-03. D14.1 lists the known gaps. A LOW finding gets a fix only when a text of section 10 rewrites its sentence.
+- No review follows section 10. Probe P1e, the mutation sets, and the gates check it.
+- The decisions of D11, D12, and D13 stay.
+
+D14 replaces the text of D13.3 and paragraph 4 of D13.4. D14.5 replaces 9 rows of the table of D13.2 and adds 9 rows. The other texts of D13 stay.
+The format of D10 applies to the runbook texts below. The design step built each runbook text again from its items and compared it with the runbook of a dry run.
+
+#### D14.1 Verdicts
+
+The design step checked each finding against the files of `7d14ec6f`. The archive file `fix-plan-7.md` gives the evidence of each verdict.
+
+| Finding | Severity | Verdict | Item |
+|---|---|---|---|
+| V6C-01 | CRITICAL | accept | D14.2, D14.3, D14.4, D14.5, delta spec |
+| V6C-02 | HIGH | accept | D14.2, D14.5, delta spec |
+| V6O-04 | LOW | duplicate of V6C-02. The fix of V6C-02 rewrites its sentence | D14.2 |
+| V6O-01 | MEDIUM | accept | D14.7 |
+| V6O-02 | MEDIUM | accept | D14.4, D14.5, delta spec |
+| V6O-03 | MEDIUM | accept | D14.6, delta spec |
+| V6C-05 | MEDIUM | duplicate of V6O-03 | D14.6 |
+| V6C-03, V6C-04 | HIGH | known gap | none |
+| V6C-06, V6C-07 | MEDIUM | known gap | none |
+| V6O-05, V6O-06 | LOW | known gap | none |
+
+The release notes of 0.10.1 list these known gaps in addition to the gaps of D13.1. Release 0.10.1 does not fix them:
+
+- Sub-step 3 of step 1 of the new-key section can give a command error and also the outputs `valid` and `400 65532`. That result matches sub-steps 4 and 6 (V6C-03).
+- When `mv` of step 3 of the new-key section succeeds and `printf` fails, the next run prints `free`. No line then gives the owner the name of the kept directory (V6C-04).
+- Two scenarios of the delta spec give different next steps for the output `unreadable` of a restored copy (V6C-06).
+- The key name check of `test_plc_key_commands_text.py` ignores an allowed code span also inside an indented code block (V6C-07).
+- Step 6 of the new-key section starts its first item with a condition. That condition names only a failed check and not a failed step of the block (V6O-05).
+- ADR-0238 (r) says that step 6 names three return points. Step 6 has two items for these three places (V6O-06).
+
+#### D14.2 Key check (V6C-01, V6C-02, V6O-04, ADR-0238 (a), (p))
+
+The text from the line before the fence of the key check up to step 1 of "Upgrade" becomes:
+
+Paragraph 1:
+
+- ``Before step 1, run the check of the PLC credential key as `root`:``
+
+Fence:
+
+```bash
+if ! test -L "${RECIPE_SECRETS_DIR:?}/plc_credential_key" && test -f "${RECIPE_SECRETS_DIR:?}/plc_credential_key" && test -s "${RECIPE_SECRETS_DIR:?}/plc_credential_key"; then printf 'exit 0\n'; else printf 'exit 1\n'; fi
+```
+
+Paragraph 2:
+
+- ``The check passes only when the output is `exit 0`. Stop the upgrade when the check fails.``
+- ``The check runs before any change of `.env` or of the database.``
+
+Paragraph 3:
+
+- ``When the output has no line `exit`, the shell did not run the check, for example without the variable `RECIPE_SECRETS_DIR`.``
+- ``Change into the directory `deploy/` that started the running `app`. Load the values of `.env` with `. ./.env`. Then run the check again.``
+
+Paragraph 4:
+
+- ``After a failed check, do not stop, restart, or recreate `app`.``
+- `For a copy of the key file, see [Copy the backups off site](#copy-the-backups-off-site).`
+- `Then do step 1 of [Create a new PLC credential key](#create-a-new-plc-credential-key). Step 1 restores and checks the key file of each copy.`
+- `Do the other steps of that section only when no copy passes step 1.`
+
+Paragraph 5:
+
+- ``One operator does this check and that section. No other person writes to `RECIPE_SECRETS_DIR` during that time (ADR-0238 (s)).``
+
+Paragraph 6:
+
+- `After the check passes, do steps 1 to 3 of the text block "Key file of step 6" (ADR-0238 (p)).`
+- ``Continue only when step 2 prints `valid` and step 3 prints `400 65532`.``
+- ``After `invalid`, do the steps of a failed check above.``
+- `After another output, fix the cause. Then run the check and do steps 1 to 3 again.`
+- `When you cannot fix the cause, do the steps of a failed check above.`
+- `A regular file that passes also passes the size check, the line count, and the owner check of the runbook of an older tag.`
+
+Paragraph 7:
+
+- `Before step 1, do the check of the text block "Manifest key file before step 1" and run the "Probe of the previous image".`
+- `Both are after step 24. An upgrade from 0.10.0 creates no secret file (ADR-0238 (e)).`
+
+Paragraph 8:
+
+- ``Before step 1, also run `perl -v`. The form check of the text block "Key file of step 6" needs it. Install Perl from the distribution if the command fails.``
+
+- The fence starts with `! test -L`. `test -L` does not follow a link, so a symbolic link at the key name gives `exit 1` (V6C-01).
+  - A link to a valid file, a link to a directory, and a link to no file all fail. Probe P1e of D14.3 checks each case.
+  - `!` negates one command of the `&&` list. The `if` form keeps the two outputs `exit 0` and `exit 1`, also in a shell with `set -e`.
+- A link therefore never reaches step 1 of the block after the check. Paragraph 6 drops the sentence on a link and the branch of `777`.
+- The retry of paragraph 6 runs the check again before steps 1 to 3. So step 1 of the block never meets a name that the check did not pass.
+- The new line after the retry gives an exit for a cause that the operator cannot fix (V6C-02, V6O-04).
+  - The file then goes to step 1 of the new-key section. Step 3 there moves it into a kept directory, and the owner gets its name.
+- Paragraph 3 keeps the new load of `.env` for an output without a line `exit`.
+- These places hold the same fence: the runbook, ADR-0238 (a), D14.2, and `verify6/p1e/check.sh` of the release archive.
+  - The tests hold it too: `KEY_FENCE` of `test_plc_key_recovery_text.py` and of `test_start_release_text.py`, `key_check` of `test_runbook_text.py`, and `FENCE_ALLOW_LIST` of `test_plc_key_commands_text.py`.
+  - `test_runbook_text.py` has 800 lines. Its constant `key_check` keeps its two lines, so the file keeps 800 lines.
+
+#### D14.3 Probe P1e of the key check
+
+The archive holds `verify6/p1e/p1e.py` and `verify6/p1e/check.sh` in the form of P1d. `check.sh` holds the fence of D14.2.
+Each row runs the fence in `bash --norc` on a scratch directory. Each row also compares the names, the modes, the owners, and the bytes of the files before and after the run.
+
+| Row | Key name | Shell | Variable | Expected output |
+|---|---|---|---|---|
+| K1 | valid regular file | `-s` | set | `exit 0` |
+| K2 | missing | `-s` | set | `exit 1` |
+| K3 | empty regular file | `-s` | set | `exit 1` |
+| K4 | directory | `-s` | set | `exit 1` |
+| K5 | link to a valid file | `-s` | set | `exit 1` (P1d: `exit 0`) |
+| K6 | link to no file | `-s` | set | `exit 1` |
+| K7 | link to an empty file | `-s` | set | `exit 1` |
+| K8 | empty regular file | `-e -s` | set | `exit 1` |
+| K9 | missing | `-e -s` | set | `exit 1` |
+| K10 | valid regular file | `-s` | unset | no line `exit` |
+| K11 | valid regular file | `-i -s` | unset | no line `exit` |
+| K12 | valid regular file | `-e -s` | unset | no line `exit` |
+| K13 | link to a directory | `-s` | set | `exit 1` |
+| K14 | link to a valid file | `-e -s` | set | `exit 1` |
+| K15 | link to no file | `-e -s` | set | `exit 1` |
+| K16 | link to a directory | `-e -s` | set | `exit 1` |
+| K17 | valid regular file | `-i -s` | set | `exit 0` |
+| K18 | link to a valid file | `-i -s` | set | `exit 1` |
+| K0 | empty regular file, form without `if` | `-e -s` | set | no line `exit` |
+
+- Each row also expects no change of a file. K0 shows again why the check needs the `if` form.
+- The design step ran P1e as a normal user on 2026-12-04. Each row passed. The old fence of P1d gave `exit 0` in rows K5, K14, and K18.
+- The orchestrator runs P1e as `root` before task 10.1. A failed row stops section 10.
+
+#### D14.4 Step 1 of the section "Create a new PLC credential key" (V6C-01, V6O-02)
+
+Paragraph 4 of D13.4 becomes the text below. The other paragraphs of D13.4 stay. The fences of steps 3, 4, and 5 do not change, so probe P1c stays valid:
+
+Paragraph 4:
+
+- ``1. Search each copy of the secret files for the key file `plc_credential_key`.``
+- indent 3: `For a copy of the key file, see [Copy the backups off site](#copy-the-backups-off-site).`
+- indent 3: ``When `plc_credential_key` is a symbolic link, write down the file that the link names.``
+- indent 3: `That file is also a copy of the key file.`
+- indent 3: `Try the key file of each copy once. For each copy, do these sub-steps:`
+- indent 3: ``1. Run the command of step 3 until it prints `free`.``
+- indent 3: ``2. Restore only the key file of that copy to `RECIPE_SECRETS_DIR`, as a regular file with the name `plc_credential_key`. Restore no other file.``
+- indent 3: `3. Do steps 1 to 3 of the text block "Key file of step 6" on that file. Do not do its step 4.`
+- indent 3: ``4. When step 2 prints `valid` and step 3 prints `400 65532`, the copy passes. Go back to the place that step 6 names. Do not do steps 2 to 7 of this section.``
+- indent 3: ``5. When step 2 prints `invalid`, or step 3 prints an output that starts with `777`, the copy fails. Try the next copy from sub-step 1. Do not restore a copy a second time.``
+- indent 3: ``6. After `unreadable`, another output, or an error of a command of sub-step 3, fix the cause. Then do sub-step 3 again on the same file.``
+- indent 6: `After an error of the restore in sub-step 2, fix the cause. Then do sub-steps 1 and 2 again for the same copy.`
+- indent 6: `A restore that gave an error does not count as the one try of that copy.`
+- indent 6: `When you cannot fix the cause, the copy fails. Try the next copy from sub-step 1.`
+
+- Sub-step 2 restores the key file as a regular file (V6C-01). The file that a link names gets its bytes at the key name, and no link goes back to that name.
+- Sub-step 6 gives an error of the restore its own route (V6O-02). Sub-step 1 first moves a partial file into a kept directory, and the owner gets its name.
+  - A restore that gave an error is not the one try of the copy. So "Do not restore a copy a second time" of sub-step 5 does not apply to it.
+  - The last line of sub-step 6 is the exit of both repeats.
+- Sub-step 5 keeps the branch of `777`. After sub-steps 1 and 2, only a restore against the text of sub-step 2 can put a link at the name.
+
+#### D14.5 Route table (V6C-01, V6C-02, V6O-02)
+
+The entry points, the copy results, and the lines of D13.2 stay, with these changes:
+
+- E1 and E2 now also start when the key check meets a symbolic link. They also start when the operator cannot fix the cause of another output of steps 1 to 3.
+- C3: step 2 prints `unreadable`, or a command of sub-step 3 gives another output or an error.
+- C5 is new: the restore of sub-step 2 gives an error.
+- L6: sub-steps 2 and 3:
+  - "2. Restore only the key file of that copy to `RECIPE_SECRETS_DIR`, as a regular file with the name `plc_credential_key`. Restore no other file."
+  - "3. Do steps 1 to 3 of the text block "Key file of step 6" on that file. Do not do its step 4."
+- L9: the first line of sub-step 6: "6. After `unreadable`, another output, or an error of a command of sub-step 3, fix the cause. Then do sub-step 3 again on the same file."
+- L11: the second and third lines of sub-step 6:
+  - "After an error of the restore in sub-step 2, fix the cause. Then do sub-steps 1 and 2 again for the same copy."
+  - "A restore that gave an error does not count as the one try of that copy."
+- L12: the last line of sub-step 6: "When you cannot fix the cause, the copy fails. Try the next copy from sub-step 1."
+
+These rows replace the rows of D13.2 with the same number. Rows 37 to 45 are new:
+
+| Row | Entry | Copy result | Output of the command of step 3 | Next line after that output | Next line after the copy result |
+|---|---|---|---|---|---|
+| 7 | E1 | C3 `unreadable` or another failure | `free` | L3, then L6 | L9, then sub-step 3 again on the same file, with no new restore. Exit: L12 |
+| 8 | E1 | C3 `unreadable` or another failure | `moved` and a directory | L2, then L1 again | L9, then sub-step 3 again on the same file, with no new restore. Exit: L12 |
+| 9 | E1 | C3 `unreadable` or another failure | no word | L5, then L1 again. Exit: the stop of L5 | L9, then sub-step 3 again on the same file, with no new restore. Exit: L12 |
+| 19 | E2 | C3 `unreadable` or another failure | `free` | L3, then L6 | L9, then sub-step 3 again on the same file, with no new restore. Exit: L12 |
+| 20 | E2 | C3 `unreadable` or another failure | `moved` and a directory | L2, then L1 again | L9, then sub-step 3 again on the same file, with no new restore. Exit: L12 |
+| 21 | E2 | C3 `unreadable` or another failure | no word | L5, then L1 again. Exit: the stop of L5 | L9, then sub-step 3 again on the same file, with no new restore. Exit: L12 |
+| 31 | E3 | C3 `unreadable` or another failure | `free` | L3, then L6 | L9, then sub-step 3 again on the same file, with no new restore. Exit: L12 |
+| 32 | E3 | C3 `unreadable` or another failure | `moved` and a directory | L2, then L1 again | L9, then sub-step 3 again on the same file, with no new restore. Exit: L12 |
+| 33 | E3 | C3 `unreadable` or another failure | no word | L5, then L1 again. Exit: the stop of L5 | L9, then sub-step 3 again on the same file, with no new restore. Exit: L12 |
+| 37 | E1 | C5 error of the restore | `free` | L3, then L6 | L11, then L1 and L6 again for the same copy. Exit: L12 |
+| 38 | E1 | C5 error of the restore | `moved` and a directory | L2, then L1 again | L11, then L1 and L6 again for the same copy. Exit: L12 |
+| 39 | E1 | C5 error of the restore | no word | L5, then L1 again. Exit: the stop of L5 | L11, then L1 and L6 again for the same copy. Exit: L12 |
+| 40 | E2 | C5 error of the restore | `free` | L3, then L6 | L11, then L1 and L6 again for the same copy. Exit: L12 |
+| 41 | E2 | C5 error of the restore | `moved` and a directory | L2, then L1 again | L11, then L1 and L6 again for the same copy. Exit: L12 |
+| 42 | E2 | C5 error of the restore | no word | L5, then L1 again. Exit: the stop of L5 | L11, then L1 and L6 again for the same copy. Exit: L12 |
+| 43 | E3 | C5 error of the restore | `free` | L3, then L6 | L11, then L1 and L6 again for the same copy. Exit: L12 |
+| 44 | E3 | C5 error of the restore | `moved` and a directory | L2, then L1 again | L11, then L1 and L6 again for the same copy. Exit: L12 |
+| 45 | E3 | C5 error of the restore | no word | L5, then L1 again. Exit: the stop of L5 | L11, then L1 and L6 again for the same copy. Exit: L12 |
+
+- After a repeat of L11, the copy gets one of the results C1 to C5 again, with the row of that result.
+- The rules of D13.2 hold for the new rows. L6 restores only the key file, L2 gives the owner each kept directory, and only L4 leads to step 4.
+- L11 ends when the restore gives no error. L12 ends it when the operator cannot fix the cause.
+
+Each place that leads to step 1 of the block, with the state of the key name before `chown` and `chmod`:
+
+| Place | Line that leads to step 1 of the block | State of the key name |
+|---|---|---|
+| B1 | Paragraph 6 of D14.2, first pass at E1 or E2 | The new check printed `exit 0` just before. The name is a regular file and not a link |
+| B2 | Paragraph 6 of D14.2, retry after another output | The retry runs the check again. Only `exit 0` continues |
+| B3 | R1, the first item of step 6 of the new-key section | R1 runs the check first. Paragraph 6 continues only after `exit 0`, and paragraph 4 handles `exit 1` |
+| B4 | Step 6 of "Upgrade", the first pass (E3) | The check before step 1 passed in the same upgrade. Steps 1 to 5 run no command on the key name |
+| B5 | Step 4 of the block, retry after another failure | As B4. The lead of the block says "Never replace an existing file", and one operator works (ADR-0238 (s)) |
+| B6 | Sub-step 3 of step 1 of the new-key section, and its repeat in L9 | Sub-step 1 printed `free` just before. Sub-step 2 then restored the key file as a regular file (L6) |
+| B7 | R2 after a copy passed | The file of B6 |
+| B8 | R2 after step 4 of the new-key section | Step 4 printed `created`. `mktemp` made a regular file, and `ln -T` gave it the name after `free` (probe P1c) |
+
+- B4 and B5 also hold after part 4 of step 12, which starts the upgrade again at step 1. No step after the check writes the key name.
+  - The allow-list test of `test_plc_key_commands_text.py` shows this. Only the fences of the block and of the new-key section name the key.
+- Before the runbook of an older tag, the check of E1 now fails a link. So the `chown` of tags `v0.9.0` and `v0.10.0` never meets a link either.
+- B6 depends on the text of sub-step 2. The design keeps that text and adds no new command (decision 2 of D13).
+
+#### D14.6 Other fixes (V6O-03, V6C-05)
+
+- ADR-0238 (r) and the scenario "A copy that the form check cannot read" now limit one notice to the route to step 4. Before step 4, the owner gets the name and the output of each failed copy, as L4 of D13.2 says.
+- The runbook does not change for V6O-03. A copy that fails and a later copy that passes give the owner only the names of the kept directories (L2).
+- ADR-0238 (a) and the Status lines of ADR-0236 and ADR-0238 state that a link fails the key check. Their rows and the map entry in `docs/adr/README.md` state it too.
+- Item (r) of ADR-0238 states the restore as a regular file and the route of an error of the restore.
+
+#### D14.7 Checks of the text tests
+
+- `deploy/ci/test_plc_key_recovery_text.py` compares the runbook with D14.2 and with D13.4 after the change of D14.4.
+  - `KEY_FENCE` and `KEY_TEXT_LINES` get the text of D14.2. `NEW_KEY_ITEMS` gets paragraph 4 of D14.4, with the indent of each line.
+  - New negative cases: the mutations D14M01 to D14M05 and D14M07 of `verify6/muts_d14.json`, as changes in memory.
+  - Each existing negative case that names a changed line gets the line of D14. The dry run lists them in `fix-plan-7.md`.
+- `deploy/ci/test_runbook_text.py` and `deploy/ci/test_start_release_text.py` get the fence of D14.2 in place. Neither file gets a new line.
+- `deploy/ci/test_plc_key_commands_text.py` gets the fence of D14.2 in `FENCE_ALLOW_LIST` (V6O-01).
+  - The check of the key name skips an allow-list line only when the line before it does not end with `\`. A continued line counts as part of the command before it.
+  - Negative case: the text of D14M06 at the end of the runbook, with no final line feed.
+  - Negative case: a line `tee \` before the `chmod` line of the block.
+  - The prototype of the design step passed on the runbook after D14 and failed on both negative cases.
+- `verify6/muts_d14.json` has one or more mutations for each accepted finding with a text test. V6O-03 gets none, because no text test reads ADR-0238 or the delta spec.
+- After the last task of section 10, the orchestrator runs the mutation sets of task 9.6 and `verify6/muts_d14.json` on a scratch copy.
+  - D13M01 then gives "NOT APPLIED", because D14.4 rewrites its line. D14M04 tests the new line.
+  - Each other mutation must fail a test.
+
 ## Risks / Trade-offs
 
 - [Three rollbacks now use the subsection "Start steps of both rollbacks".] → The owner decided to keep the heading and its anchor.
@@ -2040,9 +2288,14 @@ D13 replaces two rows of the table of D12.2 (V5C-04). Part 4 of step 12 and the 
   - The query of "Create a new PLC credential key" reads `plc_connection.password_sealed` and `machine.archived_at`. Both columns exist since migration `0012`.
 - [The narrow verification of round 5 finds a CRITICAL finding] → It found V5O-01. The owner decided on 2026-12-04 to fix it in section 9.
   - After section 9, Opus and Codex check only the diff of section 9 against the route table of D13.2.
-- [A symbolic link at the name `plc_credential_key`] → Step 3 of the block prints an output that starts with `777`. The key check text sends the link to step 1 of the new-key section.
+- [A symbolic link at the name `plc_credential_key`] → The key check prints `exit 1` (D14.2). The key check text sends the link to step 1 of the new-key section.
+  - `chown` and `chmod` of the block follow a link. D14.5 shows that no route runs them on a link.
   - The file of the link counts as a copy of the key file. The command of step 3 moves the link and keeps its file.
 - [Steps 1 to 3 of the block run before step 1 of the upgrade from 0.10.0] → They write no key.
   - They set the owner and the mode that step 6 of "Upgrade" also sets.
 - [Each output `moved` gives the owner one more name] → A copy that fails leaves its file in a kept directory. The owner decides when to delete it.
 - [Five test gaps stay in 0.10.1] → The release notes list them as known gaps (D13.1). No task fixes them.
+- [The route-table check finds a CRITICAL finding] → It found V6C-01. The owner decided on 2026-12-04 to fix it in section 10, with no review after it.
+  - Probe P1e, the mutation sets, and the gates check section 10.
+- [Probe P1e of D14.3] → The orchestrator runs P1e as `root` before task 10.1. A change of the fence of the key check needs a new probe.
+- [Six findings of the route-table check stay open] → The release notes list them as known gaps (D14.1). No task fixes them.
