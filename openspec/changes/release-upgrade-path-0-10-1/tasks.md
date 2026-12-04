@@ -538,7 +538,7 @@ A test-only task has no red run on the real runbook. Its red state is the named 
   - Negative cases: one changed line of each pinned text, and a nested bullet under "Step 11 fails".
   - Doc edit, `docs/ops/runbook.md`: add the paragraph of design D11.5 after the list of the two paths.
   - Check: `test_rollback_path_text.py` passes.
-- [ ] 7.5 (deploy/ci) Pin the sentences on `COMPOSE_FILE` and on the state after a failed upgrade (R4O-04, R4O-05, R4C-09, R4C-10). Test only.
+- [x] 7.5 (deploy/ci) Pin the sentences on `COMPOSE_FILE` and on the state after a failed upgrade (R4O-04, R4O-05, R4C-09, R4C-10). Test only.
   - Red test, in `deploy/ci/test_failed_upgrade_state_text.py`: the three runbook sentences and the three sentences of `reliability.md` §7.10 of design D11.6 equal their approved texts.
   - `require_run` first cuts the named paragraph, item, or subsection. Then it compares the whole text and accepts no prefix (R4C-09).
   - Each state sentence gives the full condition `no-check` (R4C-10).
