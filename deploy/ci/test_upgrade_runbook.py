@@ -198,20 +198,45 @@ KEY_FORM_SAMPLES = (
     ("one upper-case hex character", KEY_HEX[:-1] + b"A", "invalid"),
     ("an empty file", b"", "invalid"),
     ("64 hex characters and a NUL byte", KEY_HEX + b"\0", "invalid"),
+    ("a directory in place of the file", None, "unreadable"),
+)
+KEY_FORM_PROGRAM = (r'my $d = ""; while (1) { my $n = sysread STDIN, $d, 4096, length $d; '
+                    r'defined $n or do { print "unreadable\n"; exit 1 }; $n or last } '
+                    r'print $d =~ /\A[0-9a-f]{64}\n?\z/ ? "valid\n" : "invalid\n"')
+KEY_FILE_TEXT = '"${RECIPE_SECRETS_DIR:?}/plc_credential_key"'
+KEY_BLOCK_STEPS = (
+    "1. Set the owner and the mode of the file:",
+    "```bash", f"chown 65532 {KEY_FILE_TEXT}", f"chmod 0400 {KEY_FILE_TEXT}", "```",
+    "2. Check the form of the file. Check that the output is `valid`. "
+    "The command prints `valid`, `invalid`, or `unreadable` and never the key:",
+    "```bash", f"perl -e '{KEY_FORM_PROGRAM}' < {KEY_FILE_TEXT}", "```",
+    "The check accepts 64 lower-case hex characters and one optional final line feed, as `app` does (ADR-0238 (p)).",
+    "The output `unreadable` means that the command could not read the file. It does not mean a bad key.",
+    "3. Read the owner and the mode. Check that the output is `400 65532`:",
+    "```bash", f"stat -c '%a %u' {KEY_FILE_TEXT}", "```",
+    "4. Stop the upgrade when a check fails. Do not run `docker compose up` before the file passes.",
 )
 
 
 def key_form_check_wrong_samples(command, key_name):
-    """Run the form check of the key file on each sample. Return the names of the wrong outputs."""
+    """Compare the command with the approved text, then run its program on each sample without a shell (R3C-05).
+    Return the names of the wrong results. A command with another text gives one name and does not run."""
+    if command != f"perl -e '{KEY_FORM_PROGRAM}' < {KEY_FILE_TEXT.replace('plc_credential_key', key_name)}":
+        return ["the command differs from the approved text"]
     if shutil.which("perl") is None:
         raise AssertionError("Install perl: the form check of the key file needs it.")
     wrong = []
     for name, content, expected in KEY_FORM_SAMPLES:
         with tempfile.TemporaryDirectory() as directory:
-            (pathlib.Path(directory) / key_name).write_bytes(content)
-            result = subprocess.run(["bash", "-c", command], capture_output=True, timeout=30,
-                                    env={**os.environ, "RECIPE_SECRETS_DIR": directory})
-        if result.stdout.decode() != expected + "\n":
+            path = pathlib.Path(directory) / key_name
+            path.mkdir() if content is None else path.write_bytes(content)
+            descriptor = os.open(path, os.O_RDONLY)
+            try:
+                result = subprocess.run(["perl", "-e", KEY_FORM_PROGRAM], stdin=descriptor, capture_output=True,
+                                        timeout=30, env={"PATH": os.environ.get("PATH", "")})
+            finally:
+                os.close(descriptor)
+        if (result.stdout.decode(), result.returncode) != (expected + "\n", int(expected == "unreadable")):
             wrong.append(name)
     return wrong
 

@@ -1642,22 +1642,23 @@ Never replace an existing file. A new key makes every stored PLC password unread
 1. Set the owner and the mode of the file:
 
 ```bash
-chown 65532 "$RECIPE_SECRETS_DIR/plc_credential_key"
-chmod 0400 "$RECIPE_SECRETS_DIR/plc_credential_key"
+chown 65532 "${RECIPE_SECRETS_DIR:?}/plc_credential_key"
+chmod 0400 "${RECIPE_SECRETS_DIR:?}/plc_credential_key"
 ```
 
-2. Check the form of the file. Check that the output is `valid`. The command prints `valid` or `invalid` and never the key:
+2. Check the form of the file. Check that the output is `valid`. The command prints `valid`, `invalid`, or `unreadable` and never the key:
 
 ```bash
-perl -0777 -e '$_ = <STDIN>; print /\A[0-9a-f]{64}\n?\z/ ? "valid\n" : "invalid\n"' < "$RECIPE_SECRETS_DIR/plc_credential_key"
+perl -e 'my $d = ""; while (1) { my $n = sysread STDIN, $d, 4096, length $d; defined $n or do { print "unreadable\n"; exit 1 }; $n or last } print $d =~ /\A[0-9a-f]{64}\n?\z/ ? "valid\n" : "invalid\n"' < "${RECIPE_SECRETS_DIR:?}/plc_credential_key"
 ```
 
 The check accepts 64 lower-case hex characters and one optional final line feed, as `app` does (ADR-0238 (p)).
+The output `unreadable` means that the command could not read the file. It does not mean a bad key.
 
 3. Read the owner and the mode. Check that the output is `400 65532`:
 
 ```bash
-stat -c '%a %u' "$RECIPE_SECRETS_DIR/plc_credential_key"
+stat -c '%a %u' "${RECIPE_SECRETS_DIR:?}/plc_credential_key"
 ```
 
 4. Stop the upgrade when a check fails. Do not run `docker compose up` before the file passes.
@@ -2626,7 +2627,7 @@ When a file gives `valid`, set `recovered` to its name and continue at step 7. I
 6. Check the form of the new file. The output is `valid` or `invalid`:
 
    ```bash
-   perl -0777 -e '$_ = <STDIN>; print /\A[0-9a-f]{64}\n?\z/ ? "valid\n" : "invalid\n"' < "${recovered:?}"
+   perl -e 'my $d = ""; while (1) { my $n = sysread STDIN, $d, 4096, length $d; defined $n or do { print "unreadable\n"; exit 1 }; $n or last } print $d =~ /\A[0-9a-f]{64}\n?\z/ ? "valid\n" : "invalid\n"' < "${recovered:?}"
    ```
 
    When step 5 printed `exit 0` and the output is `invalid`, the copy read an empty or a bad key file from `app`. Check the earlier files as the lead says.

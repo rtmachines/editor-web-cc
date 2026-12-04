@@ -80,8 +80,7 @@ COPY_COMMAND = (
     "docker run --rm --log-driver none --network none --security-opt no-new-privileges:true "
     f"{PID_TEXT} --cap-add SYS_PTRACE --user 0 --entrypoint cat recipe-pgtools:<running tag> "
     f"/proc/1/root/run/secrets/plc_credential_key > {REC}; {EXIT_PRINT}")
-FORM_CHECK = (r"""perl -0777 -e '$_ = <STDIN>; print /\A[0-9a-f]{64}\n?\z/ ? "valid\n" : "invalid\n"' < """
-              + REC)
+FORM_CHECK = f"perl -e '{runbook_text.runbook.KEY_FORM_PROGRAM}' < {REC}"
 KEY_FILE = '"$RECIPE_SECRETS_DIR/plc_credential_key"'
 OWNER_COMMAND = f"chown 65532 {REC} && chmod 0400 {REC} && stat -c '%a %u' {REC}"
 MOVE_COMMAND = ("if test -s " + KEY_FILE + r"""; then printf 'refused\n'; else mv -f -- """
@@ -291,7 +290,7 @@ def require_form_check(section, upgrade):
     commands = [item[len(CMD):] for item in step_items(recover_steps(section)[5]) if item.startswith(f"{CMD}perl ")]
     if len(commands) != 1 or REC not in commands[0]:
         fail(f"step 6 of {RECOVER_HEADING!r} needs one form check with {REC!r}: {commands!r}")
-    command = commands[0].replace(REC, KEY_FILE)
+    command = commands[0].replace(REC, runbook_text.runbook.KEY_FILE_TEXT)
     if command != expected:
         fail(f"the form check of step 6 of {RECOVER_HEADING!r} differs from the block {KEY_BLOCK!r}: {command!r}")
     wrong = runbook_text.runbook.key_form_check_wrong_samples(command, "plc_credential_key")

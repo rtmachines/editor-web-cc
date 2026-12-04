@@ -432,7 +432,7 @@ Each task ends with these checks: every `deploy/ci/test_*.py` file ends with `OK
 A task that edits a doc also runs the `ste-lint.py` command of `CLAUDE.md` with 0 hard violations.
 A test-only task has no red run on the real runbook. Its red state is the named mutation of `review3/muts3.json`, which passes the old tests and fails the new check.
 
-- [ ] 6.1 (docs/ops, deploy/ci) The form check with a result for a read error (R3C-02, R3C-05, R3C-15, R3C-17 part 2). ADR-0238 (p).
+- [x] 6.1 (docs/ops, deploy/ci) The form check with a result for a read error (R3C-02, R3C-05, R3C-15, R3C-17 part 2). ADR-0238 (p).
   - Red test, in `deploy/ci/test_runbook_text.py`: the block "Key file of step 6" equals the text of design D10.2 line for line.
   - The test compares the command with the approved text first. Then it runs the program of the command with an argument vector and no shell (R3C-05).
   - The test runs the samples of the table of design D10.2. The directory sample gives `unreadable` and exit code 1.
