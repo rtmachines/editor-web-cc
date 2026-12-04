@@ -456,7 +456,7 @@ A test-only task has no red run on the real runbook. Its red state is the named 
   - Negative case: one changed line of the section, for example the line of mutation R3C-09.
   - Doc edit, `docs/ops/runbook.md`: replace the whole section with design D10.4.
   - Check: `test_plc_key_recovery_text.py`, `test_runbook_text.py`, and `test_start_release_text.py` pass. The anchor of the section matches each link.
-- [ ] 6.4 (docs/ops, deploy/ci) The whole section "Create a new PLC credential key" (R3O-05, R3O-06, R3C-10).
+- [x] 6.4 (docs/ops, deploy/ci) The whole section "Create a new PLC credential key" (R3O-05, R3O-06, R3C-10).
   - Red test, in `deploy/ci/test_plc_key_recovery_text.py`: the section equals design D10.5 line for line.
   - In `deploy/ci/test_runbook_text.py`: the check of the steps of the section accepts the paths with `${RECIPE_SECRETS_DIR:?}`. The file stays at most 800 lines.
   - Negative case: one changed line of the section, for example the line of mutation R3C-10a.

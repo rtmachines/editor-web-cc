@@ -2712,20 +2712,21 @@ Before step 1, while `app` still runs, do [Recover the PLC credential key from t
 
 1. Search every copy of the secret files for the file `plc_credential_key`.
    For a copy of the key file, see [Copy the backups off site](#copy-the-backups-off-site).
-   If a copy holds the key, restore the file to `RECIPE_SECRETS_DIR` and leave this section.
+   If a copy holds the key, restore the file to `RECIPE_SECRETS_DIR`. Then do steps 1 to 4 of the text block "Key file of step 6" on that file.
+   Then run the check of the PLC credential key again, at the place where it failed.
    Continue only when no copy holds the key (ADR-0236 (c)).
 2. Tell the persons with the permission `MachineManage` to enter no PLC password until the upgrade ends.
-3. Create the new key on purpose. Use the command of step 2 of [Create the secret files](#create-the-secret-files) for this one file:
+3. Create the new key on purpose. Use the form of step 2 of [Create the secret files](#create-the-secret-files) for this one file:
 
 ```bash
-( umask 077 && openssl rand -hex 32 > "$RECIPE_SECRETS_DIR/plc_credential_key" )
+( umask 077 && openssl rand -hex 32 > "${RECIPE_SECRETS_DIR:?}/plc_credential_key" )
 ```
 
 4. Set the owner and the mode, as in step 7 of "Create the secret files":
 
 ```bash
-chown 65532 "$RECIPE_SECRETS_DIR/plc_credential_key"
-chmod 0400 "$RECIPE_SECRETS_DIR/plc_credential_key"
+chown 65532 "${RECIPE_SECRETS_DIR:?}/plc_credential_key"
+chmod 0400 "${RECIPE_SECRETS_DIR:?}/plc_credential_key"
 ```
 
 5. Run the query below. Keep the list.

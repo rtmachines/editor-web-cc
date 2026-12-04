@@ -79,14 +79,49 @@ KEY_TEXT_LINES = (
     'Before step 1, also run `perl -v`. The form check of the text block "Key file of step 6" needs it. '
     + KEY_TEXT_LAST,
 )
-KEY_COMMAND = "openssl rand"
-NEW_KEY_LEAD_TEXT = "while `app` still runs"
-STEP_24_SENTENCE = "On an installation before 0.10.0, that last step is step 24 of the upgrade to 0.10.1."
-RESTART_STEP = "Run the check of the PLC credential key again"
-RETURN_FIRST = f"{RESTART_STEP}, at the place where it failed."
 RETURN_TEXT = ("On an installation of 0.8.0 or 0.9.0, that place is before the runbook of the older tag (ADR-0238 (a)). "
                "On an installation of 0.10.0, it is before step 1 of [Upgrade](#upgrade).")
-NEW_KEY_LEAD_SENTENCE = "Continue only when that section sends you to the copies of the secret files (ADR-0238 (o))."
+NEW_KEY_KEY_PATH = '"${RECIPE_SECRETS_DIR:?}/plc_credential_key"'
+NEW_KEY_QUERY = """docker compose exec -T -u postgres db psql -d recipe -v ON_ERROR_STOP=1 <<'SQL'
+SELECT machine.code
+FROM plc_connection
+JOIN machine ON machine.id = plc_connection.machine_id
+WHERE plc_connection.password_sealed IS NOT NULL
+  AND machine.archived_at IS NULL
+ORDER BY machine.code;
+SQL"""
+NEW_KEY_ITEMS = (
+    f"### {NEW_KEY_HEADING}", "",
+    "A new key cannot open a stored PLC password of the old key. A person must enter each live machine's stored password again.",
+    f"Before step 1, while `app` still runs, do {RECOVER_LINK_TEXT}(#recover-the-plc-credential-key-from-the-running-app). "
+    f"Continue only when that section sends you to the copies of the secret files ({RECOVER_ADR}).", "",
+    "1. Search every copy of the secret files for the file `plc_credential_key`.",
+    "   For a copy of the key file, see [Copy the backups off site](#copy-the-backups-off-site).",
+    "   If a copy holds the key, restore the file to `RECIPE_SECRETS_DIR`. "
+    f'Then do steps 1 to 4 of the text block "{KEY_BLOCK}" on that file.',
+    "   Then run the check of the PLC credential key again, at the place where it failed.",
+    "   Continue only when no copy holds the key (ADR-0236 (c)).",
+    "2. Tell the persons with the permission `MachineManage` to enter no PLC password until the upgrade ends.",
+    "3. Create the new key on purpose. Use the form of step 2 of [Create the secret files](#create-the-secret-files) "
+    "for this one file:", "",
+    "```bash", f'( umask 077 && openssl rand -hex 32 > {NEW_KEY_KEY_PATH} )', "```", "",
+    '4. Set the owner and the mode, as in step 7 of "Create the secret files":', "",
+    "```bash", f"chown 65532 {NEW_KEY_KEY_PATH}", f"chmod 0400 {NEW_KEY_KEY_PATH}", "```", "",
+    "5. Run the query below. Keep the list.", "",
+    "```bash", *NEW_KEY_QUERY.splitlines(), "```", "",
+    "The list holds only live machines with stored passwords, and no route opens any unreadable password "
+    "that an archived machine keeps (ADR-0237).", "",
+    "6. Run the check of the PLC credential key again, at the place where it failed.",
+    "   On an installation of 0.8.0 or 0.9.0, that place is before the runbook of the older tag (ADR-0238 (a)).",
+    "   On an installation of 0.10.0, it is before step 1 of [Upgrade](#upgrade).",
+    "   The new `app` reads the new key at its start (ADR-0236 (d)).",
+    "   After the last step of the upgrade, return to step 7 of this section.",
+    "   On an installation before 0.10.0, that last step is step 24 of the upgrade to 0.10.1.",
+    "7. Tell the persons with the permission `MachineManage` that the stop in step 2 ends now.",
+    "   After the upgrade, a person with `MachineManage` enters the PLC password again in the connection form of each listed machine.",
+    "",
+    "Until a person enters the password again, the connection document of a listed machine gives `500 E-WEB-014` (ADR-0236 (da)).",
+)
 
 REC = '"${recovered:?}"'
 KP = KEY_FILE_TEXT
@@ -412,27 +447,12 @@ def require_key_paragraph(upgrade):
         fail(f"the paragraph after a failed key check lacks {KEY_NO_COPY!r}: {flat!r}")
 
 
-def require_new_key_lead(section):
-    """The new key section links the recovery before its command that creates a key."""
-    link, command = section.find(RECOVER_LINK), section.find(KEY_COMMAND)
-    if command < 0:
-        fail(f"the section {NEW_KEY_HEADING!r} lacks the command {KEY_COMMAND!r}")
-    if not 0 <= link < command:
-        fail(f"the link to the recovery does not come before the command that creates a key in {NEW_KEY_HEADING!r}")
-    lead = section_lead(section)
-    for text in (RECOVER_LINK, NEW_KEY_LEAD_TEXT, RECOVER_ADR, NEW_KEY_LEAD_SENTENCE):
-        if text not in lead:
-            fail(f"the lead of {NEW_KEY_HEADING!r} lacks {text!r}: {lead!r}")
-
-
-def require_new_key_return(section):
-    """The step that returns to the key check has the first sentence, the two return sentences, and the step 24 sentence."""
-    steps = [squash(step) for step in runbook_numbered_steps(section) if RESTART_STEP in step]
-    if len(steps) != 1:
-        fail(f"the section {NEW_KEY_HEADING!r} needs one step {RESTART_STEP!r}, found {len(steps)}")
-    for text in (f"6. {RETURN_FIRST} {RETURN_TEXT}", STEP_24_SENTENCE):
-        if text not in steps[0]:
-            fail(f"the step {RESTART_STEP!r} of {NEW_KEY_HEADING!r} lacks {text!r}: {steps[0]!r}")
+def require_new_key_section(section):
+    """The new key section equals the text of design D10.5, line by line. No test runs a command of it."""
+    found = [line.rstrip() for line in section.splitlines()]
+    while found and not found[-1]:
+        found.pop()
+    compare_items(f"the section {NEW_KEY_HEADING!r}", NEW_KEY_ITEMS, found)
 
 
 def step_prefix(number):
@@ -493,11 +513,8 @@ class PlcKeyRecoveryTextTests(unittest.TestCase):
     def test_key_check_text_equals_the_approved_text(self):
         require_key_check_text(self.upgrade())
 
-    def test_new_key_section_links_the_recovery_before_it_creates_a_key(self):
-        require_new_key_lead(self.new_key())
-
-    def test_new_key_section_returns_to_the_key_check_and_names_step_24(self):
-        require_new_key_return(self.new_key())
+    def test_new_key_section_equals_the_text_of_the_design(self):
+        require_new_key_section(self.new_key())
 
     def test_negative_case_wrong_heading_fails(self):
         text = self.recover().replace(f"### {RECOVER_HEADING}", f"### {RECOVER_HEADING} now", 1)
@@ -674,38 +691,27 @@ class PlcKeyRecoveryTextTests(unittest.TestCase):
         text = replace_once(self.upgrade(), paragraph, reordered)
         self.assertFails(require_key_paragraph, text, "does not come before the link to the new key section")
 
-    def test_negative_case_new_key_section_creates_a_key_before_the_link_fails(self):
-        lead = rewrite_sentence(self.new_key(), RECOVER_LINK, change=drop)
-        text = f"{lead.rstrip()}\n\nDo {RECOVER_LINK_TEXT}{RECOVER_LINK}.\n"
-        self.assertFails(require_new_key_lead, text, "does not come before the command that creates a key")
-
-    def test_negative_case_new_key_section_without_the_link_fails(self):
-        text = rewrite_sentence(self.new_key(), RECOVER_LINK, change=drop)
-        self.assertFails(require_new_key_lead, text, "does not come before the command that creates a key")
-
-    def test_negative_case_new_key_lead_without_the_running_app_fails(self):
-        text = self.new_key().replace(NEW_KEY_LEAD_TEXT, "later", 1)
-        self.assertFails(require_new_key_lead, text, f"the lead of {NEW_KEY_HEADING!r} lacks {NEW_KEY_LEAD_TEXT!r}")
-
-    def test_negative_case_missing_step_24_sentence_fails(self):
-        text = rewrite_sentence(self.new_key(), STEP_24_SENTENCE, change=drop)
-        self.assertFails(require_new_key_return, text, f"lacks {STEP_24_SENTENCE!r}")
-
-    def test_negative_case_wrong_return_text_in_step_6_or_step_11_fails(self):
-        for old, new in (("On an installation of 0.8.0 or 0.9.0", "On an installation of 0.9.0"),
-                         ("it is before step 1 of [Upgrade](#upgrade)", "it is before step 5 of [Upgrade](#upgrade)")):
+    def test_negative_case_new_key_section_with_one_changed_line_fails(self):
+        for old, new in (("while `app` still runs", "later"), ("Continue only when that section", "Continue when that section"),
+                         ("Then do steps 1 to 4 of the text block", "Then do the text block"),
+                         ("restore the file to `RECIPE_SECRETS_DIR`.", "restore the file."),
+                         ('"${RECIPE_SECRETS_DIR:?}/plc_credential_key" )', '"$RECIPE_SECRETS_DIR/plc_credential_key" )'),
+                         ("chmod 0400", "chmod 0440"), ("IS NOT NULL", "IS NULL"),
+                         ("On an installation of 0.8.0 or 0.9.0", "On an installation of 0.9.0"),
+                         ("that last step is step 24", "that last step is step 23"),
+                         ("again in the connection form", "again in the form"), ("(ADR-0236 (da))", "(ADR-0236)")):
             with self.subTest(old=old):
-                self.assertFails(require_new_key_return, self.change(old, new, self.new_key()), "lacks")
-                self.assertStepFails(self.change(old, new), 11, step_prefix(11))
+                self.assertFails(require_new_key_section, self.change(old, new, self.new_key()),
+                                 f"the section {NEW_KEY_HEADING!r} differs at item")
 
-    def test_negative_case_old_return_text_of_step_6_fails(self):
-        text = self.change(RETURN_FIRST, "Start the upgrade again at the check before step 1 of [Upgrade](#upgrade).",
-                           self.new_key())
-        self.assertFails(require_new_key_return, text, f"needs one step {RESTART_STEP!r}, found 0")
-
-    def test_negative_case_new_key_lead_with_the_old_sentence_fails(self):
-        text = self.new_key().replace(NEW_KEY_LEAD_SENTENCE, "Continue only when it gives no valid key (ADR-0238 (o)).", 1)
-        self.assertFails(require_new_key_lead, text, f"the lead of {NEW_KEY_HEADING!r} lacks {NEW_KEY_LEAD_SENTENCE!r}")
+    def test_negative_case_new_key_section_with_a_dropped_or_added_line_fails(self):
+        section = self.new_key()
+        self.assertFails(require_new_key_section, section.replace("2. Tell", "Tell", 1) + "\nOne more line.\n",
+                         f"the section {NEW_KEY_HEADING!r} needs")
+        self.assertFails(require_new_key_section, section.replace("  AND machine.archived_at IS NULL\n", "", 1),
+                         f"the section {NEW_KEY_HEADING!r} needs")
+        self.assertFails(require_new_key_section, section.replace("\n6. Run", "\n\n6. Run", 1),
+                         f"the section {NEW_KEY_HEADING!r} needs")
 
 
 if __name__ == "__main__":
