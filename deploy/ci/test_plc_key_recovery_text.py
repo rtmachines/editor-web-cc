@@ -349,6 +349,17 @@ def require_tail(section):
     compare_items(f"the text after the steps of {RECOVER_HEADING!r}", TAIL_ITEMS, tail_items(section))
 
 
+def require_every_line(section):
+    """Every non-blank line of the recovery belongs to the lead, a step, or the tail, in the order of design D10.4."""
+    expected = [item for part in (*LEAD_ITEMS, *STEP_ITEMS, TAIL_ITEMS) for item in part if item]
+    found = [item for item in step_items("\n".join(section.splitlines()[1:])) if item]
+    where = f"the lines of {RECOVER_HEADING!r}"
+    for index, (want, have) in enumerate(zip(expected, found), 1):
+        if want != have:
+            fail(f"{where} differ at line {index}: expected {want!r}, found {have!r}")
+    compare_items(where, expected, found)
+
+
 def bash_lines(text):
     """Return the command lines of the Bash blocks of a text. A line that ends with a backslash joins the next line."""
     return [line for block in runbook_bash_blocks(text) for line in block.replace("\\\n", "").splitlines()]
@@ -494,6 +505,9 @@ class PlcKeyRecoveryTextTests(unittest.TestCase):
 
     def test_line_after_the_steps_gives_the_limit_of_the_copy(self):
         require_tail(self.recover())
+
+    def test_every_line_of_the_recovery_is_in_the_design(self):
+        require_every_line(self.recover())
 
     def test_copy_command_is_the_helper_container_without_log_and_network(self):
         require_copy_command(self.recover())
@@ -665,6 +679,13 @@ class PlcKeyRecoveryTextTests(unittest.TestCase):
     def test_negative_case_text_after_the_steps_is_dropped_fails(self):
         text = self.change(TAIL_ITEMS[0], "")
         self.assertFails(require_tail, text, f"the text after the steps of {RECOVER_HEADING!r} needs 1 items, found 0")
+
+    def test_negative_case_unindented_line_between_the_parts_of_the_recovery_fails(self):
+        line = "If the form check fails, stop `app` now."
+        end_of_step_7 = "   When the output is `unreadable` or holds no word, keep `app` and every file. Fix the cause and do this step again."
+        for old, new in ((end_of_step_7, f"{end_of_step_7}\n{line}"), ("\n1. Go to", f"\n{line}\n1. Go to")):
+            with self.subTest(old=old):
+                self.assertFails(require_every_line, self.change(old, new), f"the lines of {RECOVER_HEADING!r} differ at line")
 
     def test_negative_case_form_check_of_step_7_differs_from_the_key_file_block_fails(self):
         text = self.change(FORM_CHECK, FORM_CHECK.replace(r"\n?\z/", r"\n?$/"))
