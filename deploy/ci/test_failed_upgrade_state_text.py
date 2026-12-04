@@ -84,8 +84,8 @@ RESTORE_STEP_4_ITEM = " ".join((
     "If the command exits with a code other than 0, read its `ERROR` line. The new volume holds no production data and `.env` does not name it.",
     "Delete the new volume with `docker volume rm <new volume>`, fix the cause, and start again at step 3 (ADR-0103 (i)).",
     "To end the attempt, set `RECIPE_VERSION` in `.env` to `<tag>`. Do this before you start a container.",
-    "For a plain rollback, `<tag>` is the new release tag. Run [Leave the file compose.previous.yaml](#leave-the-file-composepreviousyaml) "
-    "with `<write tag>` as `<tag>`.",
+    ("For a plain rollback, `<tag>` is the new release tag. Run [Leave the file compose.previous.yaml](#leave-the-file-composepreviousyaml) "
+    "with `<write tag>` as `<tag>`."),
     "Then start `app` with `docker compose up -d --no-deps app`. Create `backup` again with `docker compose up -d --no-deps --force-recreate backup`.",
     STATE_FAILED_UPGRADE + " Start no `app` and no container of the new image. "
     "See [Failed rollback restore after a failed upgrade](#failed-rollback-restore-after-a-failed-upgrade).",
@@ -97,18 +97,18 @@ PREMIGRATE_STEP_1_ITEM = " ".join((
     "Command 1 checks the tag of the set with the new image. This step applies to each state of `.env`.",
     "In a plain rollback, `.env` holds the new tag. " + STATE_STEP_1,
     "The option `-f` and `env -u COMPOSE_FILE` ignore each `COMPOSE_FILE`. The variable `RECIPE_VERSION` selects the new image in each state.",
-    "Without these parts, the check runs with the previous image after a failed upgrade. "
-    "An image without the tag check stops with `usage: restore-volume <stamp>`. This stop looks like a failed check.",
-    "The order of the parts matters. The new image with the file `compose.previous.yaml` has no key, so its check stops. "
-    "An image without the tag check has no mode `--check-only`.",
+    ("Without these parts, the check runs with the previous image after a failed upgrade. "
+    "An image without the tag check stops with `usage: restore-volume <stamp>`. This stop looks like a failed check."),
+    ("The order of the parts matters. The new image with the file `compose.previous.yaml` has no key, so its check stops. "
+    "An image without the tag check has no mode `--check-only`."),
     "Delete the container of `backup` before command 1. A weekly `restore-test` of a running `backup` can hold the lock of `restore-volume`.",
     "Command 1 or the fill of step 3 then stops with a fault that the set does not cause.",
     "`backup` has `restart: always`, so a reboot or a restart of the container engine starts a stopped container again.",
     "Delete `app` only after command 1 passes. A failed check then leaves the running `app` unchanged.",
-    "The reason of the delete is the later start of `app`. `app` has `restart: always`, "
-    "so a stopped container starts again after a reboot or a restart of the container engine.",
-    "Its writes then make the lost period of the rollback longer, and no message shows them. "
-    "After a failed upgrade, the previous `app` also starts on the schema of the failed `migrate`.",
+    ("The reason of the delete is the later start of `app`. `app` has `restart: always`, "
+    "so a stopped container starts again after a reboot or a restart of the container engine."),
+    ("Its writes then make the lost period of the rollback longer, and no message shows them. "
+    "After a failed upgrade, the previous `app` also starts on the schema of the failed `migrate`."),
     "The delete applies to each state of `.env`. In a plain rollback, the later start of `app` creates the container again.",
     "A failed command 1 stops the rollback. In a plain rollback, `.env` still holds the new tag.",
     "Then run [Leave the file compose.previous.yaml](#leave-the-file-composepreviousyaml) with `<write tag>` as the new release tag.",
@@ -118,8 +118,8 @@ PREMIGRATE_STEP_1_ITEM = " ".join((
 PREMIGRATE_STEP_3_ITEM = " ".join((
     '3. Fill the new volume. Run step 4 of "Restore into production" with `<stamp>` of the `_premigrate` set.',
     "If step 4 fails, end the attempt as step 4 says. `.env` then holds `<tag>` again, because the old volume holds the newer schema (ADR-0105 (c)).",
-    "For a plain rollback, run [Leave the file compose.previous.yaml](#leave-the-file-composepreviousyaml) "
-    "with `<write tag>` as `<tag>`, the new release tag.",
+    ("For a plain rollback, run [Leave the file compose.previous.yaml](#leave-the-file-composepreviousyaml) "
+    "with `<write tag>` as `<tag>`, the new release tag."),
     "Run it before you start `app` and `backup`.",
     STATE_FAILED_UPGRADE + " Start only `backup`. "
     "See [Failed rollback restore after a failed upgrade](#failed-rollback-restore-after-a-failed-upgrade)."))

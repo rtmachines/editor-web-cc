@@ -669,7 +669,7 @@ A test-only task has no red run on the real runbook. Its red state is the named 
   - Edit: the docstring, the two failure messages, and the negative assertion name design D12.5.
   - Rename `test_failed_migrate_paragraph_and_two_actions_line_equal_design_d11` to `test_failed_migrate_paragraph_and_two_actions_line_equal_their_texts`.
   - Check: the grep lists no line, `test_rollback_path_text.py` passes, and its line count does not change.
-- [ ] 9.5 (deploy/ci) [mechanical] Ruff diagnostics on the lines that this change added (V5C-12). Test only.
+- [x] 9.5 (deploy/ci) [mechanical] Ruff diagnostics on the lines that this change added (V5C-12). Test only.
   - Red check: `python3 -I verify5/ruff_added.py <worktree>` of the release archive lists the 22 diagnostics of round 5 (ISC004, SIM117, I001) in four files.
   - It also lists each diagnostic on a line of tasks 9.1 to 9.4.
   - Edit: put parentheses around each string element of more than one line, combine the nested `with` statements, and sort the import block. Each expected string keeps its bytes.

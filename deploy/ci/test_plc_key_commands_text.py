@@ -47,23 +47,23 @@ FENCE_ALLOW_LIST = (
     'chown 65532 "$RECIPE_SECRETS_DIR"/{login_hmac_key,csrf_signing_key,plc_credential_key,alerts_webhook_url}',
     'chmod 0400 "$RECIPE_SECRETS_DIR"/{login_hmac_key,csrf_signing_key,plc_credential_key,alerts_webhook_url}',
     # The key check of design D12.3
-    'if test -f "${RECIPE_SECRETS_DIR:?}/plc_credential_key" && test -s "${RECIPE_SECRETS_DIR:?}/plc_credential_key"; '
-    r"""then printf 'exit 0\n'; else printf 'exit 1\n'; fi""",
+    ('if test -f "${RECIPE_SECRETS_DIR:?}/plc_credential_key" && test -s "${RECIPE_SECRETS_DIR:?}/plc_credential_key"; '
+    r"""then printf 'exit 0\n'; else printf 'exit 1\n'; fi"""),
     # The block "Key file of step 6"
     f"chown 65532 {SECRETS_PATH}",
     f"chmod 0400 {SECRETS_PATH}",
     f"perl -e '{FORM_PROGRAM}' < {SECRETS_PATH}",
     f"stat -c '%a %u' {SECRETS_PATH}",
     # Steps 3 and 4 of the section "Create a new PLC credential key"
-    'if test -e "${RECIPE_SECRETS_DIR:?}/plc_credential_key" || test -L "${RECIPE_SECRETS_DIR:?}/plc_credential_key"; '
+    ('if test -e "${RECIPE_SECRETS_DIR:?}/plc_credential_key" || test -L "${RECIPE_SECRETS_DIR:?}/plc_credential_key"; '
     'then kept=$(mktemp -d "${RECIPE_SECRETS_DIR:?}/plc_credential_key.kept.XXXXXX") '
     '&& mv -T -- "${RECIPE_SECRETS_DIR:?}/plc_credential_key" "${kept:?}/plc_credential_key" '
-    r"""&& printf 'moved %s\n' "$kept"; else printf 'free\n'; fi""",
-    'new=$(mktemp "${RECIPE_SECRETS_DIR:?}/plc_credential_key.new.XXXXXX") && openssl rand -hex 32 > "${new:?}" '
+    r"""&& printf 'moved %s\n' "$kept"; else printf 'free\n'; fi"""),
+    ('new=$(mktemp "${RECIPE_SECRETS_DIR:?}/plc_credential_key.new.XXXXXX") && openssl rand -hex 32 > "${new:?}" '
     f"""&& test "$(perl -e '{FORM_PROGRAM}' < "${{new:?}}")" = valid """
     '&& chown 65532 "${new:?}" && chmod 0400 "${new:?}" '
     f'&& ln -T -- "${{new:?}}" {SECRETS_PATH} && rm -- "${{new:?}}" '
-    r"&& printf 'created\n'",
+    r"&& printf 'created\n'"),
 )
 CODE_SPAN = re.compile(r"`([^`\n]*)`")
 SPAN_ALLOW_LIST = (KEY_NAME, "plc_credential_key.new.*", "security.plc_credential_key_file")

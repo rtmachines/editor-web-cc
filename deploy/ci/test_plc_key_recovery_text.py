@@ -38,7 +38,7 @@ RECOVER_HEADING = "Recover the PLC credential key from the running app"
 NEW_KEY_HEADING = "Create a new PLC credential key"
 KEY_FILE_TEXT = runbook_text.runbook.KEY_FILE_TEXT
 KEY_FENCE = (f"if test -f {KEY_FILE_TEXT} && test -s {KEY_FILE_TEXT}; then "
-             + r"printf 'exit 0\n'; else printf 'exit 1\n'; fi")
+             r"printf 'exit 0\n'; else printf 'exit 1\n'; fi")
 KEY_BLOCK = "Key file of step 6"
 KEY_TEXT_FIRST = "Before step 1, run the check of the PLC credential key as `root`:"
 KEY_TEXT_LAST = "Install Perl from the distribution if the command fails."
@@ -48,15 +48,15 @@ KEY_TEXT_LINES = (
     "The check runs before any change of `.env` or of the database.", "",
     "When the output has no line `exit`, the shell did not run the check, "
     "for example without the variable `RECIPE_SECRETS_DIR`.",
-    "Change into the directory `deploy/` that started the running `app`. "
-    "Load the values of `.env` with `. ./.env`. Then run the check again.", "",
+    ("Change into the directory `deploy/` that started the running `app`. "
+    "Load the values of `.env` with `. ./.env`. Then run the check again."), "",
     "After a failed check, do not stop, restart, or recreate `app`.",
     "For a copy of the key file, see [Copy the backups off site](#copy-the-backups-off-site).",
-    "Then do step 1 of [Create a new PLC credential key](#create-a-new-plc-credential-key). "
-    "Step 1 restores and checks the key file of each copy.",
+    ("Then do step 1 of [Create a new PLC credential key](#create-a-new-plc-credential-key). "
+    "Step 1 restores and checks the key file of each copy."),
     "Do the other steps of that section only when no copy passes step 1.", "",
-    "One operator does this check and that section. "
-    "No other person writes to `RECIPE_SECRETS_DIR` during that time (ADR-0238 (s)).", "",
+    ("One operator does this check and that section. "
+    "No other person writes to `RECIPE_SECRETS_DIR` during that time (ADR-0238 (s))."), "",
     'After the check passes, do steps 1 to 3 of the text block "Key file of step 6" (ADR-0238 (p)).',
     "Continue only when step 2 prints `valid` and step 3 prints `400 65532`.",
     "When `plc_credential_key` is a symbolic link, the output of step 3 starts with `777`.",
@@ -110,8 +110,8 @@ NEW_KEY_ITEMS = (
     f"### {NEW_KEY_HEADING}", "",
     "A new key cannot open a stored PLC password of the old key. A person must enter each live machine's stored password again.",
     "One operator does this section. No other person writes to `RECIPE_SECRETS_DIR` during this section (ADR-0238 (s)).", "",
-    "Run steps 1, 3, and 4 as `root`. "
-    "Run them in the directory `deploy/` that step 6 names for the place where the check failed.",
+    ("Run steps 1, 3, and 4 as `root`. "
+    "Run them in the directory `deploy/` that step 6 names for the place where the check failed."),
     "First load the values of its `.env` with `. ./.env`.", "",
     "1. Search each copy of the secret files for the key file `plc_credential_key`.",
     "   For a copy of the key file, see [Copy the backups off site](#copy-the-backups-off-site).",
@@ -119,14 +119,14 @@ NEW_KEY_ITEMS = (
     "   That file is also a copy of the key file.",
     "   Try the key file of each copy once. For each copy, do these sub-steps:",
     "   1. Run the command of step 3 until it prints `free`.",
-    "   2. Restore only the key file of that copy to `RECIPE_SECRETS_DIR`, with the name `plc_credential_key`. "
-    "Restore no other file.",
+    ("   2. Restore only the key file of that copy to `RECIPE_SECRETS_DIR`, with the name `plc_credential_key`. "
+    "Restore no other file."),
     f'   3. Do steps 1 to 3 of the text block "{KEY_BLOCK}" on that file. Do not do its step 4.',
     NEW_KEY_STEP_1_PASS,
     NEW_KEY_STEP_1_FAIL,
-    "   6. After `unreadable`, another output, or an error of a command, fix the cause. "
+    ("   6. After `unreadable`, another output, or an error of a command, fix the cause. "
     "Then do sub-step 3 again on the same file. "
-    "When you cannot fix the cause, the copy fails. Try the next copy from sub-step 1.", "",
+    "When you cannot fix the cause, the copy fails. Try the next copy from sub-step 1."), "",
     "   Continue at step 2 only when each copy failed or no copy exists (ADR-0236 (c)).",
     "2. Tell the persons with the permission `MachineManage` to enter no PLC password until the upgrade ends.",
     "3. Free the name `plc_credential_key`. The command never deletes or overwrites a file or a directory.",
@@ -153,8 +153,8 @@ NEW_KEY_ITEMS = (
     "that an archived machine keeps (ADR-0237).", "",
     "6. Run the check of the PLC credential key again, at the place where it failed. Do the one item that applies:",
     "   - The check failed before step 1 of [Upgrade](#upgrade) or before the runbook of an older tag.",
-    "     Change into the directory `deploy/` that started the running `app`. "
-    "Load the values of its `.env` with `. ./.env`.",
+    ("     Change into the directory `deploy/` that started the running `app`. "
+    "Load the values of its `.env` with `. ./.env`."),
     f'     Run the check there. Then do steps 1 to 3 of the text block "{KEY_BLOCK}".',
     NEW_KEY_STEP_6_RETURN,
     "     Change into the directory `deploy/` of the new release. Load the values of its `.env` with `. ./.env`.",
@@ -340,8 +340,8 @@ class PlcKeyRecoveryTextTests(unittest.TestCase):
                          ("this check and that section", "this check and these sections"),
                          ("do steps 1 to 3 of the text block", "do step 2 of the text block"),
                          ("Continue only when step 2 prints `valid` and step 3 prints `400 65532`.",
-                          "Continue only when step 2 prints `valid`. "
-                          "A valid file also passes the size check and the line count of the older runbook."),
+                          ("Continue only when step 2 prints `valid`. "
+                          "A valid file also passes the size check and the line count of the older runbook.")),
                          ("Continue only when step 2 prints", "Continue when step 2 prints"),
                          ("the output of step 3 starts with `777`.", "the output of step 3 starts with `400`."),
                          ("After `invalid`, or an output of step 3 that starts with `777`, do the steps",
@@ -393,8 +393,8 @@ class PlcKeyRecoveryTextTests(unittest.TestCase):
     def test_negative_case_step_1_with_a_wrong_restore_or_check_fails(self):
         """The mutations D13M01, D13M02, D13M03, and D13M07 of the narrow verification of round 5."""
         section = self.new_key()
-        for old, new in (("   2. Restore only the key file of that copy to `RECIPE_SECRETS_DIR`, "
-                          "with the name `plc_credential_key`. Restore no other file.\n",
+        for old, new in ((("   2. Restore only the key file of that copy to `RECIPE_SECRETS_DIR`, "
+                          "with the name `plc_credential_key`. Restore no other file.\n"),
                           "   2. Restore the copy to `RECIPE_SECRETS_DIR`.\n"),
                          (f' of the text block "{KEY_BLOCK}" on that file. Do not do its step 4.\n',
                           f' of the text block "{KEY_BLOCK}" on that file.\n'),

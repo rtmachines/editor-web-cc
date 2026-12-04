@@ -13,7 +13,6 @@ import pathlib
 import re
 import unittest
 
-
 ROLLBACK_SPEC = importlib.util.spec_from_file_location(
     "test_rollback_path_text", pathlib.Path(__file__).with_name("test_rollback_path_text.py"))
 if ROLLBACK_SPEC is None or ROLLBACK_SPEC.loader is None:
@@ -122,9 +121,8 @@ class RollbackEntryRunbookTests(unittest.TestCase):
     def test_negative_case_1_old_app_paragraph_with_a_changed_line_fails(self):
         upgrade = self.upgrade()
         for line in OLD_APP_LINES:
-            with self.subTest(line=line):
-                with self.assertRaisesRegex(AssertionError, OLD_APP_MESSAGE):
-                    require_old_app_paragraph(replace_once(upgrade, line, line.replace("a", "the", 1)))
+            with self.subTest(line=line), self.assertRaisesRegex(AssertionError, OLD_APP_MESSAGE):
+                require_old_app_paragraph(replace_once(upgrade, line, line.replace("a", "the", 1)))
 
     def test_negative_case_1_old_app_paragraph_with_a_changed_condition_fails(self):
         old = "A release with two or more migration files can fail after the first file. Then no image matches the schema."
@@ -140,9 +138,8 @@ class RollbackEntryRunbookTests(unittest.TestCase):
                  ("added line", second, f"{second}\nStop the upgrade."),
                  ("dropped line", f"{second}\n", ""))
         for name, old, new in cases:
-            with self.subTest(case=name):
-                with self.assertRaisesRegex(AssertionError, OLD_APP_MESSAGE):
-                    require_old_app_paragraph(replace_once(upgrade, old, new))
+            with self.subTest(case=name), self.assertRaisesRegex(AssertionError, OLD_APP_MESSAGE):
+                require_old_app_paragraph(replace_once(upgrade, old, new))
 
     def test_negative_case_1_old_app_paragraph_twice_or_missing_fails(self):
         upgrade = self.upgrade()
@@ -158,18 +155,16 @@ class RollbackEntryRunbookTests(unittest.TestCase):
                  ("space and tab", f"\n \t- {TAB_CHILD}"), ("two tabs", f"\n\n\t\t{TAB_CHILD}"),
                  ("three spaces and tab", f"\n\n   \t{TAB_CHILD}"))
         for name, extra in cases:
-            with self.subTest(case=name):
-                with self.assertRaisesRegex(AssertionError, "does not equal its text of design D9.3"):
-                    require_step_11_case(replace_once(upgrade, item, item + extra))
+            with self.subTest(case=name), self.assertRaisesRegex(AssertionError, "does not equal its text of design D9.3"):
+                require_step_11_case(replace_once(upgrade, item, item + extra))
 
     def test_negative_case_3_path_block_with_a_third_item_fails(self):
         intro = self.intro()
         second = rollback.path_bullet(intro, RESTORE_LINK)
         for name, extra in (("item", f"\n{THIRD_ITEM}"), ("tab item", f"\n\t{THIRD_ITEM}"),
                             ("item after a blank line", f"\n\n{THIRD_ITEM}")):
-            with self.subTest(case=name):
-                with self.assertRaisesRegex(AssertionError, PATH_BLOCK_MESSAGE):
-                    require_path_block(replace_once(intro, second, second + extra))
+            with self.subTest(case=name), self.assertRaisesRegex(AssertionError, PATH_BLOCK_MESSAGE):
+                require_path_block(replace_once(intro, second, second + extra))
 
     def test_negative_case_3_path_block_with_a_missing_or_changed_item_fails(self):
         intro = self.intro()
@@ -179,9 +174,8 @@ class RollbackEntryRunbookTests(unittest.TestCase):
                  ("items swapped", f"{first}\n{second}", f"{second}\n{first}"),
                  ("lead dropped", PATHS_LEAD, "The paths are:"))
         for name, old, new in cases:
-            with self.subTest(case=name):
-                with self.assertRaisesRegex(AssertionError, PATH_BLOCK_MESSAGE):
-                    require_path_block(replace_once(intro, old, new))
+            with self.subTest(case=name), self.assertRaisesRegex(AssertionError, PATH_BLOCK_MESSAGE):
+                require_path_block(replace_once(intro, old, new))
 
     def test_negative_case_3_path_block_with_a_changed_paragraph_fails(self):
         intro = self.intro()
@@ -189,9 +183,8 @@ class RollbackEntryRunbookTests(unittest.TestCase):
                  ("no blank line", f"\n\n{FAILED_MIGRATE_PARAGRAPH}", f"\n{FAILED_MIGRATE_PARAGRAPH}"),
                  ("extra text before", f"\n\n{FAILED_MIGRATE_PARAGRAPH}", f"\n\nStop.\n\n{FAILED_MIGRATE_PARAGRAPH}"))
         for name, old, new in cases:
-            with self.subTest(case=name):
-                with self.assertRaisesRegex(AssertionError, PATH_BLOCK_MESSAGE):
-                    require_path_block(replace_once(intro, old, new))
+            with self.subTest(case=name), self.assertRaisesRegex(AssertionError, PATH_BLOCK_MESSAGE):
+                require_path_block(replace_once(intro, old, new))
 
 
 if __name__ == "__main__":
