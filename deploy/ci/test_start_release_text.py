@@ -253,19 +253,6 @@ def require_running_release(upgrade):
         fail(f"the first paragraph of the running release step lacks 'the running release is {START_RELEASE}': {first!r}")
 
 
-def require_roll_forward_release(upgrade):
-    """The roll forward paragraph of the running release step says that `app` runs the start release and `.env` holds the new tag."""
-    step = running_release_step(upgrade)
-    paragraphs = [squash(text) for text in PARAGRAPH_SPLIT.split(step) if ROLLBACK_LINK in text]
-    if not paragraphs:
-        fail(f"no paragraph of the running release step holds {ROLLBACK_LINK!r}: {squash(step)!r}")
-    runs = [line for line in sentences(paragraphs[0]) if release_text(START_RELEASE, "`app` runs ").search(line)]
-    if not runs:
-        fail(f"the roll forward paragraph lacks '`app` runs {START_RELEASE}': {paragraphs[0]!r}")
-    if not any(ROLL_FORWARD_ENV in line for line in runs):
-        fail(f"the sentence '`app` runs {START_RELEASE}' of the roll forward paragraph lacks {ROLL_FORWARD_ENV!r}: {runs!r}")
-
-
 def require_skip_sentence(lines, where, adr):
     """A sentence holds 'from' and the start release, the word skip without a negation, and the ADR citation."""
     found = [line for line in lines if release_text(START_RELEASE, "from ").search(line)]
@@ -373,50 +360,42 @@ def require_no_stale_release(upgrade):
 
 
 STACK_DIRECTORY = "the directory `deploy/` that started the running `app`"
-ROLL_FORWARD_CLAUSE = re.compile(r", and `\.env` holds the new tag\b")
-ENV_COPY = re.compile(r"\b(?:cop(?:y|ies|ied)|backup|saved|other)\b", re.IGNORECASE)
-SKIP_TAIL = r"(?:\s*\(ADR-\d{4}[^.]*\))?\.?$"
-PROBE_NO_CHECK = "no-check"
+STACK_SENTENCE = f"Run the two commands in {STACK_DIRECTORY}."
+ROLL_FORWARD_SENTENCE = (f"After [Roll back on the newer schema]({ROLLBACK_LINK}), "
+                         f"`app` runs {START_RELEASE}, and {ROLL_FORWARD_ENV} (ADR-0083 (c)).")
+STEP_SKIP_SENTENCE = f'The upgrade from {START_RELEASE} skips the section "{S7_HEADING}" ({SKIP_ADR_STEP}).'
+S7_SKIP_SENTENCE = f"The upgrade to {NEW_RELEASE} starts only from {START_RELEASE}, so it skips this section ({SKIP_ADR_S7})."
+PROBE_SENTENCE = (f"The image `recipe-pgtools:{START_RELEASE}` holds the file, "
+                  f"so the probe prints `check` in an upgrade from {START_RELEASE} ({PROBE_ADR}).")
 
 
 def require_roll_forward_env(upgrade):
-    """The `.env` of the roll forward sentence is the file of the running stack, not a copy of it."""
+    """The roll forward sentence and the sentence of the stack directory equal their approved texts."""
     step = running_release_step(upgrade)
-    if STACK_DIRECTORY not in squash(step):
-        fail(f"the running release step lacks {STACK_DIRECTORY!r}: {squash(step)!r}")
+    if STACK_SENTENCE not in sentences(squash(step)):
+        fail(f"the running release step lacks the sentence {STACK_SENTENCE!r}: {squash(step)!r}")
     paragraphs = [squash(text) for text in PARAGRAPH_SPLIT.split(step) if ROLLBACK_LINK in text]
-    runs = [line for line in sentences(paragraphs[0] if paragraphs else "")
-            if release_text(START_RELEASE, "`app` runs ").search(line)]
-    if len(runs) != 1:
-        fail(f"the roll forward paragraph needs one sentence '`app` runs {START_RELEASE}', found {runs!r}")
-    if not ROLL_FORWARD_CLAUSE.search(runs[0]) or ENV_COPY.search(runs[0]):
-        fail(f"the roll forward sentence must say ', and `.env` holds the new tag' for the `.env` of the running "
-             f"stack and name no copy of it: {runs[0]!r}")
-
-
-def require_skip_object(lines, where, pattern):
-    """One skip sentence has the whole S7 section as the object of the skip and holds no exception."""
-    found = [line for line in lines if SKIP_WORD.search(line)]
-    if len(found) != 1 or not re.search(pattern + SKIP_TAIL, found[0], re.DOTALL):
-        fail(f"{where} needs one skip sentence whose object is the whole S7 section: {found!r}")
+    runs = [line for line in sentences(paragraphs[0] if paragraphs else "") if ROLLBACK_LINK in line]
+    if runs != [ROLL_FORWARD_SENTENCE]:
+        fail(f"the roll forward paragraph needs the one sentence {ROLL_FORWARD_SENTENCE!r}: {runs!r}")
 
 
 def require_s7_skip_object(upgrade, s7_section):
-    """Step 2 and the lead of the S7 section skip the whole section, not its lead or a part of it."""
-    step = squash(running_release_step(upgrade))
-    lines = [line for line in sentences(step) if S7_HEADING in line]
-    require_skip_object(lines, "the running release step", rf'\bskips the section "{re.escape(S7_HEADING)}"')
-    require_skip_object(sentences(section_lead(s7_section)), f"the lead of {S7_HEADING!r}", r"\bskips this section")
+    """Step 2 and the lead of the S7 section hold the approved skip sentences of the whole section."""
+    found = [line for line in sentences(squash(running_release_step(upgrade))) if S7_HEADING in line]
+    if found != [STEP_SKIP_SENTENCE]:
+        fail(f"the running release step needs the one skip sentence {STEP_SKIP_SENTENCE!r}: {found!r}")
+    found = [line for line in sentences(section_lead(s7_section)) if SKIP_WORD.search(line)]
+    if found != [S7_SKIP_SENTENCE]:
+        fail(f"the lead of {S7_HEADING!r} needs the one skip sentence {S7_SKIP_SENTENCE!r}: {found!r}")
 
 
 def require_probe_bound_to_upgrade(upgrade):
-    """The probe sentence binds the result `check` to the upgrade from the start release and names no `no-check`."""
+    """The probe sentence of the start release equals its approved text."""
     image = release_text(START_RELEASE, "recipe-pgtools:")
-    bound = release_text(START_RELEASE, "prints `check` in an upgrade from ")
     lines = [line for line in sentences(block_text(upgrade, PROBE_BLOCK)) if image.search(line)]
-    if len(lines) != 1 or not bound.search(lines[0]) or PROBE_NO_CHECK in lines[0]:
-        fail(f"the block {PROBE_BLOCK!r} needs one sentence with 'recipe-pgtools:{START_RELEASE}' and "
-             f"'prints `check` in an upgrade from {START_RELEASE}' and no {PROBE_NO_CHECK!r}: {lines!r}")
+    if lines != [PROBE_SENTENCE]:
+        fail(f"the block {PROBE_BLOCK!r} needs the one sentence {PROBE_SENTENCE!r}: {lines!r}")
 
 
 LEAD_KEY_SENTENCE = ("On an installation of 0.8.0 or 0.9.0, run the check of the PLC credential key below "
@@ -428,6 +407,9 @@ S7_STOP_SENTENCE = "Stop the upgrade when that check fails."
 S7_CHAIN_SENTENCE_LIMIT = 6
 KEY_CHECK_OF = re.compile(r"check of the PLC credential key", re.IGNORECASE)
 OLDER_TAG = f"`v{OLDER_RELEASE}`"
+REFERRAL_START = f"A database of 0.7.1 first upgrades to {OLDER_RELEASE}"
+REFERRAL_PARAGRAPH = (f"{REFERRAL_START} with the runbook of tag {OLDER_TAG} (ADR-0197, ADR-0229 (a)). "
+                      f"A database of 0.7.1 has no PLC credential key. The runbook of tag {OLDER_TAG} creates its first key.")
 
 
 def require_exact_lead_sentences(upgrade):
@@ -464,8 +446,12 @@ def require_s7_chain_paragraph(s7):
 
 
 def require_no_key_check_at_older_tag(runbook):
-    """A paragraph with the referral to the older tag holds no key check sentence. The paragraph of the upgrade chain has its own check."""
-    for paragraph in prose_paragraphs(runbook):
+    """The paragraph of the referral to the older tag equals its approved text. No other paragraph with the tag holds a key check sentence."""
+    paragraphs = prose_paragraphs(runbook)
+    found = [paragraph for paragraph in paragraphs if paragraph.startswith(REFERRAL_START)]
+    if found != [REFERRAL_PARAGRAPH]:
+        fail(f"the paragraph with the referral to tag {OLDER_TAG} must equal {REFERRAL_PARAGRAPH!r}: {found!r}")
+    for paragraph in paragraphs:
         if OLDER_TAG not in paragraph or release_text(START_RELEASE, "`v").search(paragraph):
             continue
         keys = [line for line in sentences(paragraph) if KEY_CHECK_OF.search(line)]
@@ -502,9 +488,6 @@ class StartReleaseTextTests(unittest.TestCase):
 
     def test_first_paragraph_of_the_running_release_step_names_the_start_release(self):
         require_running_release(self.upgrade())
-
-    def test_roll_forward_paragraph_says_that_app_runs_the_start_release(self):
-        require_roll_forward_release(self.upgrade())
 
     def test_upgrade_and_s7_section_skip_the_record_check_from_the_start_release(self):
         require_s7_skip(self.upgrade(), self.s7())
@@ -618,12 +601,12 @@ class StartReleaseTextTests(unittest.TestCase):
     def test_negative_case_app_runs_an_old_release_fails(self):
         text = rewrite_sentence(self.upgrade(), "`app` runs", ROLLBACK_LINK, change=replacing(
             f"`app` runs {START_RELEASE}", f"`app` runs {KEY_CHECK_RELEASE}"))
-        self.assertFails(require_roll_forward_release, text, f"'`app` runs {START_RELEASE}'")
+        self.assertFails(require_roll_forward_env, text, "the roll forward paragraph needs the one sentence")
 
     def test_negative_case_env_holds_the_previous_tag_in_the_roll_forward_paragraph_fails(self):
         text = rewrite_sentence(self.upgrade(), "`app` runs", ROLLBACK_LINK, change=replacing(
             ROLL_FORWARD_ENV, "`.env` holds the previous tag"))
-        self.assertFails(require_roll_forward_release, text, f"lacks {ROLL_FORWARD_ENV!r}")
+        self.assertFails(require_roll_forward_env, text, "the roll forward paragraph needs the one sentence")
 
     def test_negative_case_old_release_in_the_skip_of_step_2_fails(self):
         text = rewrite_sentence(self.upgrade(), S7_HEADING, change=replacing(
@@ -712,12 +695,11 @@ class StartReleaseTextTests(unittest.TestCase):
     def test_negative_case_only_a_copy_of_env_holds_the_new_tag_fails(self):
         text = rewrite_sentence(self.upgrade(), "`app` runs", ROLLBACK_LINK, change=replacing(
             ROLL_FORWARD_ENV, "a copy of `.env` holds the new tag"))
-        self.assertFails(require_roll_forward_env, text, "for the `.env` of the running stack")
-        require_roll_forward_release(text)
+        self.assertFails(require_roll_forward_env, text, "the roll forward paragraph needs the one sentence")
 
     def test_negative_case_roll_forward_without_the_directory_of_the_running_stack_fails(self):
         text = self.upgrade().replace(STACK_DIRECTORY, "the directory `deploy/`", 1)
-        self.assertFails(require_roll_forward_env, text, f"lacks {STACK_DIRECTORY!r}")
+        self.assertFails(require_roll_forward_env, text, f"lacks the sentence {STACK_SENTENCE!r}")
 
     def test_s7_skip_object_is_the_whole_section(self):
         require_s7_skip_object(self.upgrade(), self.s7())
@@ -725,19 +707,19 @@ class StartReleaseTextTests(unittest.TestCase):
     def test_negative_case_step_2_skips_the_lead_and_does_the_s7_section_fails(self):
         text = rewrite_sentence(self.upgrade(), S7_HEADING, change=replacing(
             "skips the section", "skips the lead of the section"))
-        self.assertFails(require_s7_skip_object, text, "the whole S7 section", self.s7())
+        self.assertFails(require_s7_skip_object, text, "the running release step needs the one skip sentence", self.s7())
         require_s7_skip(text, self.s7())
 
     def test_negative_case_lead_of_the_s7_section_skips_only_its_lead_fails(self):
         s7 = rewrite_sentence(self.s7(), release_text(START_RELEASE, "from "), change=replacing(
             "skips this section", "skips the lead of this section"))
-        self.assertFails(require_s7_skip_object, self.upgrade(), "the whole S7 section", s7)
+        self.assertFails(require_s7_skip_object, self.upgrade(), f"the lead of {S7_HEADING!r} needs the one skip sentence", s7)
         require_s7_skip(self.upgrade(), s7)
 
     def test_negative_case_skip_with_an_exception_fails(self):
         s7 = rewrite_sentence(self.s7(), release_text(START_RELEASE, "from "), change=replacing(
             "skips this section", "skips this section but does its steps"))
-        self.assertFails(require_s7_skip_object, self.upgrade(), "the whole S7 section", s7)
+        self.assertFails(require_s7_skip_object, self.upgrade(), f"the lead of {S7_HEADING!r} needs the one skip sentence", s7)
 
     def test_probe_result_is_bound_to_the_upgrade_from_the_start_release(self):
         require_probe_bound_to_upgrade(self.upgrade())
@@ -779,10 +761,27 @@ class StartReleaseTextTests(unittest.TestCase):
         text = self.key_sentence(replacing("run the check", "on a site with a key file, run the check"))
         self.assertFails(require_exact_lead_sentences, text, "the key check sentence of the lead must equal")
 
-    def test_negative_case_key_check_before_the_referral_to_the_older_tag_in_the_lead_fails(self):
-        text = rewrite_sentence(read_runbook(), "has no PLC credential key", change=appending(
-            f"Run the check of the PLC credential key before the runbook of tag {OLDER_TAG} too, and stop when it fails."))
-        self.assertFails(require_no_key_check_at_older_tag, text, f"the paragraph with the referral to tag {OLDER_TAG}")
+    def test_negative_case_key_prerequisite_in_the_referral_to_the_older_tag_fails(self):
+        cases = (("has no PLC credential key", f"Run the check of the PLC credential key before the runbook of tag {OLDER_TAG} too, "
+                                                "and stop when it fails."),
+                 ("creates its first key", "Before you open that runbook, check that the PLC credential key file exists."))
+        for sentence, added in cases:
+            with self.subTest(added=added):
+                text = rewrite_sentence(read_runbook(), sentence, change=appending(added))
+                self.assertFails(require_no_key_check_at_older_tag, text, f"the paragraph with the referral to tag {OLDER_TAG} must equal")
+
+    def test_negative_case_one_more_clause_in_a_start_release_sentence_fails(self):
+        up, s7, test = self.upgrade(), self.s7(), replacing("The upgrade", "A test upgrade")
+        env = replacing(ROLL_FORWARD_ENV, f"{ROLL_FORWARD_ENV} in the directory of the next release")
+        probe = replacing("so the probe", "so only the test probe")
+        step_skip, lead_skip = rewrite_sentence(up, S7_HEADING, change=test), rewrite_sentence(s7, S7_SKIP_SENTENCE, change=test)
+        cases = ((require_roll_forward_env, rewrite_sentence(up, "`app` runs", ROLLBACK_LINK, change=env), "the roll forward", ()),
+                 (require_s7_skip_object, step_skip, "the running release step needs", (s7,)),
+                 (require_s7_skip_object, up, f"the lead of {S7_HEADING!r} needs", (lead_skip,)),
+                 (require_probe_bound_to_upgrade, rewrite_sentence(up, "probe prints", change=probe), "the block", ()))
+        for check, text, message, extra in cases:
+            with self.subTest(message=message):
+                self.assertFails(check, text, message, *extra)
 
     def test_negative_case_key_check_before_the_referral_to_the_older_tag_in_the_s7_chain_fails(self):
         text = rewrite_sentence(self.s7(), "use the directory", OLDER_TAG, change=replacing(
