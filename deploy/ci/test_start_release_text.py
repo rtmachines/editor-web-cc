@@ -51,7 +51,8 @@ KEY_CHECK_TEXT = "run the check of the PLC credential key"
 KEY_BEFORE_TEXT = "before each of these upgrades"
 KEY_SENTENCE_TEXTS = (OLDER_RELEASE, KEY_CHECK_RELEASE, KEY_CHECK_TEXT, KEY_BEFORE_TEXT)
 KEY_FENCE_LEAD = "Before step 1, run"
-KEY_FENCE_LINE = "Before step 1, run the check of the PLC credential key:"
+KEY_FENCE_ROOT = " as `root`:"
+KEY_FENCE_LINE = f"Before step 1, run the check of the PLC credential key{KEY_FENCE_ROOT}"
 S7_KEY_TEXTS = (KEY_CHECK_TEXT, "before each of the last two upgrades", "[Upgrade](#upgrade)", START_ADR)
 STOP_START = "Stop the upgrade when"
 STOP_END = "fails"
@@ -180,6 +181,8 @@ def require_key_fence(upgrade):
     before = next((line.strip() for line in reversed(lines[:marks[0]]) if line.strip()), "")
     if not before.startswith(KEY_FENCE_LEAD):
         fail(f"the line before the fence of the key check lacks {KEY_FENCE_LEAD!r}: {before!r}")
+    if not before.endswith(KEY_FENCE_ROOT):
+        fail(f"the line before the fence of the key check does not name `root`: {before!r}")
     if before != KEY_FENCE_LINE:
         fail(f"the line before the fence of the key check is not {KEY_FENCE_LINE!r}: {before!r}")
 
@@ -476,6 +479,10 @@ class StartReleaseTextTests(unittest.TestCase):
     def test_negative_case_line_before_the_fence_without_before_step_1_fails(self):
         text = rewrite_sentence(self.upgrade(), KEY_FENCE_LINE.lower(), change=replacing(KEY_FENCE_LEAD, "Run"))
         self.assertFails(require_key_fence, text, f"the line before the fence of the key check lacks {KEY_FENCE_LEAD!r}")
+
+    def test_negative_case_line_before_the_fence_without_root_fails(self):
+        text = self.upgrade().replace(KEY_FENCE_ROOT, ":", 1)
+        self.assertFails(require_key_fence, text, "the line before the fence of the key check does not name `root`")
 
     def test_negative_case_missing_key_check_sentence_in_the_s7_lead_fails(self):
         text = rewrite_sentence(self.s7(), S7_KEY_TEXTS[1], change=drop)

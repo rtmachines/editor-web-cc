@@ -1474,7 +1474,7 @@ Stop the upgrade when that check fails (ADR-0236 (c), ADR-0237).
 A database of 0.7.1 first upgrades to 0.8.0 with the runbook of tag `v0.8.0` (ADR-0197, ADR-0229 (a)).
 A database of 0.7.1 has no PLC credential key. The runbook of tag `v0.8.0` creates its first key.
 
-Before step 1, run the check of the PLC credential key:
+Before step 1, run the check of the PLC credential key as `root`:
 
 ```bash
 test -s "$RECIPE_SECRETS_DIR/plc_credential_key"
@@ -1484,7 +1484,7 @@ Stop the upgrade when the check fails. The check runs before any change of `.env
 Do not stop, restart, or recreate `app` then.
 First, do [Recover the PLC credential key from the running app](#recover-the-plc-credential-key-from-the-running-app) (ADR-0238 (o)).
 For a copy of the key file, see [Copy the backups off site](#copy-the-backups-off-site).
-When the recovery fails and no copy holds the key, see [Create a new PLC credential key](#create-a-new-plc-credential-key).
+When the recovery cannot recover the key and no copy holds the key, see [Create a new PLC credential key](#create-a-new-plc-credential-key).
 
 Before step 1, do the check of the text block "Manifest key file before step 1" and run the "Probe of the previous image".
 Both are after step 24. An upgrade from 0.10.0 creates no secret file (ADR-0238 (e)). Before step 1, also run `perl -v`. The form check of the text block "Key file of step 6" needs it. Install Perl from the distribution if the command fails.
@@ -2573,40 +2573,82 @@ No other service mounts it. Compose reads the host file when it starts the conta
 ### Recover the PLC credential key from the running app
 
 Use this section when the check of the PLC credential key fails (ADR-0238 (o)).
-The running `app` can still read the original key file after a removal or a replacement of the host file.
-A stop, a restart, or a recreate of `app` loses that file. Do not stop, restart, or recreate `app` before step 5.
+The running `app` can still read the original key file when a person deletes or replaces the host file.
+When you stop, restart, or recreate `app`, the key is lost. Do not stop, restart, or recreate `app` before step 9.
 
-Run the steps in the directory `deploy/` that started the running `app`.
+The operator does each step of this section as `root`, in one shell. The shell variable `recovered` holds the name of the new file.
+No command of this section shows the key on the terminal or writes it into a log.
+When a command fails, keep `app` running. Fix the cause and do the step again. A failed command never means that the key is lost.
 
-1. Read the image of `app`. The output is `recipe-server:<running tag>`.
-   When no container of `app` runs, the key is lost. Continue with the copies of the secret files.
+Before you leave this section without a key, check each earlier file `plc_credential_key.recovered.*` with the command of step 6.
+When a file gives `valid`, set `recovered` to its name and continue at step 7. In a new shell, set `recovered` the same way.
+
+1. Go to the directory `deploy/` that started the running `app`. Load `.env` and check the shell. The output is `ok`:
+
+   ```bash
+   . ./.env && test "$(id -u)" = 0 && test -d "${RECIPE_SECRETS_DIR:?}" && printf 'ok\n'
+   ```
+
+   Then run the check of the PLC credential key again in this shell. When it passes now, leave this section and continue at the place where the check failed.
+
+2. Find the running container of `app`. The output is its id and the line `exit 0`:
+
+   ```bash
+   docker compose ps --status running -q app; printf 'exit %s\n' "$?"
+   ```
+
+   When the output is `exit 0` without an id, no `app` runs. Check the earlier files as the lead says.
+   When no file gives `valid`, this section cannot recover the key. Continue with the copies of the secret files.
+3. Read the image of `app`. The output is `recipe-server:<running tag>`:
 
    ```bash
    docker inspect --format '{{.Config.Image}}' "$(docker compose ps -q app)"
    ```
 
-2. Copy the key into a new file. The command does not show the key:
+4. Create a new private file for this try. The command prints its name:
 
    ```bash
-   ( umask 077 && docker run --rm --pid=container:"$(docker compose ps -q app)" --cap-add SYS_PTRACE --user 0 --entrypoint cat recipe-pgtools:<running tag> /proc/1/root/run/secrets/plc_credential_key > "$RECIPE_SECRETS_DIR/plc_credential_key.recovered" )
+   recovered=$(mktemp "$RECIPE_SECRETS_DIR/plc_credential_key.recovered.XXXXXX") && printf '%s\n' "$recovered"
    ```
 
-3. Check the size and the form, as the block "Key file of step 6" does. The size is `64` or `65`. The count of lines with 64 lower-case hex characters is `1`.
-   When a check fails, delete the file `plc_credential_key.recovered`. The key is lost. Continue with the copies of the secret files.
-4. Set the owner and the mode of the new file:
+   `mktemp` creates the file with the mode `0600`. Each try gets a new file, so no try overwrites an earlier copy.
+5. Copy the key into the new file. The helper container writes no log and has no network. The output is `exit 0`:
 
    ```bash
-   chown 65532 "$RECIPE_SECRETS_DIR/plc_credential_key.recovered"
-   chmod 0400 "$RECIPE_SECRETS_DIR/plc_credential_key.recovered"
+   docker run --rm --log-driver none --network none --security-opt no-new-privileges:true --pid=container:"$(docker compose ps -q app)" --cap-add SYS_PTRACE --user 0 --entrypoint cat recipe-pgtools:<running tag> /proc/1/root/run/secrets/plc_credential_key > "${recovered:?}"; printf 'exit %s\n' "$?"
    ```
 
-5. Move the new file over the old name. The old name holds no file or an empty file, because the check failed:
+   When the output is not `exit 0`, keep `app` running and keep the file. Fix the cause. Then do steps 4 and 5 again.
+6. Check the form of the new file. The output is `valid` or `invalid`:
 
    ```bash
-   mv -f "$RECIPE_SECRETS_DIR/plc_credential_key.recovered" "$RECIPE_SECRETS_DIR/plc_credential_key"
+   perl -0777 -e '$_ = <STDIN>; print /\A[0-9a-f]{64}\n?\z/ ? "valid\n" : "invalid\n"' < "${recovered:?}"
    ```
 
-6. Start the upgrade again at the check before step 1 of [Upgrade](#upgrade). The recovered key is the old key, so no person enters a PLC password again.
+   When step 5 printed `exit 0` and the output is `invalid`, the copy read an empty or a bad key file from `app`. Check the earlier files as the lead says.
+   When no file gives `valid`, the key is lost. Delete each file `plc_credential_key.recovered.*` with the command of step 8. Continue with the copies of the secret files.
+   When the command prints no word, keep `app` running. Fix the cause and do this step again.
+7. Set the owner and the mode of the new file. The output is `400 65532`:
+
+   ```bash
+   chown 65532 "${recovered:?}" && chmod 0400 "${recovered:?}" && stat -c '%a %u' "${recovered:?}"
+   ```
+
+8. Move the new file to the name `plc_credential_key`. The command refuses a non-empty file with that name:
+
+   ```bash
+   if test -s "$RECIPE_SECRETS_DIR/plc_credential_key"; then printf 'refused\n'; else mv -f -- "${recovered:?}" "$RECIPE_SECRETS_DIR/plc_credential_key" && printf 'moved\n'; fi
+   ```
+
+   When the output is `refused`, a person or a step wrote a key file during this section. Keep `app` and both files. Ask the owner which file holds the key of the running `app`.
+   When the output is `moved`, delete the files of the earlier tries:
+
+   ```bash
+   rm -f -- "$RECIPE_SECRETS_DIR"/plc_credential_key.recovered.*
+   ```
+
+9. Run the check of the PLC credential key again, at the place where it failed. The recovered key is the old key, so no person enters a PLC password again.
+   On an installation of 0.8.0 or 0.9.0, that place is before the runbook of the older tag (ADR-0238 (a)). On an installation of 0.10.0, it is before step 1 of [Upgrade](#upgrade).
 
 A truncated host file is lost. The copy works only while the old container of `app` runs (ADR-0238 (o)).
 

@@ -336,7 +336,7 @@ A task that edits a doc also runs the `ste-lint.py` command of `CLAUDE.md` with 
   - Doc edit, `docs/ops/runbook.md`: the block "Key file of step 6" and the sentences on `perl -v` before step 1 (design D9.1).
   - Also change the count of the `bash` fences of "Upgrade" in `deploy/ci/test_upgrade_runbook.py` from 18 to 17.
   - Check: `test_runbook_text.py`, `test_upgrade_runbook.py`, and `test_start_release_text.py` pass.
-- [ ] 5.2 (docs/ops, deploy/ci) The new design of the recovery (RO-01, RO-02, RO-03, RO-04, RO-13, RC-02, RC-03, RC-04, RC-08). ADR-0238 (o).
+- [x] 5.2 (docs/ops, deploy/ci) The new design of the recovery (RO-01, RO-02, RO-03, RO-04, RO-13, RC-02, RC-03, RC-04, RC-08). ADR-0238 (o).
   - Red test, in `deploy/ci/test_plc_key_recovery_text.py`: the section holds the lead and the nine steps of design D9.2. The test compares each sentence and each command line exactly.
   - The form check of step 6 equals the command of the block "Key file of step 6" except the file name. The test runs it on the sample files of design D9.1.
   - The test refuses `cat`, `tee`, and `echo` on a path with `plc_credential_key` outside the copy command, in the whole runbook.
@@ -396,7 +396,7 @@ A task that edits a doc also runs the `ste-lint.py` command of `CLAUDE.md` with 
   - Negative cases: "only when the probe of the previous image did not print `no-check`", and the old sentence of the probe block.
   - Doc edit, `docs/ops/runbook.md`: the sentence of the probe block (design D9.4).
   - Check: `test_failed_upgrade_state_text.py`, `test_runbook_text.py`, and `test_upgrade_runbook.py` pass.
-- [ ] 5.9 (deploy/ci) The whole text of step 4 of "Upgrade" (RC-13). Test only.
+- [x] 5.9 (deploy/ci) The whole text of step 4 of "Upgrade" (RC-13). Test only.
   - Red test, in `deploy/ci/test_upgrade_runbook.py`: step 4 holds exactly the two sentences of design D8.4.
   - Negative case: append "Then do step 6 of that section." after the first sentence.
   - A case passes on the real runbook before its check exists. Record the passing run of each case on the old check as the red state.
