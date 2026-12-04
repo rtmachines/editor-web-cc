@@ -625,6 +625,61 @@ A test-only task has no red run on the real runbook. Its red state is the named 
   - A mutation of a removed or rewritten text gives "NOT APPLIED". Each other mutation must fail a test.
   - A surviving mutation gets a fix unit before the narrow check of round 5.
 
+## 9. Narrow verification fixes
+
+Design D13 gives the decisions and the final texts. Each task is one fix unit for one agent. It writes its failing test first and records the red output.
+The owner decided on 2026-12-04 which findings of the narrow verification of round 5 this section fixes (design D13.1). The known gaps of design D13.1 get no task.
+A fix agent copies each text of design D13 verbatim. The files `verify5/d13-texts/*.md` of the release archive hold the same texts as runbook Markdown.
+Order (design D13):
+
+1. Tasks 9.1 and 9.2 edit `docs/ops/runbook.md` and `deploy/ci/test_plc_key_recovery_text.py`. Do them one after the other, in this order.
+2. Tasks 9.3 and 9.4 can start at once. They share no file with task 9.1 or task 9.2.
+3. Task 9.5 starts after tasks 9.1 to 9.4, because it edits their test files.
+4. Task 9.6 is the last task.
+
+Each task ends with these checks: every `deploy/ci/test_*.py` file ends with `OK`, `bash deploy/ci/check.sh` gives exit code 0, and each changed test file has at most 800 lines.
+Each function of a changed test file has at most 50 lines. A test file of 800 lines gets no new line.
+A task that edits a doc also runs the `ste-lint.py` command of `CLAUDE.md` with 0 hard violations.
+A test-only task has no red run on the real runbook. Its red state is the named mutation of `verify5/muts_d13.json`, which passes the old tests and fails the new check.
+
+- [ ] 9.1 (docs/ops, deploy/ci) The key check text of design D13.3 (V5C-02, V5O-01, V5O-06). ADR-0238 (a), (p).
+  - Red test, in `deploy/ci/test_plc_key_recovery_text.py`: `KEY_TEXT_LINES` equals design D13.3.
+  - Red state: paragraphs 3, 4, and 6 of the key check text of `e5775d20` fail the new compare.
+  - Negative cases: mutations D13M06 (paragraph 6 continues after `valid` alone) and D13M11 ("Go to the directory") as changes in memory.
+  - Each existing negative case that names a changed line of design D12.3 gets the line of design D13.3.
+  - Doc edit, `docs/ops/runbook.md`: replace the text from "Before step 1, run the check of the PLC credential key as `root`:" up to "1. Read the release notes." with design D13.3.
+  - Check: `test_plc_key_recovery_text.py`, `test_runbook_text.py`, `test_start_release_text.py`, and `test_upgrade_path_text.py` pass. "Upgrade" keeps 17 fences of `bash`.
+- [ ] 9.2 (docs/ops, deploy/ci) The section "Create a new PLC credential key" of design D13.4 (V5O-01, V5C-01, V5O-05, V5C-02, V5C-03, V5C-10, V5O-06). ADR-0238 (r).
+  - Red test, in `deploy/ci/test_plc_key_recovery_text.py`: `NEW_KEY_ITEMS` equals design D13.4 line for line, with the indent of each line.
+  - Red state: step 1, the text after the fence of step 3, and step 6 of `e5775d20` fail the new compare.
+  - Negative cases: mutations D13M01 to D13M05, D13M07, and D13M10 of `verify5/muts_d13.json` as changes in memory.
+  - Each existing negative case that names a changed line of design D12.4 gets the line of design D13.4. `fix-plan-6.md` lists the cases of the dry run.
+  - Doc edit, `docs/ops/runbook.md`: replace the whole section with design D13.4.
+  - Check: `test_plc_key_recovery_text.py`, `test_runbook_text.py`, and `test_plc_key_commands_text.py` pass. The fences of steps 3, 4, and 5 do not change.
+- [ ] 9.3 (deploy/ci) The key name only on the allow-list, in each Markdown form (V5C-08, V5O-02). Test only.
+  - Red test, in `deploy/ci/test_plc_key_commands_text.py`: a new check ignores each line that equals a line of `FENCE_ALLOW_LIST`.
+  - It also ignores each code span of `SPAN_ALLOW_LIST`. No other part of the runbook may hold `plc_credential_key`.
+  - Red state: mutations D13M08 (an indented code block) and D13M09 (a `~~~` fence in a block quote) of `verify5/muts_d13.json`.
+  - Negative cases: an indented code block, a `~~~` fence in a block quote, and a line indented with tabs.
+  - More negative cases: a quoted fence with `wc -c plc_credential_key`, and a block quote in a list item.
+  - Do not change `runbook_fence_lines` of `deploy/ci/test_upgrade_runbook.py`. That file has 800 lines.
+  - Check: `test_plc_key_commands_text.py` passes on the runbook of `e5775d20` and on a copy with the texts of `verify5/d13-texts/`.
+- [ ] 9.4 (deploy/ci) [mechanical] The names of design D12.5 in the rollback test (V5C-11). Test only.
+  - Red check: `grep -n 'D11.5' deploy/ci/test_rollback_path_text.py` lists the lines 333, 338, 341, and 661 of `e5775d20`.
+  - Edit: the docstring, the two failure messages, and the negative assertion name design D12.5.
+  - Rename `test_failed_migrate_paragraph_and_two_actions_line_equal_design_d11` to `test_failed_migrate_paragraph_and_two_actions_line_equal_their_texts`.
+  - Check: the grep lists no line, `test_rollback_path_text.py` passes, and its line count does not change.
+- [ ] 9.5 (deploy/ci) [mechanical] Ruff diagnostics on the lines that this change added (V5C-12). Test only.
+  - Red check: `python3 -I verify5/ruff_added.py <worktree>` of the release archive lists the 22 diagnostics of round 5 (ISC004, SIM117, I001) in four files.
+  - It also lists each diagnostic on a line of tasks 9.1 to 9.4.
+  - Edit: put parentheses around each string element of more than one line, combine the nested `with` statements, and sort the import block. Each expected string keeps its bytes.
+  - Check: the script prints `0 diagnostics`. Every test file passes, with the same count of tests.
+- [ ] 9.6 (deploy/ci) Run the mutation sets again. Test only.
+  - The orchestrator copies the head with `git archive HEAD | tar -x` into a scratch directory.
+  - It runs `review3/tools/mut.py` with the seven sets of task 8.7 and with `verify5/muts_d13.json` of the release archive.
+  - A mutation of a removed or rewritten text gives "NOT APPLIED". Each other mutation must fail a test.
+  - A surviving mutation goes to the owner. It opens no new round.
+
 ## Workflow follow-up
 
 Do these steps in this order (ADR-0238 (i), design D6):
@@ -632,7 +687,9 @@ Do these steps in this order (ADR-0238 (i), design D6):
 1. Run `code-review` on tasks 1.1 to 2.6. Section 4 fixes its findings. Run `code-review` on section 4. Section 5 fixes the findings of that re-review. Run `code-review` on section 5. Section 6 fixes the findings of review round 3. Run review round 4 on section 6.
    Review round 4 found two CRITICAL findings in the recovery section, so the section leaves 0.10.1 (design D11.1). Section 7 fixes the findings of round 4.
    Run review round 5 on section 7 only. Round 5 found one CRITICAL finding (R5C-01). The owner decided on 2026-12-04 to fix it and the other findings in section 8.
-   After section 8, Opus and Codex check only the fixes of round 5, on the diff of section 8. No round 6 follows. Then run task 3.1 again.
+   After section 8, Opus and Codex check only the fixes of round 5, on the diff of section 8. No round 6 follows.
+   The narrow check found one CRITICAL finding (V5O-01). The owner decided on 2026-12-04 to fix the accepted findings in section 9.
+   After section 9, Opus and Codex check only the diff of section 9 against the route table of design D13.2. No new round follows. Then run task 3.1 again.
 2. Archive with `openspec-archive-change`. The hook runs `cargo test --workspace` before the archive.
 3. Run `openspec validate --specs --strict` after the archive. It must give exit code 0 and no warning.
 4. Commit the archive and every other edit of release 0.10.1. Push the branch `release/0.10.1`.

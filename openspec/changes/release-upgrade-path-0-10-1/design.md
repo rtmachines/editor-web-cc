@@ -37,9 +37,11 @@ Current state at commit `1947b61a`:
 - A text test fails when the runbook names a start release other than 0.10.0, or when one value of the start release is wrong.
 - A text test fails when the key check of an installation of 0.8.0 or 0.9.0 is missing.
 - A text test fails when a referral to tag `v0.9.0` or `v0.10.0` has no key check.
-- A text test fails when the section "Create a new PLC credential key" differs from D12.4, or when the runbook still holds the recovery.
+- A text test fails when the section "Create a new PLC credential key" differs from D13.4, or when the runbook still holds the recovery.
+- A text test fails when the key check text differs from D13.3, for example when a symbolic link can pass it.
 - A text test fails when step 6 of the new-key section lacks the new directory `deploy/` or its `.env` for a stop in the key block.
 - A text test fails when a runbook fence line or code span names `plc_credential_key` and is not on the allow-list of D12.6.
+- A text test fails when `plc_credential_key` stands in the runbook outside a line or a span of that allow-list, in any Markdown form (D13.6).
 - A text test fails when the rollback text to 0.10.0 is missing, holds a count, holds an adapter step, or holds a fence.
 - A text test fails when the path selector or the start steps keep the old count rule or the old `.env` rule.
 - A text test fails when an example of a release tag is missing or names a release other than 0.10.1.
@@ -50,6 +52,7 @@ Current state at commit `1947b61a`:
 - No Rust test. No requirement needs a database or a binary. No test runs 0.10.0 against a form of 0.10.1.
 - No change of `README.md` in this change. Other edits of the release write it and the release lines of `CHANGELOG.md`.
 - Tasks 4.11, 5.12, and 6.8 are the exceptions. They rewrite the Security lines of `CHANGELOG.md` (owner decisions of 2026-12-03 and 2026-12-04, design D8, D9, D10).
+- No fix of the known gaps of D13.1 (owner decision of 2026-12-04). The release notes list them.
 - No change of the steps of `reliability.md` §7.10 except the key file sentence before step 1. ADR-0238 (q) also changes one state sentence of §7.8 and of §7.10, and three sentences of §7.10 step 6 on the previous image.
 
 ## Decisions
@@ -1630,6 +1633,389 @@ The script `review5/p1d/p1d.py` of the archive runs the fence of `review5/p1d/ch
 
 The design step ran each row as a normal user with GNU bash 5.3. Each row gave the expected output. The result is `review5/p1d/result-normal-user.txt` of the archive.
 
+### D13. Fixes of the narrow verification of round 5
+
+The narrow verification of round 5 has the findings V5O-01 to V5O-06 and V5C-01 to V5C-12. The owner decided these items on 2026-12-04:
+
+- Step 1 of the new-key section and the text after the fence of its step 3 become one text. The route table of D13.2 goes with that text.
+- A prose fix comes before a new command. A changed command needs a new probe P1e.
+- A test that accepts a crafted Markdown text gets a fix only when a command that writes the key passes. D13.1 lists the other cases as known gaps.
+- Ruff fixes apply only to the lines that this change added.
+- After section 9, Opus and Codex check only the diff of section 9 against the route table of D13.2. A new finding outside that diff opens no new round. A CRITICAL finding goes to the owner.
+- The decisions of D11 and D12 stay.
+
+D13 replaces the texts of D12.3 and D12.4 and two rows of the table of D12.2. D12.5 to D12.7 stay. No command changes, so no probe P1e runs.
+The format of D10 applies to the runbook texts below. The design step built each runbook text again from its items and compared it with its source. The two texts were equal.
+
+#### D13.1 Verdicts
+
+The design step checked each finding against the files of `e5775d20`. The archive file `fix-plan-6.md` gives the evidence of each verdict.
+
+| Finding | Severity | Verdict | Item |
+|---|---|---|---|
+| V5O-01 | CRITICAL | accept | D13.2, D13.3, D13.4, delta spec |
+| V5C-01 | HIGH | accept | D13.2, D13.4 |
+| V5O-05 | LOW | duplicate of V5C-01. Its parts 1 and 3 are also fixed | D13.4 |
+| V5C-02 | HIGH | accept | D13.3, D13.4 |
+| V5C-03 | HIGH | accept | D13.4 |
+| V5C-04 | MEDIUM | accept | D13.5 |
+| V5C-08 | MEDIUM | accept | D13.6 |
+| V5O-02 | MEDIUM | duplicate of V5C-08 | D13.6 |
+| V5C-05, V5C-06, V5C-07, V5C-09 | MEDIUM | known gap | none |
+| V5O-03 | LOW | known gap | none |
+| V5O-04 | LOW | accept | D13.5, delta spec |
+| V5O-06 | LOW | accept | D13.3, D13.4, D13.5 |
+| V5C-10 | LOW | accept | D13.4 |
+| V5C-11 | LOW | accept | D13.6 |
+| V5C-12 | LOW | accept | D13.6 |
+
+The release notes of 0.10.1 list the known gaps. Release 0.10.1 does not fix them:
+
+- The text test of "Installation of step 2" does not compare the text between the label and item 1 (V5C-05).
+- The rollback test does not compare the text between the paragraph of D12.5 and the paragraph of the release (V5C-06).
+- The compare of parts 2 and 3 of step 12 ends at a nested list item (V5C-07).
+- The test of the table of contents counts its line in the whole runbook and not only in "Contents" (V5C-09).
+- The allow-list of the key commands looks for the name `plc_credential_key`. A glob or a copy of a directory into `RECIPE_SECRETS_DIR` passes it (V5O-03).
+
+#### D13.2 Route table (V5O-01, V5C-01, V5C-03)
+
+The table covers step 1 of the section "Create a new PLC credential key" and the text after the fence of its step 3. It is the object of the check after section 9.
+Each row names the lines below. Each line is a quote of D13.3 or D13.4.
+
+Entry points:
+
+- E1: the key check, or steps 1 to 3 of the block after it, fails before the runbook of an older tag. Paragraph 4 of D13.3 sends the operator to step 1. The operator works in the directory `deploy/` that started the running `app`.
+- E2: the same check fails before step 1 of "Upgrade". The directory is the same as for E1.
+- E3: step 2 of the block "Key file of step 6" prints `invalid` in step 6 of "Upgrade". Step 4 of the block sends the operator to the section. The operator works in the directory `deploy/` of the new release.
+
+Copy results, from sub-step 3 of one copy:
+
+- C1: step 2 prints `valid`, and step 3 prints `400 65532`.
+- C2: step 2 prints `invalid`, or the output of step 3 starts with `777`.
+- C3: step 2 prints `unreadable`, or a command gives another output or an error.
+- C4: each copy failed, or no copy exists.
+
+The column of the command of step 3 means the run of sub-step 1 before the restore of that copy for C1 to C3. For C4, it means the run of step 3 after step 2.
+
+Lines:
+
+- L1: sub-step 1 of step 1: "1. Run the command of step 3 until it prints `free`."
+- L2: the two lines after the fence of step 3:
+  - "After `moved`, the moved file can hold the real key, for example a key with CRLF line ends."
+  - "Keep that directory. Give the owner its name. Then run the command again."
+- L3: "After the output `free` in sub-step 1 of step 1, go back to sub-step 2 of step 1."
+- L4: three lines of the text after the fence of step 3:
+  - "After the output `free` in step 3, give the owner the name of each copy that failed in step 1."
+  - "Also give the owner the output that made each of those copies fail."
+  - "Continue at step 4 only when the output is `free` and the owner agrees to a new key."
+- L5: the two lines of the last paragraph after the fence of step 3:
+  - "When the command prints no word, it failed. Keep every file. Fix the cause. Then run the command again."
+  - "When you cannot fix the cause, stop the upgrade. Keep `app` running, and tell the owner."
+- L6: sub-steps 2 and 3 of step 1:
+  - "2. Restore only the key file of that copy to `RECIPE_SECRETS_DIR`, with the name `plc_credential_key`. Restore no other file."
+  - "3. Do steps 1 to 3 of the text block "Key file of step 6" on that file. Do not do its step 4."
+- L7: sub-step 4: "4. When step 2 prints `valid` and step 3 prints `400 65532`, the copy passes. Go back to the place that step 6 names. Do not do steps 2 to 7 of this section."
+- L8: sub-step 5: "5. When step 2 prints `invalid`, or step 3 prints an output that starts with `777`, the copy fails. Try the next copy from sub-step 1. Do not restore a copy a second time."
+- L9: sub-step 6: "6. After `unreadable`, another output, or an error of a command, fix the cause. Then do sub-step 3 again on the same file. When you cannot fix the cause, the copy fails. Try the next copy from sub-step 1."
+- L10: the last line of step 1: "Continue at step 2 only when each copy failed or no copy exists (ADR-0236 (c))."
+- R1: the first item of step 6:
+  - "- The check failed before step 1 of [Upgrade](#upgrade) or before the runbook of an older tag."
+  - "Change into the directory `deploy/` that started the running `app`. Load the values of its `.env` with `. ./.env`."
+  - "Run the check there. Then do steps 1 to 3 of the text block "Key file of step 6"."
+- R2: the second item of step 6:
+  - "- Step 4 of the text block "Key file of step 6" stopped step 6 of "Upgrade"."
+  - "Change into the directory `deploy/` of the new release. Load the values of its `.env` with `. ./.env`."
+  - "Then go back to step 1 of that block. Do not run the check of the PLC credential key."
+
+| Row | Entry | Copy result | Output of the command of step 3 | Next line after that output | Next line after the copy result |
+|---|---|---|---|---|---|
+| 1 | E1 | C1 pass | `free` | L3, then L6 | L7, then R1, then the runbook of the older tag |
+| 2 | E1 | C1 pass | `moved` and a directory | L2, then L1 again | L7, then R1, then the runbook of the older tag |
+| 3 | E1 | C1 pass | no word | L5, then L1 again. Exit: the stop of L5 | L7, then R1, then the runbook of the older tag |
+| 4 | E1 | C2 `invalid` or `777` | `free` | L3, then L6 | L8, then L1 for the next copy. With no copy left, the row of C4 |
+| 5 | E1 | C2 `invalid` or `777` | `moved` and a directory | L2, then L1 again | L8, then L1 for the next copy. With no copy left, the row of C4 |
+| 6 | E1 | C2 `invalid` or `777` | no word | L5, then L1 again. Exit: the stop of L5 | L8, then L1 for the next copy. With no copy left, the row of C4 |
+| 7 | E1 | C3 `unreadable` or another failure | `free` | L3, then L6 | L9, then sub-step 3 again on the same file, with no new restore. Exit: the last sentences of L9 |
+| 8 | E1 | C3 `unreadable` or another failure | `moved` and a directory | L2, then L1 again | L9, then sub-step 3 again on the same file, with no new restore. Exit: the last sentences of L9 |
+| 9 | E1 | C3 `unreadable` or another failure | no word | L5, then L1 again. Exit: the stop of L5 | L9, then sub-step 3 again on the same file, with no new restore. Exit: the last sentences of L9 |
+| 10 | E1 | C4 no copy left | `free` | L4. Step 4 only after `free` and the agreement of the owner | L10, step 2, step 3. After L4: steps 4 and 5, then R1, then the runbook of the older tag |
+| 11 | E1 | C4 no copy left | `moved` and a directory | L2, then the command of step 3 again | L10, step 2, step 3. After L4: steps 4 and 5, then R1, then the runbook of the older tag |
+| 12 | E1 | C4 no copy left | no word | L5, then the command of step 3 again. Exit: the stop of L5 | L10, step 2, step 3. After L4: steps 4 and 5, then R1, then the runbook of the older tag |
+| 13 | E2 | C1 pass | `free` | L3, then L6 | L7, then R1, then paragraph 7 of the key check and step 1 of "Upgrade" |
+| 14 | E2 | C1 pass | `moved` and a directory | L2, then L1 again | L7, then R1, then paragraph 7 of the key check and step 1 of "Upgrade" |
+| 15 | E2 | C1 pass | no word | L5, then L1 again. Exit: the stop of L5 | L7, then R1, then paragraph 7 of the key check and step 1 of "Upgrade" |
+| 16 | E2 | C2 `invalid` or `777` | `free` | L3, then L6 | L8, then L1 for the next copy. With no copy left, the row of C4 |
+| 17 | E2 | C2 `invalid` or `777` | `moved` and a directory | L2, then L1 again | L8, then L1 for the next copy. With no copy left, the row of C4 |
+| 18 | E2 | C2 `invalid` or `777` | no word | L5, then L1 again. Exit: the stop of L5 | L8, then L1 for the next copy. With no copy left, the row of C4 |
+| 19 | E2 | C3 `unreadable` or another failure | `free` | L3, then L6 | L9, then sub-step 3 again on the same file, with no new restore. Exit: the last sentences of L9 |
+| 20 | E2 | C3 `unreadable` or another failure | `moved` and a directory | L2, then L1 again | L9, then sub-step 3 again on the same file, with no new restore. Exit: the last sentences of L9 |
+| 21 | E2 | C3 `unreadable` or another failure | no word | L5, then L1 again. Exit: the stop of L5 | L9, then sub-step 3 again on the same file, with no new restore. Exit: the last sentences of L9 |
+| 22 | E2 | C4 no copy left | `free` | L4. Step 4 only after `free` and the agreement of the owner | L10, step 2, step 3. After L4: steps 4 and 5, then R1, then paragraph 7 of the key check and step 1 of "Upgrade" |
+| 23 | E2 | C4 no copy left | `moved` and a directory | L2, then the command of step 3 again | L10, step 2, step 3. After L4: steps 4 and 5, then R1, then paragraph 7 of the key check and step 1 of "Upgrade" |
+| 24 | E2 | C4 no copy left | no word | L5, then the command of step 3 again. Exit: the stop of L5 | L10, step 2, step 3. After L4: steps 4 and 5, then R1, then paragraph 7 of the key check and step 1 of "Upgrade" |
+| 25 | E3 | C1 pass | `free` | L3, then L6 | L7, then R2, then step 1 of the block and, after a pass, step 7 of "Upgrade" |
+| 26 | E3 | C1 pass | `moved` and a directory | L2, then L1 again | L7, then R2, then step 1 of the block and, after a pass, step 7 of "Upgrade" |
+| 27 | E3 | C1 pass | no word | L5, then L1 again. Exit: the stop of L5 | L7, then R2, then step 1 of the block and, after a pass, step 7 of "Upgrade" |
+| 28 | E3 | C2 `invalid` or `777` | `free` | L3, then L6 | L8, then L1 for the next copy. With no copy left, the row of C4 |
+| 29 | E3 | C2 `invalid` or `777` | `moved` and a directory | L2, then L1 again | L8, then L1 for the next copy. With no copy left, the row of C4 |
+| 30 | E3 | C2 `invalid` or `777` | no word | L5, then L1 again. Exit: the stop of L5 | L8, then L1 for the next copy. With no copy left, the row of C4 |
+| 31 | E3 | C3 `unreadable` or another failure | `free` | L3, then L6 | L9, then sub-step 3 again on the same file, with no new restore. Exit: the last sentences of L9 |
+| 32 | E3 | C3 `unreadable` or another failure | `moved` and a directory | L2, then L1 again | L9, then sub-step 3 again on the same file, with no new restore. Exit: the last sentences of L9 |
+| 33 | E3 | C3 `unreadable` or another failure | no word | L5, then L1 again. Exit: the stop of L5 | L9, then sub-step 3 again on the same file, with no new restore. Exit: the last sentences of L9 |
+| 34 | E3 | C4 no copy left | `free` | L4. Step 4 only after `free` and the agreement of the owner | L10, step 2, step 3. After L4: steps 4 and 5, then R2, then step 1 of the block and, after a pass, step 7 of "Upgrade" |
+| 35 | E3 | C4 no copy left | `moved` and a directory | L2, then the command of step 3 again | L10, step 2, step 3. After L4: steps 4 and 5, then R2, then step 1 of the block and, after a pass, step 7 of "Upgrade" |
+| 36 | E3 | C4 no copy left | no word | L5, then the command of step 3 again. Exit: the stop of L5 | L10, step 2, step 3. After L4: steps 4 and 5, then R2, then step 1 of the block and, after a pass, step 7 of "Upgrade" |
+
+The rows meet the four rules of the owner:
+
+- No row restores more than the key file. L6 restores only the key file of one copy and no other file.
+- No row skips the notice of a kept directory. L2 gives the owner the name at each output `moved`, before any branch.
+- No row reaches step 4 without `free` and the agreement of the owner. Only L4 leads to step 4.
+- Each repeat has an exit. L2 ends when the next run prints `free`, because one operator works (ADR-0238 (s)). L5 ends with its stop.
+- L9 ends when the cause is fixed or the copy fails. L8 ends when no copy is left.
+- When the owner does not agree in L4, the upgrade stays stopped, and `app` keeps running.
+
+#### D13.3 Key check (V5C-02, V5O-01, V5O-06, ADR-0238 (a), (p))
+
+The text from the line before the fence of the key check up to step 1 of "Upgrade" becomes:
+
+Paragraph 1:
+
+- ``Before step 1, run the check of the PLC credential key as `root`:``
+
+Fence:
+
+```bash
+if test -f "${RECIPE_SECRETS_DIR:?}/plc_credential_key" && test -s "${RECIPE_SECRETS_DIR:?}/plc_credential_key"; then printf 'exit 0\n'; else printf 'exit 1\n'; fi
+```
+
+Paragraph 2:
+
+- ``The check passes only when the output is `exit 0`. Stop the upgrade when the check fails.``
+- ``The check runs before any change of `.env` or of the database.``
+
+Paragraph 3:
+
+- ``When the output has no line `exit`, the shell did not run the check, for example without the variable `RECIPE_SECRETS_DIR`.``
+- ``Change into the directory `deploy/` that started the running `app`. Load the values of `.env` with `. ./.env`. Then run the check again.``
+
+Paragraph 4:
+
+- ``After a failed check, do not stop, restart, or recreate `app`.``
+- `For a copy of the key file, see [Copy the backups off site](#copy-the-backups-off-site).`
+- `Then do step 1 of [Create a new PLC credential key](#create-a-new-plc-credential-key). Step 1 restores and checks the key file of each copy.`
+- `Do the other steps of that section only when no copy passes step 1.`
+
+Paragraph 5:
+
+- ``One operator does this check and that section. No other person writes to `RECIPE_SECRETS_DIR` during that time (ADR-0238 (s)).``
+
+Paragraph 6:
+
+- `After the check passes, do steps 1 to 3 of the text block "Key file of step 6" (ADR-0238 (p)).`
+- ``Continue only when step 2 prints `valid` and step 3 prints `400 65532`.``
+- ``When `plc_credential_key` is a symbolic link, the output of step 3 starts with `777`.``
+- ``After `invalid`, or an output of step 3 that starts with `777`, do the steps of a failed check above.``
+- `After another output, fix the cause and do steps 1 to 3 again.`
+- `A regular file that passes also passes the size check, the line count, and the owner check of the runbook of an older tag.`
+
+Paragraph 7:
+
+- `Before step 1, do the check of the text block "Manifest key file before step 1" and run the "Probe of the previous image".`
+- `Both are after step 24. An upgrade from 0.10.0 creates no secret file (ADR-0238 (e)).`
+
+Paragraph 8:
+
+- ``Before step 1, also run `perl -v`. The form check of the text block "Key file of step 6" needs it. Install Perl from the distribution if the command fails.``
+
+- Paragraph 3 uses "Change into", as each other return point does (V5O-06).
+- Paragraph 4 names the key file of each copy as the object of the restore (V5O-01).
+- Paragraph 6 applies at each place of the key check: before step 1 and before the runbook of an older tag (V5C-02).
+  - Steps 1 to 3 of the block set the owner and the mode, check the form, and read the owner and the mode. None of them writes a key.
+- A symbolic link to a valid file passes the key check and the form check. `stat -c '%a %u'` of step 3 reads the link, so its output starts with `777`.
+  - A scratch run with GNU coreutils 9.12 printed `777 1000` for such a link. The size check `stat -c '%s'` of tags `v0.9.0` and `v0.10.0` printed `11`, the length of the link.
+  - D12.3 said: "A valid file also passes the size check and the line count of the older runbook."
+  - That sentence was false for a link. D13.3 drops it.
+- A regular file that passes steps 1 to 3 has 64 or 65 bytes and one line of 64 hex characters. It also has the owner `65532` and the mode `0400`.
+  - The blocks of tags `v0.9.0` and `v0.10.0` then pass.
+- A link now fails before step 1 of "Upgrade" too. The block of step 6 of "Upgrade" meets a link only when the file changes after the check.
+- Paragraph 6 names no release literal and no "ADR-0238 (a)". In the dry run, the referral tests of `test_start_release_text.py` and `test_upgrade_path_text.py` pass.
+
+#### D13.4 Section "Create a new PLC credential key" (V5O-01, V5C-01, V5O-05, V5C-02, V5C-03, V5C-10, V5O-06)
+
+The section gets this text. Step 1, the text after the fence of step 3, and step 6 change. The fences of steps 3, 4, and 5 do not change, so probe P1c stays valid:
+
+Paragraph 1:
+
+- `### Create a new PLC credential key`
+
+Paragraph 2:
+
+- `A new key cannot open a stored PLC password of the old key. A person must enter each live machine's stored password again.`
+- ``One operator does this section. No other person writes to `RECIPE_SECRETS_DIR` during this section (ADR-0238 (s)).``
+
+Paragraph 3:
+
+- ``Run steps 1, 3, and 4 as `root`. Run them in the directory `deploy/` that step 6 names for the place where the check failed.``
+- ``First load the values of its `.env` with `. ./.env`.``
+
+Paragraph 4:
+
+- ``1. Search each copy of the secret files for the key file `plc_credential_key`.``
+- indent 3: `For a copy of the key file, see [Copy the backups off site](#copy-the-backups-off-site).`
+- indent 3: ``When `plc_credential_key` is a symbolic link, write down the file that the link names.``
+- indent 3: `That file is also a copy of the key file.`
+- indent 3: `Try the key file of each copy once. For each copy, do these sub-steps:`
+- indent 3: ``1. Run the command of step 3 until it prints `free`.``
+- indent 3: ``2. Restore only the key file of that copy to `RECIPE_SECRETS_DIR`, with the name `plc_credential_key`. Restore no other file.``
+- indent 3: `3. Do steps 1 to 3 of the text block "Key file of step 6" on that file. Do not do its step 4.`
+- indent 3: ``4. When step 2 prints `valid` and step 3 prints `400 65532`, the copy passes. Go back to the place that step 6 names. Do not do steps 2 to 7 of this section.``
+- indent 3: ``5. When step 2 prints `invalid`, or step 3 prints an output that starts with `777`, the copy fails. Try the next copy from sub-step 1. Do not restore a copy a second time.``
+- indent 3: ``6. After `unreadable`, another output, or an error of a command, fix the cause. Then do sub-step 3 again on the same file. When you cannot fix the cause, the copy fails. Try the next copy from sub-step 1.``
+
+Paragraph 5:
+
+- indent 3: `Continue at step 2 only when each copy failed or no copy exists (ADR-0236 (c)).`
+- ``2. Tell the persons with the permission `MachineManage` to enter no PLC password until the upgrade ends.``
+- ``3. Free the name `plc_credential_key`. The command never deletes or overwrites a file or a directory.``
+- indent 3: ``The output is `free`, or `moved` and the name of a new directory:``
+
+Fence:
+
+```bash
+if test -e "${RECIPE_SECRETS_DIR:?}/plc_credential_key" || test -L "${RECIPE_SECRETS_DIR:?}/plc_credential_key"; then kept=$(mktemp -d "${RECIPE_SECRETS_DIR:?}/plc_credential_key.kept.XXXXXX") && mv -T -- "${RECIPE_SECRETS_DIR:?}/plc_credential_key" "${kept:?}/plc_credential_key" && printf 'moved %s\n' "$kept"; else printf 'free\n'; fi
+```
+
+Paragraph 6:
+
+- ``After `moved`, the moved file can hold the real key, for example a key with CRLF line ends.``
+- `Keep that directory. Give the owner its name. Then run the command again.`
+
+Paragraph 7:
+
+- ``After the output `free` in sub-step 1 of step 1, go back to sub-step 2 of step 1.``
+- ``After the output `free` in step 3, give the owner the name of each copy that failed in step 1.``
+- `Also give the owner the output that made each of those copies fail.`
+- ``Continue at step 4 only when the output is `free` and the owner agrees to a new key.``
+
+Paragraph 8:
+
+- `When the command prints no word, it failed. Keep every file. Fix the cause. Then run the command again.`
+- ``When you cannot fix the cause, stop the upgrade. Keep `app` running, and tell the owner.``
+
+Paragraph 9:
+
+- `4. Create the new key on purpose, in the form of step 2 of [Create the secret files](#create-the-secret-files).`
+- indent 3: `The command writes the key into a new private file and checks its form.`
+- indent 3: ``It sets the owner `65532` and the mode `0400`, as in step 7 of "Create the secret files".``
+- indent 3: ``Then `ln -T` gives the file the name `plc_credential_key`. The output is `created`:``
+
+Fence:
+
+```bash
+new=$(mktemp "${RECIPE_SECRETS_DIR:?}/plc_credential_key.new.XXXXXX") && openssl rand -hex 32 > "${new:?}" && test "$(perl -e 'my $d = ""; while (1) { my $n = sysread STDIN, $d, 4096, length $d; defined $n or do { print "unreadable\n"; exit 1 }; $n or last } print $d =~ /\A[0-9a-f]{64}\n?\z/ ? "valid\n" : "invalid\n"' < "${new:?}")" = valid && chown 65532 "${new:?}" && chmod 0400 "${new:?}" && ln -T -- "${new:?}" "${RECIPE_SECRETS_DIR:?}/plc_credential_key" && rm -- "${new:?}" && printf 'created\n'
+```
+
+Paragraph 10:
+
+- `When the command prints no word, it failed. Keep every file. Fix the cause. Then do steps 3 and 4 again.`
+- ``A failed try can leave a file `plc_credential_key.new.*`. Keep it until the owner decides.``
+
+Paragraph 11:
+
+- `5. Run the query below. Keep the list.`
+
+Fence:
+
+```bash
+docker compose exec -T -u postgres db psql -d recipe -v ON_ERROR_STOP=1 <<'SQL'
+SELECT machine.code
+FROM plc_connection
+JOIN machine ON machine.id = plc_connection.machine_id
+WHERE plc_connection.password_sealed IS NOT NULL
+  AND machine.archived_at IS NULL
+ORDER BY machine.code;
+SQL
+```
+
+Paragraph 12:
+
+- `The list holds only live machines with stored passwords, and no route opens any unreadable password that an archived machine keeps (ADR-0237).`
+
+Paragraph 13:
+
+- `6. Run the check of the PLC credential key again, at the place where it failed. Do the one item that applies:`
+- indent 3: `- The check failed before step 1 of [Upgrade](#upgrade) or before the runbook of an older tag.`
+- indent 5: ``Change into the directory `deploy/` that started the running `app`. Load the values of its `.env` with `. ./.env`.``
+- indent 5: `Run the check there. Then do steps 1 to 3 of the text block "Key file of step 6".`
+- indent 3: `- Step 4 of the text block "Key file of step 6" stopped step 6 of "Upgrade".`
+- indent 5: ``Change into the directory `deploy/` of the new release. Load the values of its `.env` with `. ./.env`.``
+- indent 5: `Then go back to step 1 of that block. Do not run the check of the PLC credential key.`
+- indent 5: ``Steps 1 to 5 of "Upgrade" are done, and that `.env` holds the new tag.``
+
+Paragraph 14:
+
+- indent 3: ``The new `app` reads the new key at its start (ADR-0236 (d)).``
+- indent 3: `After the last step of the upgrade, go back to step 7 of this section.`
+- indent 3: `On an installation before 0.10.0, that last step is step 24 of the upgrade to 0.10.1.`
+- ``7. Tell the persons with the permission `MachineManage` that the stop in step 2 ends now.``
+- indent 3: ``After the upgrade, a person with `MachineManage` enters the PLC password again in the connection form of each listed machine.``
+
+Paragraph 15:
+
+- ``Until a person enters the password again, the connection document of a listed machine gives `500 E-WEB-014` (ADR-0236 (da)).``
+
+- Sub-step 2 restores only the key file of one copy (V5O-01). A copy of the secret files also holds `deploy/.env` and the database passwords. Sub-step 2 changes none of them.
+- Sub-step 3 does steps 1 to 3 of the block and not its step 4. Sub-steps 4 to 6 give one route for each result (V5C-01, V5O-05).
+- The output `unreadable` never counts as a bad key. The operator fixes the cause and checks the same file again.
+  - Only a cause that the operator cannot fix makes the copy fail. The owner then gets the name and the output of that copy (L4 of D13.2).
+- After the output `free` in sub-step 1, the operator goes back to sub-step 2 and not to step 1 (V5O-05).
+- Each output `moved` gives the owner the name of the kept directory at once, before any branch (V5C-03).
+- When `plc_credential_key` is a symbolic link, the file of the link is a copy of the key file. The command of step 3 moves the link and not its file (V5C-02).
+- Step 6 has two items. Each item starts with its condition as one sentence, so no sentence of step 6 has more than 20 words (V5C-10, V5O-06).
+  - The second item names step 4 of the block in step 6 of "Upgrade". A copy that fails in step 1 is not that stop (V5O-05).
+- No item of steps 1 and 6 has more than six sentences.
+
+#### D13.5 Other fixes (V5C-04, V5O-04, V5O-06)
+
+D13 replaces two rows of the table of D12.2 (V5C-04). Part 4 of step 12 and the case "Step 11 fails" permit a forward fix or a restore (ADR-0083):
+
+| Route | Return point | Directory and `.env` |
+|---|---|---|
+| Failed `migrate` of a release with a migration (step 12, part 4) | No return. The operator chooses a forward fix or a restore of the `_premigrate` set (ADR-0083) | Not applicable |
+| A section of "Rollback" | No return to "Upgrade". The paragraph of D12.5 sends a failed `backup-premigrate` or `migrate` to step 12 | Not applicable |
+
+- The requirement "Key file check of the upgrade" of the delta spec names the path of the PLC key file (V5O-04). It no longer names each key path.
+  - The path of `backup_manifest_key` keeps its form.
+- ADR-0236 and ADR-0238 use "goes back to" in their Status lines, as item (r) does (V5O-06).
+  - Their rows in `docs/adr/README.md` and the decision map entry of 0238 do the same.
+
+#### D13.6 Checks of the text tests
+
+- `deploy/ci/test_plc_key_recovery_text.py` compares the texts of D13.3 and D13.4 with the runbook. `KEY_TEXT_LINES` and `NEW_KEY_ITEMS` get the texts of D13. New negative cases:
+  - Sub-step 2 says "Restore the copy to `RECIPE_SECRETS_DIR`." (V5O-01).
+  - Sub-step 3 says "steps 1 to 4" and has no "Do not do its step 4." (V5C-01). Sub-step 6 has no exit for a cause that the operator cannot fix (V5C-01).
+  - The line after `free` in sub-step 1 goes back to step 1 (V5O-05). The text after the fence of step 3 has no "Give the owner its name." (V5C-03).
+  - Paragraph 6 of the key check continues after `valid` alone. Step 1 has no sentence on the file of a link (V5C-02).
+  - Each negative case that names a changed line of D12 gets the line of D13. The dry run lists them in `fix-plan-6.md`.
+- `deploy/ci/test_plc_key_commands_text.py` gets one more check (V5C-08, V5O-02). It does not depend on the Markdown structure:
+  - The check ignores each line that equals a line of the fence allow-list. It also ignores each code span of the span allow-list.
+  - No other part of the runbook may hold `plc_credential_key`.
+  - Negative cases: an indented code block, a `~~~` fence in a block quote, and a line indented with tabs.
+  - More negative cases: a quoted fence with `wc -c plc_credential_key`, and a block quote in a list item.
+  - The check also refuses a sentence that names the key without a code span. It does not refuse a glob or a copy of a directory without the key name (V5O-03, known gap).
+  - The prototype of the design step found no hit on the runbook of `e5775d20` and on the runbook after D13.
+- `deploy/ci/test_rollback_path_text.py` names D12.5 in the docstring, the message, and the negative assertion of the paragraph after the two paths. The combined test gets a name that states its behavior (V5C-11).
+- Ruff reports no diagnostic on a line that this change added after `ae11656c` in `deploy/ci/` (V5C-12). The script `verify5/ruff_added.py` of the archive lists them. Each expected string keeps its bytes.
+- `verify5/muts_d13.json` has no mutation for V5C-04, V5O-04, V5C-11, V5C-12, and the ADR part of V5O-06. No text test reads those lines.
+- After the last task of section 9, the orchestrator runs the mutation sets of task 8.7 and `verify5/muts_d13.json` on a scratch copy. Each mutation must fail a test, except a "NOT APPLIED" one.
+
+#### D13.7 No probe P1e
+
+- No command changes. The fences of the key check and of the block "Key file of step 6" stay byte-equal.
+  - The fences of steps 3 to 5 of the new-key section stay byte-equal too. Probes P1c and P1d stay valid.
+- The scratch run of `stat` on a link in D13.3 checks a fact of an existing command. It is not a probe of a new command.
+
 ## Risks / Trade-offs
 
 - [Three rollbacks now use the subsection "Start steps of both rollbacks".] → The owner decided to keep the heading and its anchor.
@@ -1652,3 +2038,11 @@ The design step ran each row as a normal user with GNU bash 5.3. Each row gave t
 - [The owner does not answer before step 4 of the new-key section] → The upgrade stays stopped, and `app` keeps running. The key check text tells the operator not to stop, restart, or recreate `app`.
 - [A failed key check of 0.9.0 leads to a new key] → The new-key section then runs on a database of 0.9.0.
   - The query of "Create a new PLC credential key" reads `plc_connection.password_sealed` and `machine.archived_at`. Both columns exist since migration `0012`.
+- [The narrow verification of round 5 finds a CRITICAL finding] → It found V5O-01. The owner decided on 2026-12-04 to fix it in section 9.
+  - After section 9, Opus and Codex check only the diff of section 9 against the route table of D13.2.
+- [A symbolic link at the name `plc_credential_key`] → Step 3 of the block prints an output that starts with `777`. The key check text sends the link to step 1 of the new-key section.
+  - The file of the link counts as a copy of the key file. The command of step 3 moves the link and keeps its file.
+- [Steps 1 to 3 of the block run before step 1 of the upgrade from 0.10.0] → They write no key.
+  - They set the owner and the mode that step 6 of "Upgrade" also sets.
+- [Each output `moved` gives the owner one more name] → A copy that fails leaves its file in a kept directory. The owner decides when to delete it.
+- [Five test gaps stay in 0.10.1] → The release notes list them as known gaps (D13.1). No task fixes them.

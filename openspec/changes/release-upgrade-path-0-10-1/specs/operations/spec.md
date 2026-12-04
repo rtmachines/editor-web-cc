@@ -93,21 +93,31 @@ The runbook SHALL permit the upgrade to 0.10.1 only from a running 0.10.0. Else 
 - **THEN** the test fails for each copy
 
 ### Requirement: Key check before the runbook of an older tag
-Before an installation of 0.8.0 or 0.9.0 uses the runbook of tag `v0.9.0` or `v0.10.0`, the operator SHALL check the file `plc_credential_key`. The file SHALL be a regular file and not empty. Each referral to these two tags SHALL hold this check. The operator SHALL also run the form check there, and only `valid` SHALL pass. A failed check SHALL stop the operator and lead to step 1 of the new-key section (R31, R34, ADR-0236, ADR-0238).
+Before an installation of 0.8.0 or 0.9.0 uses the runbook of tag `v0.9.0` or `v0.10.0`, the operator SHALL check the file `plc_credential_key`. The file SHALL be a regular file and not empty. Each referral to these two tags SHALL hold this check. Then steps 1 to 3 of the block "Key file of step 6" SHALL print `valid` and `400 65532`. A failed check SHALL stop the operator and lead to step 1 of the new-key section (R31, R34, ADR-0236, ADR-0238).
 
 #### Scenario: Upgrade from 0.9.0 without a key file
 - **GIVEN** an installation whose `app` runs the image `recipe-server:0.9.0`
 - **AND** the file `plc_credential_key` is missing or empty in `$RECIPE_SECRETS_DIR`
 - **WHEN** the operator reads the runbook section "Upgrade" of 0.10.1
 - **THEN** the check of the PLC credential key stops the operator before the runbook of tag `v0.10.0`
-- **AND** the runbook sends the operator to step 1 of the section "Create a new PLC credential key", which restores and checks each copy
+- **AND** the runbook sends the operator to step 1 of the section "Create a new PLC credential key"
+- **AND** that step restores and checks the key file of each copy
 - **AND** `.env`, the images, the key file, and the database do not change
 
 #### Scenario: Key file with CRLF line ends before the runbook of an older tag
 - **GIVEN** an installation of 0.9.0 whose file `plc_credential_key` holds the key with CRLF line ends
-- **WHEN** the operator runs the key check and the form check before the runbook of tag `v0.10.0`
+- **WHEN** the operator runs the key check and steps 1 to 3 of the block "Key file of step 6"
+- **AND** the next runbook is the runbook of tag `v0.10.0`
 - **THEN** the key check prints `exit 0`, and the form check prints `invalid`
 - **AND** the operator does not start the runbook of tag `v0.10.0` and goes to step 1 of the new-key section
+
+#### Scenario: Symbolic link at the key name before the runbook of an older tag
+- **GIVEN** an installation of 0.9.0 whose name `plc_credential_key` is a symbolic link to a file with a valid key
+- **WHEN** the operator runs the key check and steps 1 to 3 of the block "Key file of step 6"
+- **AND** the next runbook is the runbook of tag `v0.10.0`
+- **THEN** the key check prints `exit 0`, the form check prints `valid`, and the output of the `stat` step starts with `777`
+- **AND** the operator does not start the runbook of tag `v0.10.0` and goes to step 1 of the new-key section
+- **AND** step 1 of that section treats the file of the link as a copy of the key file
 
 #### Scenario: Upgrade from 0.8.0 without a key file
 - **GIVEN** an installation whose `app` runs the image `recipe-server:0.8.0`
@@ -241,7 +251,7 @@ On a rollback to 0.8.0, the runbook SHALL permit the previous image on the newer
 - **AND** the runbook does not permit the previous image on the newer schema
 
 ### Requirement: Key file check of the upgrade
-Before step 1, the upgrade section SHALL tell the operator to check `plc_credential_key` as `root`. The check SHALL print `exit 0` or `exit 1`, also with `set -e`. Only `exit 0` SHALL pass. A failed check SHALL stop the upgrade, keep `app` running, and lead to step 1 of the new-key section. An output without `exit` SHALL lead to a new check after `. ./.env`. Each key path in a command of the upgrade or the new-key section SHALL use `${RECIPE_SECRETS_DIR:?}` (R31, R34, A47, ADR-0238).
+Before step 1, the upgrade section SHALL tell the operator to check `plc_credential_key` as `root`. The check SHALL print `exit 0` or `exit 1`, also with `set -e`. Only `exit 0` SHALL pass. After the check passes, the operator SHALL do steps 1 to 3 of the block "Key file of step 6" before step 1. A failed check SHALL stop the upgrade, keep `app` running, and lead to step 1 of the new-key section. An output without `exit` SHALL lead to a new check after `. ./.env`. Each path of the PLC key file in a command of the upgrade or the new-key section SHALL use `${RECIPE_SECRETS_DIR:?}` (R31, R34, A47, ADR-0238).
 
 #### Scenario: Missing key file
 - **GIVEN** a host of the start release without the file `plc_credential_key` in `$RECIPE_SECRETS_DIR`
@@ -289,16 +299,20 @@ Before step 1, the upgrade section SHALL tell the operator to check `plc_credent
 - **AND** another copy with a fence line that reads the key file with `dd`
 - **AND** another copy with `/proc/1/root`, `SYS_PTRACE`, or a link to the fragment of the withdrawn recovery
 - **AND** another copy without the line of the new-key section in the table of contents
+- **AND** another copy with a command that names `plc_credential_key` in an indented code block or in a fence inside a block quote
 - **WHEN** the CI job runs `deploy/ci/test_plc_key_commands_text.py`
 - **THEN** the test fails for each copy
 
 ### Requirement: New PLC credential key after a lost key
-The runbook SHALL hold the section "Create a new PLC credential key". Its step 1 SHALL restore and check each copy of the secret files once. Only when no copy passes and the owner agrees SHALL the section create a new key. It SHALL list each live machine with a stored PLC password. Each return point SHALL name its directory `deploy/` and its `.env`. After a stop in the block "Key file of step 6", the return point SHALL be step 1 of that block (R31, R34, A47, ADR-0238).
+The runbook SHALL hold the section "Create a new PLC credential key". Its step 1 SHALL restore only the file `plc_credential_key` of each copy of the secret files, once. Steps 1 to 3 of the block "Key file of step 6" SHALL check it. It SHALL restore no other file of a copy. Each output `moved` SHALL give the owner the name of the kept directory. Only when no copy passes and the owner agrees SHALL the section create a new key. It SHALL list each live machine with a stored PLC password. Each return point SHALL name its directory `deploy/` and its `.env`. After a stop in the block "Key file of step 6", the return point SHALL be step 1 of that block (R31, R34, A47, ADR-0238).
 
 #### Scenario: A copy holds the key
 - **GIVEN** a host without the file `plc_credential_key` and a copy of the secret files that holds it
 - **WHEN** the operator follows step 1 of the section "Create a new PLC credential key"
-- **THEN** the operator restores the file and checks it with steps 1 to 4 of the block "Key file of step 6"
+- **THEN** the operator restores only the file `plc_credential_key` of that copy
+- **AND** the operator checks it with steps 1 to 3 of the block "Key file of step 6"
+- **AND** no other file of `RECIPE_SECRETS_DIR` and no line of `deploy/.env` changes
+- **AND** the operator gives the owner the name of each kept directory
 - **AND** the operator creates no new key
 - **AND** the operator goes back to the place that step 6 of the section names
 
@@ -307,6 +321,13 @@ The runbook SHALL hold the section "Create a new PLC credential key". Its step 1
 - **WHEN** the operator follows step 1 of the section "Create a new PLC credential key"
 - **THEN** the operator tries the next copy and does not restore that copy again
 - **AND** when no copy passes, step 4 runs only after the owner agrees to a new key
+
+#### Scenario: A copy that the form check cannot read
+- **GIVEN** a restored file `plc_credential_key` whose form check in step 1 of the section prints `unreadable`
+- **WHEN** the operator follows step 1 of the section "Create a new PLC credential key"
+- **THEN** the operator fixes the cause and checks the same file again, with no second restore of that copy
+- **AND** the operator does not do step 4 of the block "Key file of step 6"
+- **AND** when the operator cannot fix the cause, the copy fails, and the owner gets its name and its output
 
 #### Scenario: No copy holds the key
 - **GIVEN** a host without the file `plc_credential_key` and no copy of the secret files that holds it
@@ -327,6 +348,8 @@ The runbook SHALL hold the section "Create a new PLC credential key". Its step 1
 #### Scenario: Runbook text test of the lost-key section
 - **GIVEN** a copy of the section "Create a new PLC credential key" that differs in one line from the text of the design
 - **AND** another copy whose step 6 goes back to the block without the change into the directory of the new release
+- **AND** another copy whose step 1 restores the whole copy of the secret files, or runs step 4 of the block
+- **AND** another copy without the notice to the owner after the output `moved`
 - **WHEN** the CI job runs `deploy/ci/test_plc_key_recovery_text.py`
 - **THEN** the test fails for each copy
 
