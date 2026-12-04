@@ -2584,25 +2584,40 @@ No other service mounts it. Compose reads the host file when it starts the conta
 ### Create a new PLC credential key
 
 A new key cannot open a stored PLC password of the old key. A person must enter each live machine's stored password again.
+One operator does this section. No other person writes to `RECIPE_SECRETS_DIR` during this section (ADR-0238 (s)).
+Run steps 3 and 4 as `root` in the directory `deploy/` that started the running `app`. First load the values of `.env` with `. ./.env`.
 
 1. Search every copy of the secret files for the file `plc_credential_key`.
    For a copy of the key file, see [Copy the backups off site](#copy-the-backups-off-site).
-   If a copy holds the key, restore the file to `RECIPE_SECRETS_DIR`. Then do steps 1 to 4 of the text block "Key file of step 6" on that file.
-   Then run the check of the PLC credential key again, at the place where it failed.
+   If a copy holds the key, run the command of step 3 until it prints `free`.
+   Then restore the file to `RECIPE_SECRETS_DIR`. Then do steps 1 to 4 of the text block "Key file of step 6" on that file.
+   Then go back to the place that step 6 names.
    Continue only when no copy holds the key (ADR-0236 (c)).
 2. Tell the persons with the permission `MachineManage` to enter no PLC password until the upgrade ends.
-3. Create the new key on purpose. Use the form of step 2 of [Create the secret files](#create-the-secret-files) for this one file:
+3. Free the name `plc_credential_key`. The command never deletes or overwrites a file or a directory.
+   The output is `free`, or `moved` and the name of a new directory:
 
 ```bash
-( umask 077 && openssl rand -hex 32 > "${RECIPE_SECRETS_DIR:?}/plc_credential_key" )
+if test -e "${RECIPE_SECRETS_DIR:?}/plc_credential_key" || test -L "${RECIPE_SECRETS_DIR:?}/plc_credential_key"; then kept=$(mktemp -d "${RECIPE_SECRETS_DIR:?}/plc_credential_key.kept.XXXXXX") && mv -T -- "${RECIPE_SECRETS_DIR:?}/plc_credential_key" "${kept:?}/plc_credential_key" && printf 'moved %s\n' "$kept"; else printf 'free\n'; fi
 ```
 
-4. Set the owner and the mode, as in step 7 of "Create the secret files":
+After `moved`, the moved file can hold the real key, for example a key with CRLF line ends.
+Keep that directory. Tell the owner its name. Then run the command again.
+Continue at step 4 only when the output is `free`.
+
+When the command prints no word, it failed. Keep every file. Fix the cause. Then run the command again.
+
+4. Create the new key on purpose, in the form of step 2 of [Create the secret files](#create-the-secret-files).
+   The command writes the key into a new private file and checks its form.
+   It sets the owner `65532` and the mode `0400`, as in step 7 of "Create the secret files".
+   Then `ln -T` gives the file the name `plc_credential_key`. The output is `created`:
 
 ```bash
-chown 65532 "${RECIPE_SECRETS_DIR:?}/plc_credential_key"
-chmod 0400 "${RECIPE_SECRETS_DIR:?}/plc_credential_key"
+new=$(mktemp "${RECIPE_SECRETS_DIR:?}/plc_credential_key.new.XXXXXX") && openssl rand -hex 32 > "${new:?}" && test "$(perl -e 'my $d = ""; while (1) { my $n = sysread STDIN, $d, 4096, length $d; defined $n or do { print "unreadable\n"; exit 1 }; $n or last } print $d =~ /\A[0-9a-f]{64}\n?\z/ ? "valid\n" : "invalid\n"' < "${new:?}")" = valid && chown 65532 "${new:?}" && chmod 0400 "${new:?}" && ln -T -- "${new:?}" "${RECIPE_SECRETS_DIR:?}/plc_credential_key" && rm -- "${new:?}" && printf 'created\n'
 ```
+
+When the command prints no word, it failed. Keep every file. Fix the cause. Then do steps 3 and 4 again.
+A failed try can leave a file `plc_credential_key.new.*`. Keep it until the owner decides.
 
 5. Run the query below. Keep the list.
 
@@ -2622,6 +2637,8 @@ The list holds only live machines with stored passwords, and no route opens any 
 6. Run the check of the PLC credential key again, at the place where it failed.
    On an installation of 0.8.0 or 0.9.0, that place is before the runbook of the older tag (ADR-0238 (a)).
    On an installation of 0.10.0, it is before step 1 of [Upgrade](#upgrade).
+   After a stop in the text block "Key file of step 6", go back to step 1 of that block. Do not run the check of the PLC credential key.
+   Steps 1 to 5 of "Upgrade" are done. The `.env` of the new release already holds the new tag.
    The new `app` reads the new key at its start (ADR-0236 (d)).
    After the last step of the upgrade, return to step 7 of this section.
    On an installation before 0.10.0, that last step is step 24 of the upgrade to 0.10.1.

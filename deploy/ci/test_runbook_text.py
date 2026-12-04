@@ -660,7 +660,7 @@ class UpgradeStepSixKeyFileRunbookTests(unittest.TestCase):
 class CreatePlcCredentialKeyRunbookTests(unittest.TestCase):
     heading = "Create a new PLC credential key"
     secret_link = "[Create the secret files](#create-the-secret-files)"
-    create_key = '( umask 077 && openssl rand -hex 32 > "${RECIPE_SECRETS_DIR:?}/plc_credential_key" )'
+    create_key = (r"""new=$(mktemp "${RECIPE_SECRETS_DIR:?}/plc_credential_key.new.XXXXXX") && openssl rand -hex 32 > "${new:?}" && test "$(perl -e 'my $d = ""; while (1) { my $n = sysread STDIN, $d, 4096, length $d; defined $n or do { print "unreadable\n"; exit 1 }; $n or last } print $d =~ /\A[0-9a-f]{64}\n?\z/ ? "valid\n" : "invalid\n"' < "${new:?}")" = valid && chown 65532 "${new:?}" && chmod 0400 "${new:?}" && ln -T -- "${new:?}" "${RECIPE_SECRETS_DIR:?}/plc_credential_key" && rm -- "${new:?}" && printf 'created\n'""")
     create_key_block = f"```bash\n{create_key}\n```\n\n"
     restart = "Run the check of the PLC credential key again, at the place where it failed."
     copy_search = "Search every copy of the secret files for `plc_credential_key`."

@@ -514,7 +514,7 @@ A test-only task has no red run on the real runbook. Its red state is the named 
   - Part 3: remove the section "Recover the PLC credential key from the running app" up to the heading "Create a new PLC credential key".
   - Part 4: remove the line of the new-key section that names the recovery.
   - Check: `test_plc_key_recovery_text.py`, `test_runbook_text.py`, `test_start_release_text.py`, and `test_upgrade_runbook.py` pass. No link of the runbook names a missing anchor.
-- [ ] 7.2 (docs/ops, deploy/ci) The whole section "Create a new PLC credential key" with a new private file (R4C-03). ADR-0238 (r), (s).
+- [x] 7.2 (docs/ops, deploy/ci) The whole section "Create a new PLC credential key" with a new private file (R4C-03). ADR-0238 (r), (s).
   - Red test, in `deploy/ci/test_plc_key_recovery_text.py`: the section equals design D11.4 line for line, with the indent of each line.
   - In `deploy/ci/test_runbook_text.py`: `create_key` becomes the command of step 4 of design D11.4. The file keeps 800 lines.
   - Negative cases: one changed line of the section, and the fence of step 4 with `> "${RECIPE_SECRETS_DIR:?}/plc_credential_key"`.

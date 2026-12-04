@@ -61,6 +61,25 @@ KEY_TEXT_LINES = (
 )
 
 NEW_KEY_KEY_PATH = '"${RECIPE_SECRETS_DIR:?}/plc_credential_key"'
+NEW_KEY_FREE_COMMAND = (
+    f"if test -e {NEW_KEY_KEY_PATH} || test -L {NEW_KEY_KEY_PATH}; "
+    'then kept=$(mktemp -d "${RECIPE_SECRETS_DIR:?}/plc_credential_key.kept.XXXXXX") '
+    f'&& mv -T -- {NEW_KEY_KEY_PATH} "${{kept:?}}/plc_credential_key" '
+    r"&& printf 'moved %s\n' " + '"$kept"; ' + r"else printf 'free\n'; fi"
+)
+NEW_KEY_FORM_PROGRAM = (
+    r"""my $d = ""; while (1) { my $n = sysread STDIN, $d, 4096, length $d; """
+    r"""defined $n or do { print "unreadable\n"; exit 1 }; $n or last } """
+    r'print $d =~ /\A[0-9a-f]{64}\n?\z/ ? "valid\n" : "invalid\n"'
+)
+NEW_KEY_CREATE_COMMAND = (
+    'new=$(mktemp "${RECIPE_SECRETS_DIR:?}/plc_credential_key.new.XXXXXX") '
+    '&& openssl rand -hex 32 > "${new:?}" '
+    f"""&& test "$(perl -e '{NEW_KEY_FORM_PROGRAM}' < "${{new:?}}")" = valid """
+    '&& chown 65532 "${new:?}" && chmod 0400 "${new:?}" '
+    f'&& ln -T -- "${{new:?}}" {NEW_KEY_KEY_PATH} && rm -- "${{new:?}}" '
+    r"&& printf 'created\n'"
+)
 NEW_KEY_QUERY = """docker compose exec -T -u postgres db psql -d recipe -v ON_ERROR_STOP=1 <<'SQL'
 SELECT machine.code
 FROM plc_connection
@@ -69,22 +88,38 @@ WHERE plc_connection.password_sealed IS NOT NULL
   AND machine.archived_at IS NULL
 ORDER BY machine.code;
 SQL"""
+NEW_KEY_STEP_6_RETURN = (
+    '   After a stop in the text block "Key file of step 6", go back to step 1 of that block. '
+    "Do not run the check of the PLC credential key."
+)
 NEW_KEY_ITEMS = (
     f"### {NEW_KEY_HEADING}", "",
     "A new key cannot open a stored PLC password of the old key. A person must enter each live machine's stored password again.",
-    "",
+    "One operator does this section. No other person writes to `RECIPE_SECRETS_DIR` during this section (ADR-0238 (s)).",
+    "Run steps 3 and 4 as `root` in the directory `deploy/` that started the running `app`. "
+    "First load the values of `.env` with `. ./.env`.", "",
     "1. Search every copy of the secret files for the file `plc_credential_key`.",
     "   For a copy of the key file, see [Copy the backups off site](#copy-the-backups-off-site).",
-    "   If a copy holds the key, restore the file to `RECIPE_SECRETS_DIR`. "
+    "   If a copy holds the key, run the command of step 3 until it prints `free`.",
+    "   Then restore the file to `RECIPE_SECRETS_DIR`. "
     f'Then do steps 1 to 4 of the text block "{KEY_BLOCK}" on that file.',
-    "   Then run the check of the PLC credential key again, at the place where it failed.",
+    "   Then go back to the place that step 6 names.",
     "   Continue only when no copy holds the key (ADR-0236 (c)).",
     "2. Tell the persons with the permission `MachineManage` to enter no PLC password until the upgrade ends.",
-    "3. Create the new key on purpose. Use the form of step 2 of [Create the secret files](#create-the-secret-files) "
-    "for this one file:", "",
-    "```bash", f'( umask 077 && openssl rand -hex 32 > {NEW_KEY_KEY_PATH} )', "```", "",
-    '4. Set the owner and the mode, as in step 7 of "Create the secret files":', "",
-    "```bash", f"chown 65532 {NEW_KEY_KEY_PATH}", f"chmod 0400 {NEW_KEY_KEY_PATH}", "```", "",
+    "3. Free the name `plc_credential_key`. The command never deletes or overwrites a file or a directory.",
+    "   The output is `free`, or `moved` and the name of a new directory:", "",
+    "```bash", NEW_KEY_FREE_COMMAND, "```", "",
+    "After `moved`, the moved file can hold the real key, for example a key with CRLF line ends.",
+    "Keep that directory. Tell the owner its name. Then run the command again.",
+    "Continue at step 4 only when the output is `free`.", "",
+    "When the command prints no word, it failed. Keep every file. Fix the cause. Then run the command again.", "",
+    "4. Create the new key on purpose, in the form of step 2 of [Create the secret files](#create-the-secret-files).",
+    "   The command writes the key into a new private file and checks its form.",
+    '   It sets the owner `65532` and the mode `0400`, as in step 7 of "Create the secret files".',
+    "   Then `ln -T` gives the file the name `plc_credential_key`. The output is `created`:", "",
+    "```bash", NEW_KEY_CREATE_COMMAND, "```", "",
+    "When the command prints no word, it failed. Keep every file. Fix the cause. Then do steps 3 and 4 again.",
+    "A failed try can leave a file `plc_credential_key.new.*`. Keep it until the owner decides.", "",
     "5. Run the query below. Keep the list.", "",
     "```bash", *NEW_KEY_QUERY.splitlines(), "```", "",
     "The list holds only live machines with stored passwords, and no route opens any unreadable password "
@@ -92,6 +127,8 @@ NEW_KEY_ITEMS = (
     "6. Run the check of the PLC credential key again, at the place where it failed.",
     "   On an installation of 0.8.0 or 0.9.0, that place is before the runbook of the older tag (ADR-0238 (a)).",
     "   On an installation of 0.10.0, it is before step 1 of [Upgrade](#upgrade).",
+    NEW_KEY_STEP_6_RETURN,
+    '   Steps 1 to 5 of "Upgrade" are done. The `.env` of the new release already holds the new tag.',
     "   The new `app` reads the new key at its start (ADR-0236 (d)).",
     "   After the last step of the upgrade, return to step 7 of this section.",
     "   On an installation before 0.10.0, that last step is step 24 of the upgrade to 0.10.1.",
@@ -157,7 +194,7 @@ def require_key_check_text(upgrade):
 
 
 def require_new_key_section(section):
-    """The new key section equals the text of design D10.5, line by line. No test runs a command of it."""
+    """The new key section equals the text of design D11.4, line by line. No test runs a command of it."""
     found = [line.rstrip() for line in section.splitlines()]
     while found and not found[-1]:
         found.pop()
@@ -239,14 +276,39 @@ class PlcKeyRecoveryTextTests(unittest.TestCase):
         for old, new in (("Search every copy", "Search a copy"),
                          ("Then do steps 1 to 4 of the text block", "Then do the text block"),
                          ("restore the file to `RECIPE_SECRETS_DIR`.", "restore the file."),
-                         ('"${RECIPE_SECRETS_DIR:?}/plc_credential_key" )', '"$RECIPE_SECRETS_DIR/plc_credential_key" )'),
+                         ('&& ln -T -- "${new:?}" "${RECIPE_SECRETS_DIR:?}', '&& ln -T -- "${new:?}" "$RECIPE_SECRETS_DIR'),
                          ("chmod 0400", "chmod 0440"), ("IS NOT NULL", "IS NULL"),
                          ("On an installation of 0.8.0 or 0.9.0", "On an installation of 0.9.0"),
                          ("that last step is step 24", "that last step is step 23"),
-                         ("again in the connection form", "again in the form"), ("(ADR-0236 (da))", "(ADR-0236)")):
+                         ("again in the connection form", "again in the form"), ("(ADR-0236 (da))", "(ADR-0236)"),
+                         ("run the command of step 3 until", "run the command of step 3 once"),
+                         ("ln -T --", "ln --"), ("mv -T --", "mv --"), ("&& rm -- ", "&& rm -f -- "),
+                         ("mktemp -d", "mktemp"), ("chown 65532", "chown 65534"),
+                         ("(ADR-0238 (s))", "(ADR-0238)"), ("Run steps 3 and 4 as `root`", "Run steps 3 and 4"),
+                         ("go back to step 1 of that block", "go back to step 1 of Upgrade")):
             with self.subTest(old=old):
                 self.assertFails(require_new_key_section, replace_once(self.new_key(), old, new),
                                  f"the section {NEW_KEY_HEADING!r} differs at item")
+
+    def test_negative_case_step_4_with_a_redirect_into_the_key_name_fails(self):
+        text = replace_once(self.new_key(), '> "${new:?}"', f"> {NEW_KEY_KEY_PATH}")
+        self.assertFails(require_new_key_section, text, f"the section {NEW_KEY_HEADING!r} differs at item")
+
+    def test_negative_case_step_6_without_the_return_to_the_key_block_fails(self):
+        text = replace_once(self.new_key(), NEW_KEY_STEP_6_RETURN + "\n", "")
+        self.assertFails(require_new_key_section, text, f"the section {NEW_KEY_HEADING!r} needs")
+
+    def test_negative_case_step_1_without_the_return_to_the_place_of_step_6_fails(self):
+        text = replace_once(self.new_key(), "   Then go back to the place that step 6 names.\n", "")
+        self.assertFails(require_new_key_section, text, f"the section {NEW_KEY_HEADING!r} needs")
+
+    def test_step_4_command_is_a_checked_command_that_prints_no_key(self):
+        lines = bash_lines(self.new_key())
+        self.assertIn(NEW_KEY_CREATE_COMMAND, lines)
+        self.assertTrue(KEY_NAMES.search(NEW_KEY_CREATE_COMMAND))
+        self.assertIsNone(KEY_WORDS.search(NEW_KEY_CREATE_COMMAND))
+        self.assertFails(require_no_key_output, f"```bash\n{NEW_KEY_CREATE_COMMAND} && cat \"${{new:?}}\"\n```\n",
+                         "shows or writes the key", "the section")
 
     def test_negative_case_new_key_section_with_a_line_that_names_the_recovery_fails(self):
         line = f"Before step 1, do [{RECOVER_HEADING}]{RECOVER_LINK}."
