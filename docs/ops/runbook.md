@@ -1642,7 +1642,7 @@ The image `recipe-pgtools:0.10.0` holds the file, so the probe prints `check` in
 
 Key file of step 6 (ADR-0236):
 The new `app` refuses to start when the file `plc_credential_key` is missing or has a wrong form.
-This block checks the existing file. It creates no key. Run the steps before step 8, so `docker compose up` finds the file. The form check runs `perl` on the Docker host.
+This block checks the existing file and creates no key. Run the steps before step 8, so `docker compose up` finds the file. The form check runs `perl` on the Docker host.
 Never replace an existing file. A new key makes every stored PLC password unreadable.
 
 1. Set the owner and the mode of the file:
@@ -1668,6 +1668,8 @@ stat -c '%a %u' "${RECIPE_SECRETS_DIR:?}/plc_credential_key"
 ```
 
 4. Stop the upgrade when a check fails. Do not run `docker compose up` before the file passes.
+   When step 2 prints `invalid`, see [Create a new PLC credential key](#create-a-new-plc-credential-key). Keep `app` running.
+   For each other failed check, fix the cause. Then do steps 1 to 4 again.
 
 Installation of step 2 (ADR-0105 (e), (i)):
 Each release has its own directory `deploy/`. Keep the directory of the running release unchanged. A major upgrade needs it.

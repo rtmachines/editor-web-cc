@@ -212,9 +212,10 @@ KEY_BLOCK_STEPS = (
     "```bash", f"perl -e '{KEY_FORM_PROGRAM}' < {KEY_FILE_TEXT}", "```",
     "The check accepts 64 lower-case hex characters and one optional final line feed, as `app` does (ADR-0238 (p)).",
     "The output `unreadable` means that the command could not read the file. It does not mean a bad key.",
-    "3. Read the owner and the mode. Check that the output is `400 65532`:",
-    "```bash", f"stat -c '%a %u' {KEY_FILE_TEXT}", "```",
+    "3. Read the owner and the mode. Check that the output is `400 65532`:", "```bash", f"stat -c '%a %u' {KEY_FILE_TEXT}", "```",
     "4. Stop the upgrade when a check fails. Do not run `docker compose up` before the file passes.",
+    "   When step 2 prints `invalid`, see [Create a new PLC credential key](#create-a-new-plc-credential-key). Keep `app` running.",
+    "   For each other failed check, fix the cause. Then do steps 1 to 4 again.",
 )
 
 

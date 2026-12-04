@@ -149,6 +149,15 @@ def slug(heading):
 
 
 RECOVER_LINK = f"(#{slug(RECOVER_HEADING)})"
+NEW_KEY_LINK = f"[{NEW_KEY_HEADING}](#{slug(NEW_KEY_HEADING)})"
+KEY_BLOCK_LABEL = "Key file of step 6 (ADR-0236):"
+KEY_BLOCK_LEAD_LINES = (
+    KEY_BLOCK_LABEL,
+    "The new `app` refuses to start when the file `plc_credential_key` is missing or has a wrong form.",
+    "This block checks the existing file and creates no key. Run the steps before step 8, so `docker compose up` "
+    "finds the file. The form check runs `perl` on the Docker host.",
+    "Never replace an existing file. A new key makes every stored PLC password unreadable.", "",
+)
 
 
 def compare_items(where, expected, found):
@@ -193,6 +202,16 @@ def require_key_check_text(upgrade):
     compare_items("the key check text", KEY_TEXT_LINES, found)
 
 
+def require_key_block_lead(upgrade):
+    """The lines from the label of the block "Key file of step 6" up to its step 1 equal design D11.3 and one blank line."""
+    lines = upgrade.splitlines()
+    first = next((n for n, line in enumerate(lines) if line.rstrip() == KEY_BLOCK_LABEL), None)
+    last = next((n for n, line in enumerate(lines) if first is not None and n > first and line.startswith("1. ")), None)
+    if first is None or last is None:
+        fail(f"the section {UPGRADE_HEADING!r} lacks the label {KEY_BLOCK_LABEL!r} before a step 1")
+    compare_items("the lead of the key file block", KEY_BLOCK_LEAD_LINES, [line.rstrip() for line in lines[first:last]])
+
+
 def require_new_key_section(section):
     """The new key section equals the text of design D11.4, line by line. No test runs a command of it."""
     found = [line.rstrip() for line in section.splitlines()]
@@ -223,6 +242,36 @@ class PlcKeyRecoveryTextTests(unittest.TestCase):
 
     def test_key_check_text_equals_the_approved_text(self):
         require_key_check_text(self.upgrade())
+
+    def test_key_block_lead_equals_the_text_of_the_design(self):
+        require_key_block_lead(self.upgrade())
+
+    def test_negative_case_key_block_lead_with_one_changed_line_fails(self):
+        for old, new in ((KEY_BLOCK_LEAD_LINES[1], "The new `app` creates the file `plc_credential_key` when it is missing."),
+                         ("checks the existing file and creates", "checks the existing file. It creates"),
+                         ("Run the steps before step 8", "Run the steps before step 9"),
+                         ("The form check runs `perl`", "The form check runs `openssl`"),
+                         (KEY_BLOCK_LEAD_LINES[3] + "\n", "")):
+            with self.subTest(old=old):
+                self.assertFails(require_key_block_lead, replace_once(self.upgrade(), old, new),
+                                 "the lead of the key file block")
+
+    def test_negative_case_key_block_lead_with_an_added_line_fails(self):
+        for old, new in ((KEY_BLOCK_LEAD_LINES[3] + "\n\n1. ", KEY_BLOCK_LEAD_LINES[3] + "\nContinue after `invalid`.\n\n1. "),
+                         (KEY_BLOCK_LEAD_LINES[3] + "\n\n1. ", KEY_BLOCK_LEAD_LINES[3] + "\n\n\n1. "),
+                         (KEY_BLOCK_LEAD_LINES[3] + "\n\n1. ", KEY_BLOCK_LEAD_LINES[3] + "\n1. ")):
+            with self.subTest(new=new):
+                self.assertFails(require_key_block_lead, replace_once(self.upgrade(), old, new),
+                                 "the lead of the key file block needs")
+
+    def test_negative_case_key_block_step_4_without_the_link_to_the_new_key_section_fails(self):
+        block = runbook_text.UpgradeStepSixKeyFileRunbookTests()
+        link_line = runbook_text.runbook.KEY_BLOCK_STEPS[-2]
+        self.assertIn(NEW_KEY_LINK, link_line)
+        for new in (link_line.replace(NEW_KEY_LINK, "the new-key section"), link_line.replace(" Keep `app` running.", ""), ""):
+            with self.subTest(new=new):
+                with self.assertRaisesRegex(AssertionError, "differs from the approved text"):
+                    block.require_existing_key_file_checks(replace_once(self.runbook(), link_line + "\n", new))
 
     def test_new_key_section_equals_the_text_of_the_design(self):
         require_new_key_section(self.new_key())

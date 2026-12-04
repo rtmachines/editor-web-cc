@@ -521,7 +521,7 @@ A test-only task has no red run on the real runbook. Its red state is the named 
   - Another negative case: step 6 without the line that returns to step 1 of the block "Key file of step 6".
   - Doc edit, `docs/ops/runbook.md`: replace the whole section with design D11.4. Its steps 1 and 6 hold the return point after a stop in the block.
   - Check: `test_plc_key_recovery_text.py` and `test_runbook_text.py` pass. The anchor of the section matches each link.
-- [ ] 7.3 (docs/ops, deploy/ci) The lead and step 4 of the block "Key file of step 6" (R4O-02, R4O-08, R4C-11, owner 2026-12-04).
+- [x] 7.3 (docs/ops, deploy/ci) The lead and step 4 of the block "Key file of step 6" (R4O-02, R4O-08, R4C-11, owner 2026-12-04).
   - Red test, in `deploy/ci/test_plc_key_recovery_text.py`: the lines from the label of the block up to its step 1 equal design D11.3 and one blank line.
   - Red state: mutations M03 and M18 of `review4/muts_r4.json` and R4C-11-intro of `review4/muts5.json` pass the old tests.
   - In `deploy/ci/test_upgrade_runbook.py`: `KEY_BLOCK_STEPS` gets the three lines of step 4 of design D11.3. The file has 799 lines, so join two lines of the tuple to stay at most 800.

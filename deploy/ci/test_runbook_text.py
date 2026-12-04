@@ -561,7 +561,7 @@ class UpgradeStepSixKeyFileRunbookTests(unittest.TestCase):
         steps = "\n\n".join([
             first, f"```bash\n{self.chown}\n{self.chmod}\n```",
             second, f"```bash\n{self.form_check}\n```", self.after_fence, self.unreadable_line,
-            third, f"```bash\n{self.owner_check}\n```", fourth])
+            third, f"```bash\n{self.owner_check}\n```", "\n".join((fourth, *runbook.KEY_BLOCK_STEPS[-2:]))])
         return (f"### Upgrade\n\n{self.manifest_paragraph}\n\n{self.perl_sentences}\n\n1. Read the release notes.\n\n"
                 f"{self.heading} (ADR-0236):\nThis block checks the file. {self.intro_line} {self.perl_line}\n\n"
                 f"{steps}\n\nInstallation of step 2 (ADR-0105):\n\n```bash\n{commands}\n```\n")
