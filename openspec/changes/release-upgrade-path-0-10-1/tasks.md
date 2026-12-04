@@ -664,7 +664,7 @@ A test-only task has no red run on the real runbook. Its red state is the named 
   - More negative cases: a quoted fence with `wc -c plc_credential_key`, and a block quote in a list item.
   - Do not change `runbook_fence_lines` of `deploy/ci/test_upgrade_runbook.py`. That file has 800 lines.
   - Check: `test_plc_key_commands_text.py` passes on the runbook of `e5775d20` and on a copy with the texts of `verify5/d13-texts/`.
-- [ ] 9.4 (deploy/ci) [mechanical] The names of design D12.5 in the rollback test (V5C-11). Test only.
+- [x] 9.4 (deploy/ci) [mechanical] The names of design D12.5 in the rollback test (V5C-11). Test only.
   - Red check: `grep -n 'D11.5' deploy/ci/test_rollback_path_text.py` lists the lines 333, 338, 341, and 661 of `e5775d20`.
   - Edit: the docstring, the two failure messages, and the negative assertion name design D12.5.
   - Rename `test_failed_migrate_paragraph_and_two_actions_line_equal_design_d11` to `test_failed_migrate_paragraph_and_two_actions_line_equal_their_texts`.

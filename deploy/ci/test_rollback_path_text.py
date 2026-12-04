@@ -330,15 +330,15 @@ def require_step_11_case(upgrade):
 
 
 def require_failed_migrate_paragraph(intro):
-    """The paragraph after the list of the two paths equals its text of design D11.5 and exists once."""
+    """The paragraph after the list of the two paths equals its text of design D12.5 and exists once."""
     lines = intro.splitlines()
     last = max((index for index, line in enumerate(lines) if line.startswith("- ") or line.startswith("  ")), default=-1)
     paragraphs = [squash(block) for block in re.split(r"\n[ \t]*\n", "\n".join(lines[last + 1:]).strip())]
     if not paragraphs or paragraphs[0] != FAILED_MIGRATE_PARAGRAPH:
-        fail(f"the paragraph after the list of the two paths does not equal its text of design D11.5 "
+        fail(f"the paragraph after the list of the two paths does not equal its text of design D12.5 "
              f"{FAILED_MIGRATE_PARAGRAPH!r}: {paragraphs[:1]!r}")
     if paragraphs.count(FAILED_MIGRATE_PARAGRAPH) != 1:
-        fail(f"the paragraph of design D11.5 must exist once: {paragraphs!r}")
+        fail(f"the paragraph of design D12.5 must exist once: {paragraphs!r}")
 
 
 def require_two_actions_line(upgrade):
@@ -644,7 +644,7 @@ class RollbackPathRunbookTests(unittest.TestCase):
                 with self.assertRaisesRegex(AssertionError, "does not equal its text of design D9.3"):
                     require_step_11_case(replace_once(upgrade, item, item + extra))
 
-    def test_failed_migrate_paragraph_and_two_actions_line_equal_design_d11(self):
+    def test_failed_migrate_paragraph_and_two_actions_line_equal_their_texts(self):
         require_failed_migrate_paragraph(self.intro())
         require_two_actions_line(self.upgrade())
 
@@ -658,7 +658,7 @@ class RollbackPathRunbookTests(unittest.TestCase):
                  ("dropped", FAILED_MIGRATE_PARAGRAPH, ""))
         for name, old, new in cases:
             with self.subTest(case=name):
-                with self.assertRaisesRegex(AssertionError, "does not equal its text of design D11.5"):
+                with self.assertRaisesRegex(AssertionError, "does not equal its text of design D12.5"):
                     require_failed_migrate_paragraph(replace_once(intro, old, new))
 
     def test_negative_case_13_failed_migrate_paragraph_twice_fails(self):
