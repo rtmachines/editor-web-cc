@@ -210,11 +210,11 @@ def require_no_recovery(text):
 def require_key_check_text(upgrade):
     """The text from the line before the fence of the key check to the paragraph on `perl -v` equals design D12.3."""
     lines = upgrade.splitlines()
-    first = next((n for n, line in enumerate(lines) if line.strip() == KEY_TEXT_FIRST), None)
+    first = next((n for n, line in enumerate(lines) if line == KEY_TEXT_FIRST), None)
     last = next((n for n, line in enumerate(lines) if line.startswith("1. ")), None)
     if first is None or last is None or last < first:
         fail(f"the section {UPGRADE_HEADING!r} lacks the line {KEY_TEXT_FIRST!r} before step 1")
-    found = [line.rstrip() for line in lines[first:last]]
+    found = lines[first:last]
     while found and not found[-1]:
         found.pop()
     compare_items("the key check text", KEY_TEXT_LINES, found)
@@ -223,16 +223,16 @@ def require_key_check_text(upgrade):
 def require_key_block_lead(upgrade):
     """The lines from the label of the block "Key file of step 6" up to its step 1 equal design D11.3 and one blank line."""
     lines = upgrade.splitlines()
-    first = next((n for n, line in enumerate(lines) if line.rstrip() == KEY_BLOCK_LABEL), None)
+    first = next((n for n, line in enumerate(lines) if line == KEY_BLOCK_LABEL), None)
     last = next((n for n, line in enumerate(lines) if first is not None and n > first and line.startswith("1. ")), None)
     if first is None or last is None:
         fail(f"the section {UPGRADE_HEADING!r} lacks the label {KEY_BLOCK_LABEL!r} before a step 1")
-    compare_items("the lead of the key file block", KEY_BLOCK_LEAD_LINES, [line.rstrip() for line in lines[first:last]])
+    compare_items("the lead of the key file block", KEY_BLOCK_LEAD_LINES, lines[first:last])
 
 
 def require_new_key_section(section):
     """The new key section equals the text of design D12.4, line by line. No test runs a command of it."""
-    found = [line.rstrip() for line in section.splitlines()]
+    found = section.splitlines()
     while found and not found[-1]:
         found.pop()
     compare_items(f"the section {NEW_KEY_HEADING!r}", NEW_KEY_ITEMS, found)
@@ -286,7 +286,8 @@ class PlcKeyRecoveryTextTests(unittest.TestCase):
         block = runbook_text.UpgradeStepSixKeyFileRunbookTests()
         link_line = runbook_text.runbook.KEY_BLOCK_STEPS[-2]
         self.assertIn(NEW_KEY_LINK, link_line)
-        for new in (link_line.replace(NEW_KEY_LINK, "the new-key section"), link_line.replace(" Keep `app` running.", ""), ""):
+        for new in (link_line.replace(NEW_KEY_LINK, "the new-key section") + "\n",
+                    link_line.replace(" Keep `app` running.", "") + "\n", ""):
             with self.subTest(new=new):
                 with self.assertRaisesRegex(AssertionError, "differs from the approved text"):
                     block.require_existing_key_file_checks(replace_once(self.runbook(), link_line + "\n", new))
@@ -397,6 +398,17 @@ class PlcKeyRecoveryTextTests(unittest.TestCase):
             with self.subTest(old=old):
                 self.assertFails(require_new_key_section, replace_once(self.new_key(), old, new),
                                  f"the section {NEW_KEY_HEADING!r}")
+
+    def test_negative_case_a_trailing_space_fails_in_every_compared_text(self):
+        new_key, upgrade = self.new_key(), self.upgrade()
+        for check, text, old, message in (
+                (require_new_key_section, new_key, "\nSQL\n", f"the section {NEW_KEY_HEADING!r} differs at item"),
+                (require_key_block_lead, upgrade, KEY_BLOCK_LABEL + "\n", "lacks the label"),
+                (require_key_block_lead, upgrade, KEY_BLOCK_LEAD_LINES[3] + "\n", "the lead of the key file block differs at item"),
+                (require_key_check_text, upgrade, KEY_TEXT_FIRST + "\n", "lacks the line"),
+                (require_key_check_text, upgrade, KEY_FENCE + "\n", "the key check text differs at item")):
+            with self.subTest(old=old):
+                self.assertFails(check, replace_once(text, old, old[:-1] + " \n"), message)
 
     def test_step_4_command_is_a_checked_command_that_prints_no_key(self):
         lines = bash_lines(self.new_key())

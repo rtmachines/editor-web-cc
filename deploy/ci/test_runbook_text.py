@@ -532,7 +532,7 @@ class UpgradeStepSixKeyFileRunbookTests(unittest.TestCase):
         self.assertEqual(re.findall(r"^\d+\. .*$", block, re.M), list(self.step_lines),
                          "The step 6 block has wrong numbered lines.")
         self.require_form_check_outputs(next(line for line in commands if line.startswith("perl ")))
-        lines = [line.rstrip() for line in block.splitlines() if line.strip()]  # design D10.2 text (R3C-15)
+        lines = [line for line in block.splitlines() if line.strip()]  # design D10.2 text (R3C-15), exact (R5C-11)
         lines = lines[next((n for n, line in enumerate(lines) if line.startswith("1. ")), len(lines)):]
         self.assertEqual(lines, list(runbook.KEY_BLOCK_STEPS), "The step 6 block differs from the approved text.")
 

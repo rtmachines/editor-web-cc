@@ -489,7 +489,7 @@ def runbook_step(title, start, level=3):
 
 
 class RunbookStepTests(unittest.TestCase):
-    def test_upgrade_has_eighteen_bash_blocks(self):
+    def test_upgrade_has_seventeen_bash_blocks(self):
         section = runbook_heading_section("Upgrade", 3)
         self.assertEqual(len(runbook_bash_blocks(section)), 17)
 

@@ -610,7 +610,7 @@ A test-only task has no red run on the real runbook. Its red state is the named 
   - Red state: mutations R5M01, R5M02, R5M04, R5M05, and R5M09 of `review5/muts_r5.json`, and D12M07 of `review5/muts_d12.json`.
   - Negative cases: each named mutation, and one more fence line that names `plc_credential_key`.
   - Check: `test_plc_key_commands_text.py` passes.
-- [ ] 8.6 (deploy/ci) Exact compares, line feeds of the negative cases, and stale names (R5C-11, R5C-13, R5C-15, R5O-11). Test only.
+- [x] 8.6 (deploy/ci) Exact compares, line feeds of the negative cases, and stale names (R5C-11, R5C-13, R5C-15, R5O-11). Test only.
   - Red test: `require_key_check_text`, `require_key_block_lead`, and `require_new_key_section` of `deploy/ci/test_plc_key_recovery_text.py` compare each line with no `rstrip`.
   - The compare of the text block "Key file of step 6" in `deploy/ci/test_runbook_text.py` does the same. The file keeps at most 800 lines.
   - Red state: mutation D12M06 of `review5/muts_d12.json`.
