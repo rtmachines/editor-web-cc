@@ -722,7 +722,7 @@ A test-only task has no red run on the real runbook. Its red state is the named 
   - Negative case: the text of D14M06 at the end of the runbook, with no final line feed.
   - Negative case: a line `tee \` before the `chmod` line of the block "Key file of step 6".
   - Check: `test_plc_key_commands_text.py` passes on the runbook after task 10.1.
-- [ ] 10.4 (deploy/ci) Run the mutation sets again. Test only.
+- [x] 10.4 (deploy/ci) Run the mutation sets again. Test only.
   - The orchestrator copies the head with `git archive HEAD | tar -x` into a scratch directory.
   - It runs `review3/tools/mut.py` with the eight sets of task 9.6 and with `verify6/muts_d14.json` of the release archive.
   - D13M01 gives "NOT APPLIED", because design D14.4 rewrites its line. Each other mutation must fail a test.
