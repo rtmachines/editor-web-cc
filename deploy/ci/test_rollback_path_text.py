@@ -118,6 +118,14 @@ STEP_11_CASE = (
     "A release without a migration needs no restore (part 4 of step 12, ADR-0238 (f)). "
     f"For a release with a migration, choose a forward fix or a restore with {RESTORE_LINK_TEXT} (ADR-0083)."
 )
+FAILED_MIGRATE_PARAGRAPH = (
+    "After a failed `backup-premigrate` or `migrate`, use step 12 of [Upgrade](#upgrade) and not this section "
+    f"({ROLLBACK_ADR})."
+)
+TWO_ACTIONS_LINE = (
+    "Choose one of two actions (ADR-0083). The first is a forward fix. "
+    f"The second is a restore of the `_premigrate` dump with {RESTORE_LINK_TEXT}."
+)
 PREMIGRATE_LEAD_THIRD = "Use it also for a `_premigrate` restore after a failed upgrade of a release with a migration."
 
 
@@ -273,8 +281,8 @@ def require_failed_migrate_hint(upgrade):
 def list_items_with_prefix(text, prefix):
     """Return each whole list item that starts with prefix, with its continuation lines, as one string.
 
-    A continuation line is any line after the item start that is not a new bullet. A blank line ends the item
-    unless an indented line follows it.
+    A continuation line is any line after the item start that does not start a new bullet or heading at column 0.
+    An indented nested bullet continues the item. A blank line ends the item unless an indented line follows it.
     """
     lines = text.splitlines()
     items = []
@@ -284,7 +292,7 @@ def list_items_with_prefix(text, prefix):
         item = [line]
         for index in range(start + 1, len(lines)):
             current = lines[index]
-            if current.lstrip().startswith(("- ", "#")) and not current.startswith("    "):
+            if current.startswith(("- ", "#")):
                 break
             if not current.strip():
                 following = lines[index + 1] if index + 1 < len(lines) else ""
@@ -300,6 +308,25 @@ def require_step_11_case(upgrade):
     cases = list_items_with_prefix(upgrade, STEP_11_PREFIX)
     if cases != [STEP_11_CASE]:
         fail(f"the case 'Step 11 fails' does not equal its text of design D9.3 {STEP_11_CASE!r}: {cases!r}")
+
+
+def require_failed_migrate_paragraph(intro):
+    """The paragraph after the list of the two paths equals its text of design D11.5 and exists once."""
+    lines = intro.splitlines()
+    last = max((index for index, line in enumerate(lines) if line.startswith("- ") or line.startswith("  ")), default=-1)
+    paragraphs = [squash(block) for block in re.split(r"\n[ \t]*\n", "\n".join(lines[last + 1:]).strip())]
+    if not paragraphs or paragraphs[0] != FAILED_MIGRATE_PARAGRAPH:
+        fail(f"the paragraph after the list of the two paths does not equal its text of design D11.5 "
+             f"{FAILED_MIGRATE_PARAGRAPH!r}: {paragraphs[:1]!r}")
+    if paragraphs.count(FAILED_MIGRATE_PARAGRAPH) != 1:
+        fail(f"the paragraph of design D11.5 must exist once: {paragraphs!r}")
+
+
+def require_two_actions_line(upgrade):
+    """The line on the two actions after a failed migration equals its text of design D11.6 and exists once."""
+    found = [squash(line) for line in upgrade.splitlines() if line.startswith("Choose one of two actions")]
+    if found != [TWO_ACTIONS_LINE]:
+        fail(f"the line on the two actions does not equal its text of design D11.6 {TWO_ACTIONS_LINE!r}: {found!r}")
 
 
 def require_premigrate_lead_third_sentence(section):
@@ -594,6 +621,49 @@ class RollbackPathRunbookTests(unittest.TestCase):
         text = "Also restore the set if 0.10.1 fails."
         item = next(line for line in upgrade.splitlines() if line.startswith(STEP_11_PREFIX))
         for name, extra in (("indented", f"\n  {text}"), ("lazy", f"\n{text}"), ("after blank", f"\n\n  {text}")):
+            with self.subTest(case=name):
+                with self.assertRaisesRegex(AssertionError, "does not equal its text of design D9.3"):
+                    require_step_11_case(replace_once(upgrade, item, item + extra))
+
+    def test_failed_migrate_paragraph_and_two_actions_line_equal_design_d11(self):
+        require_failed_migrate_paragraph(self.intro())
+        require_two_actions_line(self.upgrade())
+
+    def test_negative_case_13_failed_migrate_paragraph_with_a_changed_line_fails(self):
+        intro = self.intro()
+        cases = (("restore", "use step 12 of [Upgrade](#upgrade)", "restore the `_premigrate` set"),
+                 ("no ADR", "not this section (ADR-0238 (f))", "not this section"),
+                 ("other link", "(#upgrade)", "(#rollback)"),
+                 ("each failure", "After a failed", "After each failed"),
+                 ("dropped", FAILED_MIGRATE_PARAGRAPH, ""))
+        for name, old, new in cases:
+            with self.subTest(case=name):
+                with self.assertRaisesRegex(AssertionError, "does not equal its text of design D11.5"):
+                    require_failed_migrate_paragraph(replace_once(intro, old, new))
+
+    def test_negative_case_13_failed_migrate_paragraph_twice_fails(self):
+        intro = self.intro()
+        text = intro.rstrip("\n") + f"\n\n{FAILED_MIGRATE_PARAGRAPH}\n"
+        with self.assertRaisesRegex(AssertionError, "must exist once"):
+            require_failed_migrate_paragraph(text)
+
+    def test_negative_case_14_two_actions_line_with_a_changed_text_fails(self):
+        upgrade = self.upgrade()
+        cases = (("restore first", "Choose one of two actions (ADR-0083). The first is a forward fix.",
+                  "After a failed `migrate`, restore the `_premigrate` set."),
+                 ("no ADR", "two actions (ADR-0083)", "two actions"),
+                 ("second dropped", " The second is a restore of the `_premigrate` dump with", " Restore with"),
+                 ("twice", TWO_ACTIONS_LINE, f"{TWO_ACTIONS_LINE}\n\n{TWO_ACTIONS_LINE}"))
+        for name, old, new in cases:
+            with self.subTest(case=name):
+                with self.assertRaisesRegex(AssertionError, "does not equal its text of design D11.6"):
+                    require_two_actions_line(replace_once(upgrade, old, new))
+
+    def test_negative_case_15_step_11_case_with_a_nested_bullet_fails(self):
+        upgrade = self.upgrade()
+        item = next(line for line in upgrade.splitlines() if line.startswith(STEP_11_PREFIX))
+        for name, extra in (("two spaces", "\n  - After a failed `migrate` of 0.10.1, restore the set."),
+                            ("four spaces", "\n    - After a failed `migrate` of 0.10.1, restore the set.")):
             with self.subTest(case=name):
                 with self.assertRaisesRegex(AssertionError, "does not equal its text of design D9.3"):
                     require_step_11_case(replace_once(upgrade, item, item + extra))

@@ -1850,6 +1850,8 @@ Choose the path before you run a command. This section has two paths:
 - [Roll back with the _premigrate set](#roll-back-with-the-_premigrate-set) restores the `_premigrate` dump into a new volume. Use it when the release has a migration that does not follow the expand pattern.
   Use it also when a count of [Roll back on the newer schema](#roll-back-on-the-newer-schema) is not 0 (ADR-0229 (j)).
 
+After a failed `backup-premigrate` or `migrate`, use step 12 of [Upgrade](#upgrade) and not this section (ADR-0238 (f)).
+
 The previous release of 0.10.1 is 0.10.0 (ADR-0238 (a)).
 Release 0.10.1 adds no migration.
 A rollback from 0.10.1 to 0.10.0 skips every count and every adapter step (ADR-0238 (f), (g)).

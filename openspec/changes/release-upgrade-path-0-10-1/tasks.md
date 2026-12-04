@@ -530,7 +530,7 @@ A test-only task has no red run on the real runbook. Its red state is the named 
   - Another negative case: step 4 without the link to the new-key section.
   - Doc edit, `docs/ops/runbook.md`: replace the lines of the lead and step 4 with design D11.3.
   - Check: `test_plc_key_recovery_text.py`, `test_runbook_text.py`, and `test_upgrade_runbook.py` pass.
-- [ ] 7.4 (docs/ops, deploy/ci) The entry of "Rollback" after a failed `migrate`, and the pins of the rollback path (R4O-03, R4O-14, R4C-08). ADR-0238 (f).
+- [x] 7.4 (docs/ops, deploy/ci) The entry of "Rollback" after a failed `migrate`, and the pins of the rollback path (R4O-03, R4O-14, R4C-08). ADR-0238 (f).
   - Red test, in `deploy/ci/test_rollback_path_text.py`: the paragraph after the list of the two paths equals design D11.5.
   - The line on the two actions after a failed migration in the section "Upgrade" equals the line of design D11.6 (R4O-03).
   - The parser of a list item keeps each line that continues the item, a nested bullet included (R4C-08).
