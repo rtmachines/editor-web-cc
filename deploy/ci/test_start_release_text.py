@@ -45,7 +45,8 @@ STOP_ADR = "ADR-0236 (c)"
 KEY_CHECK_RELEASE = "0.9.0"
 OLDER_RELEASE = "0.8.0"
 S7_HEADING = "Check the live S7 machines for a PLC connection record"
-KEY_FENCE = 'test -s "$RECIPE_SECRETS_DIR/plc_credential_key"'
+KEY_FILE = '"${RECIPE_SECRETS_DIR:?}/plc_credential_key"'
+KEY_FENCE = f"test -f {KEY_FILE} && test -s {KEY_FILE}; " + r"printf 'exit %s\n' " + '"$?"'
 KEY_LINKS = ("(#copy-the-backups-off-site)", "(#create-a-new-plc-credential-key)")
 KEY_CHECK_TEXT = "run the check of the PLC credential key"
 KEY_BEFORE_TEXT = "before each of these upgrades"
@@ -576,6 +577,10 @@ class StartReleaseTextTests(unittest.TestCase):
 
     def test_negative_case_commented_key_command_in_the_fence_fails(self):
         text = self.upgrade().replace(KEY_FENCE, f"# {KEY_FENCE}", 1)
+        self.assertFails(require_key_fence, text, f"the fence of the key check must hold exactly {KEY_FENCE!r}")
+
+    def test_negative_case_fence_without_the_exit_print_fails(self):
+        text = self.upgrade().replace(KEY_FENCE, KEY_FENCE.split("; ")[0], 1)
         self.assertFails(require_key_fence, text, f"the fence of the key check must hold exactly {KEY_FENCE!r}")
 
     def test_negative_case_line_before_the_fence_without_before_step_1_fails(self):

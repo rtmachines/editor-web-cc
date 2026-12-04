@@ -406,7 +406,8 @@ class RecoveryAdapterEntryRunbookTests(unittest.TestCase):
 
 
 class UpgradeKeyCheckRunbookTests(unittest.TestCase):
-    key_check = 'test -s "$RECIPE_SECRETS_DIR/plc_credential_key"'
+    key_check = ('test -f "${RECIPE_SECRETS_DIR:?}/plc_credential_key" && test -s "${RECIPE_SECRETS_DIR:?}/plc_credential_key"; '
+                 "printf 'exit %s\\n' " + '"$?"')
     stop_text = "Stop the upgrade if the check fails."
     backup_link = "[Copy the backups off site](#copy-the-backups-off-site)"
     recovery_link = "[Create a new PLC credential key](#create-a-new-plc-credential-key)"
@@ -545,8 +546,8 @@ class UpgradeStepSixKeyFileRunbookTests(unittest.TestCase):
         paragraphs = [" ".join(paragraph.split()) for paragraph in before_step_one.split("\n\n")]
         holders = [paragraph for paragraph in paragraphs if "Manifest key file before step 1" in paragraph]
         self.assertEqual(len(holders), 1, "Name the manifest key block in one paragraph before step 1.")
-        self.assertTrue(holders[0].endswith(self.perl_sentences),
-                        "End the paragraph before step 1 with the perl -v sentences.")
+        self.assertEqual([item for item in paragraphs if item][-1], self.perl_sentences, "Give the perl -v sentences the last paragraph before step 1.")
+        self.assertNotIn("perl -v", holders[0], "Keep the perl -v sentences out of the manifest paragraph.")
 
     def upgrade_section(self, text=None):
         if text is None:
@@ -561,7 +562,7 @@ class UpgradeStepSixKeyFileRunbookTests(unittest.TestCase):
             first, f"```bash\n{self.chown}\n{self.chmod}\n```",
             second, f"```bash\n{self.form_check}\n```", self.after_fence, self.unreadable_line,
             third, f"```bash\n{self.owner_check}\n```", fourth])
-        return (f"### Upgrade\n\n{self.manifest_paragraph} {self.perl_sentences}\n\n1. Read the release notes.\n\n"
+        return (f"### Upgrade\n\n{self.manifest_paragraph}\n\n{self.perl_sentences}\n\n1. Read the release notes.\n\n"
                 f"{self.heading} (ADR-0236):\nThis block checks the file. {self.intro_line} {self.perl_line}\n\n"
                 f"{steps}\n\nInstallation of step 2 (ADR-0105):\n\n```bash\n{commands}\n```\n")
 
@@ -641,10 +642,10 @@ class UpgradeStepSixKeyFileRunbookTests(unittest.TestCase):
 
     def test_negative_case_wrong_perl_sentences_before_step_one_fail(self):
         text = self.runbook_text()
-        moved = text.replace(f" {self.perl_sentences}", f"\n\n{self.perl_sentences}", 1)
+        merged = text.replace(f"\n\n{self.perl_sentences}", f" {self.perl_sentences}", 1)
         first = "Before step 1, also run `perl -v`. "
-        for changed in (text.replace(self.perl_sentences, "", 1), text.replace(first, "", 1), moved):
-            with self.assertRaisesRegex(AssertionError, "End the paragraph before step 1"):
+        for changed in (text.replace(self.perl_sentences, "", 1), text.replace(first, "", 1), merged):
+            with self.assertRaisesRegex(AssertionError, "(?:Give|Keep) the perl -v sentences"):
                 self.require_perl_sentences(changed)
 
     def test_fixture_text_passes_the_checks_and_the_samples(self):

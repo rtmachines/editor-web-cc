@@ -1478,17 +1478,32 @@ A database of 0.7.1 has no PLC credential key. The runbook of tag `v0.8.0` creat
 Before step 1, run the check of the PLC credential key as `root`:
 
 ```bash
-test -s "$RECIPE_SECRETS_DIR/plc_credential_key"
+test -f "${RECIPE_SECRETS_DIR:?}/plc_credential_key" && test -s "${RECIPE_SECRETS_DIR:?}/plc_credential_key"; printf 'exit %s\n' "$?"
 ```
 
-Stop the upgrade when the check fails. The check runs before any change of `.env` or of the database.
-Do not stop, restart, or recreate `app` then.
+The check passes only when the output is `exit 0`. Stop the upgrade when the check fails.
+The check runs before any change of `.env` or of the database.
+
+After a failed check, do not stop, restart, or recreate `app`.
 First, do [Recover the PLC credential key from the running app](#recover-the-plc-credential-key-from-the-running-app) (ADR-0238 (o)).
 For a copy of the key file, see [Copy the backups off site](#copy-the-backups-off-site).
 When the recovery cannot recover the key and no copy holds the key, see [Create a new PLC credential key](#create-a-new-plc-credential-key).
 
+When the check passes after a recovery, run the cleanup command below. It deletes the files that the recovery left only when the key file has a valid form.
+It deletes no file `plc_credential_key`. The output is `deleted` or `skipped`:
+
+```bash
+if test "$(perl -e 'my $d = ""; while (1) { my $n = sysread STDIN, $d, 4096, length $d; defined $n or do { print "unreadable\n"; exit 1 }; $n or last } print $d =~ /\A[0-9a-f]{64}\n?\z/ ? "valid\n" : "invalid\n"' < "${RECIPE_SECRETS_DIR:?}/plc_credential_key")" = valid; then rm -f -- "${RECIPE_SECRETS_DIR:?}"/plc_credential_key.recovered.* && find "${RECIPE_SECRETS_DIR:?}" -maxdepth 1 -type f -name 'plc_credential_key.empty.*' -empty -delete && printf 'deleted\n'; else printf 'skipped\n'; fi
+```
+
+When the output is `skipped`, the form check did not print `valid`. Stop the upgrade. Keep `app` and every file.
+Ask the owner which file holds the key of the running `app`.
+Do not delete the files of the tries with another command. A file of a try can hold the only copy of the key.
+
 Before step 1, do the check of the text block "Manifest key file before step 1" and run the "Probe of the previous image".
-Both are after step 24. An upgrade from 0.10.0 creates no secret file (ADR-0238 (e)). Before step 1, also run `perl -v`. The form check of the text block "Key file of step 6" needs it. Install Perl from the distribution if the command fails.
+Both are after step 24. An upgrade from 0.10.0 creates no secret file (ADR-0238 (e)).
+
+Before step 1, also run `perl -v`. The form check of the text block "Key file of step 6" needs it. Install Perl from the distribution if the command fails.
 
 1. Read the release notes. Note whether the migration follows the expand pattern. Note the line "manual superuser step".
    Note the new release tag. It is the image tag without `v`, for example `0.10.1` for the Git tag `v0.10.1` (section "Load the images").

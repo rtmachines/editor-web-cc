@@ -42,7 +42,8 @@ runbook_inline_code_spans = runbook_text.runbook_inline_code_spans
 RECOVER_HEADING = "Recover the PLC credential key from the running app"
 NEW_KEY_HEADING = "Create a new PLC credential key"
 RECOVER_ADR = "ADR-0238 (o)"
-KEY_FENCE = 'test -s "$RECIPE_SECRETS_DIR/plc_credential_key"'
+KEY_FILE_TEXT = runbook_text.runbook.KEY_FILE_TEXT
+KEY_FENCE = (f"test -f {KEY_FILE_TEXT} && test -s {KEY_FILE_TEXT}; " + r"printf 'exit %s\n' " + '"$?"')
 STOP_APP = "Do not stop, restart, or recreate `app`"
 RECOVER_LINK_TEXT = f"[{RECOVER_HEADING}]"
 NEW_KEY_LINK_TEXT = f"[{NEW_KEY_HEADING}]"
@@ -50,13 +51,33 @@ STEP_COUNT = 9
 CMD = "$ "
 KEY_BLOCK = "Key file of step 6"
 KEY_NO_COPY = "and no copy holds the key"
-KEY_PARAGRAPH_LINES = (
-    "Stop the upgrade when the check fails. The check runs before any change of `.env` or of the database.",
-    "Do not stop, restart, or recreate `app` then.",
+KEY_STOP_APP = "do not stop, restart, or recreate `app`"
+KEY_TEXT_FIRST = "Before step 1, run the check of the PLC credential key as `root`:"
+KEY_TEXT_LAST = 'Install Perl from the distribution if the command fails.'
+KEY_CLEANUP = ("if test \"$(perl -e '" + runbook_text.runbook.KEY_FORM_PROGRAM + f"' < {KEY_FILE_TEXT})\" = valid; "
+               f"then rm -f -- \"${{RECIPE_SECRETS_DIR:?}}\"/plc_credential_key.recovered.* && "
+               f"find \"${{RECIPE_SECRETS_DIR:?}}\" -maxdepth 1 -type f -name 'plc_credential_key.empty.*' -empty -delete "
+               r"&& printf 'deleted\n'; else printf 'skipped\n'; fi")
+KEY_TEXT_LINES = (
+    KEY_TEXT_FIRST, "", "```bash", KEY_FENCE, "```", "",
+    "The check passes only when the output is `exit 0`. Stop the upgrade when the check fails.",
+    "The check runs before any change of `.env` or of the database.", "",
+    f"After a failed check, {KEY_STOP_APP}.",
     f"First, do {RECOVER_LINK_TEXT}(#recover-the-plc-credential-key-from-the-running-app) ({RECOVER_ADR}).",
     "For a copy of the key file, see [Copy the backups off site](#copy-the-backups-off-site).",
     f"When the recovery cannot recover the key {KEY_NO_COPY}, "
-    f"see {NEW_KEY_LINK_TEXT}(#create-a-new-plc-credential-key).",
+    f"see {NEW_KEY_LINK_TEXT}(#create-a-new-plc-credential-key).", "",
+    "When the check passes after a recovery, run the cleanup command below. "
+    "It deletes the files that the recovery left only when the key file has a valid form.",
+    "It deletes no file `plc_credential_key`. The output is `deleted` or `skipped`:", "",
+    "```bash", KEY_CLEANUP, "```", "",
+    "When the output is `skipped`, the form check did not print `valid`. Stop the upgrade. Keep `app` and every file.",
+    "Ask the owner which file holds the key of the running `app`.",
+    "Do not delete the files of the tries with another command. A file of a try can hold the only copy of the key.", "",
+    'Before step 1, do the check of the text block "Manifest key file before step 1" and run the "Probe of the previous image".',
+    "Both are after step 24. An upgrade from 0.10.0 creates no secret file (ADR-0238 (e)).", "",
+    'Before step 1, also run `perl -v`. The form check of the text block "Key file of step 6" needs it. '
+    + KEY_TEXT_LAST,
 )
 KEY_COMMAND = "openssl rand"
 NEW_KEY_LEAD_TEXT = "while `app` still runs"
@@ -299,33 +320,39 @@ def require_form_check(section, upgrade):
 
 
 def key_paragraph(upgrade):
-    """Return the raw paragraph after the fence of the key check."""
-    start = upgrade.find(KEY_FENCE)
-    if start < 0:
-        fail(f"the section {UPGRADE_HEADING!r} lacks the fence with {KEY_FENCE!r}")
-    close = upgrade.find("```", start)
-    if close < 0:
-        fail(f"the fence of the key check in {UPGRADE_HEADING!r} has no end")
-    after = upgrade[close + 3:].lstrip()
-    return after.split("\n\n", 1)[0]
+    """Return the raw paragraph that follows a failed key check."""
+    for paragraph in upgrade.split("\n\n"):
+        if "After a failed check" in paragraph:
+            return paragraph
+    return fail(f"the section {UPGRADE_HEADING!r} lacks the paragraph with 'After a failed check'")
+
+
+def require_key_check_text(upgrade):
+    """The text from the line before the fence of the key check to the paragraph on `perl -v` equals design D10.3."""
+    lines = upgrade.splitlines()
+    first = next((n for n, line in enumerate(lines) if line.strip() == KEY_TEXT_FIRST), None)
+    last = next((n for n, line in enumerate(lines) if line.startswith("1. ")), None)
+    if first is None or last is None or last < first:
+        fail(f"the section {UPGRADE_HEADING!r} lacks the line {KEY_TEXT_FIRST!r} before step 1")
+    found = [line.rstrip() for line in lines[first:last]]
+    while found and not found[-1]:
+        found.pop()
+    compare_items("the key check text", KEY_TEXT_LINES, found)
 
 
 def require_key_paragraph(upgrade):
-    """The paragraph after the fence of the key check stops the upgrade, keeps `app`, and names the recovery before a new key."""
-    paragraph = key_paragraph(upgrade)
-    flat = squash(paragraph)
-    for text in (STOP_APP, RECOVER_ADR):
+    """The paragraph after a failed check keeps `app`, and names the recovery before a new key."""
+    flat = squash(key_paragraph(upgrade))
+    for text in (KEY_STOP_APP, RECOVER_ADR):
         if text not in flat:
-            fail(f"the paragraph after the fence of the key check lacks {text!r}: {flat!r}")
+            fail(f"the paragraph after a failed key check lacks {text!r}: {flat!r}")
     recover, new_key = flat.find(RECOVER_LINK), flat.find(NEW_KEY_LINK)
     if recover < 0 or new_key < 0:
-        fail(f"the paragraph after the fence of the key check lacks {RECOVER_LINK!r} or {NEW_KEY_LINK!r}: {flat!r}")
+        fail(f"the paragraph after a failed key check lacks {RECOVER_LINK!r} or {NEW_KEY_LINK!r}: {flat!r}")
     if recover > new_key:
         fail(f"the link to the recovery does not come before the link to the new key section: {flat!r}")
     if KEY_NO_COPY not in flat:
-        fail(f"the paragraph after the fence of the key check lacks {KEY_NO_COPY!r}: {flat!r}")
-    compare_items("the paragraph after the fence of the key check", KEY_PARAGRAPH_LINES,
-                  [line.strip() for line in paragraph.splitlines()])
+        fail(f"the paragraph after a failed key check lacks {KEY_NO_COPY!r}: {flat!r}")
 
 
 def require_new_key_lead(section):
@@ -405,6 +432,9 @@ class PlcKeyRecoveryTextTests(unittest.TestCase):
 
     def test_paragraph_after_the_fence_of_the_key_check_names_the_recovery_first(self):
         require_key_paragraph(self.upgrade())
+
+    def test_key_check_text_equals_the_approved_text(self):
+        require_key_check_text(self.upgrade())
 
     def test_new_key_section_links_the_recovery_before_it_creates_a_key(self):
         require_new_key_lead(self.new_key())
@@ -502,7 +532,15 @@ class PlcKeyRecoveryTextTests(unittest.TestCase):
 
     def test_negative_case_9_key_paragraph_differs_fails(self):
         text = replace_once(self.upgrade(), "For a copy of the key file, see", "For a copy of the file, see")
-        self.assertFails(require_key_paragraph, text, "the paragraph after the fence of the key check differs at item 4")
+        self.assertFails(require_key_check_text, text, "the key check text differs at item 12")
+
+    def test_negative_case_key_check_text_with_one_changed_line_fails(self):
+        for old, new in (("The check runs before", "The check may run before"), (" = valid;", " = invalid;"),
+                         ("Ask the owner", "Ask an owner"), ("Install Perl from", "Install Python from"),
+                         (KEY_FENCE, KEY_FENCE.split("; ")[0])):
+            with self.subTest(old=old):
+                self.assertFails(require_key_check_text, replace_once(self.upgrade(), old, new),
+                                 "the key check text differs at item")
 
     def test_negative_case_10_step_1_without_the_second_check_fails(self):
         sub = STEP_ITEMS[0][2]
@@ -546,13 +584,14 @@ class PlcKeyRecoveryTextTests(unittest.TestCase):
                          self.upgrade())
 
     def test_negative_case_form_check_of_the_key_file_block_gives_a_wrong_output_fails(self):
-        upgrade = replace_once(self.upgrade(), r"\n?\z/ ? " + '"valid', r"\n?$/ ? " + '"valid')
+        command = f"perl -e '{runbook_text.runbook.KEY_FORM_PROGRAM}' < {KEY_FILE_TEXT}"
+        upgrade = replace_once(self.upgrade(), f"\n{command}\n", f"\n{command.replace(chr(92) + 'n?' + chr(92) + 'z/', chr(92) + 'n?$/')}\n")
         text = self.change(r"\n?\z/", r"\n?$/")
         self.assertFails(require_form_check, text, "gives a wrong output", upgrade)
 
     def test_negative_case_key_check_text_without_the_keep_app_rule_fails(self):
-        text = replace_once(self.upgrade(), f"{STOP_APP} then.", "Stop `app` then.")
-        self.assertFails(require_key_paragraph, text, f"lacks {STOP_APP!r}")
+        text = replace_once(self.upgrade(), f"After a failed check, {KEY_STOP_APP}.", "After a failed check, stop `app`.")
+        self.assertFails(require_key_paragraph, text, f"lacks {KEY_STOP_APP!r}")
 
     def test_negative_case_key_check_text_without_the_link_to_the_recovery_fails(self):
         text = self.upgrade().replace(f"{RECOVER_LINK_TEXT}{RECOVER_LINK}", RECOVER_HEADING)

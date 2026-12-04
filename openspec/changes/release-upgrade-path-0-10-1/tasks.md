@@ -441,7 +441,7 @@ A test-only task has no red run on the real runbook. Its red state is the named 
   - Negative cases: one changed line of the block, and the line `chmod 0644` after the `chmod` line (mutation R3C-15).
   - Doc edit, `docs/ops/runbook.md`: the block "Key file of step 6" (design D10.2) and the form check line of the recovery.
   - Check: `test_runbook_text.py`, `test_upgrade_runbook.py`, and `test_plc_key_recovery_text.py` pass. `test_runbook_text.py` stays at most 800 lines.
-- [ ] 6.2 (docs/ops, deploy/ci) The key check, its result, and the cleanup (R3O-02, R3O-09). ADR-0238 (a), (o).
+- [x] 6.2 (docs/ops, deploy/ci) The key check, its result, and the cleanup (R3O-02, R3O-09). ADR-0238 (a), (o).
   - Red test, in `deploy/ci/test_start_release_text.py`: the fence of the key check holds exactly the line of design D10.3.
   - In `deploy/ci/test_plc_key_recovery_text.py`: the text from the line before that fence to the paragraph on `perl -v` equals design D10.3.
   - In `deploy/ci/test_runbook_text.py`: the checks of the key check and of the paragraph on `perl -v` accept the text of design D10.3. The file stays at most 800 lines.
