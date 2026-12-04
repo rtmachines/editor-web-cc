@@ -656,7 +656,7 @@ A test-only task has no red run on the real runbook. Its red state is the named 
   - Each existing negative case that names a changed line of design D12.4 gets the line of design D13.4. `fix-plan-6.md` lists the cases of the dry run.
   - Doc edit, `docs/ops/runbook.md`: replace the whole section with design D13.4.
   - Check: `test_plc_key_recovery_text.py`, `test_runbook_text.py`, and `test_plc_key_commands_text.py` pass. The fences of steps 3, 4, and 5 do not change.
-- [ ] 9.3 (deploy/ci) The key name only on the allow-list, in each Markdown form (V5C-08, V5O-02). Test only.
+- [x] 9.3 (deploy/ci) The key name only on the allow-list, in each Markdown form (V5C-08, V5O-02). Test only.
   - Red test, in `deploy/ci/test_plc_key_commands_text.py`: a new check ignores each line that equals a line of `FENCE_ALLOW_LIST`.
   - It also ignores each code span of `SPAN_ALLOW_LIST`. No other part of the runbook may hold `plc_credential_key`.
   - Red state: mutations D13M08 (an indented code block) and D13M09 (a `~~~` fence in a block quote) of `verify5/muts_d13.json`.

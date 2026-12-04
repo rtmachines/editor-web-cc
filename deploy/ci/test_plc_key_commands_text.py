@@ -3,6 +3,7 @@
 Design D12.6 of the change gives the checks of this file.
 Each fence line that names `plc_credential_key` equals one line of an allow-list of nine lines.
 Each inline code span that names the key equals one of three spans.
+No other line or span of the runbook names the key, in any Markdown form (design D13.6).
 The runbook holds no recovery of the key from the running `app` and no link to the recovery section.
 The table of contents names the section of the new key. The three items of "Installation of step 2" equal their text.
 Every negative case changes the runbook text in memory and expects one failure message.
@@ -64,6 +65,7 @@ FENCE_ALLOW_LIST = (
     f'&& ln -T -- "${{new:?}}" {SECRETS_PATH} && rm -- "${{new:?}}" '
     r"&& printf 'created\n'",
 )
+CODE_SPAN = re.compile(r"`([^`\n]*)`")
 SPAN_ALLOW_LIST = (KEY_NAME, "plc_credential_key.new.*", "security.plc_credential_key_file")
 
 FORBIDDEN_TEXTS = ("--pid=container", "SYS_PTRACE", "/proc/1/root", "from the running `app`")
@@ -101,6 +103,20 @@ def require_key_span_allow_list(text):
     for span in runbook_inline_code_spans(text):
         if KEY_NAME in span and span not in SPAN_ALLOW_LIST:
             fail(f"an inline code span names the key outside the allow-list: {span!r}")
+
+
+def require_key_name_only_on_allow_list(text):
+    """Each line that names the key equals an allow-list line or names it only in a span of the allow-list.
+
+    The check reads lines and not the Markdown structure. So an indented code block, a fence in a block quote,
+    a fence in a list item, and a plain sentence get no exception.
+    """
+    for number, line in enumerate(text.splitlines(), start=1):
+        if line in FENCE_ALLOW_LIST:
+            continue
+        rest = CODE_SPAN.sub(lambda span: "" if span.group(1) in SPAN_ALLOW_LIST else span.group(0), line)
+        if KEY_NAME in rest:
+            fail(f"line {number} names the key outside the allow-list: {line!r}")
 
 
 def require_no_forbidden_text(text):
@@ -161,6 +177,9 @@ class PlcKeyCommandsTextTests(unittest.TestCase):
     def test_the_inline_spans_name_the_key_only_in_the_allow_list(self):
         require_key_span_allow_list(self.runbook())
 
+    def test_the_runbook_names_the_key_only_on_the_allow_list_in_each_form(self):
+        require_key_name_only_on_allow_list(self.runbook())
+
     def test_the_runbook_holds_no_text_of_the_old_recovery(self):
         require_no_forbidden_text(self.runbook())
 
@@ -204,6 +223,34 @@ class PlcKeyCommandsTextTests(unittest.TestCase):
             with self.subTest(span=span):
                 text = f"{self.runbook()}\n\nSee `{span}` now.\n"
                 self.assertFails(require_key_span_allow_list, text, "an inline code span names the key outside")
+
+    def test_negative_case_the_key_name_in_each_markdown_form_fails(self):
+        command = f"cat copy > {SECRETS_PATH}"
+        forms = {
+            "indented code block": f"    {command}",
+            "tilde fence in a block quote": f"> ~~~sh\n> {command}\n> ~~~",
+            "line indented with tabs": f"\t{command}",
+            "quoted fence with wc": "> ```sh\n> wc -c plc_credential_key\n> ```",
+            "block quote in a list item": f"1. Step.\n\n   > ```sh\n   > {command}\n   > ```",
+            "sentence without a code span": "Copy the file plc_credential_key now.",
+            "allow-list line with a quote mark": f"> {FENCE_ALLOW_LIST[3]}",
+            "allow-list line with an indent": f"  {FENCE_ALLOW_LIST[4]}",
+            "span with another key name": "See `plc_credential_key.recovered.*` now.",
+        }
+        for name, form in forms.items():
+            with self.subTest(form=name):
+                self.assertFails(require_key_name_only_on_allow_list, f"{self.runbook()}\n\n{form}\n",
+                                 "names the key outside the allow-list")
+
+    def test_negative_case_the_key_name_after_a_span_of_the_allow_list_fails(self):
+        for line in ("See `plc_credential_key` and plc_credential_key now.", "``plc_credential_key`` is the key."):
+            with self.subTest(line=line):
+                self.assertFails(require_key_name_only_on_allow_list, f"{self.runbook()}\n\n{line}\n",
+                                 "names the key outside the allow-list")
+
+    def test_the_allow_list_lines_and_spans_pass_in_a_text_of_their_own(self):
+        spans = " ".join(f"`{span}`" for span in SPAN_ALLOW_LIST)
+        require_key_name_only_on_allow_list("\n".join((*FENCE_ALLOW_LIST, f"The names are {spans}.")))
 
     def test_negative_case_a_forbidden_text_fails(self):
         sentence = ("When the key check fails, first copy the key from the running `app` "
