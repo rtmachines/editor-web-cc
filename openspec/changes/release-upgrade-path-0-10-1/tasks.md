@@ -549,7 +549,7 @@ A test-only task has no red run on the real runbook. Its red state is the named 
   - Red test: none. The edit makes each negative case of the paragraph on `perl -v` in `deploy/ci/test_runbook_text.py` expect one message.
   - The file keeps 800 lines.
   - Check: `test_runbook_text.py` passes.
-- [ ] 7.7 (deploy/ci) Run the mutation sets again. Test only.
+- [x] 7.7 (deploy/ci) Run the mutation sets again. Test only.
   - The orchestrator copies the head with `git archive HEAD | tar -x` into a scratch directory.
   - It runs `review3/tools/mut.py` with `review3/muts3.json`, `review3/muts4-ported.json`, `review4/muts_r4.json`, `review4/muts_r4b.json`, and `review4/muts5.json`.
   - A mutation of a text that design D11 removed gives "NOT APPLIED". A mutation of a text that design D11 changed gets the same edit on the new text.
