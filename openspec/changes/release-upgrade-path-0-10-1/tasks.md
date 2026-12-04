@@ -378,7 +378,7 @@ A task that edits a doc also runs the `ste-lint.py` command of `CLAUDE.md` with 
   - Each negative case expects one message. The cases at the old lines 379 and 449 get one message each.
   - Add the blank lines of `ruff check --preview --select E3`. That command gives no finding.
   - A case passes on the real runbook before its check exists. Record the passing run of each case on the old check as the red state.
-- [ ] 5.6 (docs/ops, deploy/ci) The S7 paragraph and the key check sentences (RC-17 S7, RO-08, RC-09).
+- [x] 5.6 (docs/ops, deploy/ci) The S7 paragraph and the key check sentences (RC-17 S7, RO-08, RC-09).
   - Red test, in `deploy/ci/test_start_release_text.py`: the paragraph of the upgrade chain in the S7 section holds at most six sentences. Its two key check sentences equal the texts of design D8.1.
   - The paragraph with the referral to tag `v0.8.0` holds no sentence with "check of the PLC credential key".
   - The stop sentences of the lead of "Upgrade" and of the S7 section equal the texts of design D8.1.

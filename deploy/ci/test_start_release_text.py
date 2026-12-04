@@ -418,6 +418,61 @@ def require_probe_bound_to_upgrade(upgrade):
              f"'prints `check` in an upgrade from {START_RELEASE}' and no {PROBE_NO_CHECK!r}: {lines!r}")
 
 
+LEAD_KEY_SENTENCE = ("On an installation of 0.8.0 or 0.9.0, run the check of the PLC credential key below "
+                     "before each of these upgrades.")
+LEAD_STOP_SENTENCE = "Stop the upgrade when that check fails (ADR-0236 (c), ADR-0237)."
+S7_KEY_SENTENCE = ("Before each of the last two upgrades, run the check of the PLC credential key of "
+                   "[Upgrade](#upgrade) (ADR-0238 (a)).")
+S7_STOP_SENTENCE = "Stop the upgrade when that check fails."
+S7_CHAIN_SENTENCE_LIMIT = 6
+KEY_CHECK_OF = re.compile(r"check of the PLC credential key", re.IGNORECASE)
+OLDER_TAG = f"`v{OLDER_RELEASE}`"
+
+
+def require_exact_lead_sentences(upgrade):
+    """The key check sentence and the stop sentence of the lead equal the texts of design D8.1."""
+    key, stop = locate_key_sentences(section_lead(upgrade))
+    if key != LEAD_KEY_SENTENCE:
+        fail(f"the key check sentence of the lead must equal {LEAD_KEY_SENTENCE!r}: {key!r}")
+    if stop != LEAD_STOP_SENTENCE:
+        fail(f"the stop sentence of the lead must equal {LEAD_STOP_SENTENCE!r}: {stop!r}")
+
+
+def s7_chain_paragraph(s7):
+    """Return the sentences of the one paragraph of the S7 section that holds the tag of the start release."""
+    found = [paragraph for paragraph in prose_paragraphs(s7) if release_text(START_RELEASE, "`v").search(paragraph)]
+    if len(found) != 1:
+        fail(f"the S7 section needs one paragraph with 'v{START_RELEASE}', found {len(found)}")
+    return sentences(found[0])
+
+
+def require_s7_chain_paragraph(s7):
+    """The paragraph of the upgrade chain has at most six sentences and holds the two key check sentences of design D8.1."""
+    lines = s7_chain_paragraph(s7)
+    if len(lines) > S7_CHAIN_SENTENCE_LIMIT:
+        fail(f"the paragraph of the upgrade chain holds {len(lines)} sentences, at most {S7_CHAIN_SENTENCE_LIMIT}: {lines!r}")
+    keys = [line for line in lines if KEY_CHECK_OF.search(line)]
+    if keys != [S7_KEY_SENTENCE]:
+        fail(f"the paragraph of the upgrade chain needs the one key check sentence {S7_KEY_SENTENCE!r}: {keys!r}")
+    index = lines.index(S7_KEY_SENTENCE)
+    stop = at(lines, index + 1)
+    if stop != S7_STOP_SENTENCE:
+        fail(f"the stop sentence of the upgrade chain must follow the key check sentence and equal {S7_STOP_SENTENCE!r}: {stop!r}")
+    if not release_text(START_RELEASE, "`v").search(at(lines, index - 1)):
+        fail(f"the key check sentence of the upgrade chain must follow the sentence with 'v{START_RELEASE}': {lines!r}")
+
+
+def require_no_key_check_at_older_tag(runbook):
+    """A paragraph with the referral to the older tag holds no key check sentence. The paragraph of the upgrade chain has its own check."""
+    for paragraph in prose_paragraphs(runbook):
+        if OLDER_TAG not in paragraph or release_text(START_RELEASE, "`v").search(paragraph):
+            continue
+        keys = [line for line in sentences(paragraph) if KEY_CHECK_OF.search(line)]
+        if keys:
+            fail(f"the paragraph with the referral to tag {OLDER_TAG} holds a key check sentence, "
+                 f"but release 0.7.1 has no key file: {keys!r}")
+
+
 class StartReleaseTextTests(unittest.TestCase):
     def upgrade(self):
         return read_section(UPGRADE_HEADING, 3)
@@ -688,6 +743,46 @@ class StartReleaseTextTests(unittest.TestCase):
             f"prints `check` in a test and `no-check` in an upgrade from {START_RELEASE}"))
         self.assertFails(require_probe_bound_to_upgrade, text, "prints `check` in an upgrade from")
         require_probe_sentence(text)
+
+    def test_lead_sentences_of_the_key_check_equal_design_d8_1(self):
+        require_exact_lead_sentences(self.upgrade())
+
+    def test_s7_chain_paragraph_is_short_and_holds_the_exact_key_check_sentences(self):
+        require_s7_chain_paragraph(self.s7())
+
+    def test_paragraph_with_the_referral_to_the_older_tag_holds_no_key_check(self):
+        require_no_key_check_at_older_tag(read_runbook())
+
+    def test_negative_case_unsplit_s7_chain_paragraph_fails(self):
+        text = re.sub(re.escape(S7_STOP_SENTENCE) + r"\n[ \t]*\n", S7_STOP_SENTENCE + "\n", self.s7(), count=1)
+        self.assertFails(require_s7_chain_paragraph, text, "the paragraph of the upgrade chain holds")
+
+    def test_negative_case_s7_key_check_only_for_a_site_with_a_key_file_fails(self):
+        text = rewrite_sentence(self.s7(), "last two upgrades", change=replacing(
+            "run the check", "on a site with a key file, run the check"))
+        self.assertFails(require_s7_chain_paragraph, text, "needs the one key check sentence")
+
+    def test_negative_case_s7_stop_sentence_for_the_manifest_check_fails(self):
+        text = rewrite_sentence(self.s7(), S7_STOP_SENTENCE, change=replacing("that check", "the manifest check"))
+        self.assertFails(require_s7_chain_paragraph, text, "the stop sentence of the upgrade chain must follow")
+
+    def test_negative_case_lead_stop_sentence_for_the_manifest_check_fails(self):
+        text = self.stop_sentence(replacing("that check", "the manifest check"))
+        self.assertFails(require_exact_lead_sentences, text, "the stop sentence of the lead must equal")
+
+    def test_negative_case_lead_key_check_sentence_for_a_site_with_a_key_file_fails(self):
+        text = self.key_sentence(replacing("run the check", "on a site with a key file, run the check"))
+        self.assertFails(require_exact_lead_sentences, text, "the key check sentence of the lead must equal")
+
+    def test_negative_case_key_check_before_the_referral_to_the_older_tag_in_the_lead_fails(self):
+        text = rewrite_sentence(read_runbook(), "has no PLC credential key", change=appending(
+            f"Run the check of the PLC credential key before the runbook of tag {OLDER_TAG} too, and stop when it fails."))
+        self.assertFails(require_no_key_check_at_older_tag, text, f"the paragraph with the referral to tag {OLDER_TAG}")
+
+    def test_negative_case_key_check_before_the_referral_to_the_older_tag_in_the_s7_chain_fails(self):
+        text = rewrite_sentence(self.s7(), "use the directory", OLDER_TAG, change=replacing(
+            "for that upgrade", "for that upgrade after the check of the PLC credential key"))
+        self.assertFails(require_s7_chain_paragraph, text, "needs the one key check sentence")
 
 
 if __name__ == "__main__":

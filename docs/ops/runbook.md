@@ -1367,6 +1367,7 @@ Then upgrade to 0.9.0 with the runbook of tag `v0.9.0` (ADR-0234 (a)).
 Then upgrade to 0.10.0 with the runbook of tag `v0.10.0` (ADR-0238 (a)).
 Before each of the last two upgrades, run the check of the PLC credential key of [Upgrade](#upgrade) (ADR-0238 (a)).
 Stop the upgrade when that check fails.
+
 The text below stays as the reference of ADR-0197. Its steps for 0.7.1 apply only to the upgrade to 0.8.0.
 
 On an upgrade from 0.7.1, migration `0013` stops when it finds a live S7 machine without a PLC connection record.
