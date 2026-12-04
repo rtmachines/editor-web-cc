@@ -2655,7 +2655,7 @@ A truncated host file is lost. The copy works only while the old container of `a
 ### Create a new PLC credential key
 
 A new key cannot open a stored PLC password of the old key. A person must enter each live machine's stored password again.
-Before step 1, while `app` still runs, do [Recover the PLC credential key from the running app](#recover-the-plc-credential-key-from-the-running-app). Continue only when it gives no valid key (ADR-0238 (o)).
+Before step 1, while `app` still runs, do [Recover the PLC credential key from the running app](#recover-the-plc-credential-key-from-the-running-app). Continue only when that section sends you to the copies of the secret files (ADR-0238 (o)).
 
 1. Search every copy of the secret files for the file `plc_credential_key`.
    For a copy of the key file, see [Copy the backups off site](#copy-the-backups-off-site).
@@ -2690,7 +2690,9 @@ SQL
 
 The list holds only live machines with stored passwords, and no route opens any unreadable password that an archived machine keeps (ADR-0237).
 
-6. Start the upgrade again at the check before step 1 of [Upgrade](#upgrade).
+6. Run the check of the PLC credential key again, at the place where it failed.
+   On an installation of 0.8.0 or 0.9.0, that place is before the runbook of the older tag (ADR-0238 (a)).
+   On an installation of 0.10.0, it is before step 1 of [Upgrade](#upgrade).
    The new `app` reads the new key at its start (ADR-0236 (d)).
    After the last step of the upgrade, return to step 7 of this section.
    On an installation before 0.10.0, that last step is step 24 of the upgrade to 0.10.1.

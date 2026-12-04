@@ -61,7 +61,11 @@ KEY_PARAGRAPH_LINES = (
 KEY_COMMAND = "openssl rand"
 NEW_KEY_LEAD_TEXT = "while `app` still runs"
 STEP_24_SENTENCE = "On an installation before 0.10.0, that last step is step 24 of the upgrade to 0.10.1."
-RESTART_STEP = "Start the upgrade again"
+RESTART_STEP = "Run the check of the PLC credential key again"
+RETURN_FIRST = f"{RESTART_STEP}, at the place where it failed."
+RETURN_TEXT = ("On an installation of 0.8.0 or 0.9.0, that place is before the runbook of the older tag (ADR-0238 (a)). "
+               "On an installation of 0.10.0, it is before step 1 of [Upgrade](#upgrade).")
+NEW_KEY_LEAD_SENTENCE = "Continue only when that section sends you to the copies of the secret files (ADR-0238 (o))."
 
 REC = '"${recovered:?}"'
 EXIT_PRINT = r"""printf 'exit %s\n' """ + '"$?"'
@@ -138,8 +142,7 @@ STEP_ITEMS = (
      CMD + DELETE_COMMAND),
     ("9. Run the check of the PLC credential key again, at the place where it failed. "
      "The recovered key is the old key, so no person enters a PLC password again.",
-     "On an installation of 0.8.0 or 0.9.0, that place is before the runbook of the older tag (ADR-0238 (a)). "
-     "On an installation of 0.10.0, it is before step 1 of [Upgrade](#upgrade)."),
+     RETURN_TEXT),
 )
 TAIL_ITEMS = ("A truncated host file is lost. The copy works only while the old container of `app` runs (ADR-0238 (o)).",)
 SECTION_ITEMS = (LEAD_ITEMS, STEP_ITEMS, TAIL_ITEMS)
@@ -333,18 +336,19 @@ def require_new_key_lead(section):
     if not 0 <= link < command:
         fail(f"the link to the recovery does not come before the command that creates a key in {NEW_KEY_HEADING!r}")
     lead = section_lead(section)
-    for text in (RECOVER_LINK, NEW_KEY_LEAD_TEXT, RECOVER_ADR):
+    for text in (RECOVER_LINK, NEW_KEY_LEAD_TEXT, RECOVER_ADR, NEW_KEY_LEAD_SENTENCE):
         if text not in lead:
             fail(f"the lead of {NEW_KEY_HEADING!r} lacks {text!r}: {lead!r}")
 
 
-def require_step_24_sentence(section):
-    """The step that starts the upgrade again names the last step of an upgrade before 0.10.0."""
+def require_new_key_return(section):
+    """The step that returns to the key check has the first sentence, the two return sentences, and the step 24 sentence."""
     steps = [squash(step) for step in runbook_numbered_steps(section) if RESTART_STEP in step]
     if len(steps) != 1:
         fail(f"the section {NEW_KEY_HEADING!r} needs one step {RESTART_STEP!r}, found {len(steps)}")
-    if STEP_24_SENTENCE not in steps[0]:
-        fail(f"the step {RESTART_STEP!r} of {NEW_KEY_HEADING!r} lacks {STEP_24_SENTENCE!r}: {steps[0]!r}")
+    for text in (f"6. {RETURN_FIRST} {RETURN_TEXT}", STEP_24_SENTENCE):
+        if text not in steps[0]:
+            fail(f"the step {RESTART_STEP!r} of {NEW_KEY_HEADING!r} lacks {text!r}: {steps[0]!r}")
 
 
 def step_prefix(number, index):
@@ -405,8 +409,8 @@ class PlcKeyRecoveryTextTests(unittest.TestCase):
     def test_new_key_section_links_the_recovery_before_it_creates_a_key(self):
         require_new_key_lead(self.new_key())
 
-    def test_new_key_section_names_step_24_of_the_upgrade(self):
-        require_step_24_sentence(self.new_key())
+    def test_new_key_section_returns_to_the_key_check_and_names_step_24(self):
+        require_new_key_return(self.new_key())
 
     def test_negative_case_wrong_heading_fails(self):
         text = self.recover().replace(f"### {RECOVER_HEADING}", f"### {RECOVER_HEADING} now", 1)
@@ -575,7 +579,23 @@ class PlcKeyRecoveryTextTests(unittest.TestCase):
 
     def test_negative_case_missing_step_24_sentence_fails(self):
         text = rewrite_sentence(self.new_key(), STEP_24_SENTENCE, change=drop)
-        self.assertFails(require_step_24_sentence, text, f"lacks {STEP_24_SENTENCE!r}")
+        self.assertFails(require_new_key_return, text, f"lacks {STEP_24_SENTENCE!r}")
+
+    def test_negative_case_wrong_return_text_in_step_6_or_step_9_fails(self):
+        for old, new in (("On an installation of 0.8.0 or 0.9.0", "On an installation of 0.9.0"),
+                         ("it is before step 1 of [Upgrade](#upgrade)", "it is before step 5 of [Upgrade](#upgrade)")):
+            with self.subTest(old=old):
+                self.assertFails(require_new_key_return, self.change(old, new, self.new_key()), "lacks")
+                self.assertStepFails(self.change(old, new), 9, step_prefix(9, 2))
+
+    def test_negative_case_old_return_text_of_step_6_fails(self):
+        text = self.change(RETURN_FIRST, "Start the upgrade again at the check before step 1 of [Upgrade](#upgrade).",
+                           self.new_key())
+        self.assertFails(require_new_key_return, text, f"needs one step {RESTART_STEP!r}, found 0")
+
+    def test_negative_case_new_key_lead_with_the_old_sentence_fails(self):
+        text = self.new_key().replace(NEW_KEY_LEAD_SENTENCE, "Continue only when it gives no valid key (ADR-0238 (o)).", 1)
+        self.assertFails(require_new_key_lead, text, f"the lead of {NEW_KEY_HEADING!r} lacks {NEW_KEY_LEAD_SENTENCE!r}")
 
 
 if __name__ == "__main__":

@@ -661,7 +661,7 @@ class CreatePlcCredentialKeyRunbookTests(unittest.TestCase):
     secret_link = "[Create the secret files](#create-the-secret-files)"
     create_key = '( umask 077 && openssl rand -hex 32 > "$RECIPE_SECRETS_DIR/plc_credential_key" )'
     create_key_block = f"```bash\n{create_key}\n```\n\n"
-    restart = "Start the upgrade again at the check before step 1."
+    restart = "Run the check of the PLC credential key again, at the place where it failed."
     copy_search = "Search every copy of the secret files for `plc_credential_key`."
     password_stop = ("Tell the persons with the permission `MachineManage` "
                      "to enter no PLC password")
@@ -713,9 +713,8 @@ class CreatePlcCredentialKeyRunbookTests(unittest.TestCase):
                         stop_message)
 
         prose = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", " ".join(prose.split())).replace("`", "")
-        restart = re.search(r"(?i)\b(?:start|restart|resume) (?:the )?upgrade(?: again)? (?:at|from)\b"
-                            r"[^.!?]*\bcheck\b[^.!?]*\bbefore step 1\b", prose)
-        self.assertIsNotNone(restart, "Restart the upgrade at the check before step 1.")
+        restart = re.search(r"(?i)\brun the check of the PLC credential key again, at the place where it failed\.", prose)
+        self.assertIsNotNone(restart, "Run the key check again at the place where it failed.")
         entry = re.search(r"(?i)\b(?:after the upgrade|when the upgrade (?:ends|is complete))\b"
                           r"[^.!?]*\b(?:enter|re-?enter)s?\b[^.!?]*\bpassword\b[^.!?]*", prose)
         self.assertIsNotNone(entry, "Enter the PLC password after the upgrade.")
@@ -776,7 +775,7 @@ class CreatePlcCredentialKeyRunbookTests(unittest.TestCase):
             self.require_recovery_steps(text)
 
     def test_negative_case_wrong_restart_point_fails(self):
-        self.require_rejection("the check before step 1", "step 1", "Restart the upgrade at the check before step 1")
+        self.require_rejection("at the place where it failed", "at step 1", "Run the key check again")
 
     def test_negative_case_password_entry_without_machine_manage_fails(self):
         self.require_rejection(" with `MachineManage`", "", "Require MachineManage")

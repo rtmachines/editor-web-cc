@@ -356,7 +356,7 @@ A task that edits a doc also runs the `ste-lint.py` command of `CLAUDE.md` with 
     12. The lead drops the sentence that sets `recovered` in a new shell.
   - Doc edit, `docs/ops/runbook.md`: the line before the fence of the key check, sentence 5 after that fence, and the whole section of design D9.2.
   - Check: `test_plc_key_recovery_text.py`, `test_runbook_text.py`, and `test_start_release_text.py` pass. The anchor of the section matches each link.
-- [ ] 5.3 (docs/ops, deploy/ci) The return point after the recovery or a new key (RO-05).
+- [x] 5.3 (docs/ops, deploy/ci) The return point after the recovery or a new key (RO-05).
   - Red test, in `deploy/ci/test_plc_key_recovery_text.py`: step 9 of the recovery holds the two return sentences of design D9.2.
   - Step 6 of "Create a new PLC credential key" holds the same two sentences.
   - The lead of that section holds its new second sentence of design D9.2.
