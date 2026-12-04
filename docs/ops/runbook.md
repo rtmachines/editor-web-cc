@@ -2594,14 +2594,14 @@ No other service mounts it. Compose reads the host file when it starts the conta
 
 Use this section when the check of the PLC credential key fails (ADR-0238 (o)).
 The running `app` can still read the original key file when a person deletes or replaces the host file.
-When you stop, restart, or recreate `app`, the key is lost. Do not stop, restart, or recreate `app` before step 9.
+When you stop, restart, or recreate `app`, step 6 cannot read the key. Do not stop, restart, or recreate `app` before step 11.
 
-The operator does each step of this section as `root`, in one shell. The shell variable `recovered` holds the name of the new file.
+Do each step of this section as `root`, in one shell. The shell variable `recovered` holds the name of the file of a try.
 No command of this section shows the key on the terminal or writes it into a log.
 When a command fails, keep `app` running. Fix the cause and do the step again. A failed command never means that the key is lost.
 
-Before you leave this section without a key, check each earlier file `plc_credential_key.recovered.*` with the command of step 6.
-When a file gives `valid`, set `recovered` to its name and continue at step 7. In a new shell, set `recovered` the same way.
+In a new shell, start again at step 1. Step 2 checks the files of the earlier tries.
+This section deletes no file. The cleanup command after the fence of the key check deletes the files of the tries.
 
 1. Go to the directory `deploy/` that started the running `app`. Load `.env` and check the shell. The output is `ok`:
 
@@ -2609,66 +2609,99 @@ When a file gives `valid`, set `recovered` to its name and continue at step 7. I
    . ./.env && test "$(id -u)" = 0 && test -d "${RECIPE_SECRETS_DIR:?}" && printf 'ok\n'
    ```
 
-   Then run the check of the PLC credential key again in this shell. When it passes now, leave this section and continue at the place where the check failed.
+   Then run the check of the PLC credential key again in this shell. When the output is `exit 0`, continue at step 11.
 
-2. Find the running container of `app`. The output is its id and the line `exit 0`:
+2. Check the file of each earlier try by its own name. Each line of the output holds a file name and `valid`, `invalid`, or `unreadable`. The last line is `end`:
+
+   ```bash
+   for f in "${RECIPE_SECRETS_DIR:?}"/plc_credential_key.recovered.*; do test -e "$f" || continue; printf '%s ' "$f"; perl -e 'my $d = ""; while (1) { my $n = sysread STDIN, $d, 4096, length $d; defined $n or do { print "unreadable\n"; exit 1 }; $n or last } print $d =~ /\A[0-9a-f]{64}\n?\z/ ? "valid\n" : "invalid\n"' < "$f"; done; printf 'end\n'
+   ```
+
+   When a line ends with `valid`, set `recovered` to the file name of that line, for example `recovered='<file name>'`. Then continue at step 8.
+
+   When a line ends with `unreadable` or has no result, keep `app` and every file. Fix the cause and do this step again.
+
+   When no line ends with `valid`, continue at step 3.
+
+3. Find the running container of `app`. The output is its id and the line `exit 0`:
 
    ```bash
    docker compose ps --status running -q app; printf 'exit %s\n' "$?"
    ```
 
-   When the output is `exit 0` without an id, no `app` runs. Check the earlier files as the lead says.
-   When no file gives `valid`, this section cannot recover the key. Continue with the copies of the secret files.
-3. Read the image of `app`. The output is `recipe-server:<running tag>`:
+   When the output is `exit 0` without an id, no `app` runs. This section cannot recover the key. Keep every file. Continue with the copies of the secret files.
+
+4. Read the image of `app`. The output is `recipe-server:<running tag>`:
 
    ```bash
    docker inspect --format '{{.Config.Image}}' "$(docker compose ps -q app)"
    ```
 
-4. Create a new private file for this try. The command prints its name:
+5. Create a new private file for this try. The command prints its name:
 
    ```bash
-   recovered=$(mktemp "$RECIPE_SECRETS_DIR/plc_credential_key.recovered.XXXXXX") && printf '%s\n' "$recovered"
+   recovered=$(mktemp "${RECIPE_SECRETS_DIR:?}/plc_credential_key.recovered.XXXXXX") && printf '%s\n' "$recovered"
    ```
 
    `mktemp` creates the file with the mode `0600`. Each try gets a new file, so no try overwrites an earlier copy.
-5. Copy the key into the new file. The helper container writes no log and has no network. The output is `exit 0`:
+
+6. Copy the key into the new file. The helper container writes no log and has no network. The output is `exit 0`:
 
    ```bash
    docker run --rm --log-driver none --network none --security-opt no-new-privileges:true --pid=container:"$(docker compose ps -q app)" --cap-add SYS_PTRACE --user 0 --entrypoint cat recipe-pgtools:<running tag> /proc/1/root/run/secrets/plc_credential_key > "${recovered:?}"; printf 'exit %s\n' "$?"
    ```
 
-   When the output is not `exit 0`, keep `app` running and keep the file. Fix the cause. Then do steps 4 and 5 again.
-6. Check the form of the new file. The output is `valid` or `invalid`:
+   When the output is not `exit 0`, keep `app` running and keep the file. Fix the cause. Then do steps 5 and 6 again.
+
+7. Check the form of the new file. The output is `valid`, `invalid`, or `unreadable`:
 
    ```bash
    perl -e 'my $d = ""; while (1) { my $n = sysread STDIN, $d, 4096, length $d; defined $n or do { print "unreadable\n"; exit 1 }; $n or last } print $d =~ /\A[0-9a-f]{64}\n?\z/ ? "valid\n" : "invalid\n"' < "${recovered:?}"
    ```
 
-   When step 5 printed `exit 0` and the output is `invalid`, the copy read an empty or a bad key file from `app`. Check the earlier files as the lead says.
-   When no file gives `valid`, the key is lost. Delete each file `plc_credential_key.recovered.*` with the command of step 8. Continue with the copies of the secret files.
-   When the command prints no word, keep `app` running. Fix the cause and do this step again.
-7. Set the owner and the mode of the new file. The output is `400 65532`:
+   When the output is `valid`, continue at step 8.
+
+   When step 6 printed `exit 0` and the output is `invalid`, `app` holds an empty or a bad key file. Then the key is lost.
+   Keep every file. Continue with the copies of the secret files.
+
+   When the output is `unreadable` or holds no word, keep `app` and every file. Fix the cause and do this step again.
+
+8. Set the owner and the mode of the file in `recovered`. The output is `400 65532`:
 
    ```bash
    chown 65532 "${recovered:?}" && chmod 0400 "${recovered:?}" && stat -c '%a %u' "${recovered:?}"
    ```
 
-8. Move the new file to the name `plc_credential_key`. The command refuses a non-empty file with that name:
+9. Move an empty file `plc_credential_key` to a new name. The command moves no file with content. The output is `free` or `kept`:
 
    ```bash
-   if test -s "$RECIPE_SECRETS_DIR/plc_credential_key"; then printf 'refused\n'; else mv -f -- "${recovered:?}" "$RECIPE_SECRETS_DIR/plc_credential_key" && printf 'moved\n'; fi
+   if test -f "${RECIPE_SECRETS_DIR:?}/plc_credential_key" && ! test -L "${RECIPE_SECRETS_DIR:?}/plc_credential_key" && ! test -s "${RECIPE_SECRETS_DIR:?}/plc_credential_key"; then aside=$(mktemp "${RECIPE_SECRETS_DIR:?}/plc_credential_key.empty.XXXXXX") && mv -T -- "${RECIPE_SECRETS_DIR:?}/plc_credential_key" "$aside"; fi; if test -e "${RECIPE_SECRETS_DIR:?}/plc_credential_key" || test -L "${RECIPE_SECRETS_DIR:?}/plc_credential_key"; then printf 'kept\n'; else printf 'free\n'; fi
    ```
 
-   When the output is `refused`, a person or a step wrote a key file during this section. Keep `app` and both files. Ask the owner which file holds the key of the running `app`.
-   When the output is `moved`, delete the files of the earlier tries:
+   When the command prints an error, fix the cause and do this step again.
 
-   ```bash
-   rm -f -- "$RECIPE_SECRETS_DIR"/plc_credential_key.recovered.*
-   ```
+   When the output is `free`, no file has the name `plc_credential_key`. Continue at step 10.
 
-9. Run the check of the PLC credential key again, at the place where it failed. The recovered key is the old key, so no person enters a PLC password again.
-   On an installation of 0.8.0 or 0.9.0, that place is before the runbook of the older tag (ADR-0238 (a)). On an installation of 0.10.0, it is before step 1 of [Upgrade](#upgrade).
+   When the output is `kept`, a file with content, a directory, or a link has that name. A person or a step wrote it during this section.
+   Keep `app` and every file. Ask the owner which file holds the key of the running `app`. Run no other command until the owner answers.
+   When the owner names the file in `recovered`, the owner gives the other file a new name. Then do step 9 again.
+   When the owner names the file `plc_credential_key`, continue at step 11.
+
+10. Give the file in `recovered` the second name `plc_credential_key`. The command never replaces a file. The output is `linked`, `refused`, or `failed`:
+
+    ```bash
+    ln -T -- "${recovered:?}" "${RECIPE_SECRETS_DIR:?}/plc_credential_key"; if test "${RECIPE_SECRETS_DIR:?}/plc_credential_key" -ef "${recovered:?}"; then printf 'linked\n'; elif test -e "${RECIPE_SECRETS_DIR:?}/plc_credential_key" || test -L "${RECIPE_SECRETS_DIR:?}/plc_credential_key"; then printf 'refused\n'; else printf 'failed\n'; fi
+    ```
+
+    When the output is `linked`, `plc_credential_key` and the file in `recovered` are the same file. Continue at step 11.
+
+    When the output is `refused`, a file with the name `plc_credential_key` appeared after step 9. Do step 9 again.
+
+    When the output is `failed`, no file has that name. Fix the cause that `ln` printed. Then do this step again.
+
+11. Run the check of the PLC credential key again, at the place where it failed. The recovered key is the old key, so no person enters a PLC password again.
+    On an installation of 0.8.0 or 0.9.0, that place is before the runbook of the older tag (ADR-0238 (a)). On an installation of 0.10.0, it is before step 1 of [Upgrade](#upgrade).
+    After the check passes, run the cleanup command after the fence of that check. It deletes the files of the tries only after a valid form check.
 
 A truncated host file is lost. The copy works only while the old container of `app` runs (ADR-0238 (o)).
 

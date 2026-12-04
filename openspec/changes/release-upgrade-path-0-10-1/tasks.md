@@ -450,7 +450,7 @@ A test-only task has no red run on the real runbook. Its red state is the named 
   - Negative cases: a fence without `printf 'exit %s\n'`, a cleanup command without the check `= valid`, and one changed line of a paragraph.
   - Doc edit, `docs/ops/runbook.md`: replace the text from "Before step 1, run the check of the PLC credential key as `root`:" up to "1. Read the release notes." with design D10.3.
   - Check: `test_start_release_text.py`, `test_plc_key_recovery_text.py`, `test_runbook_text.py`, and `test_upgrade_runbook.py` pass.
-- [ ] 6.3 (docs/ops, deploy/ci) The whole recovery section (R3O-01, R3O-03, R3O-08, R3O-10, R3C-01, R3C-03, R3C-04, R3C-06, R3C-09, R3C-17 part 1). ADR-0238 (o).
+- [x] 6.3 (docs/ops, deploy/ci) The whole recovery section (R3O-01, R3O-03, R3O-08, R3O-10, R3C-01, R3C-03, R3C-04, R3C-06, R3C-09, R3C-17 part 1). ADR-0238 (o).
   - Red test, in `deploy/ci/test_plc_key_recovery_text.py`: the section "Recover the PLC credential key from the running app" equals design D10.4 line for line.
   - The compare replaces the checks of single sentences and the twelve negative cases of task 5.2. Keep the check of `cat`, `tee`, and `echo` in the whole runbook.
   - Negative case: one changed line of the section, for example the line of mutation R3C-09.
