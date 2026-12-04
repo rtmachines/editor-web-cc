@@ -270,9 +270,34 @@ def require_failed_migrate_hint(upgrade):
         fail(f"part 4 of step 12 does not equal the three paragraphs of design D9.3 {PART_4_PARAGRAPHS!r}: {paragraphs!r}")
 
 
+def list_items_with_prefix(text, prefix):
+    """Return each whole list item that starts with prefix, with its continuation lines, as one string.
+
+    A continuation line is any line after the item start that is not a new bullet. A blank line ends the item
+    unless an indented line follows it.
+    """
+    lines = text.splitlines()
+    items = []
+    for start, line in enumerate(lines):
+        if not line.startswith(prefix):
+            continue
+        item = [line]
+        for index in range(start + 1, len(lines)):
+            current = lines[index]
+            if current.lstrip().startswith(("- ", "#")) and not current.startswith("    "):
+                break
+            if not current.strip():
+                following = lines[index + 1] if index + 1 < len(lines) else ""
+                if not following.startswith(" "):
+                    break
+            item.append(current)
+        items.append(squash(" ".join(item)))
+    return items
+
+
 def require_step_11_case(upgrade):
-    """The case 'Step 11 fails' of the recovery block equals its text of design D9.3 and exists once."""
-    cases = [squash(line) for line in upgrade.splitlines() if line.startswith(STEP_11_PREFIX)]
+    """The whole list item 'Step 11 fails' equals its text of design D9.3 and exists once."""
+    cases = list_items_with_prefix(upgrade, STEP_11_PREFIX)
     if cases != [STEP_11_CASE]:
         fail(f"the case 'Step 11 fails' does not equal its text of design D9.3 {STEP_11_CASE!r}: {cases!r}")
 
@@ -563,6 +588,15 @@ class RollbackPathRunbookTests(unittest.TestCase):
             require_step_11_case(replace_once(upgrade, "- Step 11 fails:", "- Step 11 fails: x\n- Step 11 fails:"))
         with self.assertRaisesRegex(AssertionError, "does not equal its text of design D9.3"):
             require_step_11_case(replace_once(upgrade, "- Step 11 fails:", "- Step 11 breaks:"))
+
+    def test_negative_case_11_step_11_continuation_line_fails(self):
+        upgrade = self.upgrade()
+        text = "Also restore the set if 0.10.1 fails."
+        item = next(line for line in upgrade.splitlines() if line.startswith(STEP_11_PREFIX))
+        for name, extra in (("indented", f"\n  {text}"), ("lazy", f"\n{text}"), ("after blank", f"\n\n  {text}")):
+            with self.subTest(case=name):
+                with self.assertRaisesRegex(AssertionError, "does not equal its text of design D9.3"):
+                    require_step_11_case(replace_once(upgrade, item, item + extra))
 
     def test_negative_case_12_premigrate_lead_with_a_changed_third_sentence_fails(self):
         section = self.premigrate()

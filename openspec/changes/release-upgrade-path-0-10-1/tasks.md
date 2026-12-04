@@ -467,7 +467,7 @@ A test-only task has no red run on the real runbook. Its red state is the named 
   - Red state: mutations N11, N12, N17, P01, P02, P08, P10, and R3C-13a pass the old tests. Each one fails the new checks.
   - Negative case: one changed line for each pinned block.
   - Check: `test_failed_upgrade_state_text.py` passes and has at most 800 lines.
-- [ ] 6.6 (deploy/ci) Pin the whole list item "Step 11 fails" (R3C-11). Test only.
+- [x] 6.6 (deploy/ci) Pin the whole list item "Step 11 fails" (R3C-11). Test only.
   - Red test, in `deploy/ci/test_rollback_path_text.py`: the list item and each line that continues it equal the approved text.
   - Red state: mutation R3C-11 passes the old tests and fails the new check.
   - Check: `test_rollback_path_text.py` passes and has at most 800 lines.
