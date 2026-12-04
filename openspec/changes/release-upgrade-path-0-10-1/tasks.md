@@ -498,7 +498,7 @@ Each task ends with these checks: every `deploy/ci/test_*.py` file ends with `OK
 A task that edits a doc also runs the `ste-lint.py` command of `CLAUDE.md` with 0 hard violations.
 A test-only task has no red run on the real runbook. Its red state is the named mutation of the archive, which passes the old tests and fails the new check.
 
-- [ ] 7.1 (docs/ops, deploy/ci) Withdraw the recovery and its cleanup, and write the key check text (R4O-01, R4O-12, R4C-01, R4C-02). ADR-0238 (a), (o), (s).
+- [x] 7.1 (docs/ops, deploy/ci) Withdraw the recovery and its cleanup, and write the key check text (R4O-01, R4O-12, R4C-01, R4C-02). ADR-0238 (a), (o), (s).
   - Red test, in `deploy/ci/test_plc_key_recovery_text.py`: the text of the key check equals design D11.2.
   - That text starts at the line before the fence of the key check and ends before step 1.
   - A new check of the same file fails on the heading "Recover the PLC credential key from the running app" or its anchor.

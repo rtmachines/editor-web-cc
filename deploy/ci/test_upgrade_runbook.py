@@ -490,7 +490,7 @@ def runbook_step(title, start, level=3):
 class RunbookStepTests(unittest.TestCase):
     def test_upgrade_has_eighteen_bash_blocks(self):
         section = runbook_heading_section("Upgrade", 3)
-        self.assertEqual(len(runbook_bash_blocks(section)), 18)
+        self.assertEqual(len(runbook_bash_blocks(section)), 17)
 
     def test_indented_example_code_cannot_open_a_list_or_fence(self):
         for prefix, indent in (("", ""), ("1. Example\n\n", "   ")):

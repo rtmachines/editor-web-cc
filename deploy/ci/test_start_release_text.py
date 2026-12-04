@@ -698,7 +698,8 @@ class StartReleaseTextTests(unittest.TestCase):
         self.assertFails(require_roll_forward_env, text, "the roll forward paragraph needs the one sentence")
 
     def test_negative_case_roll_forward_without_the_directory_of_the_running_stack_fails(self):
-        text = self.upgrade().replace(STACK_DIRECTORY, "the directory `deploy/`", 1)
+        step = running_release_step(self.upgrade())
+        text = self.upgrade().replace(step, step.replace(STACK_DIRECTORY, "the directory `deploy/`", 1), 1)
         self.assertFails(require_roll_forward_env, text, f"lacks the sentence {STACK_SENTENCE!r}")
 
     def test_s7_skip_object_is_the_whole_section(self):
