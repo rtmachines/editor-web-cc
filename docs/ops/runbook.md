@@ -1487,7 +1487,7 @@ For a copy of the key file, see [Copy the backups off site](#copy-the-backups-of
 When the recovery fails and no copy holds the key, see [Create a new PLC credential key](#create-a-new-plc-credential-key).
 
 Before step 1, do the check of the text block "Manifest key file before step 1" and run the "Probe of the previous image".
-Both are after step 24. An upgrade from 0.10.0 creates no secret file (ADR-0238 (e)).
+Both are after step 24. An upgrade from 0.10.0 creates no secret file (ADR-0238 (e)). Before step 1, also run `perl -v`. The form check of the text block "Key file of step 6" needs it. Install Perl from the distribution if the command fails.
 
 1. Read the release notes. Note whether the migration follows the expand pattern. Note the line "manual superuser step".
    Note the new release tag. It is the image tag without `v`, for example `0.10.1` for the Git tag `v0.10.1` (section "Load the images").
@@ -1632,7 +1632,7 @@ The image `recipe-pgtools:0.10.0` holds the file, so the probe prints `check` in
 
 Key file of step 6 (ADR-0236):
 The new `app` refuses to start when the file `plc_credential_key` is missing or has a wrong form.
-This block checks the existing file. It creates no key. Run the steps before step 8, so `docker compose up` finds the file.
+This block checks the existing file. It creates no key. Run the steps before step 8, so `docker compose up` finds the file. The form check runs `perl` on the Docker host.
 Never replace an existing file. A new key makes every stored PLC password unreadable.
 
 1. Set the owner and the mode of the file:
@@ -1642,25 +1642,21 @@ chown 65532 "$RECIPE_SECRETS_DIR/plc_credential_key"
 chmod 0400 "$RECIPE_SECRETS_DIR/plc_credential_key"
 ```
 
-2. Read the size of the file. Check that the output is `64` or `65`. The value `65` includes the final line feed:
+2. Check the form of the file. Check that the output is `valid`. The command prints `valid` or `invalid` and never the key:
 
 ```bash
-stat -c '%s' "$RECIPE_SECRETS_DIR/plc_credential_key"
+perl -0777 -e '$_ = <STDIN>; print /\A[0-9a-f]{64}\n?\z/ ? "valid\n" : "invalid\n"' < "$RECIPE_SECRETS_DIR/plc_credential_key"
 ```
 
-3. Count the lines that hold 64 lower-case hex characters. Check that the output is `1`:
+The check accepts 64 lower-case hex characters and one optional final line feed, as `app` does (ADR-0238 (p)).
 
-```bash
-grep -c -E '^[0-9a-f]{64}$' "$RECIPE_SECRETS_DIR/plc_credential_key"
-```
-
-4. Read the owner and the mode. Check that the output is `400 65532`:
+3. Read the owner and the mode. Check that the output is `400 65532`:
 
 ```bash
 stat -c '%a %u' "$RECIPE_SECRETS_DIR/plc_credential_key"
 ```
 
-5. Stop the upgrade when a check fails. Do not run `docker compose up` before the file passes.
+4. Stop the upgrade when a check fails. Do not run `docker compose up` before the file passes.
 
 Installation of step 2 (ADR-0105 (e), (i)):
 Each release has its own directory `deploy/`. Keep the directory of the running release unchanged. A major upgrade needs it.

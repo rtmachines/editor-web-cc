@@ -474,16 +474,27 @@ class UpgradeStepSixKeyFileRunbookTests(unittest.TestCase):
     key_file = f'"$RECIPE_SECRETS_DIR/{key_name}"'
     chown = f"chown 65532 {key_file}"
     chmod = f"chmod 0400 {key_file}"
-    size_check = f"stat -c '%s' {key_file}"
-    form_check = f"grep -c -E '^[0-9a-f]{{64}}$' {key_file}"
+    form_check = (r"""perl -0777 -e '$_ = <STDIN>; print /\A[0-9a-f]{64}\n?\z/ ? "valid\n" : "invalid\n"' < """
+                  + key_file)
+    owner_check = f"stat -c '%a %u' {key_file}"
+    old_checks = (f"stat -c '%s' {key_file}", f"grep -c -E '^[0-9a-f]{{64}}$' {key_file}")
+    perl_line = "The form check runs `perl` on the Docker host."
+    intro_line = "Run the steps before step 8, so `docker compose up` finds the file."
+    perl_sentences = ('Before step 1, also run `perl -v`. The form check of the text block "Key file of step 6" '
+                      "needs it. Install Perl from the distribution if the command fails.")
+    manifest_paragraph = 'Before step 1, do the check of the text block "Manifest key file before step 1".'
+    step_lines = (
+        "1. Set the owner and the mode of the file:",
+        "2. Check the form of the file. Check that the output is `valid`. "
+        "The command prints `valid` or `invalid` and never the key:",
+        "3. Read the owner and the mode. Check that the output is `400 65532`:",
+        "4. Stop the upgrade when a check fails. Do not run `docker compose up` before the file passes.",
+    )
+    after_fence = ("The check accepts 64 lower-case hex characters and one optional final line feed, "
+                   "as `app` does (ADR-0238 (p)).")
 
     def section(self, text=None):
-        if text is None:
-            section = runbook_heading_section("Upgrade", 3)
-        else:
-            with mock.patch.object(pathlib.Path, "read_text", return_value=text):
-                section = runbook_heading_section("Upgrade", 3)
-
+        section = self.upgrade_section(text)
         in_block = False
         block = []
         for line, previous, fence in runbook_fence_lines(section.splitlines()):
@@ -518,13 +529,45 @@ class UpgradeStepSixKeyFileRunbookTests(unittest.TestCase):
             commands.extend(line.strip() for line in bash.splitlines())
         self.assertIn(self.chown, commands, "Set the key file owner with chown.")
         self.assertIn(self.chmod, commands, "Set the key file mode with chmod.")
-        self.assertIn(self.size_check, commands, "Check the key file size.")
         self.assertIn(self.form_check, commands, "Check the key file form.")
+        self.assertIn(self.owner_check, commands, "Check the key file owner and mode.")
+        self.assertNotRegex(block, r"stat -c '%s'|grep -c", "Remove the size check and the line count.")
+        prose = " ".join(block.split())
+        for text in (f"{self.intro_line} {self.perl_line}", self.after_fence):
+            self.assertIn(text, prose, f"The step 6 block lacks the sentence {text!r}.")
+        self.assertEqual(re.findall(r"^\d+\. .*$", block, re.M), list(self.step_lines),
+                         "The step 6 block has wrong numbered lines.")
+        self.require_form_check_outputs(next(line for line in commands if line.startswith("perl ")))
+
+    def require_form_check_outputs(self, command):
+        wrong = runbook.key_form_check_wrong_samples(command, self.key_name)
+        self.assertEqual(wrong, [], "The form check gives a wrong output for these samples.")
+
+    def require_perl_sentences(self, text=None):
+        section = self.upgrade_section(text)
+        before_step_one = re.split(r"^1\. ", section, maxsplit=1, flags=re.M)[0]
+        paragraphs = [" ".join(paragraph.split()) for paragraph in before_step_one.split("\n\n")]
+        holders = [paragraph for paragraph in paragraphs if "Manifest key file before step 1" in paragraph]
+        self.assertEqual(len(holders), 1, "Name the manifest key block in one paragraph before step 1.")
+        self.assertTrue(holders[0].endswith(self.perl_sentences),
+                        "End the paragraph before step 1 with the perl -v sentences.")
+
+    def upgrade_section(self, text=None):
+        if text is None:
+            return runbook_heading_section("Upgrade", 3)
+        with mock.patch.object(pathlib.Path, "read_text", return_value=text):
+            return runbook_heading_section("Upgrade", 3)
 
     def runbook_text(self):
-        commands = f"{self.chown}\n{self.chmod}\n{self.size_check}\n{self.form_check}"
-        return (f"### Upgrade\n\n{self.heading} (ADR-0236):\n\n```bash\n{commands}\n```\n\n"
-                f"Installation of step 2 (ADR-0105):\n\n```bash\n{commands}\n```\n")
+        commands = f"{self.chown}\n{self.chmod}\n{self.form_check}\n{self.owner_check}"
+        first, second, third, fourth = self.step_lines
+        steps = "\n\n".join([
+            first, f"```bash\n{self.chown}\n{self.chmod}\n```",
+            second, f"```bash\n{self.form_check}\n```", self.after_fence,
+            third, f"```bash\n{self.owner_check}\n```", fourth])
+        return (f"### Upgrade\n\n{self.manifest_paragraph} {self.perl_sentences}\n\n1. Read the release notes.\n\n"
+                f"{self.heading} (ADR-0236):\nThis block checks the file. {self.intro_line} {self.perl_line}\n\n"
+                f"{steps}\n\nInstallation of step 2 (ADR-0105):\n\n```bash\n{commands}\n```\n")
 
     def require_rejection_without_command(self, command, message):
         text = self.runbook_text().replace(command + "\n", "", 1)
@@ -560,13 +603,56 @@ class UpgradeStepSixKeyFileRunbookTests(unittest.TestCase):
     def test_negative_case_missing_chmod_in_step_six_fails(self):
         self.require_rejection_without_command(self.chmod, "Set the key file mode with chmod")
 
-    def test_negative_case_missing_size_check_in_step_six_fails(self):
-        self.require_rejection_without_command(self.size_check, "Check the key file size")
-
     def test_negative_case_missing_form_check_in_step_six_fails(self):
         self.require_rejection_without_command(self.form_check, "Check the key file form")
 
+    def test_negative_case_old_checks_in_step_six_fail(self):
+        for old in self.old_checks:
+            with self.subTest(old=old):
+                text = self.runbook_text().replace(f"```bash\n{self.form_check}\n```",
+                                                   f"```bash\n{self.form_check}\n{old}\n```", 1)
+                with self.assertRaisesRegex(AssertionError, "Remove the size check and the line count"):
+                    self.require_existing_key_file_checks(text)
+
+    def test_negative_case_changed_form_check_in_step_six_fails(self):
+        for old, new in (("\\A", ""), ("\\z", ""), ("\\z", "$"), ("{64}", "{64,}"), ("valid", "ok")):
+            with self.subTest(old=old, new=new):
+                text = self.runbook_text().replace(self.form_check, self.form_check.replace(old, new, 1))
+                with self.assertRaisesRegex(AssertionError, "Check the key file form"):
+                    self.require_existing_key_file_checks(text)
+
+    def test_negative_case_wrong_sentences_in_step_six_fail(self):
+        for old, new in ((self.perl_line, ""), (self.after_fence, ""), (self.step_lines[1], "2. Check it:")):
+            with self.subTest(old=old):
+                text = self.runbook_text().replace(old, new, 1)
+                with self.assertRaisesRegex(AssertionError, "lacks the sentence|wrong numbered lines"):
+                    self.require_existing_key_file_checks(text)
+
+    def test_negative_case_form_check_gives_a_wrong_output_fails(self):
+        check = self.form_check
+        wrong = [check.replace(old, new) for old, new in (
+            ("\\A", ""), ("\\z", ""), ("\\z", "$"), ("{64}", "{64,}"), ("[0-9a-f]", "[0-9a-fA-F]"),
+            ("$_ = <STDIN>; print /", "$_ = <STDIN>; print; print /"))]
+        wrong += ["cat " + self.key_file, check + "; cat " + self.key_file]
+        for command in wrong:
+            with self.subTest(command=command):
+                with self.assertRaisesRegex(AssertionError, "wrong output"):
+                    self.require_form_check_outputs(command)
+
+    def test_negative_case_wrong_perl_sentences_before_step_one_fail(self):
+        text = self.runbook_text()
+        moved = text.replace(f" {self.perl_sentences}", f"\n\n{self.perl_sentences}", 1)
+        first = "Before step 1, also run `perl -v`. "
+        for changed in (text.replace(self.perl_sentences, "", 1), text.replace(first, "", 1), moved):
+            with self.assertRaisesRegex(AssertionError, "End the paragraph before step 1"):
+                self.require_perl_sentences(changed)
+
+    def test_fixture_text_passes_the_checks_and_the_samples(self):
+        self.require_existing_key_file_checks(self.runbook_text())
+        self.require_perl_sentences(self.runbook_text())
+
     def test_runbook_checks_the_existing_key_file_in_step_six(self):
+        self.require_perl_sentences()
         self.require_existing_key_file_checks()
 
 

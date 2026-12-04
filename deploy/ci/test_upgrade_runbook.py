@@ -186,6 +186,36 @@ def runbook_deleted_service_starts(section, services=("app", "backup"),
     return forbidden
 
 
+KEY_HEX = b"0123456789abcdef" * 4
+KEY_FORM_SAMPLES = (
+    ("64 hex characters", KEY_HEX, "valid"),
+    ("64 hex characters and a line feed", KEY_HEX + b"\n", "valid"),
+    ("a line feed and 64 hex characters", b"\n" + KEY_HEX, "invalid"),
+    ("64 hex characters and two line feeds", KEY_HEX + b"\n\n", "invalid"),
+    ("64 hex characters, a carriage return, and a line feed", KEY_HEX + b"\r\n", "invalid"),
+    ("63 hex characters", KEY_HEX[:-1], "invalid"),
+    ("65 hex characters", KEY_HEX + b"a", "invalid"),
+    ("one upper-case hex character", KEY_HEX[:-1] + b"A", "invalid"),
+    ("an empty file", b"", "invalid"),
+    ("64 hex characters and a NUL byte", KEY_HEX + b"\0", "invalid"),
+)
+
+
+def key_form_check_wrong_samples(command, key_name):
+    """Run the form check of the key file on each sample. Return the names of the wrong outputs."""
+    if shutil.which("perl") is None:
+        raise AssertionError("Install perl: the form check of the key file needs it.")
+    wrong = []
+    for name, content, expected in KEY_FORM_SAMPLES:
+        with tempfile.TemporaryDirectory() as directory:
+            (pathlib.Path(directory) / key_name).write_bytes(content)
+            result = subprocess.run(["bash", "-c", command], capture_output=True, timeout=30,
+                                    env={**os.environ, "RECIPE_SECRETS_DIR": directory})
+        if result.stdout.decode() != expected + "\n":
+            wrong.append(name)
+    return wrong
+
+
 class UpgradeWorkflowTests(unittest.TestCase):
     def setUp(self):
         workflow = pathlib.Path(__file__).resolve().parents[2] / ".github" / "workflows" / "ci.yml"
@@ -433,9 +463,9 @@ def runbook_step(title, start, level=3):
 
 
 class RunbookStepTests(unittest.TestCase):
-    def test_upgrade_has_eighteen_bash_blocks(self):
+    def test_upgrade_has_seventeen_bash_blocks(self):
         section = runbook_heading_section("Upgrade", 3)
-        self.assertEqual(len(runbook_bash_blocks(section)), 18)
+        self.assertEqual(len(runbook_bash_blocks(section)), 17)
 
     def test_indented_example_code_cannot_open_a_list_or_fence(self):
         for prefix, indent in (("", ""), ("1. Example\n\n", "   ")):

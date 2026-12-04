@@ -329,7 +329,7 @@ Order (design D9):
 Each task ends with these checks: every `deploy/ci/test_*.py` file ends with `OK`, `bash deploy/ci/check.sh` gives exit code 0, and each changed test file has at most 800 lines.
 A task that edits a doc also runs the `ste-lint.py` command of `CLAUDE.md` with 0 hard violations. The mutation sets of design D9.6 give more negative cases.
 
-- [ ] 5.1 (docs/ops, deploy/ci) The form check of the key file (RC-05). ADR-0238 (p).
+- [x] 5.1 (docs/ops, deploy/ci) The form check of the key file (RC-05). ADR-0238 (p).
   - Red test, in `deploy/ci/test_runbook_text.py`: step 2 of the block "Key file of step 6" holds the command of design D9.1 exactly. The block holds no `stat -c '%s'` and no `grep -c`.
   - The test runs the command of the block on the sample files of design D9.1 and compares each output with the table. The test fails when `perl` is missing.
   - Negative cases: the old size check and the old line count, a pattern without `\A` or `\z`, and a command that prints the file.
@@ -400,18 +400,18 @@ A task that edits a doc also runs the `ste-lint.py` command of `CLAUDE.md` with 
   - Red test, in `deploy/ci/test_upgrade_runbook.py`: step 4 holds exactly the two sentences of design D8.4.
   - Negative case: append "Then do step 6 of that section." after the first sentence.
   - A case passes on the real runbook before its check exists. Record the passing run of each case on the old check as the red state.
-- [ ] 5.10 (deploy/ci) The order of the fixed sentences of the rollback text of 0.10.1 (RC-14). Test only.
+- [x] 5.10 (deploy/ci) The order of the fixed sentences of the rollback text of 0.10.1 (RC-14). Test only.
   - Red test, in `deploy/ci/test_rollback_0_10_1_text.py`: `require_exact_sentences` also compares the order of the sentences where the order is a rule.
   - The check of the images of 0.10.0 comes before the sentence that sends the operator to the start steps.
   - Negative case: move the check of the images after the sentence with the start steps.
   - A case passes on the real runbook before its check exists. Record the passing run of each case on the old check as the red state.
-- [ ] 5.11 (deploy/ci) [mechanical] The return type of `fail` and the docstring of `deploy/ci/test_upgrade_path_text.py` (RO-11, RC-16, owner decision of 2026-12-04).
+- [x] 5.11 (deploy/ci) [mechanical] The return type of `fail` and the docstring of `deploy/ci/test_upgrade_path_text.py` (RO-11, RC-16, owner decision of 2026-12-04).
   - Red test: `pyright deploy/ci/test_upgrade_path_text.py` reports two errors at lines 326 and 329. Record that output.
   - Give `fail` the return type `NoReturn` with `from typing import NoReturn`.
   - Replace the line "Helper users: ..." with "Each `test_*_text.py` file that loads this module by its file name uses its helpers."
   - The import adds one line, so remove one other line of the docstring. The file stays at most 800 lines.
   - Check: `pyright deploy/ci/test_upgrade_path_text.py` reports 0 errors. Each `deploy/ci/test_*.py` file ends with `OK`.
-- [ ] 5.12 (root) [mechanical] The Security lines of `CHANGELOG.md` (RC-07, RO-12).
+- [x] 5.12 (root) [mechanical] The Security lines of `CHANGELOG.md` (RC-07, RO-12).
   - Red test: none. No test reads `CHANGELOG.md`. The review checks the two lines.
   - Write the two lines of design D9.5.
   - Check: the `ste-lint.py` command of `CLAUDE.md` gives 0 hard violations.
