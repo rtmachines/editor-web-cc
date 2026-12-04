@@ -604,7 +604,7 @@ A test-only task has no red run on the real runbook. Its red state is the named 
   - Red state: mutations D12M02 and D12M03 of `review5/muts_d12.json`.
   - Negative cases: "`COMPOSE_FILE` after either result" outside the pinned lead, and "Disregard the next sentence." before a pinned sentence.
   - Check: `test_failed_upgrade_state_text.py` passes.
-- [ ] 8.5 (deploy/ci) The allow-list of the commands that name the key, and the absence checks (R5O-03, R5O-04, R5O-05, R5C-12). Test only.
+- [x] 8.5 (deploy/ci) The allow-list of the commands that name the key, and the absence checks (R5O-03, R5O-04, R5O-05, R5C-12). Test only.
   - Red test, in the new file `deploy/ci/test_plc_key_commands_text.py`: the checks of design D12.6 for this file.
   - The file name holds `text`, so `review3/tools/mut.py` and `deploy/ci/check.sh` run it.
   - Red state: mutations R5M01, R5M02, R5M04, R5M05, and R5M09 of `review5/muts_r5.json`, and D12M07 of `review5/muts_d12.json`.
