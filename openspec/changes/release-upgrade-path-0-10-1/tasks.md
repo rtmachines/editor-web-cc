@@ -481,12 +481,88 @@ A test-only task has no red run on the real runbook. Its red state is the named 
   - Write the line of design D10.6.
   - Check: the `ste-lint.py` command of `CLAUDE.md` gives 0 hard violations.
 
+## 7. Review round 4 fixes
+
+Design D11 gives the decisions and the final texts. Each task is one fix unit for one agent. It writes its failing test first and records the red output.
+The owner approved this section on 2026-12-04. Tasks 7.2 and 7.3 add the return point after a stop in the block "Key file of step 6".
+A fix agent copies each text of design D11 verbatim. The files `review4/d11-texts/*.md` of the release archive hold the same texts as runbook Markdown.
+Order (design D11):
+
+1. Probe P1c of design D11.7 ran as `root` on 2026-12-04. All 21 rows passed (`review4/p1c/result-root.txt`).
+2. Tasks 7.1, 7.2, 7.3, and 7.4 edit `docs/ops/runbook.md`. Do them one after the other, in this order.
+3. Task 7.5 edits only `deploy/ci/test_failed_upgrade_state_text.py`. It can start at once and run in parallel with task 7.1.
+4. Task 7.6 starts after task 7.2, because both edit `deploy/ci/test_runbook_text.py`.
+5. Task 7.7 is the last task.
+
+Each task ends with these checks: every `deploy/ci/test_*.py` file ends with `OK`, `bash deploy/ci/check.sh` gives exit code 0, and each changed test file has at most 800 lines.
+A task that edits a doc also runs the `ste-lint.py` command of `CLAUDE.md` with 0 hard violations.
+A test-only task has no red run on the real runbook. Its red state is the named mutation of the archive, which passes the old tests and fails the new check.
+
+- [ ] 7.1 (docs/ops, deploy/ci) Withdraw the recovery and its cleanup, and write the key check text (R4O-01, R4O-12, R4C-01, R4C-02). ADR-0238 (a), (o), (s).
+  - Red test, in `deploy/ci/test_plc_key_recovery_text.py`: the text of the key check equals design D11.2.
+  - That text starts at the line before the fence of the key check and ends before step 1.
+  - A new check of the same file fails on the heading "Recover the PLC credential key from the running app" or its anchor.
+  - It also fails on `plc_credential_key.recovered.` or `plc_credential_key.empty.` in the runbook.
+  - Remove the functions, constants, and cases of design D11.6 in that file. Keep the check that no command prints the key, with the `KEY_NAMES` of design D11.6.
+  - In `NEW_KEY_ITEMS`, remove only the line that sends the operator to the recovery. Task 7.2 writes the whole section.
+  - In `deploy/ci/test_upgrade_runbook.py`: the count of the `bash` fences of "Upgrade" changes from 18 to 17.
+  - In `deploy/ci/test_start_release_text.py`: the negative case of the stack directory changes the sentence of step 2 and not the first match in "Upgrade".
+  - Paragraph 3 of design D11.2 holds the same directory text, so the old case changes that paragraph and no longer fails.
+  - Negative cases: one changed line of the text of design D11.2, and a copy with the heading of the recovery section.
+  - Doc edit, `docs/ops/runbook.md`, part 1: remove the line of the recovery section in the table of contents.
+  - Part 2: replace the text from "Before step 1, run the check of the PLC credential key as `root`:" up to "1. Read the release notes." with design D11.2.
+  - Part 3: remove the section "Recover the PLC credential key from the running app" up to the heading "Create a new PLC credential key".
+  - Part 4: remove the line of the new-key section that names the recovery.
+  - Check: `test_plc_key_recovery_text.py`, `test_runbook_text.py`, `test_start_release_text.py`, and `test_upgrade_runbook.py` pass. No link of the runbook names a missing anchor.
+- [ ] 7.2 (docs/ops, deploy/ci) The whole section "Create a new PLC credential key" with a new private file (R4C-03). ADR-0238 (r), (s).
+  - Red test, in `deploy/ci/test_plc_key_recovery_text.py`: the section equals design D11.4 line for line, with the indent of each line.
+  - In `deploy/ci/test_runbook_text.py`: `create_key` becomes the command of step 4 of design D11.4. The file keeps 800 lines.
+  - Negative cases: one changed line of the section, and the fence of step 4 with `> "${RECIPE_SECRETS_DIR:?}/plc_credential_key"`.
+  - Another negative case: step 6 without the line that returns to step 1 of the block "Key file of step 6".
+  - Doc edit, `docs/ops/runbook.md`: replace the whole section with design D11.4. Its steps 1 and 6 hold the return point after a stop in the block.
+  - Check: `test_plc_key_recovery_text.py` and `test_runbook_text.py` pass. The anchor of the section matches each link.
+- [ ] 7.3 (docs/ops, deploy/ci) The lead and step 4 of the block "Key file of step 6" (R4O-02, R4O-08, R4C-11, owner 2026-12-04).
+  - Red test, in `deploy/ci/test_plc_key_recovery_text.py`: the lines from the label of the block up to its step 1 equal design D11.3 and one blank line.
+  - Red state: mutations M03 and M18 of `review4/muts_r4.json` and R4C-11-intro of `review4/muts5.json` pass the old tests.
+  - In `deploy/ci/test_upgrade_runbook.py`: `KEY_BLOCK_STEPS` gets the three lines of step 4 of design D11.3. The file has 799 lines, so join two lines of the tuple to stay at most 800.
+  - The compare of `test_runbook_text.py` with `KEY_BLOCK_STEPS` then fails on the old step 4. That is the red state of step 4.
+  - Negative cases: one changed line of the lead, and one more line between the lead and step 1.
+  - Another negative case: step 4 without the link to the new-key section.
+  - Doc edit, `docs/ops/runbook.md`: replace the lines of the lead and step 4 with design D11.3.
+  - Check: `test_plc_key_recovery_text.py`, `test_runbook_text.py`, and `test_upgrade_runbook.py` pass.
+- [ ] 7.4 (docs/ops, deploy/ci) The entry of "Rollback" after a failed `migrate`, and the pins of the rollback path (R4O-03, R4O-14, R4C-08). ADR-0238 (f).
+  - Red test, in `deploy/ci/test_rollback_path_text.py`: the paragraph after the list of the two paths equals design D11.5.
+  - The line on the two actions after a failed migration in the section "Upgrade" equals the line of design D11.6 (R4O-03).
+  - The parser of a list item keeps each line that continues the item, a nested bullet included (R4C-08).
+  - Red state: mutation M22 of `review4/muts_r4.json` and R4C-08-nested of `review4/muts5.json` pass the old tests.
+  - Negative cases: one changed line of each pinned text, and a nested bullet under "Step 11 fails".
+  - Doc edit, `docs/ops/runbook.md`: add the paragraph of design D11.5 after the list of the two paths.
+  - Check: `test_rollback_path_text.py` passes.
+- [ ] 7.5 (deploy/ci) Pin the sentences on `COMPOSE_FILE` and on the state after a failed upgrade (R4O-04, R4O-05, R4C-09, R4C-10). Test only.
+  - Red test, in `deploy/ci/test_failed_upgrade_state_text.py`: the three runbook sentences and the three sentences of `reliability.md` §7.10 of design D11.6 equal their approved texts.
+  - `require_run` first cuts the named paragraph, item, or subsection. Then it compares the whole text and accepts no prefix (R4C-09).
+  - Each state sentence gives the full condition `no-check` (R4C-10).
+  - Red state: mutations M13, M14, and M17 of `review4/muts_r4.json`, R01, R02, and R03 of `review4/muts_r4b.json`, and R4C-09-prefix and R4C-10-both of `review4/muts5.json`.
+  - Negative cases: one changed line for each pinned block, and a state sentence with the condition `check` outside the pinned lead.
+  - Check: `test_failed_upgrade_state_text.py` passes.
+- [ ] 7.6 (deploy/ci) [mechanical] One message for each wording case of `perl -v` (R4O-07). Test only.
+  - Red test: none. The edit makes each negative case of the paragraph on `perl -v` in `deploy/ci/test_runbook_text.py` expect one message.
+  - The file keeps 800 lines.
+  - Check: `test_runbook_text.py` passes.
+- [ ] 7.7 (deploy/ci) Run the mutation sets again. Test only.
+  - The orchestrator copies the head with `git archive HEAD | tar -x` into a scratch directory.
+  - It runs `review3/tools/mut.py` with `review3/muts3.json`, `review3/muts4-ported.json`, `review4/muts_r4.json`, `review4/muts_r4b.json`, and `review4/muts5.json`.
+  - A mutation of a text that design D11 removed gives "NOT APPLIED". A mutation of a text that design D11 changed gets the same edit on the new text.
+  - Each other mutation must fail a test. A surviving mutation gets a fix unit before review round 5.
+
 ## Workflow follow-up
 
 Do these steps in this order (ADR-0238 (i), design D6):
 
-1. Run `code-review` on tasks 1.1 to 2.6. Section 4 fixes its findings. Run `code-review` on section 4. Section 5 fixes the findings of that re-review. Run `code-review` on section 5. Section 6 fixes the findings of review round 3. Run review round 4 on section 6. Then run task 3.1 again.
-   When review round 4 finds a CRITICAL in the recovery section, the section leaves 0.10.1. The fix plan of round 3 gives the steps (owner decision of 2026-12-04).
+1. Run `code-review` on tasks 1.1 to 2.6. Section 4 fixes its findings. Run `code-review` on section 4. Section 5 fixes the findings of that re-review. Run `code-review` on section 5. Section 6 fixes the findings of review round 3. Run review round 4 on section 6.
+   Review round 4 found two CRITICAL findings in the recovery section, so the section leaves 0.10.1 (design D11.1). Section 7 fixes the findings of round 4.
+   Run review round 5 on section 7 only. Round 5 is the last round. A CRITICAL finding of round 5 goes to the owner before any round 6.
+   Then run task 3.1 again.
 2. Archive with `openspec-archive-change`. The hook runs `cargo test --workspace` before the archive.
 3. Run `openspec validate --specs --strict` after the archive. It must give exit code 0 and no warning.
 4. Commit the archive and every other edit of release 0.10.1. Push the branch `release/0.10.1`.

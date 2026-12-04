@@ -1,6 +1,6 @@
 # ADR-0238: Upgrade path from release 0.10.0 to release 0.10.1
 
-Status: Accepted. Amends ADR-0234 (the runbook of tag `v0.10.0` holds the upgrade steps from 0.9.0. The runbook of 0.10.1 keeps the rollback text to 0.9.0 as a reference. Item (j): the examples name 0.10.1). Amends ADR-0236 (a), (c) (item (o): after a failed key check, the operator first recovers the key from the running `app`). Amended on 2026-12-04 after review round 3 (owner decisions): items (a), (o), (p), and (q).
+Status: Accepted. Amends ADR-0234 (the runbook of tag `v0.10.0` holds the upgrade steps from 0.9.0. The runbook of 0.10.1 keeps the rollback text to 0.9.0 as a reference. Item (j): the examples name 0.10.1). Amends ADR-0236 (a) (item (a): the key check also needs a regular file and prints its exit status). Amends ADR-0236 (c) 1 (item (r): the new key goes into a new private file, and `ln -T` gives it its name). Amended on 2026-12-04 after review round 3 (owner decisions): items (a), (o), (p), and (q). Amended on 2026-12-04 after review round 4 (owner decisions): item (o) is withdrawn. Items (a), (k), (l), (n), and (p) change, and items (r) and (s) are new.
 Date: 2026-12-03
 Deciders: project owner
 
@@ -51,6 +51,12 @@ Release 0.10.1 holds the fixes of the full repository review of 2026-12-02 (ADR-
   - `test -s` and `mv -f` are two operations. A file that appears between them is replaced.
   - `ln` without `-f` gives a file a second name only when no file has that name. `test A -ef B` shows whether two names name one file.
   - The images of tag `v0.9.0` and tag `v0.10.0` hold `manifest-tag.pl`, and their `restore-volume` has the mode `--check-only`.
+- Review round 4 of the fixes found these facts on 2026-12-04:
+  - The key check, the form check, and `test -ef` follow a symbolic link. With a link from `plc_credential_key` to a file of a try, the cleanup deleted the target of the link.
+  - The form check shows that a file has the form of a key. It cannot show that two valid files of tries hold the same key.
+  - Step 3 of the section "Create a new PLC credential key" wrote the key with `>` and no guard. The same command of tag `v0.10.0` had the guard `[ -e ... ] ||`.
+  - A file with a bad form, for example with CRLF line ends, can hold the real key. A write with `>` destroys it.
+  - `ln -T` without `-f` never replaces a file. Probe P1b gave a file of the owner `65532` a second name as `root` under `fs.protected_hardlinks=1`.
 
 ## Decision drivers
 
@@ -58,8 +64,8 @@ Release 0.10.1 holds the fixes of the full repository review of 2026-12-02 (ADR-
 - The upgrade has no manual step beyond the standing steps of the runbook section "Upgrade".
 - A rollback to 0.10.0 does not run a count or an adapter step that applies only to 0.9.0.
 - A site of 0.8.0 or 0.9.0 does not lose its PLC credential key in an upgrade with the runbook of an older tag.
-- A key that the running `app` still holds comes back before the operator creates a new key (R31, A47).
-- No step of the recovery shows the key on a terminal or writes it into a log. A failed command never leads to a new key.
+- A new key never replaces a file `plc_credential_key`, because such a file can hold the old key (R31, A47).
+- No command shows the key on a terminal or writes it into a log. A failed command never leads to a new key.
 - A check of the key file accepts exactly the files that the parser of `app` accepts.
 - No production code or migration changes. The change `release-upgrade-path-0-10-1` edits the runbook, two operator guides, `reliability.md` §7.8 and §7.10, `CHANGELOG.md`, and the text tests.
 
@@ -87,6 +93,7 @@ The owner decided items (a), (c), (f), (i), (j), and (k) and the version number 
 After the code review, the owner decided the key check of each referral in (a) and item (o) on 2026-12-03.
 After the re-review, the owner decided the new form of item (o), item (p), and item (q) on 2026-12-04.
 After review round 3, the owner decided the current form of item (o) and item (p) on 2026-12-04. The fourth sub-item of (a) and the last sub-item of (q) follow from them.
+After review round 4, the owner withdrew item (o) and decided item (r) and item (s) on 2026-12-04. The changes of items (a), (k), (l), (n), and (p) follow from them.
 Items (b), (d), (e), (g), (h), (l), (m), and (n) are design details. They follow from the owner decisions, from the cited ADRs, and from the facts of the diff.
 
 - (a) Release 0.10.0 is the only supported start release of the upgrade to 0.10.1. An older installation first upgrades to 0.10.0.
@@ -97,8 +104,9 @@ Items (b), (d), (e), (g), (h), (l), (m), and (n) are design details. They follow
   - This rule applies to each referral to these two tags, in the runbook section "Upgrade" and in the S7 record check section.
   - Thus an installation of 0.8.0 runs the check before each of its two upgrades. An installation of 0.9.0 runs it before its upgrade to 0.10.0.
   - An installation of 0.7.1 has no key file. It upgrades to 0.8.0 with the runbook of tag `v0.8.0`, which creates its first key. Its check starts at 0.8.0.
-  - A missing or empty file stops the operator. The operator keeps `app` running and first recovers the key under item (o).
-  - The runbook then names the copies of the secret files and the section "Create a new PLC credential key" (ADR-0236 (c), ADR-0237).
+  - A missing or empty file stops the operator. The operator keeps `app` running.
+  - The runbook then names the copies of the secret files and the section "Create a new PLC credential key" (ADR-0236 (c), ADR-0237, item (r)).
+  - An output without a line `exit` means that the shell did not run the check. The operator loads `.env` and runs the check again.
   - The operator runs the check as `root`, because only `root` can read `RECIPE_SECRETS_DIR`.
   - A text test fails when a referral to the runbook of tag `v0.9.0` or `v0.10.0` has no key check. A referral to tag `v0.8.0` is the named exception.
   - A text test also fails when the paragraph of the referral to tag `v0.8.0` holds a key check.
@@ -138,54 +146,27 @@ Items (b), (d), (e), (g), (h), (l), (m), and (n) are design details. They follow
   1. A line that starts with "**BREAKING**" and names 0.10.0 as the only start release.
   2. A line that says that release 0.10.1 adds no migration.
   3. A "manual superuser step" line for steps 13 to 17. It says that the hash equals the value of 0.10.0.
-  4. A line on the check of `plc_credential_key` before step 1 and before the runbook of tag `v0.9.0` or `v0.10.0` (ADR-0236 (a), item (a)). It also names the recovery of item (o).
+  4. A line on the check of `plc_credential_key` before step 1 and before the runbook of tag `v0.9.0` or `v0.10.0` (ADR-0236 (a), item (a)).
      The line names no check before the runbook of tag `v0.8.0`, because release 0.7.1 has no key file.
   5. A line that says that a rollback to 0.10.0 needs no count and no restore.
   6. A line that says that each upgrade needs `perl` on the Docker host for the form check of item (p). The operator runs `perl -v` before step 1.
 - (l) These rules stay:
   - ADR-0234 (a) to (h) for the upgrade from 0.9.0 to 0.10.0 with the runbook of tag `v0.10.0`.
-  - ADR-0236 (a) to (f) with the amendments of ADR-0237 and of item (o).
+  - ADR-0236 (a) to (f) with the amendments of ADR-0237 and of items (a) and (r).
 - (m) `reliability.md` §7.10 checks the existing key file of `backup_manifest_key` before step 1. It does not tell the operator to create that file.
   - A missing or empty file stops the upgrade. A new key makes a restore refuse each set of the old key (ADR-0174 (x)).
   - Only the upgrade from a release before 0.8.0 creates the file. The runbook of tag `v0.8.0` gives those steps.
-- (n) ADR-0234 gets only a note "Amended by ADR-0238" on its Status line. ADR-0236 gets a note for item (o) on its Status line.
-- (o) Recovery of the PLC credential key from the running `app`. It amends ADR-0236 (a) and (c).
-  - After a failed key check, the operator does not stop, restart, recreate, or upgrade `app` before a recovery attempt.
-  - The new runbook section "Recover the PLC credential key from the running app" holds the attempt. The failed check and the section "Create a new PLC credential key" link it first.
-  - The operator does each step of that section as `root`, in one shell, in the directory `deploy/` that started the running `app`.
-  - The first step loads `.env` and checks the user `root` and the directory `RECIPE_SECRETS_DIR`. A shell without these values stops the section before a copy.
-  - Then the operator runs the key check again in that shell. When it passes, the operator goes to the last step of the section. That step returns to the place where the check failed.
-  - A new shell starts the section again at step 1. No text lets the operator skip step 1.
-  - Each path of a secret file in a command of this change uses `${RECIPE_SECRETS_DIR:?}`. With the variable unset, the shell stops that command before it opens a file.
-  - Before a new copy, the operator checks the file of each earlier try by its own path. A file with the output `valid` goes on to the owner step.
-  - Each try writes into a new private file. `mktemp` creates it in `RECIPE_SECRETS_DIR` with the mode `0600`. No try truncates or overwrites the file of an earlier try.
-  - The copy no longer runs under `umask 077`, because `mktemp` creates the file with the mode `0600`. The copy uses the command of the probe with four more options: `--rm --log-driver none --network none --security-opt no-new-privileges:true`. The other parts of the command do not change.
-  - The full command is `docker run --rm --log-driver none --network none --security-opt no-new-privileges:true --pid=container:<app container id> --cap-add SYS_PTRACE --user 0 --entrypoint cat recipe-pgtools:<running tag> /proc/1/root/run/secrets/plc_credential_key`.
-  - The shell writes the standard output of that command into the new file. The command prints its exit code. No command of the section prints the key, and Docker keeps no log of the helper container.
-  - A failed command, for example a wrong tag, a missing access right, or a missing tool, keeps `app` running. The operator fixes the cause and does the step again. A failed command never means a lost key.
-  - Only the form check of item (p) on the new file decides the result of a copy with exit code 0. The output `valid` permits the next step.
-  - The output `invalid` after a copy with exit code 0 means that `app` holds an empty or a bad key file. Only then does the runbook say that the key is lost.
-  - The output `unreadable` or no word means that the check could not read the file. The operator keeps `app` and every file and does the check again.
-  - When no container of `app` runs, the section cannot recover the key. The operator then continues with the copies of the secret files.
-  - Then the file gets the owner `65532` and the mode `0400`. The operator reads both values before the link.
-  - The section never replaces a file `plc_credential_key`. One step moves an empty file of that name to a new name `plc_credential_key.empty.XXXXXX`. It moves no file with content.
-  - Then `ln` gives the checked file the second name `plc_credential_key`. The command proves the result with `test -ef` and not with the exit status of `mv`.
-  - A file with content, a directory, or a link with the name `plc_credential_key` stops the section. The operator keeps `app` and every file and asks the owner.
-  - The answer of the owner leads back to the step that moves an empty file, or to the return step.
-  - The section deletes no file. A lost key leads to no delete.
-  - After a recovery, the key check passes at the place where it failed. Then the operator runs the cleanup command after the fence of the key check.
-  - That command deletes each file `plc_credential_key.recovered.*` and each empty file `plc_credential_key.empty.*`. It deletes only when the form check of the key file prints `valid`.
-  - Otherwise it prints `skipped`. Then the operator stops the upgrade, keeps every file, and asks the owner.
-  - A recovered key is the old key. It needs no new key and no new password entry.
-  - After the recovery or a new key, the operator runs the key check again at the place where it failed. On an installation of 0.8.0 or 0.9.0, that place is before the runbook of the older tag.
-  - Limits: the copy works only while the old container of `app` runs. A truncated host file is lost. A stop, a restart, or a recreate of `app` loses the key.
-  - The new-key section creates a key only when the recovery and the copies of the secret files give no key.
-  - A text test compares the whole section with the text of the design. It does the same for the section "Create a new PLC credential key". It also fails when the recovery comes after the key creation.
+- (n) ADR-0234 gets only a note "Amended by ADR-0238" on its Status line. ADR-0236 gets a note for items (a) and (r) on its Status line.
+- (o) Withdrawn on 2026-12-04 after review round 4 (owner decision). Item (o) was the recovery of the PLC credential key from the running `app`.
+  - Review round 4 found two CRITICAL faults. A link at the key path made the cleanup delete the target of the link. Two different files of tries could both pass the form check.
+  - Release 0.10.1 therefore has no section "Recover the PLC credential key from the running app" and no cleanup command after the key check.
+  - After a failed key check, the runbook names the copies of the secret files (item (a)). It also names the section "Create a new PLC credential key" (item (r)).
+  - A later release can bring the recovery back with its own design and its own review.
 - (p) Form check of the key file. It applies the parser rule of `app` to the file and amends no ADR.
   - One command checks the form: `perl -e 'my $d = ""; while (1) { my $n = sysread STDIN, $d, 4096, length $d; defined $n or do { print "unreadable\n"; exit 1 }; $n or last } print $d =~ /\A[0-9a-f]{64}\n?\z/ ? "valid\n" : "invalid\n"' < <file>`.
   - The command accepts only 64 lower-case hex characters and one optional final line feed. It prints `valid`, `invalid`, or `unreadable` and never a byte of the file.
   - `sysread` returns no value on a read error. The command then prints `unreadable` and ends with exit code 1. A read error never gives `invalid`.
-  - The block "Key file of step 6" (ADR-0236 (b)) and step 6 of the recovery of item (o) use this command. It replaces the size check and the line count of that block.
+  - The block "Key file of step 6" (ADR-0236 (b)) uses this command. Step 4 of the section "Create a new PLC credential key" (item (r)) uses it too. It replaces the size check and the line count of that block.
   - Only the output `valid` passes. When the shell cannot open the file, the command prints no word. The operator fixes the cause, for example a missing `perl` or a missing file.
   - The command runs `perl` on the Docker host. The runbook tells the operator to run `perl -v` before step 1.
   - A text test first compares the command of each place with the text of the design. Then it runs the program of the design with an argument vector on sample files and compares the result with the parser rule.
@@ -193,6 +174,23 @@ Items (b), (d), (e), (g), (h), (l), (m), and (n) are design details. They follow
   - `reliability.md` §7.8 and §7.10 say that `deploy/.env` keeps the previous tag after a failed upgrade. They say that it keeps `COMPOSE_FILE` only when the probe finds no tag check.
   - This agrees with the runbook, with step 12, and with ADR-0174 (aj). The requirement "Failed rollback restore after a failed upgrade" of the main spec gets the same condition.
   - §7.10 step 6 limits three statements to a previous image without the tag check. They are: no tag check of the set, the stop with `usage: restore-volume <stamp>`, and no mode `--check-only`.
+- (r) New key in a new private file. It amends ADR-0236 (c) 1.
+  - Step 3 of the section "Create a new PLC credential key" frees the name `plc_credential_key`. It never deletes or overwrites a file of that name.
+  - When a file, a directory, or a link has that name, the command creates a new directory `plc_credential_key.kept.XXXXXX` with `mktemp -d`. Then `mv -T` moves the entry into it and the command prints `moved` and the directory name.
+  - The moved file can hold the real key, for example a key with CRLF line ends. The operator keeps that directory and tells the owner its name.
+  - When no entry has the name, the command prints `free`. Only the output `free` permits step 4.
+  - Step 4 creates the key in a new private file. `mktemp` creates it in `RECIPE_SECRETS_DIR` with the mode `0600`. `openssl rand -hex 32` writes the key into it.
+  - Then the form check of item (p) must print `valid`. The file gets the owner `65532` and the mode `0400`.
+  - Then `ln -T` gives the file the name `plc_credential_key`. `ln` without `-f` never replaces a file. After the link, `rm` deletes the name of the private file, and the command prints `created`.
+  - A command that prints no word failed. The operator keeps every file, fixes the cause, and does steps 3 and 4 again. A failed try can leave a file `plc_credential_key.new.XXXXXX`.
+  - Each path of the PLC key file in these commands uses `${RECIPE_SECRETS_DIR:?}`. With the variable unset, the shell stops the command before it opens a file.
+  - Probe P1c ran both commands on scratch directories on 2026-12-04. The cases were no file, an empty file, CRLF, a valid file, a link, a directory, and an unset variable.
+  - Step 4 of the block "Key file of step 6" sends the operator to this section when the form check prints `invalid`.
+  - After such a stop, step 6 of the section returns to step 1 of that block. Steps 1 to 5 of "Upgrade" are done, and the `.env` of the new release holds the new tag.
+  - A text test compares the whole section with the text of the design.
+- (s) One operator. The upgrade, the key check, and the section "Create a new PLC credential key" assume one operator on the Docker host.
+  - No other person writes to `RECIPE_SECRETS_DIR` during that time. A second actor is out of scope of 0.10.1.
+  - The runbook states this once in the text of the key check and once in the section "Create a new PLC credential key".
 
 ## Consequences
 
@@ -203,16 +201,16 @@ Items (b), (d), (e), (g), (h), (l), (m), and (n) are design details. They follow
 - A rollback to 0.10.0 keeps every write and needs no count.
 - No adapter changes its route in the upgrade or in the rollback.
 - A site of 0.8.0 or 0.9.0 stops before the runbook of tag `v0.9.0` or `v0.10.0` can write a new PLC credential key.
-- A key that the running `app` still holds comes back without a new key and without a new password entry.
+- A new key never replaces a file that can hold the old key. A file at the key path moves into a kept directory.
 
 ### Negative
 
 - An installation of 0.9.0 does two upgrades, first to 0.10.0 and then to 0.10.1. An installation of 0.8.0 does three upgrades.
 - The runbook of 0.10.1 holds the rollback text of three releases. The operator selects the text of the rollback that applies.
-- The recovery needs `root` and a helper container with `CAP_SYS_PTRACE` in the PID namespace of `app`.
 - The form check of item (p) needs `perl` on the Docker host in each upgrade.
-- Each try of the recovery leaves a file in `RECIPE_SECRETS_DIR` until the key check passes.
-- The recovery needs the GNU forms `ln -T`, `mv -T`, and `find -delete` on the Docker host. The runbook already uses `stat -c` of GNU.
+- Release 0.10.1 cannot recover a lost key from the running `app`. The operator uses the copies of the secret files or creates a new key.
+- The section "Create a new PLC credential key" needs the GNU forms `ln -T` and `mv -T` on the Docker host. The runbook already uses `stat -c` of GNU.
+- A kept directory or a failed try leaves files in `RECIPE_SECRETS_DIR`. The owner decides when to delete them.
 
 ### Risks and mitigations
 
@@ -223,16 +221,9 @@ Items (b), (d), (e), (g), (h), (l), (m), and (n) are design details. They follow
   - Mitigation: the rollback text tells the operator that each person loads the connection page again.
 - Risk: the operator of a rollback to 0.10.0 does the counts of a rollback to 0.9.0. Mitigation: the runbook tells that operator to skip them.
 - Risk: no CI run upgraded a volume of the tag `v0.10.0` to the release commit. Mitigation: the release check of item (i) runs on the final head commit before the tag.
-- Risk: an operator stops `app` before the recovery and loses the key. Mitigation: the text of the failed key check tells the operator to keep `app` running.
-- Risk: the helper container of item (o) can read each file of `app`. Mitigation: it runs `cat` on one path with `--rm`, `--log-driver none`, `--network none`, and `no-new-privileges`. It writes the key only into a new private file.
-- Risk: the full command of item (o) ran only in probe P1, on one host with Docker 29.10.1 and the default log driver `json-file`.
-  - Evidence: on 2026-12-04, P1 gave a byte-identical copy. Docker kept no log of the helper container, and `no-new-privileges` did not block the read.
-  - Mitigation: the option `--log-driver none` of the command replaces the default log driver of each daemon. A change of the copy command needs a new probe.
 - Risk: a host without `perl` cannot run the form check. Mitigation: the check then prints no word and fails, and the runbook tells the operator to run `perl -v` before step 1.
 - Risk: a read error looks like a bad key, and the operator creates a new key. Mitigation: the form check prints `unreadable` on a read error, and the operator keeps every file.
-- Risk: a person writes a file `plc_credential_key` during the recovery. Mitigation: `ln` never replaces a file, and the section stops and asks the owner.
-- Risk: until the cleanup, the key file and the file of a try are one file with two names. A write to one name changes both. Mitigation: no step writes to either name. The cleanup deletes only the name of the try.
-- Risk: the operator copies a file of an earlier try over the key file by hand. Mitigation: the section links only the file that passed the form check, the owner check, and the mode check.
+- Risk: a second person writes a file `plc_credential_key` during the new-key section. Mitigation: item (s) puts a second actor out of scope. `ln -T` never replaces a file, so step 4 then prints no word.
 - Risk: a host file with another key than the running `app` passes the key check. Mitigation: the check of item (a) runs before each runbook that can write such a file. A later release can add a compare step (owner decision of 2026-12-03).
 
 ## Related
@@ -243,7 +234,7 @@ Items (b), (d), (e), (g), (h), (l), (m), and (n) are design details. They follow
 - ADR-0236 (missing PLC credential key in an upgrade), ADR-0237 (live machines in the list of a new PLC key)
 - `reliability.md` §7.8, §7.10
 - `crates/recipe-server/src/config/plc_key_file.rs` (parser of the key file)
-- `docs/ops/runbook.md`, sections "Upgrade", "Rollback", "Recover the PLC credential key from the running app", and "Create a new PLC credential key"
+- `docs/ops/runbook.md`, sections "Upgrade", "Rollback", and "Create a new PLC credential key"
 - `docs/ops/adapter-account.md`, section "Roll back the code"
 - `CONTRIBUTING.md`, section "Release"
 - Change `openspec/changes/release-upgrade-path-0-10-1`

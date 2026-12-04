@@ -5,7 +5,8 @@
 See `proposal.md`, section "Why". ADR-0238 records the decision. These documents hold the rules:
 
 - ADR-0238 (a), (b): the start release 0.10.0, the key check of an older tag, and step 2 of the runbook section "Upgrade".
-- ADR-0238 (o): the recovery of the PLC credential key from the running `app`.
+- ADR-0238 (o): the withdrawal of the recovery of the PLC credential key from the running `app`.
+- ADR-0238 (r), (s): the new key in a new private file, and one operator.
 - ADR-0238 (p): the form check of the key file with the parser rule of `app`.
 - ADR-0238 (q): the state of `deploy/.env` after a failed upgrade in `reliability.md` §7.8 and §7.10.
 - ADR-0238 (f), (g): the rollback to 0.10.0 without a count, an adapter step, or a restore.
@@ -14,7 +15,7 @@ See `proposal.md`, section "Why". ADR-0238 records the decision. These documents
 - ADR-0238 (j): the examples of a release tag and their item in `CONTRIBUTING.md`.
 - ADR-0238 (m): `reliability.md` §7.10 checks the existing key file of `backup_manifest_key` before step 1.
 - ADR-0234 (a) to (h): the upgrade from 0.9.0 with the runbook of tag `v0.10.0`. ADR-0234 (g) keeps the adapter step of a rollback to 0.9.0.
-- ADR-0236 (a), (b): the key check before step 1 and the block "Key file of step 6". ADR-0238 (o) amends only the path after a failed check.
+- ADR-0236 (a), (b): the key check before step 1 and the block "Key file of step 6". ADR-0238 (a) and (r) amend the check and step 1 of ADR-0236 (c).
 
 Current state at commit `1947b61a`:
 
@@ -36,7 +37,7 @@ Current state at commit `1947b61a`:
 - A text test fails when the runbook names a start release other than 0.10.0, or when one value of the start release is wrong.
 - A text test fails when the key check of an installation of 0.8.0 or 0.9.0 is missing.
 - A text test fails when a referral to tag `v0.9.0` or `v0.10.0` has no key check.
-- A text test fails when the recovery of the key from the running `app` is missing or incomplete.
+- A text test fails when the section "Create a new PLC credential key" differs from D11.4, or when the runbook still holds the recovery.
 - A text test fails when the rollback text to 0.10.0 is missing, holds a count, holds an adapter step, or holds a fence.
 - A text test fails when the path selector or the start steps keep the old count rule or the old `.env` rule.
 - A text test fails when an example of a release tag is missing or names a release other than 0.10.1.
@@ -58,9 +59,9 @@ Current state at commit `1947b61a`:
   - Alternative: MODIFIED with a scenario for 0.7.1. That scenario names a release two steps back and adds no rule.
 - The delta adds "Rollback from 0.10.1 to 0.10.0" and "Rollback path of a release without a migration". They hold ADR-0238 (f) and (g).
 - The delta adds "Key check before the runbook of an older tag". It holds the key check of ADR-0238 (a).
-- The delta adds "Recovery of the PLC credential key from the running app" (ADR-0238 (o)).
+- The delta adds "Publication of a new PLC credential key" (ADR-0238 (r)). D11 withdrew the requirements of the recovery and of its cleanup.
 - The delta adds "Failed migrate of a release without a migration" (ADR-0238 (f)).
-- The delta modifies "New PLC credential key after a lost key". The new-key section applies only after a failed recovery (ADR-0238 (o)).
+- The delta modifies "New PLC credential key after a lost key". The new-key section applies only when no copy holds the key (ADR-0238 (r)).
 - Each requirement text has at most 500 characters. The main spec has no longer text, and `openspec validate --strict` warns above 500.
 - The delta renames "Key file check of the upgrade from 0.9.0" to "Key file check of the upgrade" and modifies it. Its scenarios name the start release. The next release then needs no new name.
 - The delta modifies "Rollback on the newer schema after the upgrade". The prefix "On a rollback to 0.8.0" limits the three counts to that rollback.
@@ -991,6 +992,7 @@ Before task 6.1, the orchestrator runs these samples as `root` on the Docker hos
 | K2 | Key check of D10.3 | An empty file | `exit 1` |
 | K3 | Key check of D10.3 | No file | `exit 1` |
 | K4 | Key check of D10.3 | `RECIPE_SECRETS_DIR` unset, interactive shell | An error of the shell and no line `exit` |
+| K5 | Key check of D10.3 | A directory with one file at the key path | `exit 1` |
 | E1 | Step 2 of D10.4 | No file of a try | `end` |
 | E2 | Step 2 of D10.4 | Three files of tries: a valid key, an empty file, a directory | `<path> valid`, `<path> invalid`, `<path> unreadable`, `end` |
 | A1 | Step 9 of D10.4 | No file `plc_credential_key` | `free` |
@@ -1014,6 +1016,296 @@ Before task 6.1, the orchestrator runs these samples as `root` on the Docker hos
 The design step ran each sample of this table as a normal user. It used files of that user, `perl` 5.44, and GNU coreutils. Each gave the expected output.
 L1 as `root` checks that `fs.protected_hardlinks` does not stop the link of a file of another owner. When a sample fails, the owner decides the command again before task 6.1.
 
+### D11. Fixes of review round 4
+
+Review round 4 has the findings R4O-01 to R4O-14 and R4C-01 to R4C-17. The owner decided these items on 2026-12-04:
+
+- The fallback of the design step of round 3 applies. The recovery section and its cleanup leave release 0.10.1 (ADR-0238 (o)).
+- The new key goes into a new private file. A command never overwrites a file `plc_credential_key` (ADR-0238 (r)).
+- One operator does the upgrade and the key sections. A second actor is out of scope (ADR-0238 (s)).
+- Review round 5 is the last round. It covers only the fixes of round 4. A CRITICAL finding of round 5 goes to the owner before any round 6.
+- The earlier decisions stay. `v0.8.0` is the one exception of the key check rule, and the host needs `perl`.
+- A host key that differs from the running `app` stays a risk. The tests compare whole blocks and run no runbook command.
+- A stop in the block "Key file of step 6" leads to the new-key section. That section then returns to step 1 of the block (D11.3, D11.4).
+- The text of a failed key check keeps "do not stop, restart, or recreate `app`". The kept directories and the files of failed tries stay until the owner decides.
+
+D11 replaces the texts of D10.3 and D10.5 and withdraws D10.4. Steps 1 to 3 of D10.2 stay. D11.3 changes the lines before step 1 and step 4 of that block.
+The format of D10 applies to the runbook texts below. The design step built each runbook text again from its items and compared it with its source. The two texts were equal.
+
+#### D11.1 Withdrawal of the recovery (R4O-01, R4C-01, R4C-02, ADR-0238 (o))
+
+- The runbook loses the section "Recover the PLC credential key from the running app" and its line in the table of contents.
+- The text of the key check loses the link to the recovery, the cleanup command, and the two paragraphs around the cleanup (D11.2).
+- The section "Create a new PLC credential key" loses the line that sends the operator to the recovery first (D11.4).
+- The delta spec loses two requirements. They are "Recovery of the PLC credential key from the running app" and "Cleanup of the files of the key recovery".
+  - The main spec does not hold them, so the delta gets no entry in its part for old requirements.
+- The test file `deploy/ci/test_plc_key_recovery_text.py` keeps its name. It loses each check of the recovery and of the cleanup.
+  - It keeps the checks of the key check text, of the new-key section, and of the key output. It gets the checks of D11.6.
+- The list of D10.1 then holds only three places:
+  - The fence of the key check.
+  - The four commands of the block "Key file of step 6".
+  - Steps 3 and 4 of the section "Create a new PLC credential key".
+- The rows E, A, L, and C of D10.8 no longer apply. The rows F and K stay.
+- These hits of the repository name the recovery. Each hit gets this result:
+
+| File | Hit | Result |
+|---|---|---|
+| `docs/ops/runbook.md` | Table of contents, key check text, recovery section, lead of the new-key section | Deleted by D11.2 and D11.4 |
+| `docs/adr/0238-upgrade-path-from-0-10-0-to-0-10-1.md` | Item (o), Status line, Context, Consequences | Changed by this design step. The Context keeps the facts of rounds 3 and 4. Item (o) names the old heading |
+| `docs/adr/0236-missing-plc-credential-key-in-an-upgrade.md`, `docs/adr/README.md` | Status line, rows 0236 and 0238, decision map | Changed by this design step |
+| `openspec/changes/release-upgrade-path-0-10-1/specs/operations/spec.md` | Two requirements, three sentences, two scenarios | Changed by this design step. One new scenario names the old heading as a case that fails |
+| `openspec/changes/release-upgrade-path-0-10-1/design.md` | D8.2, D9.2, D10.3, D10.4 | Stay as the record. D11 replaces them |
+| `openspec/changes/release-upgrade-path-0-10-1/tasks.md` | Tasks of sections 4 to 6 | Stay as the record. Section 7 deletes the text |
+| `deploy/ci/test_plc_key_recovery_text.py` | Constants and checks of the recovery and the cleanup | Deleted by task 7.1 |
+| `CHANGELOG.md`, `README.md`, `reliability.md` | No hit | No change |
+
+#### D11.2 Key check (R4O-12, ADR-0238 (a), (s))
+
+The text from the line before the fence of the key check up to step 1 of "Upgrade" becomes:
+
+Paragraph 1:
+
+- ``Before step 1, run the check of the PLC credential key as `root`:``
+
+Fence:
+
+```bash
+test -f "${RECIPE_SECRETS_DIR:?}/plc_credential_key" && test -s "${RECIPE_SECRETS_DIR:?}/plc_credential_key"; printf 'exit %s\n' "$?"
+```
+
+Paragraph 2:
+
+- ``The check passes only when the output is `exit 0`. Stop the upgrade when the check fails.``
+- ``The check runs before any change of `.env` or of the database.``
+
+Paragraph 3:
+
+- ``When the output has no line `exit`, the shell did not run the check, for example without the variable `RECIPE_SECRETS_DIR`.``
+- ``Go to the directory `deploy/` that started the running `app`. Load the values of `.env` with `. ./.env`. Then run the check again.``
+
+Paragraph 4:
+
+- ``After a failed check, do not stop, restart, or recreate `app`.``
+- `For a copy of the key file, see [Copy the backups off site](#copy-the-backups-off-site).`
+- `When no copy holds the key, see [Create a new PLC credential key](#create-a-new-plc-credential-key).`
+- ``One operator does this check and these sections. No other person writes to `RECIPE_SECRETS_DIR` during that time (ADR-0238 (s)).``
+
+Paragraph 5:
+
+- `Before step 1, do the check of the text block "Manifest key file before step 1" and run the "Probe of the previous image".`
+- `Both are after step 24. An upgrade from 0.10.0 creates no secret file (ADR-0238 (e)).`
+
+Paragraph 6:
+
+- ``Before step 1, also run `perl -v`. The form check of the text block "Key file of step 6" needs it. Install Perl from the distribution if the command fails.``
+
+The section "Upgrade" then holds 17 fences of `bash`. On an installation of 0.8.0 or 0.9.0, the operator runs the same check before the runbook of the older tag.
+Paragraph 3 covers K4 of D10.8. An unset variable gives a shell error and no line `exit`.
+
+#### D11.3 Lead and step 4 of the block "Key file of step 6" (R4O-02, R4O-08, R4C-11)
+
+The lines of the block from its label up to its step 1 become:
+
+Paragraph 1:
+
+- `Key file of step 6 (ADR-0236):`
+- ``The new `app` refuses to start when the file `plc_credential_key` is missing or has a wrong form.``
+- ``This block checks the existing file and creates no key. Run the steps before step 8, so `docker compose up` finds the file. The form check runs `perl` on the Docker host.``
+- `Never replace an existing file. A new key makes every stored PLC password unreadable.`
+
+The lead then has six sentences. Steps 1 to 3 of D10.2 do not change.
+
+Step 4 of the block becomes this text (owner decision of 2026-12-04 on the stop in the block):
+
+Paragraph 1:
+
+- ``4. Stop the upgrade when a check fails. Do not run `docker compose up` before the file passes.``
+- indent 3: ``When step 2 prints `invalid`, see [Create a new PLC credential key](#create-a-new-plc-credential-key). Keep `app` running.``
+- indent 3: `For each other failed check, fix the cause. Then do steps 1 to 4 again.`
+
+Only the output `invalid` leads to a new key. The output `unreadable`, no word, or a wrong owner or mode is a cause to fix. The section "Create a new PLC credential key" first searches the copies.
+
+#### D11.4 Section "Create a new PLC credential key" (R4C-03, ADR-0238 (r), (s))
+
+The section gets this text. Steps 3 and 4 replace the old steps 3 and 4. Step 1 and step 6 get the return point after a stop in the block "Key file of step 6". Steps 5 and 7 keep their text:
+
+Paragraph 1:
+
+- `### Create a new PLC credential key`
+
+Paragraph 2:
+
+- `A new key cannot open a stored PLC password of the old key. A person must enter each live machine's stored password again.`
+- ``One operator does this section. No other person writes to `RECIPE_SECRETS_DIR` during this section (ADR-0238 (s)).``
+- ``Run steps 3 and 4 as `root` in the directory `deploy/` that started the running `app`. First load the values of `.env` with `. ./.env`.``
+
+Paragraph 3:
+
+- ``1. Search every copy of the secret files for the file `plc_credential_key`.``
+- indent 3: `For a copy of the key file, see [Copy the backups off site](#copy-the-backups-off-site).`
+- indent 3: ``If a copy holds the key, run the command of step 3 until it prints `free`.``
+- indent 3: ``Then restore the file to `RECIPE_SECRETS_DIR`. Then do steps 1 to 4 of the text block "Key file of step 6" on that file.``
+- indent 3: `Then go back to the place that step 6 names.`
+- indent 3: `Continue only when no copy holds the key (ADR-0236 (c)).`
+- ``2. Tell the persons with the permission `MachineManage` to enter no PLC password until the upgrade ends.``
+- ``3. Free the name `plc_credential_key`. The command never deletes or overwrites a file or a directory.``
+- indent 3: ``The output is `free`, or `moved` and the name of a new directory:``
+
+Fence:
+
+```bash
+if test -e "${RECIPE_SECRETS_DIR:?}/plc_credential_key" || test -L "${RECIPE_SECRETS_DIR:?}/plc_credential_key"; then kept=$(mktemp -d "${RECIPE_SECRETS_DIR:?}/plc_credential_key.kept.XXXXXX") && mv -T -- "${RECIPE_SECRETS_DIR:?}/plc_credential_key" "${kept:?}/plc_credential_key" && printf 'moved %s\n' "$kept"; else printf 'free\n'; fi
+```
+
+Paragraph 4:
+
+- ``After `moved`, the moved file can hold the real key, for example a key with CRLF line ends.``
+- `Keep that directory. Tell the owner its name. Then run the command again.`
+- ``Continue at step 4 only when the output is `free`.``
+
+Paragraph 5:
+
+- `When the command prints no word, it failed. Keep every file. Fix the cause. Then run the command again.`
+
+Paragraph 6:
+
+- `4. Create the new key on purpose, in the form of step 2 of [Create the secret files](#create-the-secret-files).`
+- indent 3: `The command writes the key into a new private file and checks its form.`
+- indent 3: ``It sets the owner `65532` and the mode `0400`, as in step 7 of "Create the secret files".``
+- indent 3: ``Then `ln -T` gives the file the name `plc_credential_key`. The output is `created`:``
+
+Fence:
+
+```bash
+new=$(mktemp "${RECIPE_SECRETS_DIR:?}/plc_credential_key.new.XXXXXX") && openssl rand -hex 32 > "${new:?}" && test "$(perl -e 'my $d = ""; while (1) { my $n = sysread STDIN, $d, 4096, length $d; defined $n or do { print "unreadable\n"; exit 1 }; $n or last } print $d =~ /\A[0-9a-f]{64}\n?\z/ ? "valid\n" : "invalid\n"' < "${new:?}")" = valid && chown 65532 "${new:?}" && chmod 0400 "${new:?}" && ln -T -- "${new:?}" "${RECIPE_SECRETS_DIR:?}/plc_credential_key" && rm -- "${new:?}" && printf 'created\n'
+```
+
+Paragraph 7:
+
+- `When the command prints no word, it failed. Keep every file. Fix the cause. Then do steps 3 and 4 again.`
+- ``A failed try can leave a file `plc_credential_key.new.*`. Keep it until the owner decides.``
+
+Paragraph 8:
+
+- `5. Run the query below. Keep the list.`
+
+Fence:
+
+```bash
+docker compose exec -T -u postgres db psql -d recipe -v ON_ERROR_STOP=1 <<'SQL'
+SELECT machine.code
+FROM plc_connection
+JOIN machine ON machine.id = plc_connection.machine_id
+WHERE plc_connection.password_sealed IS NOT NULL
+  AND machine.archived_at IS NULL
+ORDER BY machine.code;
+SQL
+```
+
+Paragraph 9:
+
+- `The list holds only live machines with stored passwords, and no route opens any unreadable password that an archived machine keeps (ADR-0237).`
+
+Paragraph 10:
+
+- `6. Run the check of the PLC credential key again, at the place where it failed.`
+- indent 3: `On an installation of 0.8.0 or 0.9.0, that place is before the runbook of the older tag (ADR-0238 (a)).`
+- indent 3: `On an installation of 0.10.0, it is before step 1 of [Upgrade](#upgrade).`
+- indent 3: `After a stop in the text block "Key file of step 6", go back to step 1 of that block. Do not run the check of the PLC credential key.`
+- indent 3: ``Steps 1 to 5 of "Upgrade" are done. The `.env` of the new release already holds the new tag.``
+- indent 3: ``The new `app` reads the new key at its start (ADR-0236 (d)).``
+- indent 3: `After the last step of the upgrade, return to step 7 of this section.`
+- indent 3: `On an installation before 0.10.0, that last step is step 24 of the upgrade to 0.10.1.`
+- ``7. Tell the persons with the permission `MachineManage` that the stop in step 2 ends now.``
+- indent 3: ``After the upgrade, a person with `MachineManage` enters the PLC password again in the connection form of each listed machine.``
+
+Paragraph 11:
+
+- ``Until a person enters the password again, the connection document of a listed machine gives `500 E-WEB-014` (ADR-0236 (da)).``
+
+- Step 3 moves each entry with the name `plc_credential_key` into a new directory. A file, an empty file, a directory, and a link all move. `mv -T` moves a link and not its target.
+- Step 4 runs only on a free name. `ln -T` without `-f` never replaces a file, so a second run or a new file of another person stops the command with an error of `ln`.
+- Step 4 deletes the name of the private file only after `ln` gave the file its second name. A failed `ln` keeps the private file.
+- No command prints the key. `openssl` writes it into the file, and the form check prints only `valid`, `invalid`, or `unreadable`.
+- A stop in the block "Key file of step 6" comes after step 5 of "Upgrade". The new directory `deploy/` and its `.env` with the new tag then exist.
+  - Step 4 of the block sends the operator to this section when the form check prints `invalid` (D11.3).
+  - Step 3 of this section moves the bad file into a kept directory. No step of this section reads `RECIPE_VERSION` or checks the old tag.
+  - Step 6 sends the operator back to step 1 of the block and not to step 1 of "Upgrade". A new start at step 1 would repeat steps 1 to 5.
+
+#### D11.5 Other texts
+
+- The section "Rollback" gets a new paragraph after the list of its two paths (R4O-14):
+
+Paragraph 1:
+
+- ``After a failed `backup-premigrate` or `migrate`, use step 12 of [Upgrade](#upgrade) and not this section (ADR-0238 (f)).``
+
+- The first Security line of D10.6 names the field `machine_id`. That line replaces the rule of D8.4 that the Security lines name no field (R4O-13).
+- `reliability.md` §7.10 does not change. Only its tests change (R4O-05).
+- `CHANGELOG.md` and `README.md` hold no line on the recovery. Line 4 of ADR-0238 (k) names no recovery.
+
+#### D11.6 Checks of the text tests
+
+- `deploy/ci/test_plc_key_recovery_text.py` compares the text of D11.2 with the runbook. The block starts at the line before the fence and ends before step 1.
+- The same file compares the lead of D11.3, from the label up to step 1, line by line (R4O-02, R4C-11).
+  - A negative case changes one lead line. Another negative case adds one line between the lead and step 1.
+- The same file compares the whole section of D11.4 with the runbook, with the indent of each line.
+- The same file fails when the runbook holds the heading "Recover the PLC credential key from the running app", its anchor, `plc_credential_key.recovered.`, or `plc_credential_key.empty.`.
+- These parts of `deploy/ci/test_plc_key_recovery_text.py` leave with the recovery, each with its positive and negative cases:
+  - The functions `require_anchor`, `require_every_line`, `require_lead`, `require_step`, `require_tail`, and `require_copy_command`.
+  - The functions `require_no_app_change`, `require_form_check`, `key_block_form_check`, `require_key_paragraph`, and `key_paragraph`.
+  - The functions `recover_steps`, `step_items`, `lead_paragraphs`, and `tail_items`.
+  - The constants of the recovery and of the cleanup, for example `LEAD_ITEMS`, `STEP_ITEMS`, `TAIL_ITEMS`, `KEY_CLEANUP`, and `COPY_COMMAND`.
+  - The negative case of the link order. It reversed the paragraph with the link to the recovery (R4O-07, R4C-16).
+- These parts stay. `require_key_check_text` compares with `KEY_TEXT_LINES` of D11.2. `require_new_key_section` compares with `NEW_KEY_ITEMS` of D11.4.
+- `require_no_key_output` stays and loses the exception of `COPY_COMMAND`. `KEY_NAMES` becomes `plc_credential_key|\$\{?new\b`, so it also covers the private file of step 4.
+- `RECOVER_HEADING` and the anchor stay only for the check of the absence of the recovery.
+- `deploy/ci/test_runbook_text.py` gets the command of step 4 of D11.4 as `create_key`. It keeps 800 lines.
+  - Each wording case of `perl -v` expects one message (R4O-07).
+- `deploy/ci/test_upgrade_runbook.py` counts 17 fences of `bash` in the section "Upgrade".
+- `KEY_BLOCK_STEPS` of `deploy/ci/test_upgrade_runbook.py` gets the three lines of step 4 of D11.3. The file keeps at most 800 lines.
+- `deploy/ci/test_rollback_path_text.py` gets these checks:
+  - It compares the paragraph of D11.5 with the runbook.
+  - It compares this line of the section "Upgrade" with the runbook (R4O-03):
+    - ``Choose one of two actions (ADR-0083). The first is a forward fix. The second is a restore of the `_premigrate` dump with [Roll back with the _premigrate set](#roll-back-with-the-_premigrate-set).``
+  - Its parser of a list item keeps each line that continues the item, a nested bullet included. A negative case adds a nested bullet to "Step 11 fails" (R4C-08).
+- `deploy/ci/test_failed_upgrade_state_text.py` gets these checks:
+  - It compares three `COMPOSE_FILE` sentences (R4O-04). They are in step 5 of "Upgrade", item 3 of "Leave the file compose.previous.yaml", and step 3 of "Switch back".
+  - It compares three sentences of `reliability.md` §7.10 in their blocks (R4O-05). They are in sub-item 3 of step 3, in step 6, and in sub-item 2 of the `_premigrate` bullet of step 6.
+  - Each compare first cuts the named paragraph, item, or subsection. It then compares the whole text and accepts no prefix (R4C-09).
+  - Each state sentence gives the full condition `no-check`. A negative case outside the pinned lead gives the condition `check` (R4C-10).
+- Each pinned block gets one negative case that changes one line and expects one message.
+- After the last task of section 7, the orchestrator runs the mutation sets of rounds 3 and 4 on a scratch copy.
+  - A mutation of a deleted text gives "NOT APPLIED". Each other mutation must fail a test.
+
+#### D11.7 Probe P1c of the new-key commands
+
+Before task 7.2, the orchestrator runs these samples as `root` on the Docker host, in a scratch directory. The variable `RECIPE_SECRETS_DIR` names that directory.
+The script `review4/p1c/p1c.py` of the archive runs each row and prints PASS or FAIL.
+
+| Id | Command | Case | Expected output |
+|---|---|---|---|
+| S1 | Step 3 of D11.4 | No entry `plc_credential_key` | `free`, and no file changes |
+| S2 | Step 3 of D11.4 | An empty file | `moved` and a directory name. The directory holds the file. A second run gives `free` |
+| S3 | Step 3 of D11.4 | A file with a key and CRLF line ends | As S2. The moved file keeps its bytes |
+| S4 | Step 3 of D11.4 | A valid key file | As S3 |
+| S5 | Step 3 of D11.4 | A link to a file | As S2. The link moves, and its target does not change |
+| S6 | Step 3 of D11.4 | A link to no file | As S5 |
+| S7 | Step 3 of D11.4 | A directory with one file | As S2. The directory moves with its file |
+| S8 | Step 3 of D11.4 | `RECIPE_SECRETS_DIR` unset | An error of the shell and no word. No file changes |
+| S9 | Step 3 of D11.4 | `RECIPE_SECRETS_DIR` unset, interactive shell | As S8 |
+| C1 | Step 4 of D11.4 | A free name | `created`. The key file is valid, has the owner `65532`, the mode `0400`, and one link. No file `plc_credential_key.new.*` stays |
+| C2 to C7 | Step 4 of D11.4 | The entries of S2 to S7 at the name | An error of `ln` and no word. The entry does not change. One file `plc_credential_key.new.*` stays |
+| C8 | Step 4 of D11.4 | `RECIPE_SECRETS_DIR` unset | An error of the shell and no word. No file changes |
+| C9 | Step 4 of D11.4 | `RECIPE_SECRETS_DIR` unset, interactive shell | As C8 |
+| C10 | Step 4 of D11.4 | A second run after C1 | An error of `ln` and no word. The key file does not change |
+| C11 | Step 4 of D11.4 | No `openssl` | No word, and the name stays free |
+| C12 | Step 4 of D11.4 | No `perl` | No word, and the name stays free |
+
+The design step ran each row as a normal user with GNU bash 5.3 and GNU coreutils. The script then sets the owner to that user. Each row gave the expected output.
+On 2026-12-04, the orchestrator ran P1c as `root` in `debian:trixie-slim`, with `fs.protected_hardlinks=1`, GNU bash 5.2, and Perl 5.40. All 21 rows passed.
+C1 gave the owner `65532`, the mode `0400`, and one link. The result is `review4/p1c/result-root.txt` of the archive.
+
 ## Risks / Trade-offs
 
 - [Three rollbacks now use the subsection "Start steps of both rollbacks".] → The owner decided to keep the heading and its anchor.
@@ -1022,9 +1314,13 @@ L1 as `root` checks that `fs.protected_hardlinks` does not stop the link of a fi
 - [`test_upgrade_path_text.py` is at the limit of 800 lines] → Task 1.1 changes names in place and keeps the budget of D2. Every new check goes into a new file.
 - [Other release edits change `CHANGELOG.md` and `Cargo.toml` at the same time] → This change edits `Cargo.toml` never and `CHANGELOG.md` only in tasks 4.11, 5.12, and 6.8.
 - [The copy command ran only in probe P1, on one host with Docker 29.10.1] → P1 passed on 2026-12-04 (D9.7). A change of the copy command needs a new probe.
-- [Only a normal user ran the D10 commands] → Probe P1b of D10.8 runs them as `root` on the Docker host before task 6.1.
+- [Probe P1b of D10.8] → P1b passed as `root` on 2026-12-04, with `fs.protected_hardlinks=1`, in a container of `debian:trixie-slim`. Each row gave the expected output, K5 included.
+- [Probe P1c of D11.7] → P1c passed as `root` on 2026-12-04 in a container of `debian:trixie-slim`, with `fs.protected_hardlinks=1`. A change of the commands of steps 3 and 4 needs a new probe.
 - [The form check needs `perl` on the Docker host] → The runbook tells the operator to run `perl -v` before step 1. Without `perl`, the check prints no word and fails.
-- [The recovery needs `ln -T`, `mv -T`, and `find -delete` of GNU on the Docker host] → The runbook already uses `stat -c` of GNU. Probe P1b runs each command on the host.
-- [Review round 4 finds a CRITICAL finding in the recovery section] → The section leaves release 0.10.1 (owner decision of 2026-12-04). A failed key check then sends the operator to the copies of the secret files and to the new-key section.
-- [A failed key check of 0.9.0 leads to a new key] → The recovery section then runs on a database of 0.9.0.
+- [The new-key section needs `ln -T` and `mv -T` of GNU on the Docker host] → The runbook already uses `stat -c` of GNU. Probe P1c runs each command on the host.
+- [Review round 4 found two CRITICAL findings in the recovery section] → The section left release 0.10.1 (D11.1). A failed key check sends the operator to the copies of the secret files and to the new-key section.
+- [No recovery of a lost key from a running `app` in 0.10.1] → A later release can bring the recovery back (ADR-0238 (o)).
+- [A second person writes to `RECIPE_SECRETS_DIR` during the new-key section] → ADR-0238 (s) puts a second actor out of scope. `ln -T` never replaces a file.
+- [Review round 5 finds a CRITICAL finding] → The finding goes to the owner before any round 6 (owner decision of 2026-12-04).
+- [A failed key check of 0.9.0 leads to a new key] → The new-key section then runs on a database of 0.9.0.
   - The query of "Create a new PLC credential key" reads `plc_connection.password_sealed` and `machine.archived_at`. Both columns exist since migration `0012`.
