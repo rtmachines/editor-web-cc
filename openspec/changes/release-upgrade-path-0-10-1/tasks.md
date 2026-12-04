@@ -580,7 +580,7 @@ A test-only task has no red run on the real runbook. Its red state is the named 
   - Negative cases: one changed line of the text, and the fence of design D11.2 in place of the new fence.
   - Doc edit, `docs/ops/runbook.md`: replace the text from "Before step 1, run the check of the PLC credential key as `root`:" up to "1. Read the release notes." with design D12.3.
   - Check: `test_plc_key_recovery_text.py`, `test_runbook_text.py`, `test_start_release_text.py`, and `test_upgrade_path_text.py` pass. "Upgrade" keeps 17 fences of `bash`.
-- [ ] 8.2 (docs/ops, deploy/ci) The section "Create a new PLC credential key" with its return points (R5C-01, R5O-01, R5C-04, R5O-06, R5O-09, R5O-10). ADR-0238 (r).
+- [x] 8.2 (docs/ops, deploy/ci) The section "Create a new PLC credential key" with its return points (R5C-01, R5O-01, R5C-04, R5O-06, R5O-09, R5O-10). ADR-0238 (r).
   - Red test, in `deploy/ci/test_plc_key_recovery_text.py`: the section equals design D12.4 line for line, with the indent of each line.
   - Negative cases: one changed line, and step 6 without the change into the directory of the new release.
   - Another negative case: step 1 without "Try each copy once.".
