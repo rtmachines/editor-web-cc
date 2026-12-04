@@ -716,7 +716,7 @@ A test-only task has no red run on the real runbook. Its red state is the named 
   - Each existing negative case that names a changed line of design D13.4 gets the line of design D14.4. `fix-plan-7.md` lists the cases of the dry run.
   - Doc edit, `docs/ops/runbook.md`: replace paragraph 4 of the section, from "1. Search each copy" up to the line before "Continue at step 2 only when", with design D14.4.
   - Check: `test_plc_key_recovery_text.py`, `test_runbook_text.py`, and `test_plc_key_commands_text.py` pass. The fences of steps 3, 4, and 5 do not change.
-- [ ] 10.3 (deploy/ci) An allow-list line after a continued line (V6O-01). Test only.
+- [x] 10.3 (deploy/ci) An allow-list line after a continued line (V6O-01). Test only.
   - Red test, in `deploy/ci/test_plc_key_commands_text.py`: the key name check skips an allow-list line only after a line that does not end with `\`.
   - Red state: mutation D14M06 of `verify6/muts_d14.json` passes every test of `7d14ec6f`.
   - Negative case: the text of D14M06 at the end of the runbook, with no final line feed.

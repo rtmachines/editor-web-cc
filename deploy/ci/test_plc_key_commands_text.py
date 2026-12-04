@@ -46,7 +46,7 @@ FENCE_ALLOW_LIST = (
     # "Create the secret files"
     'chown 65532 "$RECIPE_SECRETS_DIR"/{login_hmac_key,csrf_signing_key,plc_credential_key,alerts_webhook_url}',
     'chmod 0400 "$RECIPE_SECRETS_DIR"/{login_hmac_key,csrf_signing_key,plc_credential_key,alerts_webhook_url}',
-    # The key check of design D12.3
+    # The key check of design D14.2
     ('if ! test -L "${RECIPE_SECRETS_DIR:?}/plc_credential_key" && test -f "${RECIPE_SECRETS_DIR:?}/plc_credential_key" && test -s "${RECIPE_SECRETS_DIR:?}/plc_credential_key"; '
     r"""then printf 'exit 0\n'; else printf 'exit 1\n'; fi"""),
     # The block "Key file of step 6"
@@ -110,9 +110,13 @@ def require_key_name_only_on_allow_list(text):
 
     The check reads lines and not the Markdown structure. So an indented code block, a fence in a block quote,
     a fence in a list item, and a plain sentence get no exception.
+    A line after a line that ends with a backslash continues that line, so it gets no exception either (design D14.2).
     """
+    previous = ""
     for number, line in enumerate(text.splitlines(), start=1):
-        if line in FENCE_ALLOW_LIST:
+        continued = previous.rstrip().endswith("\\")
+        previous = line
+        if line in FENCE_ALLOW_LIST and not continued:
             continue
         rest = CODE_SPAN.sub(lambda span: "" if span.group(1) in SPAN_ALLOW_LIST else span.group(0), line)
         if KEY_NAME in rest:
@@ -247,6 +251,14 @@ class PlcKeyCommandsTextTests(unittest.TestCase):
             with self.subTest(line=line):
                 self.assertFails(require_key_name_only_on_allow_list, f"{self.runbook()}\n\n{line}\n",
                                  "names the key outside the allow-list")
+
+    def test_negative_case_an_allow_list_line_after_a_backslash_line_fails(self):
+        chmod_line = FENCE_ALLOW_LIST[4]
+        at_end = f'{self.runbook().rstrip()}\n<pre>\ntee \\\n{chmod_line}'
+        in_block = replace_once(self.runbook(), chmod_line + "\n", f"tee \\\n{chmod_line}\n")
+        for name, text in (("at the end of the runbook without a line feed", at_end), ("in the key file block", in_block)):
+            with self.subTest(case=name):
+                self.assertFails(require_key_name_only_on_allow_list, text, "names the key outside the allow-list")
 
     def test_the_allow_list_lines_and_spans_pass_in_a_text_of_their_own(self):
         spans = " ".join(f"`{span}`" for span in SPAN_ALLOW_LIST)
