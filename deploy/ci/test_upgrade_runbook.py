@@ -714,11 +714,13 @@ class FailedRollbackRunbookTests(unittest.TestCase):
                         self.assertNotEqual(done.returncode, 0, f"glob accepted {name}")
 
 
+STEP_FOUR = ('4. Load the new images with steps 1 to 5 of the section "Load the images". '
+             "Do not stop the running stack.")
+
+
 def loads_images_with_steps_one_to_five(step):
-    """Return True when the step names steps 1 to 5 of "Load the images"."""
-    return re.match(
-        r'4\. Load the new images with steps 1 to 5 of the section "Load the images"\. ',
-        step) is not None
+    """Return True when the whole step is the two sentences of design D8.4."""
+    return step.strip() == STEP_FOUR
 
 
 def previous_tag_comes_from_step_two(item):
@@ -741,10 +743,21 @@ class RunbookPreviousTagTests(unittest.TestCase):
         self.assertFalse(loads_images_with_steps_one_to_five(
             '4. Load the new images with steps 1 to 7 of the section "Load the images". Do not stop.'))
 
+    def test_step_four_with_an_added_sentence_is_rejected(self):
+        first, second = STEP_FOUR.split(". Do not", 1)
+        added = "Then do step 6 of that section."
+        for text in (f"{first}. {added} Do not{second}",
+                     f"{STEP_FOUR} {added}",
+                     f"{STEP_FOUR}\n   {added}",
+                     STEP_FOUR.replace("Do not stop", "Stop")):
+            with self.subTest(text=text):
+                self.assertFalse(loads_images_with_steps_one_to_five(text))
+
     def test_change_log_entry_takes_the_previous_tag_from_step_two(self):
         step = runbook_step("Upgrade", "10. Write the change log")
         item = re.search(r"^ +2\. Write the previous tag[^\n]*", step, re.M)
-        self.assertIsNotNone(item, step)
+        if item is None:
+            self.fail(step)
         self.assertTrue(previous_tag_comes_from_step_two(item.group()), item.group())
 
     def test_old_previous_tag_text_is_rejected(self):
