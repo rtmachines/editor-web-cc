@@ -179,7 +179,7 @@ The block "Key file of step 6" SHALL create no key and SHALL NOT expect a `Setti
 - **THEN** the test fails for each copy
 
 ### Requirement: Publication of a new PLC credential key
-The section "Create a new PLC credential key" SHALL free the name `plc_credential_key` before it creates a key. It SHALL move an entry of that name into a new directory and SHALL NOT remove or overwrite it. It SHALL write the new key into a new private file and check its form. It SHALL set the owner `65532` and the mode `0400` and name the file with `ln -T`. Each command SHALL print a result word on success (R31, A47, ADR-0238).
+The section "Create a new PLC credential key" SHALL free the name `plc_credential_key` before it creates a key. It SHALL move an entry of that name into a new directory. It SHALL keep that entry and SHALL NOT overwrite it. It SHALL write the new key into a new private file and check its form. It SHALL set the owner `65532` and the mode `0400` and name the file with `ln -T`. Each command SHALL print a result word on success (R31, A47, ADR-0238).
 
 #### Scenario: Free name
 - **GIVEN** no file, directory, or link with the name `plc_credential_key` in `$RECIPE_SECRETS_DIR`
@@ -252,7 +252,19 @@ On a rollback to 0.8.0, the runbook SHALL permit the previous image on the newer
 - **AND** the runbook does not permit the previous image on the newer schema
 
 ### Requirement: Key file check of the upgrade
-Before step 1, the upgrade section SHALL tell the operator to check `plc_credential_key` as `root`. The check SHALL print `exit 0` or `exit 1`, also with `set -e`. Only `exit 0` SHALL pass. A symbolic link at the name `plc_credential_key` SHALL fail the check. After the check passes, the operator SHALL do steps 1 to 3 of the block "Key file of step 6" before step 1. After another output of these steps, the operator SHALL fix the cause and run the check and the steps again. When the operator cannot fix the cause, the check SHALL count as failed. A failed check SHALL stop the upgrade, keep `app` running, and lead to step 1 of the new-key section. An output without `exit` SHALL lead to a new check after `. ./.env`. Each path of the PLC key file in a command of the upgrade or the new-key section SHALL use `${RECIPE_SECRETS_DIR:?}` (R31, R34, A47, ADR-0238).
+Before step 1, the upgrade section SHALL tell the operator to check `plc_credential_key` as `root`. The check SHALL print `exit 0` or `exit 1`, also with `set -e`. Only `exit 0` SHALL pass. A failed check SHALL stop the upgrade, keep `app` running, and lead to step 1 of the new-key section. Each path of the PLC key file in a command of the upgrade or the new-key section SHALL use `${RECIPE_SECRETS_DIR:?}` (R31, R34, A47, ADR-0238).
+
+#### Scenario: Steps of the key block before step 1
+- **GIVEN** a key file that passes the check before step 1
+- **WHEN** the operator continues the upgrade section
+- **THEN** the operator does steps 1 to 3 of the block "Key file of step 6" before step 1
+- **AND** after another output of these steps, the operator corrects the cause and runs the check and the steps again
+- **AND** when the operator cannot correct the cause, the check counts as failed
+
+#### Scenario: Output of the check without an exit line
+- **GIVEN** an output of the check before step 1 without `exit`
+- **WHEN** the operator reads the output
+- **THEN** the operator loads `.env` with `. ./.env` and runs the check again
 
 #### Scenario: Missing key file
 - **GIVEN** a host of the start release without the file `plc_credential_key` in `$RECIPE_SECRETS_DIR`
@@ -287,7 +299,7 @@ Before step 1, the upgrade section SHALL tell the operator to check `plc_credent
 #### Scenario: Key file that the form check cannot read before step 1
 - **GIVEN** a key file that passes the check before step 1
 - **AND** the form check of step 2 of the block "Key file of step 6" prints `unreadable` on each try
-- **WHEN** the operator cannot fix the cause
+- **WHEN** the operator cannot correct the cause
 - **THEN** the operator does the steps of a failed check and keeps `app` running
 - **AND** step 1 of the new-key section moves the file into a kept directory before a restore
 
@@ -320,7 +332,18 @@ Before step 1, the upgrade section SHALL tell the operator to check `plc_credent
 - **THEN** the test fails for each copy
 
 ### Requirement: New PLC credential key after a lost key
-The runbook SHALL hold the section "Create a new PLC credential key". Its step 1 SHALL restore only the file `plc_credential_key` of each copy of the secret files, once, as a regular file. After an error of the restore, the operator SHALL fix the cause and restore the same copy again. Steps 1 to 3 of the block "Key file of step 6" SHALL check it. It SHALL restore no other file of a copy. Each output `moved` SHALL give the owner the name of the kept directory. Only when no copy passes and the owner agrees SHALL the section create a new key. It SHALL list each live machine with a stored PLC password. Each return point SHALL name its directory `deploy/` and its `.env`. After a stop in the block "Key file of step 6", the return point SHALL be step 1 of that block (R31, R34, A47, ADR-0238).
+The runbook SHALL hold the section "Create a new PLC credential key". Its step 1 SHALL restore only the file `plc_credential_key` of each copy of the secret files, once, as a regular file. Steps 1 to 3 of the block "Key file of step 6" SHALL check it. It SHALL restore no other file of a copy. Only when no copy passes and the owner agrees SHALL the section create a new key. It SHALL list each live machine with a stored PLC password (R31, R34, A47, ADR-0238).
+
+#### Scenario: Output moved in the section
+- **GIVEN** a step of the section "Create a new PLC credential key" that prints `moved`
+- **WHEN** the operator reads the output
+- **THEN** the operator gives the owner the name of the kept directory
+
+#### Scenario: Return points of the section
+- **GIVEN** an operator who follows the section "Create a new PLC credential key"
+- **WHEN** a step of the section sends the operator back to a return point
+- **THEN** the return point names its directory `deploy/` and its `.env`
+- **AND** after a stop in the block "Key file of step 6", the return point is step 1 of that block
 
 #### Scenario: A copy holds the key
 - **GIVEN** a host without the file `plc_credential_key` and a copy of the secret files that holds it
@@ -341,17 +364,17 @@ The runbook SHALL hold the section "Create a new PLC credential key". Its step 1
 #### Scenario: A copy that the form check cannot read
 - **GIVEN** a restored file `plc_credential_key` whose form check in step 1 of the section prints `unreadable`
 - **WHEN** the operator follows step 1 of the section "Create a new PLC credential key"
-- **THEN** the operator fixes the cause and checks the same file again, with no second restore of that copy
+- **THEN** the operator corrects the cause and checks the same file again, with no second restore of that copy
 - **AND** the operator does not do step 4 of the block "Key file of step 6"
-- **AND** when the operator cannot fix the cause, the copy fails
+- **AND** when the operator cannot correct the cause, the copy fails
 - **AND** when no copy passes, the owner gets the name and the output of each copy that failed before step 4
 
 #### Scenario: A restore that gives an error
 - **GIVEN** a copy of the secret files on a disk that is not mounted
 - **WHEN** the restore of the key file of that copy in step 1 of the section gives an error
-- **THEN** the operator fixes the cause, frees the name `plc_credential_key` again, and restores the same copy again
+- **THEN** the operator corrects the cause, frees the name `plc_credential_key` again, and restores the same copy again
 - **AND** that restore does not count as the one try of the copy
-- **AND** when the operator cannot fix the cause, the copy fails, and the operator tries the next copy
+- **AND** when the operator cannot correct the cause, the copy fails, and the operator tries the next copy
 
 #### Scenario: No copy holds the key
 - **GIVEN** a host without the file `plc_credential_key` and no copy of the secret files that holds it
