@@ -495,6 +495,8 @@ Before task 5.2 starts, the orchestrator runs probe P1 with a sample key:
 
 When step 3 fails, the owner decides the command again before task 5.2.
 
+The probe P1 ran on 2026-12-04 and passed all four items. With `--log-driver none`, Docker keeps no log of the container. A control run without the flag kept the key in `docker logs`. So the command must use the flag. `no-new-privileges` does not block the read. A copy with a wrong tag ends with exit code 125 and leaves the earlier file unchanged. The form check of D9.1 gives the outputs of its table. The details are in P1-result.md.
+
 ## Risks / Trade-offs
 
 - [Three rollbacks now use the subsection "Start steps of both rollbacks".] → The owner decided to keep the heading and its anchor.

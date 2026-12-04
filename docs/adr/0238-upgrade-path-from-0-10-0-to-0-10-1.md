@@ -131,6 +131,7 @@ Items (b), (d), (e), (g), (h), (l), (m), and (n) are design details. They follow
   4. A line on the check of `plc_credential_key` before step 1 and before the runbook of tag `v0.9.0` or `v0.10.0` (ADR-0236 (a), item (a)). It also names the recovery of item (o).
      The line names no check before the runbook of tag `v0.8.0`, because release 0.7.1 has no key file.
   5. A line that says that a rollback to 0.10.0 needs no count and no restore.
+  6. A line that says that each upgrade needs `perl` on the Docker host for the form check of item (p). The operator runs `perl -v` before step 1.
 - (l) These rules stay:
   - ADR-0234 (a) to (h) for the upgrade from 0.9.0 to 0.10.0 with the runbook of tag `v0.10.0`.
   - ADR-0236 (a) to (f) with the amendments of ADR-0237 and of item (o).
