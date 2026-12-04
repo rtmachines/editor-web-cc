@@ -545,7 +545,7 @@ A test-only task has no red run on the real runbook. Its red state is the named 
   - Red state: mutations M13, M14, and M17 of `review4/muts_r4.json`, R01, R02, and R03 of `review4/muts_r4b.json`, and R4C-09-prefix and R4C-10-both of `review4/muts5.json`.
   - Negative cases: one changed line for each pinned block, and a state sentence with the condition `check` outside the pinned lead.
   - Check: `test_failed_upgrade_state_text.py` passes.
-- [ ] 7.6 (deploy/ci) [mechanical] One message for each wording case of `perl -v` (R4O-07). Test only.
+- [x] 7.6 (deploy/ci) [mechanical] One message for each wording case of `perl -v` (R4O-07). Test only.
   - Red test: none. The edit makes each negative case of the paragraph on `perl -v` in `deploy/ci/test_runbook_text.py` expect one message.
   - The file keeps 800 lines.
   - Check: `test_runbook_text.py` passes.

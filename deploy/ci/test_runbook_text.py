@@ -546,8 +546,8 @@ class UpgradeStepSixKeyFileRunbookTests(unittest.TestCase):
         paragraphs = [" ".join(paragraph.split()) for paragraph in before_step_one.split("\n\n")]
         holders = [paragraph for paragraph in paragraphs if "Manifest key file before step 1" in paragraph]
         self.assertEqual(len(holders), 1, "Name the manifest key block in one paragraph before step 1.")
-        self.assertEqual([item for item in paragraphs if item][-1], self.perl_sentences, "Give the perl -v sentences the last paragraph before step 1.")
         self.assertNotIn("perl -v", holders[0], "Keep the perl -v sentences out of the manifest paragraph.")
+        self.assertEqual([item for item in paragraphs if item][-1], self.perl_sentences, "Give the perl -v sentences the last paragraph before step 1.")
 
     def upgrade_section(self, text=None):
         if text is None:
@@ -643,9 +643,9 @@ class UpgradeStepSixKeyFileRunbookTests(unittest.TestCase):
     def test_negative_case_wrong_perl_sentences_before_step_one_fail(self):
         text = self.runbook_text()
         merged = text.replace(f"\n\n{self.perl_sentences}", f" {self.perl_sentences}", 1)
-        first = "Before step 1, also run `perl -v`. "
-        for changed in (text.replace(self.perl_sentences, "", 1), text.replace(first, "", 1), merged):
-            with self.assertRaisesRegex(AssertionError, "(?:Give|Keep) the perl -v sentences"):
+        cases = ((text.replace(self.perl_sentences, "", 1), "Give"), (text.replace("Before step 1, also run `perl -v`. ", "", 1), "Give"), (merged, "Keep"))
+        for changed, message in cases:
+            with self.assertRaisesRegex(AssertionError, f"{message} the perl -v sentences"):
                 self.require_perl_sentences(changed)
 
     def test_fixture_text_passes_the_checks_and_the_samples(self):
