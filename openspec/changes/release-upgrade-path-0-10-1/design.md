@@ -46,8 +46,8 @@ Current state at commit `1947b61a`:
 
 - No Rust test. No requirement needs a database or a binary. No test runs 0.10.0 against a form of 0.10.1.
 - No change of `README.md` in this change. Other edits of the release write it and the release lines of `CHANGELOG.md`.
-- Tasks 4.11 and 5.12 are the exceptions. They rewrite the two Security lines of `CHANGELOG.md` (owner decisions of 2026-12-03 and 2026-12-04, design D8, D9).
-- No change of the steps of `reliability.md` §7.10 except the key file sentence before step 1. ADR-0238 (q) also changes one state sentence of §7.8 and of §7.10.
+- Tasks 4.11, 5.12, and 6.8 are the exceptions. They rewrite the Security lines of `CHANGELOG.md` (owner decisions of 2026-12-03 and 2026-12-04, design D8, D9, D10).
+- No change of the steps of `reliability.md` §7.10 except the key file sentence before step 1. ADR-0238 (q) also changes one state sentence of §7.8 and of §7.10, and three sentences of §7.10 step 6 on the previous image.
 
 ## Decisions
 
@@ -495,7 +495,524 @@ Before task 5.2 starts, the orchestrator runs probe P1 with a sample key:
 
 When step 3 fails, the owner decides the command again before task 5.2.
 
-The probe P1 ran on 2026-12-04 and passed all four items. With `--log-driver none`, Docker keeps no log of the container. A control run without the flag kept the key in `docker logs`. So the command must use the flag. `no-new-privileges` does not block the read. A copy with a wrong tag ends with exit code 125 and leaves the earlier file unchanged. The form check of D9.1 gives the outputs of its table. The details are in P1-result.md.
+The probe P1 ran on 2026-12-04 and passed all four items. With `--log-driver none`, Docker keeps no log of the container. A control run without the flag kept the key in `docker logs`. So the command must use the flag.
+
+`no-new-privileges` does not block the read. A copy with a wrong tag ends with exit code 125 and leaves the earlier file unchanged. The form check of D9.1 gives the outputs of its table. The details are in P1-result.md.
+
+### D10. Fixes of review round 3
+
+Review round 3 has the findings R3O-01 to R3O-11 and R3C-01 to R3C-19. The owner decided these items on 2026-12-04:
+
+- The manual recovery stays. It has one path, and it deletes no file (ADR-0238 (o)).
+- Each path of a secret file in a command of this change uses `${RECIPE_SECRETS_DIR:?}`.
+- A new shell starts the recovery again at step 1.
+- The files of the tries stay until the key check passes at the place where it failed. The cleanup command after the fence of that check deletes them.
+- The cleanup command deletes only when the form check of the key file prints `valid`. This design step adds that condition to decision 1, because `test -s` also passes for a bad key.
+- `ln` gives the key file its name and never replaces a file. A check of the target proves the result.
+- The form check tells a read error apart from a bad key (ADR-0238 (p)). The key check prints a visible result.
+- The tests compare the whole recovery section and the whole section "Create a new PLC credential key" with the texts below.
+- When review round 4 finds a CRITICAL finding in the recovery section, the section leaves release 0.10.1.
+
+D10 replaces the texts of D9.1 and D9.2. The texts of D9.3 and D9.4 stay. D10.6 replaces the first Security line of D9.5.
+
+Format of the runbook texts below:
+
+- Each label "Paragraph" starts one paragraph of the runbook. Each item under it is one line of the runbook, in this order.
+- An item that starts with "indent N:" has N spaces before its text. Each other item starts in the first column.
+- Each label "Fence" starts one fence. Each line of the fence has the indent of its label.
+- One blank line separates two paragraphs, two fences, or a paragraph and a fence.
+- A code span or a fence holds each text, so a link in it does not point to a heading of this file.
+- The design step built the runbook text again from these items and compared it with its source. The two texts were equal.
+
+#### D10.1 Paths of the secret files (R3O-01, R3C-04)
+
+These commands use `${RECIPE_SECRETS_DIR:?}` in each path of a secret file:
+
+- The fence of the key check before step 1 and the cleanup command after it (D10.3).
+- The four commands of the block "Key file of step 6" (D10.2).
+- Steps 2, 5, 9, and 10 of the recovery (D10.4).
+- Steps 3 and 4 of the section "Create a new PLC credential key" (D10.5).
+
+Without the variable, an interactive shell prints an error and does not run the rest of the command line. No command then opens a file.
+The inline check of `backup_manifest_key` in the text block "Manifest key file before step 1" keeps its text. Without the variable, that check fails, and the upgrade stops.
+
+#### D10.2 Form check of the key file (R3C-02, R3C-15, ADR-0238 (p))
+
+The block "Key file of step 6" gets this text from its step 1 to its step 4. The lines before its step 1 do not change:
+
+Paragraph 1:
+
+- `1. Set the owner and the mode of the file:`
+
+Fence:
+
+```bash
+chown 65532 "${RECIPE_SECRETS_DIR:?}/plc_credential_key"
+chmod 0400 "${RECIPE_SECRETS_DIR:?}/plc_credential_key"
+```
+
+Paragraph 2:
+
+- ``2. Check the form of the file. Check that the output is `valid`. The command prints `valid`, `invalid`, or `unreadable` and never the key:``
+
+Fence:
+
+```bash
+perl -e 'my $d = ""; while (1) { my $n = sysread STDIN, $d, 4096, length $d; defined $n or do { print "unreadable\n"; exit 1 }; $n or last } print $d =~ /\A[0-9a-f]{64}\n?\z/ ? "valid\n" : "invalid\n"' < "${RECIPE_SECRETS_DIR:?}/plc_credential_key"
+```
+
+Paragraph 3:
+
+- ``The check accepts 64 lower-case hex characters and one optional final line feed, as `app` does (ADR-0238 (p)).``
+- ``The output `unreadable` means that the command could not read the file. It does not mean a bad key.``
+
+Paragraph 4:
+
+- ``3. Read the owner and the mode. Check that the output is `400 65532`:``
+
+Fence:
+
+```bash
+stat -c '%a %u' "${RECIPE_SECRETS_DIR:?}/plc_credential_key"
+```
+
+Paragraph 5:
+
+- ``4. Stop the upgrade when a check fails. Do not run `docker compose up` before the file passes.``
+
+The program reads the file with `sysread`. On a read error, `sysread` returns no value, and the command prints `unreadable` with exit code 1.
+When the shell cannot open the file, the command prints no word. Steps 2 and 7 of the recovery use the same program (D10.4).
+The test of the block compares the ordered lines of each fence with the text above (R3C-15).
+
+The samples and the outputs follow the parser of `crates/recipe-server/src/config/plc_key_file.rs`. This table replaces the table of D9.1:
+
+| Sample | Output |
+|---|---|
+| 64 hex characters | `valid` |
+| 64 hex characters and a line feed | `valid` |
+| A line feed and 64 hex characters | `invalid` |
+| 64 hex characters and two line feeds | `invalid` |
+| 64 hex characters, a carriage return, and a line feed | `invalid` |
+| 63 or 65 hex characters | `invalid` |
+| One upper-case hex character | `invalid` |
+| An empty file | `invalid` |
+| 64 hex characters and a NUL byte | `invalid` |
+| A directory in place of the file | `unreadable` and exit code 1 |
+
+A text test first compares each command with its text in this design. Then it runs the program of the design as `perl -e <program>` with an argument vector and the sample file as standard input (R3C-05).
+No test runs a command that it reads from the runbook.
+
+#### D10.3 Key check and cleanup (R3O-02, R3O-09, ADR-0238 (a), (o))
+
+The text from the line before the fence of the key check up to step 1 of "Upgrade" becomes:
+
+Paragraph 1:
+
+- ``Before step 1, run the check of the PLC credential key as `root`:``
+
+Fence:
+
+```bash
+test -f "${RECIPE_SECRETS_DIR:?}/plc_credential_key" && test -s "${RECIPE_SECRETS_DIR:?}/plc_credential_key"; printf 'exit %s\n' "$?"
+```
+
+Paragraph 2:
+
+- ``The check passes only when the output is `exit 0`. Stop the upgrade when the check fails.``
+- ``The check runs before any change of `.env` or of the database.``
+
+Paragraph 3:
+
+- ``After a failed check, do not stop, restart, or recreate `app`.``
+- `First, do [Recover the PLC credential key from the running app](#recover-the-plc-credential-key-from-the-running-app) (ADR-0238 (o)).`
+- `For a copy of the key file, see [Copy the backups off site](#copy-the-backups-off-site).`
+- `When the recovery cannot recover the key and no copy holds the key, see [Create a new PLC credential key](#create-a-new-plc-credential-key).`
+
+Paragraph 4:
+
+- `When the check passes after a recovery, run the cleanup command below. It deletes the files that the recovery left only when the key file has a valid form.`
+- ``It deletes no file `plc_credential_key`. The output is `deleted` or `skipped`:``
+
+Fence:
+
+```bash
+if test "$(perl -e 'my $d = ""; while (1) { my $n = sysread STDIN, $d, 4096, length $d; defined $n or do { print "unreadable\n"; exit 1 }; $n or last } print $d =~ /\A[0-9a-f]{64}\n?\z/ ? "valid\n" : "invalid\n"' < "${RECIPE_SECRETS_DIR:?}/plc_credential_key")" = valid; then rm -f -- "${RECIPE_SECRETS_DIR:?}"/plc_credential_key.recovered.* && find "${RECIPE_SECRETS_DIR:?}" -maxdepth 1 -type f -name 'plc_credential_key.empty.*' -empty -delete && printf 'deleted\n'; else printf 'skipped\n'; fi
+```
+
+Paragraph 5:
+
+- ``When the output is `skipped`, the form check did not print `valid`. Stop the upgrade. Keep `app` and every file.``
+- ``Ask the owner which file holds the key of the running `app`.``
+- `Do not delete the files of the tries with another command. A file of a try can hold the only copy of the key.`
+
+Paragraph 6:
+
+- `Before step 1, do the check of the text block "Manifest key file before step 1" and run the "Probe of the previous image".`
+- `Both are after step 24. An upgrade from 0.10.0 creates no secret file (ADR-0238 (e)).`
+
+Paragraph 7:
+
+- ``Before step 1, also run `perl -v`. The form check of the text block "Key file of step 6" needs it. Install Perl from the distribution if the command fails.``
+
+The section "Upgrade" then holds 18 fences of `bash`. On an installation of 0.8.0 or 0.9.0, the operator runs the same check before the runbook of the older tag.
+So the cleanup stands at the place of the check for each start release.
+The cleanup command deletes only after the form check of the key file prints `valid`. A bad key, a directory, a missing `perl`, or an unset variable gives `skipped`. Only an upgrade after a recovery runs the cleanup command.
+
+#### D10.4 Recovery of the key from the running app (ADR-0238 (o))
+
+The section "Recover the PLC credential key from the running app" gets this text. It replaces the text of D9.2:
+
+Paragraph 1:
+
+- `### Recover the PLC credential key from the running app`
+
+Paragraph 2:
+
+- `Use this section when the check of the PLC credential key fails (ADR-0238 (o)).`
+- ``The running `app` can still read the original key file when a person deletes or replaces the host file.``
+- ``When you stop, restart, or recreate `app`, step 6 cannot read the key. Do not stop, restart, or recreate `app` before step 11.``
+
+Paragraph 3:
+
+- ``Do each step of this section as `root`, in one shell. The shell variable `recovered` holds the name of the file of a try.``
+- `No command of this section shows the key on the terminal or writes it into a log.`
+- ``When a command fails, keep `app` running. Fix the cause and do the step again. A failed command never means that the key is lost.``
+
+Paragraph 4:
+
+- `In a new shell, start again at step 1. Step 2 checks the files of the earlier tries.`
+- `This section deletes no file. The cleanup command after the fence of the key check deletes the files of the tries.`
+
+Paragraph 5:
+
+- ``1. Go to the directory `deploy/` that started the running `app`. Load `.env` and check the shell. The output is `ok`:``
+
+Fence, indent of 3 spaces:
+
+```bash
+. ./.env && test "$(id -u)" = 0 && test -d "${RECIPE_SECRETS_DIR:?}" && printf 'ok\n'
+```
+
+Paragraph 6:
+
+- indent 3: ``Then run the check of the PLC credential key again in this shell. When the output is `exit 0`, continue at step 11.``
+
+Paragraph 7:
+
+- ``2. Check the file of each earlier try by its own name. Each line of the output holds a file name and `valid`, `invalid`, or `unreadable`. The last line is `end`:``
+
+Fence, indent of 3 spaces:
+
+```bash
+for f in "${RECIPE_SECRETS_DIR:?}"/plc_credential_key.recovered.*; do test -e "$f" || continue; printf '%s ' "$f"; perl -e 'my $d = ""; while (1) { my $n = sysread STDIN, $d, 4096, length $d; defined $n or do { print "unreadable\n"; exit 1 }; $n or last } print $d =~ /\A[0-9a-f]{64}\n?\z/ ? "valid\n" : "invalid\n"' < "$f"; done; printf 'end\n'
+```
+
+Paragraph 8:
+
+- indent 3: ``When a line ends with `valid`, set `recovered` to the file name of that line, for example `recovered='<file name>'`. Then continue at step 8.``
+
+Paragraph 9:
+
+- indent 3: ``When a line ends with `unreadable` or has no result, keep `app` and every file. Fix the cause and do this step again.``
+
+Paragraph 10:
+
+- indent 3: ``When no line ends with `valid`, continue at step 3.``
+
+Paragraph 11:
+
+- ``3. Find the running container of `app`. The output is its id and the line `exit 0`:``
+
+Fence, indent of 3 spaces:
+
+```bash
+docker compose ps --status running -q app; printf 'exit %s\n' "$?"
+```
+
+Paragraph 12:
+
+- indent 3: ``When the output is `exit 0` without an id, no `app` runs. This section cannot recover the key. Keep every file. Continue with the copies of the secret files.``
+
+Paragraph 13:
+
+- ``4. Read the image of `app`. The output is `recipe-server:<running tag>`:``
+
+Fence, indent of 3 spaces:
+
+```bash
+docker inspect --format '{{.Config.Image}}' "$(docker compose ps -q app)"
+```
+
+Paragraph 14:
+
+- `5. Create a new private file for this try. The command prints its name:`
+
+Fence, indent of 3 spaces:
+
+```bash
+recovered=$(mktemp "${RECIPE_SECRETS_DIR:?}/plc_credential_key.recovered.XXXXXX") && printf '%s\n' "$recovered"
+```
+
+Paragraph 15:
+
+- indent 3: ```mktemp` creates the file with the mode `0600`. Each try gets a new file, so no try overwrites an earlier copy.``
+
+Paragraph 16:
+
+- ``6. Copy the key into the new file. The helper container writes no log and has no network. The output is `exit 0`:``
+
+Fence, indent of 3 spaces:
+
+```bash
+docker run --rm --log-driver none --network none --security-opt no-new-privileges:true --pid=container:"$(docker compose ps -q app)" --cap-add SYS_PTRACE --user 0 --entrypoint cat recipe-pgtools:<running tag> /proc/1/root/run/secrets/plc_credential_key > "${recovered:?}"; printf 'exit %s\n' "$?"
+```
+
+Paragraph 17:
+
+- indent 3: ``When the output is not `exit 0`, keep `app` running and keep the file. Fix the cause. Then do steps 5 and 6 again.``
+
+Paragraph 18:
+
+- ``7. Check the form of the new file. The output is `valid`, `invalid`, or `unreadable`:``
+
+Fence, indent of 3 spaces:
+
+```bash
+perl -e 'my $d = ""; while (1) { my $n = sysread STDIN, $d, 4096, length $d; defined $n or do { print "unreadable\n"; exit 1 }; $n or last } print $d =~ /\A[0-9a-f]{64}\n?\z/ ? "valid\n" : "invalid\n"' < "${recovered:?}"
+```
+
+Paragraph 19:
+
+- indent 3: ``When the output is `valid`, continue at step 8.``
+
+Paragraph 20:
+
+- indent 3: ``When step 6 printed `exit 0` and the output is `invalid`, `app` holds an empty or a bad key file. Then the key is lost.``
+- indent 3: `Keep every file. Continue with the copies of the secret files.`
+
+Paragraph 21:
+
+- indent 3: ``When the output is `unreadable` or holds no word, keep `app` and every file. Fix the cause and do this step again.``
+
+Paragraph 22:
+
+- ``8. Set the owner and the mode of the file in `recovered`. The output is `400 65532`:``
+
+Fence, indent of 3 spaces:
+
+```bash
+chown 65532 "${recovered:?}" && chmod 0400 "${recovered:?}" && stat -c '%a %u' "${recovered:?}"
+```
+
+Paragraph 23:
+
+- ``9. Move an empty file `plc_credential_key` to a new name. The command moves no file with content. The output is `free` or `kept`:``
+
+Fence, indent of 3 spaces:
+
+```bash
+if test -f "${RECIPE_SECRETS_DIR:?}/plc_credential_key" && ! test -L "${RECIPE_SECRETS_DIR:?}/plc_credential_key" && ! test -s "${RECIPE_SECRETS_DIR:?}/plc_credential_key"; then aside=$(mktemp "${RECIPE_SECRETS_DIR:?}/plc_credential_key.empty.XXXXXX") && mv -T -- "${RECIPE_SECRETS_DIR:?}/plc_credential_key" "$aside"; fi; if test -e "${RECIPE_SECRETS_DIR:?}/plc_credential_key" || test -L "${RECIPE_SECRETS_DIR:?}/plc_credential_key"; then printf 'kept\n'; else printf 'free\n'; fi
+```
+
+Paragraph 24:
+
+- indent 3: `When the command prints an error, fix the cause and do this step again.`
+
+Paragraph 25:
+
+- indent 3: ``When the output is `free`, no file has the name `plc_credential_key`. Continue at step 10.``
+
+Paragraph 26:
+
+- indent 3: ``When the output is `kept`, a file with content, a directory, or a link has that name. A person or a step wrote it during this section.``
+- indent 3: ``Keep `app` and every file. Ask the owner which file holds the key of the running `app`. Run no other command until the owner answers.``
+- indent 3: ``When the owner names the file in `recovered`, the owner gives the other file a new name. Then do step 9 again.``
+- indent 3: ``When the owner names the file `plc_credential_key`, continue at step 11.``
+
+Paragraph 27:
+
+- ``10. Give the file in `recovered` the second name `plc_credential_key`. The command never replaces a file. The output is `linked`, `refused`, or `failed`:``
+
+Fence, indent of 4 spaces:
+
+```bash
+ln -T -- "${recovered:?}" "${RECIPE_SECRETS_DIR:?}/plc_credential_key"; if test "${RECIPE_SECRETS_DIR:?}/plc_credential_key" -ef "${recovered:?}"; then printf 'linked\n'; elif test -e "${RECIPE_SECRETS_DIR:?}/plc_credential_key" || test -L "${RECIPE_SECRETS_DIR:?}/plc_credential_key"; then printf 'refused\n'; else printf 'failed\n'; fi
+```
+
+Paragraph 28:
+
+- indent 4: ``When the output is `linked`, `plc_credential_key` and the file in `recovered` are the same file. Continue at step 11.``
+
+Paragraph 29:
+
+- indent 4: ``When the output is `refused`, a file with the name `plc_credential_key` appeared after step 9. Do step 9 again.``
+
+Paragraph 30:
+
+- indent 4: ``When the output is `failed`, no file has that name. Fix the cause that `ln` printed. Then do this step again.``
+
+Paragraph 31:
+
+- `11. Run the check of the PLC credential key again, at the place where it failed. The recovered key is the old key, so no person enters a PLC password again.`
+- indent 4: `On an installation of 0.8.0 or 0.9.0, that place is before the runbook of the older tag (ADR-0238 (a)). On an installation of 0.10.0, it is before step 1 of [Upgrade](#upgrade).`
+- indent 4: `After the check passes, run the cleanup command after the fence of that check. It deletes the files of the tries only after a valid form check.`
+
+Paragraph 32:
+
+- ``A truncated host file is lost. The copy works only while the old container of `app` runs (ADR-0238 (o)).``
+
+The text has one path:
+
+1. A new shell starts at step 1. When the key check passes there, for example after a link in an earlier shell, step 11 follows (R3O-01, R3C-04).
+2. Step 2 checks each earlier file by its own path before a new copy. A valid file goes to step 8 (R3C-01).
+3. The output `unreadable` keeps `app` and every file (R3C-02). Only `invalid` after a copy with exit code 0 means a lost key.
+4. Step 9 moves only an empty file to a new name. Step 10 gives the name `plc_credential_key` with `ln`, which never replaces a file (R3C-03).
+5. The section deletes no file. The cleanup follows the key check and a valid form check (D10.3).
+6. The output `kept` of step 9 stops the section until the owner answers. The answer leads to step 9 or to step 11.
+
+The lead names what a stop of `app` loses: the read of step 6 (R3C-06). Each case after a fence is one paragraph (R3O-08). The text uses the imperative (R3O-10).
+The section "Upgrade" names the steps of the recovery nowhere, so no other text changes with the new numbers.
+
+#### D10.5 Section "Create a new PLC credential key" (R3O-05, R3O-06, R3C-10)
+
+The section gets this text. Step 1 gets the return point after a restored copy (R3O-06). Steps 3 and 4 get `${RECIPE_SECRETS_DIR:?}`:
+
+Paragraph 1:
+
+- `### Create a new PLC credential key`
+
+Paragraph 2:
+
+- `A new key cannot open a stored PLC password of the old key. A person must enter each live machine's stored password again.`
+- ``Before step 1, while `app` still runs, do [Recover the PLC credential key from the running app](#recover-the-plc-credential-key-from-the-running-app). Continue only when that section sends you to the copies of the secret files (ADR-0238 (o)).``
+
+Paragraph 3:
+
+- ``1. Search every copy of the secret files for the file `plc_credential_key`.``
+- indent 3: `For a copy of the key file, see [Copy the backups off site](#copy-the-backups-off-site).`
+- indent 3: ``If a copy holds the key, restore the file to `RECIPE_SECRETS_DIR`. Then do steps 1 to 4 of the text block "Key file of step 6" on that file.``
+- indent 3: `Then run the check of the PLC credential key again, at the place where it failed.`
+- indent 3: `Continue only when no copy holds the key (ADR-0236 (c)).`
+- ``2. Tell the persons with the permission `MachineManage` to enter no PLC password until the upgrade ends.``
+- `3. Create the new key on purpose. Use the form of step 2 of [Create the secret files](#create-the-secret-files) for this one file:`
+
+Fence:
+
+```bash
+( umask 077 && openssl rand -hex 32 > "${RECIPE_SECRETS_DIR:?}/plc_credential_key" )
+```
+
+Paragraph 4:
+
+- `4. Set the owner and the mode, as in step 7 of "Create the secret files":`
+
+Fence:
+
+```bash
+chown 65532 "${RECIPE_SECRETS_DIR:?}/plc_credential_key"
+chmod 0400 "${RECIPE_SECRETS_DIR:?}/plc_credential_key"
+```
+
+Paragraph 5:
+
+- `5. Run the query below. Keep the list.`
+
+Fence:
+
+```bash
+docker compose exec -T -u postgres db psql -d recipe -v ON_ERROR_STOP=1 <<'SQL'
+SELECT machine.code
+FROM plc_connection
+JOIN machine ON machine.id = plc_connection.machine_id
+WHERE plc_connection.password_sealed IS NOT NULL
+  AND machine.archived_at IS NULL
+ORDER BY machine.code;
+SQL
+```
+
+Paragraph 6:
+
+- `The list holds only live machines with stored passwords, and no route opens any unreadable password that an archived machine keeps (ADR-0237).`
+
+Paragraph 7:
+
+- `6. Run the check of the PLC credential key again, at the place where it failed.`
+- indent 3: `On an installation of 0.8.0 or 0.9.0, that place is before the runbook of the older tag (ADR-0238 (a)).`
+- indent 3: `On an installation of 0.10.0, it is before step 1 of [Upgrade](#upgrade).`
+- indent 3: ``The new `app` reads the new key at its start (ADR-0236 (d)).``
+- indent 3: `After the last step of the upgrade, return to step 7 of this section.`
+- indent 3: `On an installation before 0.10.0, that last step is step 24 of the upgrade to 0.10.1.`
+- ``7. Tell the persons with the permission `MachineManage` that the stop in step 2 ends now.``
+- indent 3: ``After the upgrade, a person with `MachineManage` enters the PLC password again in the connection form of each listed machine.``
+
+Paragraph 8:
+
+- ``Until a person enters the password again, the connection document of a listed machine gives `500 E-WEB-014` (ADR-0236 (da)).``
+
+#### D10.6 Other texts
+
+- The first Security line of `CHANGELOG.md` becomes (R3O-11, R3C-08):
+  - ``A save whose field `machine_id` names another machine than the live machine of the code in the path cannot change the connection. That save gets `409 E-PLT-057` (`ADR-0235`).``
+- The design step changed three sentences of `reliability.md` §7.10 step 6 (R3C-07, ADR-0238 (q)):
+  - ``When the probe finds no tag check, the previous image does not check the tag of that set.``
+  - ``An image without the tag check stops with `usage: restore-volume <stamp>` (the usage check of `restore-volume`).``
+  - ``An image without the tag check has no mode `--check-only`.``
+- The design step also split the paragraph of the P1 result in D9.7 (R3C-19) and changed the risks of this design (R3C-16, R3C-18).
+
+#### D10.7 Checks of the text tests
+
+- A check compares a whole block with its approved text. A block is a section, a list item with its next lines, a paragraph, a sentence, or the ordered lines of a fence.
+- These texts get such a check (R3O-04, R3O-07, R3C-11 to R3C-14):
+  - Parts 2 and 3 of step 12.
+  - The case "Step 8 or 9 fails".
+  - The line on `COMPOSE_FILE` in step 2 of "Roll back with the _premigrate set".
+  - The sentence "They set `COMPOSE_FILE` when the probe finds no tag check." of "Leave the file compose.previous.yaml".
+  - The two state sentences of `reliability.md` §7.8 and §7.10 and the three sentences of D10.6.
+  - The lead of "Failed rollback restore after a failed upgrade" in the runbook.
+  - The whole list item "Step 11 fails", with each line that continues it.
+  - The paragraph of the referral to tag `v0.8.0`, the key check sentence of the S7 section, and its stop sentence.
+  - The roll forward sentence of step 2, the two skip sentences of the S7 section, and the probe sentence of 0.10.0.
+- Each pinned block gets one negative case that changes one line and expects one message. The tests get no case for each mutation of the reviews (owner decision of 2026-12-04).
+- The negative case of the link order swaps only the two links. Each wording case of the key block expects one message (R3C-17).
+- After the last task of section 6, the orchestrator runs the mutations of review round 3 on a scratch copy. Each mutation must fail a test.
+
+#### D10.8 Probe P1b of the commands
+
+The commands of D10 change the form check and the key check, so the samples of D9.7 item 5 no longer apply. The Docker part of P1 stays valid, because the copy command does not change.
+Before task 6.1, the orchestrator runs these samples as `root` on the Docker host, in a scratch directory. The variable `RECIPE_SECRETS_DIR` names that directory:
+
+| Id | Command | Case | Expected output |
+|---|---|---|---|
+| F1 to F10 | Form check of D10.2 | The ten samples of the D10.2 table without the directory | The output of the table, exit code 0 |
+| F11 | Form check of D10.2 | A directory with the name `plc_credential_key` | `unreadable`, exit code 1 |
+| F12 | Form check of D10.2 | No file `plc_credential_key` | An error of the shell and no word |
+| F13 | Form check of D10.2 | `RECIPE_SECRETS_DIR` unset | An error of the shell and no word |
+| K1 | Key check of D10.3 | A file of 65 bytes | `exit 0` |
+| K2 | Key check of D10.3 | An empty file | `exit 1` |
+| K3 | Key check of D10.3 | No file | `exit 1` |
+| K4 | Key check of D10.3 | `RECIPE_SECRETS_DIR` unset, interactive shell | An error of the shell and no line `exit` |
+| E1 | Step 2 of D10.4 | No file of a try | `end` |
+| E2 | Step 2 of D10.4 | Three files of tries: a valid key, an empty file, a directory | `<path> valid`, `<path> invalid`, `<path> unreadable`, `end` |
+| A1 | Step 9 of D10.4 | No file `plc_credential_key` | `free` |
+| A2 | Step 9 of D10.4 | An empty file `plc_credential_key` | `free`, and one empty file `plc_credential_key.empty.*` |
+| A3 | Step 9 of D10.4 | A file with content | `kept`, and the file does not change |
+| A4 | Step 9 of D10.4 | A directory or a link with the name `plc_credential_key` | `kept` |
+| A5 | Step 9 of D10.4 | `RECIPE_SECRETS_DIR` unset | An error of the shell and no word |
+| L1 | Step 10 of D10.4 | A valid file in `recovered` with the owner `65532` and the mode `0400`, no file `plc_credential_key` | `linked`, and `stat -c '%h'` gives `2` |
+| L2 | Step 10 of D10.4 | The same command again | An error of `ln` and `linked` |
+| L3 | Step 10 of D10.4 | A file with content as `plc_credential_key` | `refused`, and the file does not change |
+| L4 | Step 10 of D10.4 | An empty file as `plc_credential_key` | `refused` |
+| L5 | Step 10 of D10.4 | No file in `recovered` | `failed` |
+| L6 | Step 10 of D10.4 | `RECIPE_SECRETS_DIR` unset | An error of the shell and no word |
+| C1 | Cleanup of D10.3 | After L1: two files of tries, and two files `plc_credential_key.empty.*`. One is empty. | `deleted`. The key file and the non-empty file stay. The key file keeps its bytes |
+| C2 | Cleanup of D10.3 | A file of a try with a valid key, and a file `plc_credential_key` with a bad key | `skipped`, and no file changes |
+| C3 | Cleanup of D10.3 | A file of a try with a valid key, and a directory `plc_credential_key` | `skipped`, and no file changes |
+| C4 | Cleanup of D10.3 | A file of a try, and no file `plc_credential_key` | `skipped`, and no file changes |
+| C5 | Cleanup of D10.3 | The files of C1, and `RECIPE_SECRETS_DIR` unset | An error of the shell, then `skipped`, and no file changes |
+| C6 | Cleanup of D10.3 | A valid key file and no file of a try | `deleted`, and the key file keeps its bytes |
+
+The design step ran each sample of this table as a normal user. It used files of that user, `perl` 5.44, and GNU coreutils. Each gave the expected output.
+L1 as `root` checks that `fs.protected_hardlinks` does not stop the link of a file of another owner. When a sample fails, the owner decides the command again before task 6.1.
 
 ## Risks / Trade-offs
 
@@ -503,8 +1020,11 @@ The probe P1 ran on 2026-12-04 and passed all four items. With `--log-driver non
   - So no link breaks. The text below the heading names each rollback that uses it.
 - [A form of 0.10.1 holds `machine_id`. After a rollback, 0.10.0 refuses it with `422 E-WEB-008`] → A test of tag `v0.10.0` shows the refusal before the use case. The rollback text tells each person to load the page again.
 - [`test_upgrade_path_text.py` is at the limit of 800 lines] → Task 1.1 changes names in place and keeps the budget of D2. Every new check goes into a new file.
-- [Other release edits change `CHANGELOG.md` and `Cargo.toml` at the same time] → This change edits `Cargo.toml` never and `CHANGELOG.md` only in task 4.11.
-- [No Docker probe ran the copy command with `--log-driver none` and `no-new-privileges`] → Probe P1 of D9.7 runs before task 5.2. The owner decides again when it fails.
+- [Other release edits change `CHANGELOG.md` and `Cargo.toml` at the same time] → This change edits `Cargo.toml` never and `CHANGELOG.md` only in tasks 4.11, 5.12, and 6.8.
+- [The copy command ran only in probe P1, on one host with Docker 29.10.1] → P1 passed on 2026-12-04 (D9.7). A change of the copy command needs a new probe.
+- [Only a normal user ran the D10 commands] → Probe P1b of D10.8 runs them as `root` on the Docker host before task 6.1.
 - [The form check needs `perl` on the Docker host] → The runbook tells the operator to run `perl -v` before step 1. Without `perl`, the check prints no word and fails.
+- [The recovery needs `ln -T`, `mv -T`, and `find -delete` of GNU on the Docker host] → The runbook already uses `stat -c` of GNU. Probe P1b runs each command on the host.
+- [Review round 4 finds a CRITICAL finding in the recovery section] → The section leaves release 0.10.1 (owner decision of 2026-12-04). A failed key check then sends the operator to the copies of the secret files and to the new-key section.
 - [A failed key check of 0.9.0 leads to a new key] → The recovery section then runs on a database of 0.9.0.
   - The query of "Create a new PLC credential key" reads `plc_connection.password_sealed` and `machine.archived_at`. Both columns exist since migration `0012`.

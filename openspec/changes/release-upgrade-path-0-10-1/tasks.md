@@ -416,11 +416,77 @@ A task that edits a doc also runs the `ste-lint.py` command of `CLAUDE.md` with 
   - Write the two lines of design D9.5.
   - Check: the `ste-lint.py` command of `CLAUDE.md` gives 0 hard violations.
 
+## 6. Review round 3 fixes
+
+Design D10 gives the decisions and the final texts. Each task is one fix unit for one agent. It writes its failing test first and records the red output.
+A fix agent copies each text of design D10 verbatim. The files `review3/d10-texts/*.md` of the release archive hold the same texts as runbook Markdown.
+Order (design D10):
+
+1. Probe P1b of design D10.8 runs before task 6.1. When a sample fails, the owner decides the command again before task 6.1.
+2. Tasks 6.1, 6.2, 6.3, and 6.4 edit `docs/ops/runbook.md`. Do them one after the other, in this order.
+3. Tasks 6.5, 6.6, and 6.8 edit other files. They can start at once and run in parallel with task 6.1.
+4. Task 6.7 starts after task 6.2, because both edit `deploy/ci/test_start_release_text.py`.
+5. After the last task, the orchestrator runs the mutations of `review3/muts3.json` on a scratch copy. A mutation whose old text left the runbook gets the same edit on the text of design D10.
+
+Each task ends with these checks: every `deploy/ci/test_*.py` file ends with `OK`, `bash deploy/ci/check.sh` gives exit code 0, and each changed test file has at most 800 lines.
+A task that edits a doc also runs the `ste-lint.py` command of `CLAUDE.md` with 0 hard violations.
+A test-only task has no red run on the real runbook. Its red state is the named mutation of `review3/muts3.json`, which passes the old tests and fails the new check.
+
+- [ ] 6.1 (docs/ops, deploy/ci) The form check with a result for a read error (R3C-02, R3C-05, R3C-15, R3C-17 part 2). ADR-0238 (p).
+  - Red test, in `deploy/ci/test_runbook_text.py`: the block "Key file of step 6" equals the text of design D10.2 line for line.
+  - The test compares the command with the approved text first. Then it runs the program of the command with an argument vector and no shell (R3C-05).
+  - The test runs the samples of the table of design D10.2. The directory sample gives `unreadable` and exit code 1.
+  - In `deploy/ci/test_plc_key_recovery_text.py`: the form check of the recovery equals the command of design D10.2 with the file `"${recovered:?}"`. Each wording case expects one message (R3C-17).
+  - In `deploy/ci/test_upgrade_runbook.py`: the helper of the samples runs the program with an argument vector.
+  - Negative cases: one changed line of the block, and the line `chmod 0644` after the `chmod` line (mutation R3C-15).
+  - Doc edit, `docs/ops/runbook.md`: the block "Key file of step 6" (design D10.2) and the form check line of the recovery.
+  - Check: `test_runbook_text.py`, `test_upgrade_runbook.py`, and `test_plc_key_recovery_text.py` pass. `test_runbook_text.py` stays at most 800 lines.
+- [ ] 6.2 (docs/ops, deploy/ci) The key check, its result, and the cleanup (R3O-02, R3O-09). ADR-0238 (a), (o).
+  - Red test, in `deploy/ci/test_start_release_text.py`: the fence of the key check holds exactly the line of design D10.3.
+  - In `deploy/ci/test_plc_key_recovery_text.py`: the text from the line before that fence to the paragraph on `perl -v` equals design D10.3.
+  - In `deploy/ci/test_runbook_text.py`: the checks of the key check and of the paragraph on `perl -v` accept the text of design D10.3. The file stays at most 800 lines.
+  - No test runs the cleanup command. Probe P1b runs samples C1 to C6 (R3C-05).
+  - In `deploy/ci/test_upgrade_runbook.py`: the count of the `bash` fences of "Upgrade" changes from 17 to 18.
+  - Negative cases: a fence without `printf 'exit %s\n'`, a cleanup command without the check `= valid`, and one changed line of a paragraph.
+  - Doc edit, `docs/ops/runbook.md`: replace the text from "Before step 1, run the check of the PLC credential key as `root`:" up to "1. Read the release notes." with design D10.3.
+  - Check: `test_start_release_text.py`, `test_plc_key_recovery_text.py`, `test_runbook_text.py`, and `test_upgrade_runbook.py` pass.
+- [ ] 6.3 (docs/ops, deploy/ci) The whole recovery section (R3O-01, R3O-03, R3O-08, R3O-10, R3C-01, R3C-03, R3C-04, R3C-06, R3C-09, R3C-17 part 1). ADR-0238 (o).
+  - Red test, in `deploy/ci/test_plc_key_recovery_text.py`: the section "Recover the PLC credential key from the running app" equals design D10.4 line for line.
+  - The compare replaces the checks of single sentences and the twelve negative cases of task 5.2. Keep the check of `cat`, `tee`, and `echo` in the whole runbook.
+  - Negative case: one changed line of the section, for example the line of mutation R3C-09.
+  - Doc edit, `docs/ops/runbook.md`: replace the whole section with design D10.4.
+  - Check: `test_plc_key_recovery_text.py`, `test_runbook_text.py`, and `test_start_release_text.py` pass. The anchor of the section matches each link.
+- [ ] 6.4 (docs/ops, deploy/ci) The whole section "Create a new PLC credential key" (R3O-05, R3O-06, R3C-10).
+  - Red test, in `deploy/ci/test_plc_key_recovery_text.py`: the section equals design D10.5 line for line.
+  - In `deploy/ci/test_runbook_text.py`: the check of the steps of the section accepts the paths with `${RECIPE_SECRETS_DIR:?}`. The file stays at most 800 lines.
+  - Negative case: one changed line of the section, for example the line of mutation R3C-10a.
+  - Doc edit, `docs/ops/runbook.md`: replace the whole section with design D10.5.
+  - Check: `test_plc_key_recovery_text.py` and `test_runbook_text.py` pass. The anchor of the section matches each link.
+- [ ] 6.5 (deploy/ci) Pin the texts on `COMPOSE_FILE` in the runbook and in `reliability.md` (R3O-04, R3O-07, R3C-07, R3C-13). Test only.
+  - Red test, in `deploy/ci/test_failed_upgrade_state_text.py`: each text of items 1 to 6 of the list of design D10.7 equals its approved text.
+  - Red state: mutations N11, N12, N17, P01, P02, P08, P10, and R3C-13a pass the old tests. Each one fails the new checks.
+  - Negative case: one changed line for each pinned block.
+  - Check: `test_failed_upgrade_state_text.py` passes and has at most 800 lines.
+- [ ] 6.6 (deploy/ci) Pin the whole list item "Step 11 fails" (R3C-11). Test only.
+  - Red test, in `deploy/ci/test_rollback_path_text.py`: the list item and each line that continues it equal the approved text.
+  - Red state: mutation R3C-11 passes the old tests and fails the new check.
+  - Check: `test_rollback_path_text.py` passes and has at most 800 lines.
+- [ ] 6.7 (deploy/ci) Pin the texts of the start release (R3C-12, R3C-14). Test only.
+  - Red test, in `deploy/ci/test_start_release_text.py`: the texts of items 8 and 9 of the list of design D10.7 equal their approved texts.
+  - Replace the partial patterns of those checks in place. The file has 789 lines and stays at most 800 lines.
+  - Red state: mutation R3C-12 passes the old tests and fails the new check. For R3C-14, a sentence with one more clause passes the old patterns and fails the new check.
+  - Check: `test_start_release_text.py` passes.
+- [ ] 6.8 (root) [mechanical] The first Security line of `CHANGELOG.md` (R3O-11, R3C-08).
+  - Red test: none. No test reads `CHANGELOG.md`. The review checks the line.
+  - Write the line of design D10.6.
+  - Check: the `ste-lint.py` command of `CLAUDE.md` gives 0 hard violations.
+
 ## Workflow follow-up
 
 Do these steps in this order (ADR-0238 (i), design D6):
 
-1. Run `code-review` on tasks 1.1 to 2.6. Section 4 fixes its findings. Run `code-review` on section 4. Section 5 fixes the findings of that re-review. Run `code-review` on section 5. Then run task 3.1 again.
+1. Run `code-review` on tasks 1.1 to 2.6. Section 4 fixes its findings. Run `code-review` on section 4. Section 5 fixes the findings of that re-review. Run `code-review` on section 5. Section 6 fixes the findings of review round 3. Run review round 4 on section 6. Then run task 3.1 again.
+   When review round 4 finds a CRITICAL in the recovery section, the section leaves 0.10.1. The fix plan of round 3 gives the steps (owner decision of 2026-12-04).
 2. Archive with `openspec-archive-change`. The hook runs `cargo test --workspace` before the archive.
 3. Run `openspec validate --specs --strict` after the archive. It must give exit code 0 and no warning.
 4. Commit the archive and every other edit of release 0.10.1. Push the branch `release/0.10.1`.
