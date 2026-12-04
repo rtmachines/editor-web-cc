@@ -121,35 +121,55 @@ Before an installation of 0.8.0 or 0.9.0 uses the runbook of tag `v0.9.0` or `v0
 - **AND** another copy whose key check sentence lacks 0.8.0, says "skip the check", or whose stop sentence is negated
 - **AND** another copy with a referral to the runbook of tag `v0.9.0` or `v0.10.0` in a paragraph without a key check
 - **AND** another copy whose fence of the key check holds the command as a comment
+- **AND** another copy with a key check sentence in the paragraph of the referral to tag `v0.8.0`
+- **AND** another copy whose stop sentence names another check, or whose S7 key check applies only to a site with a key file
 - **WHEN** the CI job runs `deploy/ci/test_start_release_text.py`
 - **THEN** the test fails for each copy
 
 ### Requirement: Recovery of the PLC credential key from the running app
-After a failed key check, the runbook SHALL tell the operator to keep `app` running and to copy the key from the running `app` first. The copy SHALL use a helper container of `recipe-pgtools` in the PID namespace of `app` and write a new file. The operator SHALL check its size and its form and set the owner `65532` and the mode `0400`. A recovered key SHALL need no new key and no new password entry (R31, R34, A47, ADR-0238).
+After a failed key check, the runbook SHALL tell the operator to keep `app` running and to recover the key as `root`. Each try SHALL write into a new private file with a helper container without a log and a network. A failed command SHALL keep `app` running and permit a retry. Only a copy with exit code 0 of an empty or a bad key SHALL mean a lost key. The move SHALL refuse a non-empty key file (R31, R34, A47, ADR-0238).
 
-#### Scenario: Removed key file and a running app
+#### Scenario: Missing host key file and a running app
 - **GIVEN** a running `app` that started with the file `plc_credential_key`
-- **AND** the host file is removed
+- **AND** the host file no longer exists
 - **WHEN** the operator follows the section "Recover the PLC credential key from the running app"
-- **THEN** the new file holds one line of 64 lower-case hex characters, with the owner `65532` and the mode `0400`
-- **AND** the operator starts the upgrade again at the check before step 1 and creates no new key
+- **THEN** the form check of the new file prints `valid`, and the file gets the owner `65532` and the mode `0400`
+- **AND** the move gives the file the name `plc_credential_key`, and no file of an earlier try stays
+- **AND** the operator runs the key check again at the place where it failed and creates no new key
 
 #### Scenario: Truncated key file
 - **GIVEN** a running `app` whose host file `plc_credential_key` is truncated to 0 bytes
-- **WHEN** the operator follows the section "Recover the PLC credential key from the running app"
-- **THEN** the check of the new file fails, and the operator removes the new file
-- **AND** the operator continues with the copies of the secret files
+- **AND** no earlier file of a try gives `valid`
+- **WHEN** the copy command of the section ends with exit code 0
+- **THEN** the form check of the new file prints `invalid`
+- **AND** the runbook tells the operator to check the earlier files of the tries, and then says that the key is lost
+- **AND** no file of a try stays, and the operator continues with the copies of the secret files
+
+#### Scenario: Failed copy command
+- **GIVEN** a running `app` that still holds the key
+- **WHEN** the copy command ends with an exit code other than 0, for example after a wrong tag
+- **THEN** `app` keeps running, and the file of an earlier try does not change
+- **AND** the operator fixes the cause and does the try again with a new file
+- **AND** the runbook does not say that the key is lost
+
+#### Scenario: Key file that appears during the recovery
+- **GIVEN** a recovered file that passed the form check, the owner check, and the mode check
+- **AND** a non-empty file `plc_credential_key` that a person wrote during the section
+- **WHEN** the operator runs the move command
+- **THEN** the command prints `refused` and moves no file
+- **AND** `app` and both files stay
 
 #### Scenario: Runbook text test of the recovery
-- **GIVEN** a copy of the runbook whose recovery command lacks `--cap-add SYS_PTRACE`, `--user 0`, or the path `/proc/1/root/run/secrets/plc_credential_key`
-- **AND** another copy without the size check, the form check, or `umask 077`
-- **AND** another copy whose failed key check does not tell the operator to keep `app` running
+- **GIVEN** a copy of the runbook whose copy command differs from the command of ADR-0238 (o), for example without `--log-driver none` or with `ps -q backup`
+- **AND** another copy that prints the key with `cat`, `tee`, or `echo`, or that omits the check of the user `root`
+- **AND** another copy that says that the key is lost after a failed copy command, or that writes each try into one fixed file
+- **AND** another copy whose move does not refuse a non-empty file, or whose return point is the check before step 1 for each site
 - **AND** another copy whose section "Create a new PLC credential key" creates a key before the link to the recovery
 - **WHEN** the CI job runs `deploy/ci/test_plc_key_recovery_text.py`
 - **THEN** the test fails for each copy
 
 ### Requirement: Failed migrate of a release without a migration
-This rule applies to a failed `migrate` of a release without a migration. Part 4 of step 12 of "Upgrade" SHALL tell the operator to keep the running `app` and to restore no set. The schema of the database SHALL stay unchanged (R31, ADR-0083, ADR-0238).
+This rule applies to a failed `migrate` of a release without a migration. Part 4 of step 12 of "Upgrade" SHALL tell the operator to keep the running `app` and to restore no set. The schema of the database SHALL stay unchanged. Each runbook text that offers a `_premigrate` restore after a failed `migrate` SHALL limit it to a release with a migration (R31, ADR-0083, ADR-0238).
 
 #### Scenario: Failed migrate of 0.10.1
 - **GIVEN** an upgrade from 0.10.0 to 0.10.1 whose `migrate` fails
@@ -158,8 +178,10 @@ This rule applies to a failed `migrate` of a release without a migration. Part 4
 
 #### Scenario: Runbook text test of the failed migrate
 - **GIVEN** a copy of the runbook without that sentence of part 4 of step 12, or with a negated form of it
+- **AND** another copy whose part 4 offers the restore without the condition of a release with a migration
+- **AND** another copy whose case "Step 11 fails" or whose lead of "Roll back with the _premigrate set" lacks that condition
 - **WHEN** the CI job runs `deploy/ci/test_rollback_path_text.py`
-- **THEN** the test fails
+- **THEN** the test fails for each copy
 
 ## MODIFIED Requirements
 
@@ -186,7 +208,7 @@ On a rollback to 0.8.0, the runbook SHALL permit the previous image on the newer
 - **AND** the runbook does not permit the previous image on the newer schema
 
 ### Requirement: Key file check of the upgrade
-The upgrade section of the runbook SHALL tell the operator to check the file `plc_credential_key` with `test -s` before step 1. A failed check SHALL stop the upgrade before step 1 and keep `app` running. The runbook SHALL then name the key recovery and the copies of the secret files. The block "Key file of step 6" SHALL create no key and SHALL NOT expect a `SettingChanged` entry for this key (R31, R34, A47).
+Before step 1, the upgrade section of the runbook SHALL tell the operator to check the file `plc_credential_key` as `root`. The check SHALL use `test -s`. A failed check SHALL stop the upgrade before step 1 and keep `app` running. The runbook SHALL then name the key recovery and the copies of the secret files. The block "Key file of step 6" SHALL create no key and SHALL NOT expect a `SettingChanged` entry. It SHALL check the form with the parser rule of `app` (R31, R34, A47, ADR-0238).
 
 #### Scenario: Missing key file
 - **GIVEN** a host of the start release without the file `plc_credential_key` in `$RECIPE_SECRETS_DIR`
@@ -197,7 +219,12 @@ The upgrade section of the runbook SHALL tell the operator to check the file `pl
 #### Scenario: Existing key file
 - **GIVEN** a host of the start release with a valid file `plc_credential_key`
 - **WHEN** the operator follows the check before step 1 and the block "Key file of step 6"
-- **THEN** the block checks the size, the form, the owner, and the mode of the file and changes no byte of it
+- **THEN** the block checks the form, the owner, and the mode of the file and changes no byte of it
+
+#### Scenario: Key file with a line feed before the key
+- **GIVEN** a host file `plc_credential_key` that holds a line feed and then 64 lower-case hex characters
+- **WHEN** the operator runs the form check of the block "Key file of step 6"
+- **THEN** the check prints `invalid`, and the operator stops the upgrade before `docker compose up`
 
 #### Scenario: Runbook text test of the key check
 - **GIVEN** a copy of the runbook with a changed check before step 1
@@ -213,8 +240,9 @@ The upgrade section of the runbook SHALL tell the operator to check the file `pl
 
 #### Scenario: Runbook text test of the key block
 - **GIVEN** a copy of the block "Key file of step 6" with the command `openssl rand` or the text `SettingChanged`
+- **AND** another copy whose form check differs from the command of ADR-0238 (p), or accepts a sample file that the parser of `app` refuses
 - **WHEN** the CI job runs `deploy/ci/test_runbook_text.py`
-- **THEN** the test fails
+- **THEN** the test fails for each copy
 
 ### Requirement: New PLC credential key after a lost key
 The runbook SHALL hold the section "Create a new PLC credential key". It SHALL apply only when the recovery from the running `app` fails and no copy of the secret files holds the key. It SHALL create a new key on purpose and list each live machine with a stored PLC password. Each listed machine SHALL get a new password entry (R31, R34, A47, ADR-0238).
@@ -224,13 +252,37 @@ The runbook SHALL hold the section "Create a new PLC credential key". It SHALL a
 - **AND** the recovery from the running `app` gives no valid key
 - **WHEN** the operator follows the section "Create a new PLC credential key"
 - **THEN** the operator creates a new key and gets the list of live machines with a stored PLC password
-- **AND** the operator starts the upgrade again at the check before step 1
+- **AND** the operator runs the key check again at the place where it failed
 - **AND** after the upgrade, a person with `MachineManage` enters the PLC password again for each listed machine
 
 #### Scenario: Runbook text test of the lost-key section
 - **GIVEN** a copy of the section without the search of the secret copies, the list query, or the new password entry
 - **WHEN** the CI job runs `deploy/ci/test_runbook_text.py`
 - **THEN** the test fails
+
+### Requirement: Failed rollback restore after a failed upgrade
+The rollback step that sets the new tag again SHALL apply only to the rollback of §7.10 step 6. After a failed upgrade, a failed check or a failed restore of the `_premigrate` set SHALL keep the previous tag in `deploy/.env`. It SHALL keep `COMPOSE_FILE` there only when the probe found no tag check. The operator SHALL then start only `backup` again (R31, R34, ADR-0238).
+
+#### Scenario: Failed check after a failed upgrade
+- **GIVEN** `deploy/.env` with the previous tag after a failed command 1 or 2 of the upgrade, and `COMPOSE_FILE` when the probe found no tag check
+- **WHEN** `restore-volume --check-only <stamp>` of the `_premigrate` restore exits with a code other than 0
+- **THEN** `deploy/.env` keeps the previous tag and each line `COMPOSE_FILE` that it holds
+- **AND** the operator starts only `backup` again with the previous image
+- **AND** the running `app` of the previous image stays unchanged
+
+#### Scenario: Failed full restore after a failed upgrade
+- **GIVEN** `deploy/.env` with the previous tag after a failed command 1 or 2 of the upgrade, and `COMPOSE_FILE` when the probe found no tag check
+- **AND** a pass of the check
+- **WHEN** `restore-volume <stamp>` of the `_premigrate` set exits with a code other than 0
+- **THEN** `deploy/.env` keeps the previous tag and each line `COMPOSE_FILE` that it holds
+- **AND** the operator runs `docker compose rm -s -f app`
+- **AND** the operator starts only `backup` again with the previous image
+- **AND** `app` stays stopped
+
+#### Scenario: Failed upgrade with the probe result check
+- **GIVEN** a failed upgrade whose probe of the previous image printed `check`
+- **WHEN** the operator reads the state of `deploy/.env` in the runbook or in `reliability.md` §7.10
+- **THEN** `deploy/.env` holds the previous tag and no line `COMPOSE_FILE`
 
 ## RENAMED Requirements
 

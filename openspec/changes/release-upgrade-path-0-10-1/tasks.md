@@ -6,7 +6,7 @@ Order and dependencies (design D6):
 2. Tasks 1.2, 1.3, 1.4, and 1.5 start after task 1.1. They write separate files, so they can run in parallel.
 3. Tasks 2.1, 2.2, 2.3, and 2.4 edit `docs/ops/runbook.md`. Do them one after the other, in this order.
 4. Tasks 2.5 and 2.6 edit other files. They can run in parallel with tasks 2.1 to 2.4.
-5. Task 3.1 starts after every task of sections 1, 2, and 4. Section 4 holds the fixes of the code review.
+5. Task 3.1 starts after every task of sections 1, 2, 4, and 5. Section 4 holds the fixes of the code review. Section 5 holds the fixes of the re-review.
 
 Rules for each test task: write the test before the doc edit. The test fails on the docs of `1947b61a`. Record that red output in the pull request.
 Each negative case changes one item only. It removes one sentence or changes one value (design D4). Each test file has at most 800 lines.
@@ -205,6 +205,8 @@ This section has no red test, because its task writes no code. It is not an impl
   9. `openspec validate --specs --strict`: exit code 0. The output names no failed spec.
   10. The `ste-lint.py` command of `CLAUDE.md`: exit code 0 and 0 hard violations on the scope of ADR-0023 and ADR-0135.
   11. `python -I tools/ste-lint/ste-lint.py openspec/changes/release-upgrade-path-0-10-1/*.md openspec/changes/release-upgrade-path-0-10-1/specs/operations/spec.md`: 0 hard violations.
+  12. `pyright deploy/ci/test_upgrade_path_text.py`: 0 errors.
+  13. `ruff check --preview --select E3 deploy/ci/test_rollback_path_text.py`: no finding.
 
 ## 4. Code review fixes
 
@@ -312,11 +314,113 @@ A task that edits a doc also runs the `ste-lint.py` command of `CLAUDE.md` with 
   - Doc edit, `docs/ops/runbook.md`: the sentence on a failed upgrade in "Restore into production".
   - Check: `test_failed_upgrade_state_text.py`, `test_runbook_text.py`, and `test_upgrade_runbook.py` pass.
 
+## 5. Re-review fixes
+
+Design D9 gives the decisions and the final texts. Each task is one fix unit for one agent. It writes its failing test first and records the red output.
+Order (design D9):
+
+1. Probe P1 of design D9.7 runs before task 5.2. When P1 fails on `no-new-privileges`, the owner decides the copy command again before task 5.2.
+2. Tasks 5.1, 5.2, 5.3, 5.4, 5.6, and 5.8 edit `docs/ops/runbook.md`. Do them one after the other, in this order.
+3. Task 5.9 starts after task 5.1, because both edit `deploy/ci/test_upgrade_runbook.py`.
+4. Task 5.5 starts after task 5.4, because both edit `deploy/ci/test_rollback_path_text.py`.
+5. Task 5.7 starts after task 5.6, because both edit `deploy/ci/test_start_release_text.py`. Task 5.2 also edits that file, so task 5.6 comes after task 5.2.
+6. Tasks 5.10, 5.11, and 5.12 edit other files. They can start at once and run in parallel with the other tasks.
+
+Each task ends with these checks: every `deploy/ci/test_*.py` file ends with `OK`, `bash deploy/ci/check.sh` gives exit code 0, and each changed test file has at most 800 lines.
+A task that edits a doc also runs the `ste-lint.py` command of `CLAUDE.md` with 0 hard violations. The mutation sets of design D9.6 give more negative cases.
+
+- [ ] 5.1 (docs/ops, deploy/ci) The form check of the key file (RC-05). ADR-0238 (p).
+  - Red test, in `deploy/ci/test_runbook_text.py`: step 2 of the block "Key file of step 6" holds the command of design D9.1 exactly. The block holds no `stat -c '%s'` and no `grep -c`.
+  - The test runs the command of the block on the sample files of design D9.1 and compares each output with the table. The test fails when `perl` is missing.
+  - Negative cases: the old size check and the old line count, a pattern without `\A` or `\z`, and a command that prints the file.
+  - Doc edit, `docs/ops/runbook.md`: the block "Key file of step 6" and the sentences on `perl -v` before step 1 (design D9.1).
+  - Also change the count of the `bash` fences of "Upgrade" in `deploy/ci/test_upgrade_runbook.py` from 18 to 17.
+  - Check: `test_runbook_text.py`, `test_upgrade_runbook.py`, and `test_start_release_text.py` pass.
+- [ ] 5.2 (docs/ops, deploy/ci) The new design of the recovery (RO-01, RO-02, RO-03, RO-04, RO-13, RC-02, RC-03, RC-04, RC-08). ADR-0238 (o).
+  - Red test, in `deploy/ci/test_plc_key_recovery_text.py`: the section holds the lead and the nine steps of design D9.2. The test compares each sentence and each command line exactly.
+  - The form check of step 6 equals the command of the block "Key file of step 6" except the file name. The test runs it on the sample files of design D9.1.
+  - The test refuses `cat`, `tee`, and `echo` on a path with `plc_credential_key` outside the copy command, in the whole runbook.
+  - In `deploy/ci/test_start_release_text.py`, the line before the fence of the key check names `root`. Design D9.2 gives that line.
+  - Negative cases, one for each item:
+    1. The copy command lacks `--rm`, `--log-driver none`, `--network none`, or `--security-opt no-new-privileges:true`.
+    2. The copy command names `ps -q backup` in place of `ps -q app`, or writes into a fixed file name.
+    3. The copy command or the move ends with `&& cat` of the new file.
+    4. Step 1 lacks the check of the user `root` or of `RECIPE_SECRETS_DIR`.
+    5. Step 5 says that the key is lost after an exit code other than 0.
+    6. Step 6 says "keep the file and continue" after the output `invalid`.
+    7. Step 7 names the old file name. Step 8 swaps the two names of `mv`, or has no `test -s` guard.
+    8. A sentence adds `docker compose stop app` before step 1, or a restart of `app` before step 9.
+    9. The lead says "Continue also when it gives a valid key", or the key paragraph drops "and no copy holds the key".
+    10. Step 1 lacks the second run of the key check after it loads `.env`, or goes on to step 2 when that check passes.
+    11. Step 2 or step 6 leaves the section without a key and does not check the earlier files `plc_credential_key.recovered.*`.
+    12. The lead drops the sentence that sets `recovered` in a new shell.
+  - Doc edit, `docs/ops/runbook.md`: the line before the fence of the key check, sentence 5 after that fence, and the whole section of design D9.2.
+  - Check: `test_plc_key_recovery_text.py`, `test_runbook_text.py`, and `test_start_release_text.py` pass. The anchor of the section matches each link.
+- [ ] 5.3 (docs/ops, deploy/ci) The return point after the recovery or a new key (RO-05).
+  - Red test, in `deploy/ci/test_plc_key_recovery_text.py`: step 9 of the recovery holds the two return sentences of design D9.2.
+  - Step 6 of "Create a new PLC credential key" holds the same two sentences.
+  - The lead of that section holds its new second sentence of design D9.2.
+  - Negative cases: the old return text of D8.2, a return to step 5 of "Upgrade", and a return sentence without 0.8.0.
+  - Doc edit, `docs/ops/runbook.md`: the lead and step 6 of "Create a new PLC credential key" (design D9.2).
+  - Also change the check of the new-key steps in `deploy/ci/test_runbook_text.py`, which now reads the old return text.
+  - Check: `test_plc_key_recovery_text.py`, `test_runbook_text.py`, and `test_start_release_text.py` pass.
+- [ ] 5.4 (docs/ops, deploy/ci) The `_premigrate` restore after a failed `migrate` (RO-06, RO-09, RC-01, RC-17 part 4). ADR-0238 (f).
+  - Red test, in `deploy/ci/test_rollback_path_text.py`: part 4 of step 12 holds the three paragraphs of design D9.3 exactly, in this order.
+  - The case "Step 11 fails" equals its text of design D9.3.
+  - The third sentence of the lead of "Roll back with the _premigrate set" equals its text of design D9.3.
+  - Negative cases: append "Then restore the `_premigrate` set." to the second paragraph of part 4.
+  - More negative cases: write "After each failed `migrate`, also of a release without a migration" in part 4. Offer the restore in each case in "Step 11 fails". Drop "of a release with a migration" from the lead.
+  - Doc edit, `docs/ops/runbook.md`: the three texts of design D9.3.
+  - Check: `test_rollback_path_text.py`, `test_start_release_text.py`, and `test_upgrade_path_text.py` pass.
+- [ ] 5.5 (deploy/ci) Close the check of the path selector and clean `deploy/ci/test_rollback_path_text.py` (RC-12, RO-10, RC-18). Test only.
+  - Red test: the bullet of the `_premigrate` restore in the path selector holds its fixed sentences only. The test reads both permitted conditions of the restore.
+  - Negative cases: append "Use this restore for all releases.", and change "does not follow the expand pattern" to "follows the expand pattern".
+  - Each negative case expects one message. The cases at the old lines 379 and 449 get one message each.
+  - Add the blank lines of `ruff check --preview --select E3`. That command gives no finding.
+  - A case passes on the real runbook before its check exists. Record the passing run of each case on the old check as the red state.
+- [ ] 5.6 (docs/ops, deploy/ci) The S7 paragraph and the key check sentences (RC-17 S7, RO-08, RC-09).
+  - Red test, in `deploy/ci/test_start_release_text.py`: the paragraph of the upgrade chain in the S7 section holds at most six sentences. Its two key check sentences equal the texts of design D8.1.
+  - The paragraph with the referral to tag `v0.8.0` holds no sentence with "check of the PLC credential key".
+  - The stop sentences of the lead of "Upgrade" and of the S7 section equal the texts of design D8.1.
+  - Negative cases: a key check before the referral to tag `v0.8.0` (R23), and a stop sentence for the manifest check.
+  - One more negative case: an S7 key check only for a site with a key file.
+  - Doc edit, `docs/ops/runbook.md`: split the S7 paragraph (design D9.4).
+  - Check: `test_start_release_text.py`, `test_upgrade_path_text.py`, and `test_runbook_text.py` pass.
+- [ ] 5.7 (deploy/ci) Bind the step 2 texts and the probe text to their objects (RC-11). Test only.
+  - Red test, in `deploy/ci/test_start_release_text.py`: the roll forward sentence names the `.env` of the running stack. The skip sentence names the whole S7 section. The probe sentence names the upgrade from 0.10.0 and the result `check`.
+  - Negative cases: only a copy of `.env` holds the new tag. The operator skips the lead and does the S7 section. The probe prints `check` in a test and `no-check` in the upgrade from 0.10.0.
+  - A case passes on the real runbook before its check exists. Record the passing run of each case on the old check as the red state.
+- [ ] 5.8 (docs/ops, deploy/ci) The condition of `COMPOSE_FILE` in the probe block (RC-10).
+  - Red test, in `deploy/ci/test_failed_upgrade_state_text.py`: each sentence on the state of `.env` names the result `no-check` without a negation between "only" and `no-check`.
+  - The sentence of the probe block on `COMPOSE_FILE` equals the text of design D9.4.
+  - Negative cases: "only when the probe of the previous image did not print `no-check`", and the old sentence of the probe block.
+  - Doc edit, `docs/ops/runbook.md`: the sentence of the probe block (design D9.4).
+  - Check: `test_failed_upgrade_state_text.py`, `test_runbook_text.py`, and `test_upgrade_runbook.py` pass.
+- [ ] 5.9 (deploy/ci) The whole text of step 4 of "Upgrade" (RC-13). Test only.
+  - Red test, in `deploy/ci/test_upgrade_runbook.py`: step 4 holds exactly the two sentences of design D8.4.
+  - Negative case: append "Then do step 6 of that section." after the first sentence.
+  - A case passes on the real runbook before its check exists. Record the passing run of each case on the old check as the red state.
+- [ ] 5.10 (deploy/ci) The order of the fixed sentences of the rollback text of 0.10.1 (RC-14). Test only.
+  - Red test, in `deploy/ci/test_rollback_0_10_1_text.py`: `require_exact_sentences` also compares the order of the sentences where the order is a rule.
+  - The check of the images of 0.10.0 comes before the sentence that sends the operator to the start steps.
+  - Negative case: move the check of the images after the sentence with the start steps.
+  - A case passes on the real runbook before its check exists. Record the passing run of each case on the old check as the red state.
+- [ ] 5.11 (deploy/ci) [mechanical] The return type of `fail` and the docstring of `deploy/ci/test_upgrade_path_text.py` (RO-11, RC-16, owner decision of 2026-12-04).
+  - Red test: `pyright deploy/ci/test_upgrade_path_text.py` reports two errors at lines 326 and 329. Record that output.
+  - Give `fail` the return type `NoReturn` with `from typing import NoReturn`.
+  - Replace the line "Helper users: ..." with "Each `test_*_text.py` file that loads this module by its file name uses its helpers."
+  - The import adds one line, so remove one other line of the docstring. The file stays at most 800 lines.
+  - Check: `pyright deploy/ci/test_upgrade_path_text.py` reports 0 errors. Each `deploy/ci/test_*.py` file ends with `OK`.
+- [ ] 5.12 (root) [mechanical] The Security lines of `CHANGELOG.md` (RC-07, RO-12).
+  - Red test: none. No test reads `CHANGELOG.md`. The review checks the two lines.
+  - Write the two lines of design D9.5.
+  - Check: the `ste-lint.py` command of `CLAUDE.md` gives 0 hard violations.
+
 ## Workflow follow-up
 
 Do these steps in this order (ADR-0238 (i), design D6):
 
-1. Run `code-review` on tasks 1.1 to 2.6. Section 4 fixes its findings. Run `code-review` on section 4. Then run task 3.1 again.
+1. Run `code-review` on tasks 1.1 to 2.6. Section 4 fixes its findings. Run `code-review` on section 4. Section 5 fixes the findings of that re-review. Run `code-review` on section 5. Then run task 3.1 again.
 2. Archive with `openspec-archive-change`. The hook runs `cargo test --workspace` before the archive.
 3. Run `openspec validate --specs --strict` after the archive. It must give exit code 0 and no warning.
 4. Commit the archive and every other edit of release 0.10.1. Push the branch `release/0.10.1`.
