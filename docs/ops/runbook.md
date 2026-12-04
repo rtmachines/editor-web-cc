@@ -2603,16 +2603,19 @@ One operator does this section. No other person writes to `RECIPE_SECRETS_DIR` d
 Run steps 1, 3, and 4 as `root`. Run them in the directory `deploy/` that step 6 names for the place where the check failed.
 First load the values of its `.env` with `. ./.env`.
 
-1. Search every copy of the secret files for the file `plc_credential_key`.
+1. Search each copy of the secret files for the key file `plc_credential_key`.
    For a copy of the key file, see [Copy the backups off site](#copy-the-backups-off-site).
-   Try each copy once. For each copy, do these sub-steps:
+   When `plc_credential_key` is a symbolic link, write down the file that the link names.
+   That file is also a copy of the key file.
+   Try the key file of each copy once. For each copy, do these sub-steps:
    1. Run the command of step 3 until it prints `free`.
-   2. Restore the copy to `RECIPE_SECRETS_DIR`.
-   3. Do steps 1 to 4 of the text block "Key file of step 6" on that file.
-   4. When these steps pass, go back to the place that step 6 names. Do not do steps 2 to 7 of this section.
-   5. When a check fails, try the next copy from sub-step 1. Do not restore a copy a second time.
+   2. Restore only the key file of that copy to `RECIPE_SECRETS_DIR`, with the name `plc_credential_key`. Restore no other file.
+   3. Do steps 1 to 3 of the text block "Key file of step 6" on that file. Do not do its step 4.
+   4. When step 2 prints `valid` and step 3 prints `400 65532`, the copy passes. Go back to the place that step 6 names. Do not do steps 2 to 7 of this section.
+   5. When step 2 prints `invalid`, or step 3 prints an output that starts with `777`, the copy fails. Try the next copy from sub-step 1. Do not restore a copy a second time.
+   6. After `unreadable`, another output, or an error of a command, fix the cause. Then do sub-step 3 again on the same file. When you cannot fix the cause, the copy fails. Try the next copy from sub-step 1.
 
-   Continue at step 2 only when no copy passes (ADR-0236 (c)).
+   Continue at step 2 only when each copy failed or no copy exists (ADR-0236 (c)).
 2. Tell the persons with the permission `MachineManage` to enter no PLC password until the upgrade ends.
 3. Free the name `plc_credential_key`. The command never deletes or overwrites a file or a directory.
    The output is `free`, or `moved` and the name of a new directory:
@@ -2622,13 +2625,15 @@ if test -e "${RECIPE_SECRETS_DIR:?}/plc_credential_key" || test -L "${RECIPE_SEC
 ```
 
 After `moved`, the moved file can hold the real key, for example a key with CRLF line ends.
-Keep that directory. Then run the command again.
+Keep that directory. Give the owner its name. Then run the command again.
 
-When you came from step 1, go back to step 1 after the output `free`.
-Else give the owner the name of each kept directory and of each copy that failed in step 1.
+After the output `free` in sub-step 1 of step 1, go back to sub-step 2 of step 1.
+After the output `free` in step 3, give the owner the name of each copy that failed in step 1.
+Also give the owner the output that made each of those copies fail.
 Continue at step 4 only when the output is `free` and the owner agrees to a new key.
 
 When the command prints no word, it failed. Keep every file. Fix the cause. Then run the command again.
+When you cannot fix the cause, stop the upgrade. Keep `app` running, and tell the owner.
 
 4. Create the new key on purpose, in the form of step 2 of [Create the secret files](#create-the-secret-files).
    The command writes the key into a new private file and checks its form.
@@ -2658,12 +2663,12 @@ SQL
 The list holds only live machines with stored passwords, and no route opens any unreadable password that an archived machine keeps (ADR-0237).
 
 6. Run the check of the PLC credential key again, at the place where it failed. Do the one item that applies:
-   - After a failed check before the runbook of an older tag, change into the directory `deploy/` that started the running `app`.
-     Load the values of its `.env` with `. ./.env`. Run the check there, and then the form check (ADR-0238 (a)).
-   - After a failed check before step 1 of [Upgrade](#upgrade), change into the directory `deploy/` that started the running `app`.
-     Load the values of its `.env` with `. ./.env`. Run the check there.
-   - After a stop in the text block "Key file of step 6", change into the directory `deploy/` of the new release.
-     Load the values of its `.env` with `. ./.env`. Then go back to step 1 of that block. Do not run the check of the PLC credential key.
+   - The check failed before step 1 of [Upgrade](#upgrade) or before the runbook of an older tag.
+     Change into the directory `deploy/` that started the running `app`. Load the values of its `.env` with `. ./.env`.
+     Run the check there. Then do steps 1 to 3 of the text block "Key file of step 6".
+   - Step 4 of the text block "Key file of step 6" stopped step 6 of "Upgrade".
+     Change into the directory `deploy/` of the new release. Load the values of its `.env` with `. ./.env`.
+     Then go back to step 1 of that block. Do not run the check of the PLC credential key.
      Steps 1 to 5 of "Upgrade" are done, and that `.env` holds the new tag.
 
    The new `app` reads the new key at its start (ADR-0236 (d)).

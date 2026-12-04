@@ -649,7 +649,7 @@ A test-only task has no red run on the real runbook. Its red state is the named 
   - Each existing negative case that names a changed line of design D12.3 gets the line of design D13.3.
   - Doc edit, `docs/ops/runbook.md`: replace the text from "Before step 1, run the check of the PLC credential key as `root`:" up to "1. Read the release notes." with design D13.3.
   - Check: `test_plc_key_recovery_text.py`, `test_runbook_text.py`, `test_start_release_text.py`, and `test_upgrade_path_text.py` pass. "Upgrade" keeps 17 fences of `bash`.
-- [ ] 9.2 (docs/ops, deploy/ci) The section "Create a new PLC credential key" of design D13.4 (V5O-01, V5C-01, V5O-05, V5C-02, V5C-03, V5C-10, V5O-06). ADR-0238 (r).
+- [x] 9.2 (docs/ops, deploy/ci) The section "Create a new PLC credential key" of design D13.4 (V5O-01, V5C-01, V5O-05, V5C-02, V5C-03, V5C-10, V5O-06). ADR-0238 (r).
   - Red test, in `deploy/ci/test_plc_key_recovery_text.py`: `NEW_KEY_ITEMS` equals design D13.4 line for line, with the indent of each line.
   - Red state: step 1, the text after the fence of step 3, and step 6 of `e5775d20` fail the new compare.
   - Negative cases: mutations D13M01 to D13M05, D13M07, and D13M10 of `verify5/muts_d13.json` as changes in memory.

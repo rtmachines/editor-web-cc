@@ -2,7 +2,7 @@
 
 The checks read the section "Upgrade" and the subsection of NEW_KEY_HEADING of `docs/ops/runbook.md`.
 The key check text equals the text of design D13.3 of the change line by line.
-The new key section equals the text of design D12.4 line by line. No test runs a command of the runbook.
+The new key section equals the text of design D13.4 line by line. No test runs a command of the runbook.
 The runbook has no recovery of the key from the running app (ADR-0238 (o)).
 Every negative case changes one item of the key check text, of the new key section, or of the runbook.
 """
@@ -97,9 +97,14 @@ WHERE plc_connection.password_sealed IS NOT NULL
   AND machine.archived_at IS NULL
 ORDER BY machine.code;
 SQL"""
-NEW_KEY_STEP_6_RETURN = (
-    '   - After a stop in the text block "Key file of step 6", '
-    "change into the directory `deploy/` of the new release."
+NEW_KEY_STEP_6_RETURN = '   - Step 4 of the text block "Key file of step 6" stopped step 6 of "Upgrade".'
+NEW_KEY_STEP_1_PASS = (
+    "   4. When step 2 prints `valid` and step 3 prints `400 65532`, the copy passes. "
+    "Go back to the place that step 6 names. Do not do steps 2 to 7 of this section."
+)
+NEW_KEY_STEP_1_FAIL = (
+    "   5. When step 2 prints `invalid`, or step 3 prints an output that starts with `777`, the copy fails. "
+    "Try the next copy from sub-step 1. Do not restore a copy a second time."
 )
 NEW_KEY_ITEMS = (
     f"### {NEW_KEY_HEADING}", "",
@@ -108,25 +113,33 @@ NEW_KEY_ITEMS = (
     "Run steps 1, 3, and 4 as `root`. "
     "Run them in the directory `deploy/` that step 6 names for the place where the check failed.",
     "First load the values of its `.env` with `. ./.env`.", "",
-    "1. Search every copy of the secret files for the file `plc_credential_key`.",
+    "1. Search each copy of the secret files for the key file `plc_credential_key`.",
     "   For a copy of the key file, see [Copy the backups off site](#copy-the-backups-off-site).",
-    "   Try each copy once. For each copy, do these sub-steps:",
+    "   When `plc_credential_key` is a symbolic link, write down the file that the link names.",
+    "   That file is also a copy of the key file.",
+    "   Try the key file of each copy once. For each copy, do these sub-steps:",
     "   1. Run the command of step 3 until it prints `free`.",
-    "   2. Restore the copy to `RECIPE_SECRETS_DIR`.",
-    f'   3. Do steps 1 to 4 of the text block "{KEY_BLOCK}" on that file.',
-    "   4. When these steps pass, go back to the place that step 6 names. Do not do steps 2 to 7 of this section.",
-    "   5. When a check fails, try the next copy from sub-step 1. Do not restore a copy a second time.", "",
-    "   Continue at step 2 only when no copy passes (ADR-0236 (c)).",
+    "   2. Restore only the key file of that copy to `RECIPE_SECRETS_DIR`, with the name `plc_credential_key`. "
+    "Restore no other file.",
+    f'   3. Do steps 1 to 3 of the text block "{KEY_BLOCK}" on that file. Do not do its step 4.',
+    NEW_KEY_STEP_1_PASS,
+    NEW_KEY_STEP_1_FAIL,
+    "   6. After `unreadable`, another output, or an error of a command, fix the cause. "
+    "Then do sub-step 3 again on the same file. "
+    "When you cannot fix the cause, the copy fails. Try the next copy from sub-step 1.", "",
+    "   Continue at step 2 only when each copy failed or no copy exists (ADR-0236 (c)).",
     "2. Tell the persons with the permission `MachineManage` to enter no PLC password until the upgrade ends.",
     "3. Free the name `plc_credential_key`. The command never deletes or overwrites a file or a directory.",
     "   The output is `free`, or `moved` and the name of a new directory:", "",
     "```bash", NEW_KEY_FREE_COMMAND, "```", "",
     "After `moved`, the moved file can hold the real key, for example a key with CRLF line ends.",
-    "Keep that directory. Then run the command again.", "",
-    "When you came from step 1, go back to step 1 after the output `free`.",
-    "Else give the owner the name of each kept directory and of each copy that failed in step 1.",
+    "Keep that directory. Give the owner its name. Then run the command again.", "",
+    "After the output `free` in sub-step 1 of step 1, go back to sub-step 2 of step 1.",
+    "After the output `free` in step 3, give the owner the name of each copy that failed in step 1.",
+    "Also give the owner the output that made each of those copies fail.",
     "Continue at step 4 only when the output is `free` and the owner agrees to a new key.", "",
-    "When the command prints no word, it failed. Keep every file. Fix the cause. Then run the command again.", "",
+    "When the command prints no word, it failed. Keep every file. Fix the cause. Then run the command again.",
+    "When you cannot fix the cause, stop the upgrade. Keep `app` running, and tell the owner.", "",
     "4. Create the new key on purpose, in the form of step 2 of [Create the secret files](#create-the-secret-files).",
     "   The command writes the key into a new private file and checks its form.",
     '   It sets the owner `65532` and the mode `0400`, as in step 7 of "Create the secret files".',
@@ -139,15 +152,13 @@ NEW_KEY_ITEMS = (
     "The list holds only live machines with stored passwords, and no route opens any unreadable password "
     "that an archived machine keeps (ADR-0237).", "",
     "6. Run the check of the PLC credential key again, at the place where it failed. Do the one item that applies:",
-    "   - After a failed check before the runbook of an older tag, "
-    "change into the directory `deploy/` that started the running `app`.",
-    "     Load the values of its `.env` with `. ./.env`. Run the check there, and then the form check (ADR-0238 (a)).",
-    "   - After a failed check before step 1 of [Upgrade](#upgrade), "
-    "change into the directory `deploy/` that started the running `app`.",
-    "     Load the values of its `.env` with `. ./.env`. Run the check there.",
+    "   - The check failed before step 1 of [Upgrade](#upgrade) or before the runbook of an older tag.",
+    "     Change into the directory `deploy/` that started the running `app`. "
+    "Load the values of its `.env` with `. ./.env`.",
+    f'     Run the check there. Then do steps 1 to 3 of the text block "{KEY_BLOCK}".',
     NEW_KEY_STEP_6_RETURN,
-    "     Load the values of its `.env` with `. ./.env`. Then go back to step 1 of that block. "
-    "Do not run the check of the PLC credential key.",
+    "     Change into the directory `deploy/` of the new release. Load the values of its `.env` with `. ./.env`.",
+    "     Then go back to step 1 of that block. Do not run the check of the PLC credential key.",
     '     Steps 1 to 5 of "Upgrade" are done, and that `.env` holds the new tag.', "",
     "   The new `app` reads the new key at its start (ADR-0236 (d)).",
     "   After the last step of the upgrade, go back to step 7 of this section.",
@@ -233,7 +244,7 @@ def require_key_block_lead(upgrade):
 
 
 def require_new_key_section(section):
-    """The new key section equals the text of design D12.4, line by line. No test runs a command of it."""
+    """The new key section equals the text of design D13.4, line by line. No test runs a command of it."""
     found = section.splitlines()
     while found and not found[-1]:
         found.pop()
@@ -360,12 +371,12 @@ class PlcKeyRecoveryTextTests(unittest.TestCase):
         self.assertFails(require_key_check_text, text, "the key check text needs")
 
     def test_negative_case_new_key_section_with_one_changed_line_fails(self):
-        for old, new in (("Search every copy", "Search a copy"),
-                         ("Do steps 1 to 4 of the text block", "Do the text block"),
-                         ("Restore the copy to `RECIPE_SECRETS_DIR`.", "Restore the copy."),
+        for old, new in (("Search each copy", "Search a copy"),
+                         ("Do steps 1 to 3 of the text block", "Do the text block"),
+                         ("Restore only the key file of that copy to", "Restore the copy to"),
                          ('&& ln -T -- "${new:?}" "${RECIPE_SECRETS_DIR:?}', '&& ln -T -- "${new:?}" "$RECIPE_SECRETS_DIR'),
                          ("chmod 0400", "chmod 0440"), ("IS NOT NULL", "IS NULL"),
-                         ("After a failed check before the runbook of an older tag", "After a failed check before an older tag"),
+                         ("or before the runbook of an older tag", "or before an older tag"),
                          ("that last step is step 24", "that last step is step 23"),
                          ("again in the connection form", "again in the form"), ("(ADR-0236 (da))", "(ADR-0236)"),
                          ("Run the command of step 3 until", "Run the command of step 3 once"),
@@ -373,11 +384,45 @@ class PlcKeyRecoveryTextTests(unittest.TestCase):
                          ("mktemp -d", "mktemp"), ("chown 65532", "chown 65534"),
                          ("(ADR-0238 (s))", "(ADR-0238)"), ("Run steps 1, 3, and 4 as `root`", "Run steps 1, 3, and 4"),
                          ("go back to step 1 of that block", "go back to step 1 of Upgrade"),
-                         ("Try each copy once. ", ""), ("Do not restore a copy a second time.", "Restore a copy again."),
+                         ("Try the key file of each copy once. ", ""), ("Do not restore a copy a second time.", "Restore a copy again."),
                          ("and the owner agrees to a new key", "and the owner is told")):
             with self.subTest(old=old):
                 self.assertFails(require_new_key_section, replace_once(self.new_key(), old, new),
                                  f"the section {NEW_KEY_HEADING!r} differs at item")
+
+    def test_negative_case_step_1_with_a_wrong_restore_or_check_fails(self):
+        """The mutations D13M01, D13M02, D13M03, and D13M07 of the narrow verification of round 5."""
+        section = self.new_key()
+        for old, new in (("   2. Restore only the key file of that copy to `RECIPE_SECRETS_DIR`, "
+                          "with the name `plc_credential_key`. Restore no other file.\n",
+                          "   2. Restore the copy to `RECIPE_SECRETS_DIR`.\n"),
+                         (f' of the text block "{KEY_BLOCK}" on that file. Do not do its step 4.\n',
+                          f' of the text block "{KEY_BLOCK}" on that file.\n'),
+                         (" When you cannot fix the cause, the copy fails. Try the next copy from sub-step 1.\n", "\n"),
+                         ("   That file is also a copy of the key file.\n", ""),
+                         ("   6. After `unreadable`, another output, or an error of a command, fix the cause.",
+                          "   6. After `unreadable`, fix the cause.")):
+            with self.subTest(old=old):
+                self.assertFails(require_new_key_section, replace_once(section, old, new),
+                                 f"the section {NEW_KEY_HEADING!r}")
+
+    def test_negative_case_step_3_with_a_wrong_route_or_notice_fails(self):
+        """The mutations D13M04 and D13M05, and the lines L4 and L5 of design D13.2."""
+        section = self.new_key()
+        for old, new in (("go back to sub-step 2 of step 1.\n", "go back to step 1.\n"),
+                         ("Keep that directory. Give the owner its name. Then", "Keep that directory. Then"),
+                         ("Also give the owner the output that made each of those copies fail.\n", ""),
+                         ("When you cannot fix the cause, stop the upgrade. Keep `app` running, and tell the owner.\n", "")):
+            with self.subTest(old=old):
+                self.assertFails(require_new_key_section, replace_once(section, old, new),
+                                 f"the section {NEW_KEY_HEADING!r}")
+
+    def test_negative_case_step_6_with_the_long_return_line_fails(self):
+        """The mutation D13M10: one item of step 6 holds two lines in one."""
+        old = NEW_KEY_STEP_6_RETURN + "\n     Change into the directory `deploy/` of the new release."
+        new = '   - After a stop in the text block "Key file of step 6", change into the directory `deploy/` of the new release.'
+        self.assertFails(require_new_key_section, replace_once(self.new_key(), old, new),
+                         f"the section {NEW_KEY_HEADING!r}")
 
     def test_negative_case_step_4_with_a_redirect_into_the_key_name_fails(self):
         text = replace_once(self.new_key(), '> "${new:?}"', f"> {NEW_KEY_KEY_PATH}")
@@ -388,21 +433,21 @@ class PlcKeyRecoveryTextTests(unittest.TestCase):
         self.assertFails(require_new_key_section, text, f"the section {NEW_KEY_HEADING!r} needs")
 
     def test_negative_case_step_1_without_the_return_to_the_place_of_step_6_fails(self):
-        text = replace_once(self.new_key(), "   4. When these steps pass, go back to the place that step 6 names. Do not do steps 2 to 7 of this section.\n", "")
+        text = replace_once(self.new_key(), NEW_KEY_STEP_1_PASS + "\n", "")
         self.assertFails(require_new_key_section, text, f"the section {NEW_KEY_HEADING!r} needs")
 
     def test_negative_case_step_6_without_the_directory_of_the_new_release_fails(self):
         section = self.new_key()
-        for old, new in (("change into the directory `deploy/` of the new release.", "stay in the directory of the check."),
-                         ("     Load the values of its `.env` with `. ./.env`. Then go back", "     Then go back"),
+        for old, new in (("Change into the directory `deploy/` of the new release.", "Stay in the directory of the check."),
+                         (" Load the values of its `.env` with `. ./.env`.\n     Then go back", "\n     Then go back"),
                          ("Then go back to step 1 of that block.", "Then run the check there.")):
             with self.subTest(old=old):
                 self.assertFails(require_new_key_section, replace_once(section, old, new),
                                  f"the section {NEW_KEY_HEADING!r} differs at item")
 
     def test_negative_case_step_1_without_one_attempt_per_copy_fails(self):
-        for old, new in (("Try each copy once. For each copy, do these sub-steps:", "For each copy, do these sub-steps:"),
-                         ("   5. When a check fails, try the next copy from sub-step 1. Do not restore a copy a second time.\n", "")):
+        for old, new in (("Try the key file of each copy once. For each copy, do these sub-steps:", "For each copy, do these sub-steps:"),
+                         (NEW_KEY_STEP_1_FAIL + "\n", "")):
             with self.subTest(old=old):
                 self.assertFails(require_new_key_section, replace_once(self.new_key(), old, new),
                                  f"the section {NEW_KEY_HEADING!r}")
