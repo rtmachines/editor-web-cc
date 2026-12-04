@@ -618,7 +618,7 @@ A test-only task has no red run on the real runbook. Its red state is the named 
   - The docstring of `require_key_check_text` names design D12.3 (R5O-11).
   - In `deploy/ci/test_upgrade_runbook.py`, rename `test_upgrade_has_eighteen_bash_blocks` to `test_upgrade_has_seventeen_bash_blocks` (R5C-15).
   - Check: `test_plc_key_recovery_text.py`, `test_runbook_text.py`, and `test_upgrade_runbook.py` pass.
-- [ ] 8.7 (deploy/ci) Run the mutation sets again. Test only.
+- [x] 8.7 (deploy/ci) Run the mutation sets again. Test only.
   - The orchestrator copies the head with `git archive HEAD | tar -x` into a scratch directory.
   - It runs `review3/tools/mut.py` with `review3/muts3.json`, `review3/muts4-ported.json`, `review4/muts7-ported.json`, `review5/muts_r5.json`, `review5/muts_r5t.json`, and `review5/muts_accept_rerun.json`.
   - It also runs `review5/muts_d12.json` of this design step.
