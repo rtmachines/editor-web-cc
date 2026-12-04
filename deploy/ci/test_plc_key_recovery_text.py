@@ -1,7 +1,7 @@
 """Check the key check text and the new key section of the runbook without Docker.
 
 The checks read the section "Upgrade" and the subsection of NEW_KEY_HEADING of `docs/ops/runbook.md`.
-The key check text equals the text of design D12.3 of the change line by line.
+The key check text equals the text of design D13.3 of the change line by line.
 The new key section equals the text of design D12.4 line by line. No test runs a command of the runbook.
 The runbook has no recovery of the key from the running app (ADR-0238 (o)).
 Every negative case changes one item of the key check text, of the new key section, or of the runbook.
@@ -48,19 +48,21 @@ KEY_TEXT_LINES = (
     "The check runs before any change of `.env` or of the database.", "",
     "When the output has no line `exit`, the shell did not run the check, "
     "for example without the variable `RECIPE_SECRETS_DIR`.",
-    "Go to the directory `deploy/` that started the running `app`. "
+    "Change into the directory `deploy/` that started the running `app`. "
     "Load the values of `.env` with `. ./.env`. Then run the check again.", "",
     "After a failed check, do not stop, restart, or recreate `app`.",
     "For a copy of the key file, see [Copy the backups off site](#copy-the-backups-off-site).",
     "Then do step 1 of [Create a new PLC credential key](#create-a-new-plc-credential-key). "
-    "Step 1 restores and checks each copy.",
+    "Step 1 restores and checks the key file of each copy.",
     "Do the other steps of that section only when no copy passes step 1.", "",
     "One operator does this check and that section. "
     "No other person writes to `RECIPE_SECRETS_DIR` during that time (ADR-0238 (s)).", "",
-    "Where the runbook asks for the check before the runbook of an older tag, also run the form check there (ADR-0238 (p)).",
-    'After the check passes, run the command of step 2 of the text block "Key file of step 6".',
-    "Continue only when the output is `valid`. A valid file also passes the size check and the line count of the older runbook.",
-    "After `invalid`, do the steps of a failed check above. After another output, fix the cause and run the command again.", "",
+    'After the check passes, do steps 1 to 3 of the text block "Key file of step 6" (ADR-0238 (p)).',
+    "Continue only when step 2 prints `valid` and step 3 prints `400 65532`.",
+    "When `plc_credential_key` is a symbolic link, the output of step 3 starts with `777`.",
+    "After `invalid`, or an output of step 3 that starts with `777`, do the steps of a failed check above.",
+    "After another output, fix the cause and do steps 1 to 3 again.",
+    "A regular file that passes also passes the size check, the line count, and the owner check of the runbook of an older tag.", "",
     'Before step 1, do the check of the text block "Manifest key file before step 1" and run the "Probe of the previous image".',
     "Both are after step 24. An upgrade from 0.10.0 creates no secret file (ADR-0238 (e)).", "",
     'Before step 1, also run `perl -v`. The form check of the text block "Key file of step 6" needs it. '
@@ -208,7 +210,7 @@ def require_no_recovery(text):
 
 
 def require_key_check_text(upgrade):
-    """The text from the line before the fence of the key check to the paragraph on `perl -v` equals design D12.3."""
+    """The text from the line before the fence of the key check to the paragraph on `perl -v` equals design D13.3."""
     lines = upgrade.splitlines()
     first = next((n for n, line in enumerate(lines) if line == KEY_TEXT_FIRST), None)
     last = next((n for n, line in enumerate(lines) if line.startswith("1. ")), None)
@@ -321,13 +323,19 @@ class PlcKeyRecoveryTextTests(unittest.TestCase):
 
     def test_negative_case_key_check_text_with_one_changed_line_fails(self):
         for old, new in (("The check runs before", "The check may run before"),
-                         ("Go to the directory", "Go to a directory"),
+                         ("Change into the directory", "Go to the directory"),
                          ("Then do step 1 of", "Then do step 2 of"),
                          ("Do the other steps of that section only", "Do the other steps of that section also"),
                          ("this check and that section", "this check and these sections"),
-                         ("also run the form check there", "also run the size check there"),
-                         ("Continue only when the output is `valid`", "Continue when the output is `valid`"),
-                         ("After `invalid`, do the steps", "After `invalid`, ignore the steps"),
+                         ("do steps 1 to 3 of the text block", "do step 2 of the text block"),
+                         ("Continue only when step 2 prints `valid` and step 3 prints `400 65532`.",
+                          "Continue only when step 2 prints `valid`. "
+                          "A valid file also passes the size check and the line count of the older runbook."),
+                         ("Continue only when step 2 prints", "Continue when step 2 prints"),
+                         ("the output of step 3 starts with `777`.", "the output of step 3 starts with `400`."),
+                         ("After `invalid`, or an output of step 3 that starts with `777`, do the steps",
+                          "After `invalid`, ignore the steps"),
+                         ("Step 1 restores and checks the key file of each copy.", "Step 1 restores and checks each copy."),
                          ("No other person writes", "Another person writes"),
                          ("For a copy of the key file, see", "For a copy of the file, see"),
                          ("Install Perl from", "Install Python from"),

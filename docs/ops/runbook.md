@@ -1484,19 +1484,21 @@ The check passes only when the output is `exit 0`. Stop the upgrade when the che
 The check runs before any change of `.env` or of the database.
 
 When the output has no line `exit`, the shell did not run the check, for example without the variable `RECIPE_SECRETS_DIR`.
-Go to the directory `deploy/` that started the running `app`. Load the values of `.env` with `. ./.env`. Then run the check again.
+Change into the directory `deploy/` that started the running `app`. Load the values of `.env` with `. ./.env`. Then run the check again.
 
 After a failed check, do not stop, restart, or recreate `app`.
 For a copy of the key file, see [Copy the backups off site](#copy-the-backups-off-site).
-Then do step 1 of [Create a new PLC credential key](#create-a-new-plc-credential-key). Step 1 restores and checks each copy.
+Then do step 1 of [Create a new PLC credential key](#create-a-new-plc-credential-key). Step 1 restores and checks the key file of each copy.
 Do the other steps of that section only when no copy passes step 1.
 
 One operator does this check and that section. No other person writes to `RECIPE_SECRETS_DIR` during that time (ADR-0238 (s)).
 
-Where the runbook asks for the check before the runbook of an older tag, also run the form check there (ADR-0238 (p)).
-After the check passes, run the command of step 2 of the text block "Key file of step 6".
-Continue only when the output is `valid`. A valid file also passes the size check and the line count of the older runbook.
-After `invalid`, do the steps of a failed check above. After another output, fix the cause and run the command again.
+After the check passes, do steps 1 to 3 of the text block "Key file of step 6" (ADR-0238 (p)).
+Continue only when step 2 prints `valid` and step 3 prints `400 65532`.
+When `plc_credential_key` is a symbolic link, the output of step 3 starts with `777`.
+After `invalid`, or an output of step 3 that starts with `777`, do the steps of a failed check above.
+After another output, fix the cause and do steps 1 to 3 again.
+A regular file that passes also passes the size check, the line count, and the owner check of the runbook of an older tag.
 
 Before step 1, do the check of the text block "Manifest key file before step 1" and run the "Probe of the previous image".
 Both are after step 24. An upgrade from 0.10.0 creates no secret file (ADR-0238 (e)).

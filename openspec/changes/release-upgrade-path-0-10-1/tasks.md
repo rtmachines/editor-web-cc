@@ -642,7 +642,7 @@ Each function of a changed test file has at most 50 lines. A test file of 800 li
 A task that edits a doc also runs the `ste-lint.py` command of `CLAUDE.md` with 0 hard violations.
 A test-only task has no red run on the real runbook. Its red state is the named mutation of `verify5/muts_d13.json`, which passes the old tests and fails the new check.
 
-- [ ] 9.1 (docs/ops, deploy/ci) The key check text of design D13.3 (V5C-02, V5O-01, V5O-06). ADR-0238 (a), (p).
+- [x] 9.1 (docs/ops, deploy/ci) The key check text of design D13.3 (V5C-02, V5O-01, V5O-06). ADR-0238 (a), (p).
   - Red test, in `deploy/ci/test_plc_key_recovery_text.py`: `KEY_TEXT_LINES` equals design D13.3.
   - Red state: paragraphs 3, 4, and 6 of the key check text of `e5775d20` fail the new compare.
   - Negative cases: mutations D13M06 (paragraph 6 continues after `valid` alone) and D13M11 ("Go to the directory") as changes in memory.
