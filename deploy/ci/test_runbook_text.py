@@ -406,7 +406,7 @@ class RecoveryAdapterEntryRunbookTests(unittest.TestCase):
 
 
 class UpgradeKeyCheckRunbookTests(unittest.TestCase):
-    key_check = ('if test -f "${RECIPE_SECRETS_DIR:?}/plc_credential_key" && test -s "${RECIPE_SECRETS_DIR:?}/plc_credential_key"; '
+    key_check = ('if ! test -L "${RECIPE_SECRETS_DIR:?}/plc_credential_key" && test -f "${RECIPE_SECRETS_DIR:?}/plc_credential_key" && test -s "${RECIPE_SECRETS_DIR:?}/plc_credential_key"; '
                  "then printf 'exit 0\\n'; else printf 'exit 1\\n'; fi")
     stop_text = "Stop the upgrade if the check fails."
     backup_link = "[Copy the backups off site](#copy-the-backups-off-site)"

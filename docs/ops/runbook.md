@@ -1477,7 +1477,7 @@ A database of 0.7.1 has no PLC credential key. The runbook of tag `v0.8.0` creat
 Before step 1, run the check of the PLC credential key as `root`:
 
 ```bash
-if test -f "${RECIPE_SECRETS_DIR:?}/plc_credential_key" && test -s "${RECIPE_SECRETS_DIR:?}/plc_credential_key"; then printf 'exit 0\n'; else printf 'exit 1\n'; fi
+if ! test -L "${RECIPE_SECRETS_DIR:?}/plc_credential_key" && test -f "${RECIPE_SECRETS_DIR:?}/plc_credential_key" && test -s "${RECIPE_SECRETS_DIR:?}/plc_credential_key"; then printf 'exit 0\n'; else printf 'exit 1\n'; fi
 ```
 
 The check passes only when the output is `exit 0`. Stop the upgrade when the check fails.
@@ -1495,9 +1495,9 @@ One operator does this check and that section. No other person writes to `RECIPE
 
 After the check passes, do steps 1 to 3 of the text block "Key file of step 6" (ADR-0238 (p)).
 Continue only when step 2 prints `valid` and step 3 prints `400 65532`.
-When `plc_credential_key` is a symbolic link, the output of step 3 starts with `777`.
-After `invalid`, or an output of step 3 that starts with `777`, do the steps of a failed check above.
-After another output, fix the cause and do steps 1 to 3 again.
+After `invalid`, do the steps of a failed check above.
+After another output, fix the cause. Then run the check and do steps 1 to 3 again.
+When you cannot fix the cause, do the steps of a failed check above.
 A regular file that passes also passes the size check, the line count, and the owner check of the runbook of an older tag.
 
 Before step 1, do the check of the text block "Manifest key file before step 1" and run the "Probe of the previous image".

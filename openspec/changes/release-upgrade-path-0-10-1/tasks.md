@@ -698,7 +698,7 @@ Each function of a changed test file has at most 50 lines. A test file of 800 li
 A task that edits a doc also runs the `ste-lint.py` command of `CLAUDE.md` with 0 hard violations.
 A test-only task has no red run on the real runbook. Its red state is the named mutation of `verify6/muts_d14.json`, which passes the old tests and fails the new check.
 
-- [ ] 10.1 (docs/ops, deploy/ci) The key check text of design D14.2 (V6C-01, V6C-02, V6O-04). ADR-0238 (a).
+- [x] 10.1 (docs/ops, deploy/ci) The key check text of design D14.2 (V6C-01, V6C-02, V6O-04). ADR-0238 (a).
   - Red test, in `deploy/ci/test_plc_key_recovery_text.py`: `KEY_FENCE` and `KEY_TEXT_LINES` equal design D14.2.
   - Red test: `key_check` of `deploy/ci/test_runbook_text.py` and `KEY_FENCE` of `deploy/ci/test_start_release_text.py` hold the fence of design D14.2.
   - Red test: the line of the key check in `FENCE_ALLOW_LIST` of `deploy/ci/test_plc_key_commands_text.py` equals the fence of design D14.2.

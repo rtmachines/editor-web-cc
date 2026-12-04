@@ -1,7 +1,7 @@
 """Check the key check text and the new key section of the runbook without Docker.
 
 The checks read the section "Upgrade" and the subsection of NEW_KEY_HEADING of `docs/ops/runbook.md`.
-The key check text equals the text of design D13.3 of the change line by line.
+The key check text equals the text of design D14.2 of the change line by line.
 The new key section equals the text of design D13.4 line by line. No test runs a command of the runbook.
 The runbook has no recovery of the key from the running app (ADR-0238 (o)).
 Every negative case changes one item of the key check text, of the new key section, or of the runbook.
@@ -37,7 +37,7 @@ runbook_inline_code_spans = runbook_text.runbook_inline_code_spans
 RECOVER_HEADING = "Recover the PLC credential key from the running app"
 NEW_KEY_HEADING = "Create a new PLC credential key"
 KEY_FILE_TEXT = runbook_text.runbook.KEY_FILE_TEXT
-KEY_FENCE = (f"if test -f {KEY_FILE_TEXT} && test -s {KEY_FILE_TEXT}; then "
+KEY_FENCE = (f"if ! test -L {KEY_FILE_TEXT} && test -f {KEY_FILE_TEXT} && test -s {KEY_FILE_TEXT}; then "
              r"printf 'exit 0\n'; else printf 'exit 1\n'; fi")
 KEY_BLOCK = "Key file of step 6"
 KEY_TEXT_FIRST = "Before step 1, run the check of the PLC credential key as `root`:"
@@ -59,9 +59,9 @@ KEY_TEXT_LINES = (
     "No other person writes to `RECIPE_SECRETS_DIR` during that time (ADR-0238 (s))."), "",
     'After the check passes, do steps 1 to 3 of the text block "Key file of step 6" (ADR-0238 (p)).',
     "Continue only when step 2 prints `valid` and step 3 prints `400 65532`.",
-    "When `plc_credential_key` is a symbolic link, the output of step 3 starts with `777`.",
-    "After `invalid`, or an output of step 3 that starts with `777`, do the steps of a failed check above.",
-    "After another output, fix the cause and do steps 1 to 3 again.",
+    "After `invalid`, do the steps of a failed check above.",
+    "After another output, fix the cause. Then run the check and do steps 1 to 3 again.",
+    "When you cannot fix the cause, do the steps of a failed check above.",
     "A regular file that passes also passes the size check, the line count, and the owner check of the runbook of an older tag.", "",
     'Before step 1, do the check of the text block "Manifest key file before step 1" and run the "Probe of the previous image".',
     "Both are after step 24. An upgrade from 0.10.0 creates no secret file (ADR-0238 (e)).", "",
@@ -221,7 +221,7 @@ def require_no_recovery(text):
 
 
 def require_key_check_text(upgrade):
-    """The text from the line before the fence of the key check to the paragraph on `perl -v` equals design D13.3."""
+    """The text from the line before the fence of the key check to the paragraph on `perl -v` equals design D14.2."""
     lines = upgrade.splitlines()
     first = next((n for n, line in enumerate(lines) if line == KEY_TEXT_FIRST), None)
     last = next((n for n, line in enumerate(lines) if line.startswith("1. ")), None)
@@ -343,9 +343,9 @@ class PlcKeyRecoveryTextTests(unittest.TestCase):
                           ("Continue only when step 2 prints `valid`. "
                           "A valid file also passes the size check and the line count of the older runbook.")),
                          ("Continue only when step 2 prints", "Continue when step 2 prints"),
-                         ("the output of step 3 starts with `777`.", "the output of step 3 starts with `400`."),
-                         ("After `invalid`, or an output of step 3 that starts with `777`, do the steps",
-                          "After `invalid`, ignore the steps"),
+                         ("After `invalid`, do the steps", "After `invalid`, ignore the steps"),
+                         ("fix the cause. Then run the check and do steps 1 to 3 again.", "fix the cause and do steps 1 to 3 again."),
+                         ("if ! test -L " + KEY_FILE_TEXT + " && test -f", "if test -f"),
                          ("Step 1 restores and checks the key file of each copy.", "Step 1 restores and checks each copy."),
                          ("No other person writes", "Another person writes"),
                          ("For a copy of the key file, see", "For a copy of the file, see"),
@@ -354,6 +354,17 @@ class PlcKeyRecoveryTextTests(unittest.TestCase):
             with self.subTest(old=old):
                 self.assertFails(require_key_check_text, replace_once(self.upgrade(), old, new),
                                  "the key check text differs at item")
+
+    def test_negative_case_key_check_text_with_a_changed_number_of_lines_fails(self):
+        link_line = "When `plc_credential_key` is a symbolic link, the output of step 3 starts with `777`.\n"
+        for name, old, new in (
+                ("no exit after another output", "When you cannot fix the cause, do the steps of a failed check above.\n", ""),
+                ("link reaches step 3", "After `invalid`, do the steps of a failed check above.\n",
+                 link_line + "After `invalid`, or an output of step 3 that starts with `777`, "
+                 "do the steps of a failed check above.\n")):
+            with self.subTest(name=name):
+                self.assertFails(require_key_check_text, replace_once(self.upgrade(), old, new),
+                                 "the key check text needs")
 
     def test_negative_case_key_check_text_with_the_fence_of_design_d11_2_fails(self):
         old_fence = (f"test -f {KEY_FILE_TEXT} && test -s {KEY_FILE_TEXT}; " + r"printf 'exit %s\n' " + '"$?"')

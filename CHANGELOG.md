@@ -16,7 +16,7 @@ This file records the notable changes of the recipe editor. The format follows [
 ### Fixed
 
 - At a site with an adapter, the sections "Restore into production" and "Recover from the WAL archive" send the operator first to `docs/ops/adapter-account.md`. The operator follows the section "Restore the database" there (`ADR-0227`).
-- The upgrade stops before step 1 when the file `plc_credential_key` is missing or empty. Step 6 creates no key. The new runbook section "Create a new PLC credential key" covers a lost key (`ADR-0236`, `ADR-0237`). The list in that section holds only live machines (`ADR-0237`).
+- The upgrade stops before step 1 when the file `plc_credential_key` is missing, is empty, or is a symbolic link. Step 6 creates no key. The new runbook section "Create a new PLC credential key" covers a lost key (`ADR-0236`, `ADR-0237`). The list in that section holds only live machines (`ADR-0237`).
 
 ### Security
 

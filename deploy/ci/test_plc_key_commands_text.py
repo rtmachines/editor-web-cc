@@ -47,7 +47,7 @@ FENCE_ALLOW_LIST = (
     'chown 65532 "$RECIPE_SECRETS_DIR"/{login_hmac_key,csrf_signing_key,plc_credential_key,alerts_webhook_url}',
     'chmod 0400 "$RECIPE_SECRETS_DIR"/{login_hmac_key,csrf_signing_key,plc_credential_key,alerts_webhook_url}',
     # The key check of design D12.3
-    ('if test -f "${RECIPE_SECRETS_DIR:?}/plc_credential_key" && test -s "${RECIPE_SECRETS_DIR:?}/plc_credential_key"; '
+    ('if ! test -L "${RECIPE_SECRETS_DIR:?}/plc_credential_key" && test -f "${RECIPE_SECRETS_DIR:?}/plc_credential_key" && test -s "${RECIPE_SECRETS_DIR:?}/plc_credential_key"; '
     r"""then printf 'exit 0\n'; else printf 'exit 1\n'; fi"""),
     # The block "Key file of step 6"
     f"chown 65532 {SECRETS_PATH}",
