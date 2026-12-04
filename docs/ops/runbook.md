@@ -1591,7 +1591,8 @@ Before step 1, also run `perl -v`. The form check of the text block "Key file of
 
        After a failed `migrate` of a release without a migration, skip this part too.
        The schema stays unchanged, and the running `app` keeps serving (ADR-0238 (f)).
-       Find the cause of the failure in the output of `migrate`. Then start the upgrade again at step 1.
+       Find the cause of the failure in the output of `migrate`. Then change into the directory `deploy/` that started the running `app`.
+       Load the values of its `.env` with `. ./.env`. Then start the upgrade again at step 1.
 
        After a failed `migrate` of a release with a migration, a `_premigrate` restore uses [Roll back with the _premigrate set](#roll-back-with-the-_premigrate-set).
        `<stamp>` there is the `_premigrate` set that step 8 of this upgrade wrote. `<new tag>` there is the tag that step 1 of "Upgrade" noted.
@@ -1857,7 +1858,7 @@ Choose the path before you run a command. This section has two paths:
 - [Roll back with the _premigrate set](#roll-back-with-the-_premigrate-set) restores the `_premigrate` dump into a new volume. Use it when the release has a migration that does not follow the expand pattern.
   Use it also when a count of [Roll back on the newer schema](#roll-back-on-the-newer-schema) is not 0 (ADR-0229 (j)).
 
-After a failed `backup-premigrate` or `migrate`, use step 12 of [Upgrade](#upgrade) and not this section (ADR-0238 (f)).
+After a failed `backup-premigrate` or `migrate`, use step 12 of [Upgrade](#upgrade). Step 12 names the rollback that applies, if any (ADR-0238 (f)).
 
 The previous release of 0.10.1 is 0.10.0 (ADR-0238 (a)).
 Release 0.10.1 adds no migration.

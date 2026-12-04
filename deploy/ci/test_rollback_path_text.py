@@ -105,7 +105,9 @@ PART_4_PARAGRAPHS = (
     'Then the case "Step 8 or 9 fails" of the text block "Recovery after a failure between two steps" applies.',
     "After a failed `migrate` of a release without a migration, skip this part too. "
     "The schema stays unchanged, and the running `app` keeps serving (ADR-0238 (f)). "
-    "Find the cause of the failure in the output of `migrate`. Then start the upgrade again at step 1.",
+    "Find the cause of the failure in the output of `migrate`. "
+    "Then change into the directory `deploy/` that started the running `app`. "
+    "Load the values of its `.env` with `. ./.env`. Then start the upgrade again at step 1.",
     "After a failed `migrate` of a release with a migration, a `_premigrate` restore uses "
     f"{RESTORE_LINK_TEXT}. "
     "`<stamp>` there is the `_premigrate` set that step 8 of this upgrade wrote. "
@@ -119,8 +121,8 @@ STEP_11_CASE = (
     f"For a release with a migration, choose a forward fix or a restore with {RESTORE_LINK_TEXT} (ADR-0083)."
 )
 FAILED_MIGRATE_PARAGRAPH = (
-    "After a failed `backup-premigrate` or `migrate`, use step 12 of [Upgrade](#upgrade) and not this section "
-    f"({ROLLBACK_ADR})."
+    "After a failed `backup-premigrate` or `migrate`, use step 12 of [Upgrade](#upgrade). "
+    f"Step 12 names the rollback that applies, if any ({ROLLBACK_ADR})."
 )
 TWO_ACTIONS_LINE = (
     "Choose one of two actions (ADR-0083). The first is a forward fix. "
@@ -278,11 +280,28 @@ def require_failed_migrate_hint(upgrade):
         fail(f"part 4 of step 12 does not equal the three paragraphs of design D9.3 {PART_4_PARAGRAPHS!r}: {paragraphs!r}")
 
 
+TAB_WIDTH = 4
+
+
+def indent_columns(line):
+    """Return the indent of a line in columns. A tab counts up to the next multiple of four (R5C-09)."""
+    columns = 0
+    for char in line:
+        if char == " ":
+            columns += 1
+        elif char == "\t":
+            columns += TAB_WIDTH - columns % TAB_WIDTH
+        else:
+            break
+    return columns
+
+
 def list_items_with_prefix(text, prefix):
     """Return each whole list item that starts with prefix, with its continuation lines, as one string.
 
     A continuation line is any line after the item start that does not start a new bullet or heading at column 0.
     An indented nested bullet continues the item. A blank line ends the item unless an indented line follows it.
+    The indent counts in columns, so a tab child continues the item too.
     """
     lines = text.splitlines()
     items = []
@@ -296,7 +315,7 @@ def list_items_with_prefix(text, prefix):
                 break
             if not current.strip():
                 following = lines[index + 1] if index + 1 < len(lines) else ""
-                if not following.startswith(" "):
+                if indent_columns(following) == 0:
                     break
             item.append(current)
         items.append(squash(" ".join(item)))
@@ -632,7 +651,8 @@ class RollbackPathRunbookTests(unittest.TestCase):
     def test_negative_case_13_failed_migrate_paragraph_with_a_changed_line_fails(self):
         intro = self.intro()
         cases = (("restore", "use step 12 of [Upgrade](#upgrade)", "restore the `_premigrate` set"),
-                 ("no ADR", "not this section (ADR-0238 (f))", "not this section"),
+                 ("no ADR", "if any (ADR-0238 (f))", "if any"),
+                 ("old text", "Step 12 names the rollback that applies, if any", "and not this section"),
                  ("other link", "(#upgrade)", "(#rollback)"),
                  ("each failure", "After a failed", "After each failed"),
                  ("dropped", FAILED_MIGRATE_PARAGRAPH, ""))

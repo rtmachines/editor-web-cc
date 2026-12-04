@@ -586,7 +586,7 @@ A test-only task has no red run on the real runbook. Its red state is the named 
   - Another negative case: step 1 without "Try each copy once.".
   - Doc edit, `docs/ops/runbook.md`: replace the whole section with design D12.4.
   - Check: `test_plc_key_recovery_text.py` and `test_runbook_text.py` pass. The fences of steps 3, 4, and 5 do not change.
-- [ ] 8.3 (docs/ops, deploy/ci) Step 12 part 4, the paragraph of "Rollback", and the pins of the rollback entry (R5O-07, R5C-06, R5C-09, R5C-10). ADR-0238 (f).
+- [x] 8.3 (docs/ops, deploy/ci) Step 12 part 4, the paragraph of "Rollback", and the pins of the rollback entry (R5O-07, R5C-06, R5C-09, R5C-10). ADR-0238 (f).
   - Red test, in `deploy/ci/test_rollback_path_text.py`: `PART_4_PARAGRAPHS` and `FAILED_MIGRATE_PARAGRAPH` equal design D12.5.
   - The new file `deploy/ci/test_rollback_entry_text.py` holds the three checks below. It imports the helpers of `test_rollback_path_text.py`.
   - The three lines from "The old `app` of step 18" to "Choose one of two actions" are one pinned paragraph (R5C-06).
