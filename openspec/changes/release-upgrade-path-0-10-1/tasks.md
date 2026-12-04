@@ -476,7 +476,7 @@ A test-only task has no red run on the real runbook. Its red state is the named 
   - Replace the partial patterns of those checks in place. The file has 789 lines and stays at most 800 lines.
   - Red state: mutation R3C-12 passes the old tests and fails the new check. For R3C-14, a sentence with one more clause passes the old patterns and fails the new check.
   - Check: `test_start_release_text.py` passes.
-- [ ] 6.8 (root) [mechanical] The first Security line of `CHANGELOG.md` (R3O-11, R3C-08).
+- [x] 6.8 (root) [mechanical] The first Security line of `CHANGELOG.md` (R3O-11, R3C-08).
   - Red test: none. No test reads `CHANGELOG.md`. The review checks the line.
   - Write the line of design D10.6.
   - Check: the `ste-lint.py` command of `CLAUDE.md` gives 0 hard violations.
