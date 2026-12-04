@@ -128,8 +128,11 @@ def locate_new(blocks):
     return fail(f"no paragraph of the section {ROLLBACK_HEADING!r} is the {NEW_LABEL}")
 
 
-def require_exact_sentences(text, expected, where):
-    """Each sentence of the text is one of the expected sentences, and each expected sentence stands once."""
+def require_exact_sentences(text, expected, where, ordered=False):
+    """Each sentence of the text is one of the expected sentences, and each expected sentence stands once.
+
+    When `ordered` is true, the sentences also stand in the order of `expected` (RC-14).
+    """
     found = sentences(text)
     for sentence in found:
         if sentence not in expected:
@@ -138,13 +141,15 @@ def require_exact_sentences(text, expected, where):
         count = found.count(sentence)
         if count != 1:
             fail(f"the {where} holds the sentence {sentence!r} {count} times, not once: {text!r}")
+    if ordered and found != list(expected):
+        fail(f"the {where} holds its fixed sentences in another order than {list(expected)!r}: {found!r}")
 
 
 def require_rollback_paragraph(section):
-    """The paragraph of 0.10.1 holds exactly the six fixed sentences and no fence."""
+    """The paragraph of 0.10.1 holds exactly the six fixed sentences, in order, and no fence."""
     blocks = prose_blocks(rollback_intro(section))
     text, fenced = blocks[locate_new(blocks)]
-    require_exact_sentences(text, NEW_SENTENCES, NEW_LABEL)
+    require_exact_sentences(text, NEW_SENTENCES, NEW_LABEL, ordered=True)
     if fenced:
         fail(f"the {NEW_LABEL} has a fence: {text!r}")
 
@@ -219,6 +224,8 @@ NEW_SENTENCES = (
     f"Then do the steps of {START_LINK} ({ROLLBACK_ADR}).",
     CONNECTION_SENTENCE)
 NEW_PARAGRAPH = "\n".join(NEW_SENTENCES)
+IMAGES_SENTENCE = NEW_SENTENCES[3]
+START_SENTENCE = NEW_SENTENCES[4]
 OLDER_SENTENCE = f"This text does not apply to a rollback from {NEW_RELEASE} ({REFERENCE_ADR})."
 OLDER_PARAGRAPH = "\n".join((
     f"The previous release of {PREVIOUS_RELEASE} is {OLDER_RELEASE} (ADR-0234 (a)).",
@@ -292,6 +299,20 @@ class RollbackCase(TypedDict, total=False):
     new_after_older: bool
 
 
+def moved_after(sentence, anchor):
+    """Return a case that moves one sentence of the paragraph of 0.10.1 to stand after another one."""
+    rest = [item for item in NEW_SENTENCES if item != sentence]
+    rest.insert(rest.index(anchor) + 1, sentence)
+    return {"new": "\n".join(rest)}
+
+
+def moved_before(sentence, anchor):
+    """Return a case that moves one sentence of the paragraph of 0.10.1 to stand before another one."""
+    rest = [item for item in NEW_SENTENCES if item != sentence]
+    rest.insert(rest.index(anchor), sentence)
+    return {"new": "\n".join(rest)}
+
+
 def added(sentence):
     """Return a case that adds one sentence to the paragraph of 0.10.1."""
     return {"new": f"{NEW_PARAGRAPH} {sentence}"}
@@ -325,6 +346,9 @@ ROLLBACK_CASES: tuple[tuple[str, RollbackCase, str], ...] = (
     ("wrong previous release",
      {"new": replaced(NEW_PARAGRAPH, FIRST_SENTENCE, f"The previous release of {NEW_RELEASE} is {OLDER_RELEASE}.")},
      f"The previous release of {NEW_RELEASE} is {OLDER_RELEASE}."),
+    ("image check moved after the start steps", moved_after(IMAGES_SENTENCE, START_SENTENCE), "in another order"),
+    ("connection page sentence moved before the start steps",
+     moved_before(CONNECTION_SENTENCE, START_SENTENCE), "in another order"),
     ("paragraph moved after the paragraph of 0.9.0", {"new_after_older": True}, "comes after"),
     ("0.9.0 reference sentence removed", {"older": without(OLDER_PARAGRAPH, OLDER_SENTENCE)}, OLDER_LABEL),
     ("0.9.0 reference sentence not negated",
