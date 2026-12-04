@@ -259,6 +259,7 @@ def failed_upgrade_part_4(upgrade):
     part = PART_4.search(steps[0])
     if part is None:
         fail(f"step 12 of {UPGRADE_HEADING!r} has no part 4: {squash(steps[0])!r}")
+        raise AssertionError(f"step 12 of {UPGRADE_HEADING!r} has no part 4")
     return tuple(squash(paragraph) for paragraph in re.split(r"\n[ \t]*\n", part.group(1).strip()))
 
 
