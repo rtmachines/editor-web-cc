@@ -390,7 +390,7 @@ A task that edits a doc also runs the `ste-lint.py` command of `CLAUDE.md` with 
   - Red test, in `deploy/ci/test_start_release_text.py`: the roll forward sentence names the `.env` of the running stack. The skip sentence names the whole S7 section. The probe sentence names the upgrade from 0.10.0 and the result `check`.
   - Negative cases: only a copy of `.env` holds the new tag. The operator skips the lead and does the S7 section. The probe prints `check` in a test and `no-check` in the upgrade from 0.10.0.
   - A case passes on the real runbook before its check exists. Record the passing run of each case on the old check as the red state.
-- [ ] 5.8 (docs/ops, deploy/ci) The condition of `COMPOSE_FILE` in the probe block (RC-10).
+- [x] 5.8 (docs/ops, deploy/ci) The condition of `COMPOSE_FILE` in the probe block (RC-10).
   - Red test, in `deploy/ci/test_failed_upgrade_state_text.py`: each sentence on the state of `.env` names the result `no-check` without a negation between "only" and `no-check`.
   - The sentence of the probe block on `COMPOSE_FILE` equals the text of design D9.4.
   - Negative cases: "only when the probe of the previous image did not print `no-check`", and the old sentence of the probe block.

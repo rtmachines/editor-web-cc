@@ -34,7 +34,9 @@ FAILED_HEADING = "Failed rollback restore after a failed upgrade"
 RESTORE_HEADING = "Restore into production"
 RUNBOOK_STATE_SENTENCES = 5
 STATE_PARTS = ("`.env`", "previous tag", "`COMPOSE_FILE`")
-STATE_CONDITION = re.compile(r"`COMPOSE_FILE`\W.*\bonly (?:after|when|if)\b.*`no-check`")
+STATE_CONDITION = re.compile(r"`COMPOSE_FILE`\W.*\bonly (?:after|when|if)\b(?:(?!\b(?:not|no|never)\b|n't)[^`])*`no-check`")
+PROBE_SENTENCE = ("After a failed upgrade and in a rollback with the result `no-check`, `COMPOSE_FILE` in `.env` names "
+                  "`compose.yaml` and `compose.previous.yaml` while `.env` holds that tag.")
 CHECK_ONLY = "no mode `--check-only`"
 IMAGE_WITHOUT_CHECK = "without the tag check"
 PREVIOUS_IMAGE = "previous image"
@@ -68,6 +70,12 @@ def require_conditional_states(section, title, minimum):
             fail(f"{title!r} holds `COMPOSE_FILE` without the condition `no-check`: {line!r}")
 
 
+def require_probe_sentence(text):
+    """The probe block gives the result `no-check` as the condition of `COMPOSE_FILE`, in the exact sentence of the design."""
+    if PROBE_SENTENCE not in sentences(text):
+        fail(f"the probe block lacks the sentence {PROBE_SENTENCE!r}")
+
+
 def require_check_only_sentence(section):
     """The sentence on the mode `--check-only` names an image without the tag check, not the previous image."""
     found = [line for line in sentences(section) if CHECK_ONLY in line]
@@ -94,6 +102,9 @@ class FailedUpgradeStateTests(unittest.TestCase):
 
     def test_the_check_only_sentence_names_an_image_without_the_tag_check(self):
         require_check_only_sentence(self.premigrate())
+
+    def test_the_probe_block_gives_the_condition_in_its_sentence(self):
+        require_probe_sentence(runbook_prose())
 
     def edit(self, title, *needles, change):
         level = 3 if title == RESTORE_HEADING else 4
@@ -130,6 +141,22 @@ class FailedUpgradeStateTests(unittest.TestCase):
         text = self.edit(FAILED_HEADING, "`.env` then holds the previous tag", change=replacing("`no-check`", "`check`"))
         with self.assertRaisesRegex(AssertionError, "without the condition `no-check`"):
             require_conditional_states(text, FAILED_HEADING, 1)
+
+    def test_negative_case_10_negated_probe_result_in_a_state_sentence_fails(self):
+        text = self.edit(FAILED_HEADING, "`.env` then holds the previous tag",
+                         change=replacing("only when the probe of the previous image printed `no-check`",
+                                          "only when the probe of the previous image did not print `no-check`"))
+        with self.assertRaisesRegex(AssertionError, "without the condition `no-check`"):
+            require_conditional_states(text, FAILED_HEADING, 1)
+
+    def test_negative_case_11_probe_sentence_with_another_result_fails(self):
+        for old, new in (("with the result `no-check`", "with the result `check`"),
+                         ("with the result `no-check`", "without the result `no-check`"),
+                         ("with the result `no-check`, ", "")):
+            with self.subTest(new=new):
+                text = runbook_prose().replace(old, new)
+                with self.assertRaisesRegex(AssertionError, "the probe block lacks the sentence"):
+                    require_probe_sentence(text)
 
     def test_negative_case_7_dropped_state_sentence_fails(self):
         for title, needle, minimum in ((PREMIGRATE_HEADING, "for a failed upgrade, `.env` keeps", 3),

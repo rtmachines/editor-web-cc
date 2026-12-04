@@ -1629,7 +1629,7 @@ docker run --rm --network none --entrypoint sh recipe-pgtools:<previous tag> -c 
 
 When the result is `no-check`, the previous image never gets the key.
 Each Compose command that runs `backup`, `backup-premigrate`, or `restore-volume` with that image adds the file `compose.previous.yaml`.
-After a failed upgrade and in a rollback, `COMPOSE_FILE` in `.env` names `compose.yaml` and `compose.previous.yaml` while `.env` holds that tag.
+After a failed upgrade and in a rollback with the result `no-check`, `COMPOSE_FILE` in `.env` names `compose.yaml` and `compose.previous.yaml` while `.env` holds that tag.
 The file `compose.previous.yaml` also turns off the weekly `restore-test` of the previous `backup` until the next upgrade.
 When the result is `check`, no step adds the file, and the previous image gets the key.
 The image `recipe-pgtools:0.10.0` holds the file, so the probe prints `check` in an upgrade from 0.10.0 (ADR-0238 (e)).
