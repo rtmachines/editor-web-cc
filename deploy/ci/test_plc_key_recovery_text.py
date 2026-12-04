@@ -278,6 +278,7 @@ def key_block_form_check(upgrade):
     match = re.search(rf"^{KEY_BLOCK}\b.*?(?=^[A-Z][^\n]*\(ADR-[^\n]*\):$|\Z)", upgrade, re.MULTILINE | re.DOTALL)
     if match is None:
         fail(f"the section {UPGRADE_HEADING!r} lacks the text block {KEY_BLOCK!r}")
+        raise AssertionError(f"the text block {KEY_BLOCK!r} is missing")
     checks = [block for block in runbook_bash_blocks(match.group()) if block.startswith("perl ")]
     if len(checks) != 1:
         fail(f"the text block {KEY_BLOCK!r} needs one form check with 'perl', found {len(checks)}")

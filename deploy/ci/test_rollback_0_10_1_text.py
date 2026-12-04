@@ -299,21 +299,21 @@ class RollbackCase(TypedDict, total=False):
     new_after_older: bool
 
 
-def moved_after(sentence, anchor):
+def moved_after(sentence, anchor) -> RollbackCase:
     """Return a case that moves one sentence of the paragraph of 0.10.1 to stand after another one."""
     rest = [item for item in NEW_SENTENCES if item != sentence]
     rest.insert(rest.index(anchor) + 1, sentence)
     return {"new": "\n".join(rest)}
 
 
-def moved_before(sentence, anchor):
+def moved_before(sentence, anchor) -> RollbackCase:
     """Return a case that moves one sentence of the paragraph of 0.10.1 to stand before another one."""
     rest = [item for item in NEW_SENTENCES if item != sentence]
     rest.insert(rest.index(anchor), sentence)
     return {"new": "\n".join(rest)}
 
 
-def added(sentence):
+def added(sentence) -> RollbackCase:
     """Return a case that adds one sentence to the paragraph of 0.10.1."""
     return {"new": f"{NEW_PARAGRAPH} {sentence}"}
 
@@ -379,7 +379,15 @@ ROLLBACK_CASES: tuple[tuple[str, RollbackCase, str], ...] = (
      "more than one paragraph"),
 )
 
-GUIDE_CASES = (
+
+class GuideCase(TypedDict, total=False):
+    """The keyword arguments of `build_guide` that one case changes."""
+
+    sentence: str | None
+    route: str
+
+
+GUIDE_CASES: tuple[tuple[str, GuideCase, str], ...] = (
     ("no step 11", {"sentence": f"A rollback from {NEW_RELEASE} to {PREVIOUS_RELEASE} uses step 1 and no step 11 "
                                f"of this section ({ADAPTER_GUIDE_ADR})."}, "no step 11"),
     ("target 0.8.0", {"sentence": f"A rollback from {NEW_RELEASE} to {OLDEST_RELEASE} uses no step of this section "
