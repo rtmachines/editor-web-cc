@@ -709,7 +709,7 @@ A test-only task has no red run on the real runbook. Its red state is the named 
   - Doc edit, `docs/ops/runbook.md`: replace the text from "Before step 1, run the check of the PLC credential key as `root`:" up to "1. Read the release notes." with design D14.2.
   - Doc edit, `CHANGELOG.md` entry 0.10.1 (owner answer Q5 of `fix-plan-7.md`): replace "is missing or empty" with "is missing, is empty, or is a symbolic link".
   - Check: `test_plc_key_recovery_text.py`, `test_plc_key_commands_text.py`, `test_runbook_text.py`, and `test_start_release_text.py` pass.
-- [ ] 10.2 (docs/ops, deploy/ci) Step 1 of the section "Create a new PLC credential key" of design D14.4 (V6C-01, V6O-02). ADR-0238 (r).
+- [x] 10.2 (docs/ops, deploy/ci) Step 1 of the section "Create a new PLC credential key" of design D14.4 (V6C-01, V6O-02). ADR-0238 (r).
   - Red test, in `deploy/ci/test_plc_key_recovery_text.py`: `NEW_KEY_ITEMS` equals design D13.4 with paragraph 4 of design D14.4, with the indent of each line.
   - Red state: sub-steps 2 and 6 of step 1 of `7d14ec6f` fail the new compare.
   - Negative cases: mutations D14M04 and D14M07 of `verify6/muts_d14.json` as changes in memory.

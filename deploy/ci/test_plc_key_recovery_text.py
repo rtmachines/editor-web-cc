@@ -106,6 +106,10 @@ NEW_KEY_STEP_1_FAIL = (
     "   5. When step 2 prints `invalid`, or step 3 prints an output that starts with `777`, the copy fails. "
     "Try the next copy from sub-step 1. Do not restore a copy a second time."
 )
+NEW_KEY_STEP_1_RESTORE_ERROR = (
+    "      After an error of the restore in sub-step 2, fix the cause. "
+    "Then do sub-steps 1 and 2 again for the same copy."
+)
 NEW_KEY_ITEMS = (
     f"### {NEW_KEY_HEADING}", "",
     "A new key cannot open a stored PLC password of the old key. A person must enter each live machine's stored password again.",
@@ -119,14 +123,16 @@ NEW_KEY_ITEMS = (
     "   That file is also a copy of the key file.",
     "   Try the key file of each copy once. For each copy, do these sub-steps:",
     "   1. Run the command of step 3 until it prints `free`.",
-    ("   2. Restore only the key file of that copy to `RECIPE_SECRETS_DIR`, with the name `plc_credential_key`. "
-    "Restore no other file."),
+    ("   2. Restore only the key file of that copy to `RECIPE_SECRETS_DIR`, as a regular file "
+    "with the name `plc_credential_key`. Restore no other file."),
     f'   3. Do steps 1 to 3 of the text block "{KEY_BLOCK}" on that file. Do not do its step 4.',
     NEW_KEY_STEP_1_PASS,
     NEW_KEY_STEP_1_FAIL,
-    ("   6. After `unreadable`, another output, or an error of a command, fix the cause. "
-    "Then do sub-step 3 again on the same file. "
-    "When you cannot fix the cause, the copy fails. Try the next copy from sub-step 1."), "",
+    ("   6. After `unreadable`, another output, or an error of a command of sub-step 3, fix the cause. "
+    "Then do sub-step 3 again on the same file."),
+    NEW_KEY_STEP_1_RESTORE_ERROR,
+    "      A restore that gave an error does not count as the one try of that copy.",
+    "      When you cannot fix the cause, the copy fails. Try the next copy from sub-step 1.", "",
     "   Continue at step 2 only when each copy failed or no copy exists (ADR-0236 (c)).",
     "2. Tell the persons with the permission `MachineManage` to enter no PLC password until the upgrade ends.",
     "3. Free the name `plc_credential_key`. The command never deletes or overwrites a file or a directory.",
@@ -405,14 +411,24 @@ class PlcKeyRecoveryTextTests(unittest.TestCase):
         """The mutations D13M01, D13M02, D13M03, and D13M07 of the narrow verification of round 5."""
         section = self.new_key()
         for old, new in ((("   2. Restore only the key file of that copy to `RECIPE_SECRETS_DIR`, "
-                          "with the name `plc_credential_key`. Restore no other file.\n"),
+                          "as a regular file with the name `plc_credential_key`. Restore no other file.\n"),
                           "   2. Restore the copy to `RECIPE_SECRETS_DIR`.\n"),
                          (f' of the text block "{KEY_BLOCK}" on that file. Do not do its step 4.\n',
                           f' of the text block "{KEY_BLOCK}" on that file.\n'),
-                         (" When you cannot fix the cause, the copy fails. Try the next copy from sub-step 1.\n", "\n"),
+                         ("      When you cannot fix the cause, the copy fails. Try the next copy from sub-step 1.\n", ""),
                          ("   That file is also a copy of the key file.\n", ""),
-                         ("   6. After `unreadable`, another output, or an error of a command, fix the cause.",
+                         ("   6. After `unreadable`, another output, or an error of a command of sub-step 3, fix the cause.",
                           "   6. After `unreadable`, fix the cause.")):
+            with self.subTest(old=old):
+                self.assertFails(require_new_key_section, replace_once(section, old, new),
+                                 f"the section {NEW_KEY_HEADING!r}")
+
+    def test_negative_case_step_1_restore_without_a_regular_file_or_a_route_for_a_restore_error_fails(self):
+        """The mutations D14M04 and D14M07 of the route-table check of round 6."""
+        section = self.new_key()
+        restore = "as a regular file with the name `plc_credential_key`."
+        for old, new in ((restore, "with the name `plc_credential_key`."),
+                         (NEW_KEY_STEP_1_RESTORE_ERROR + "\n      A restore that gave an error does not count as the one try of that copy.\n", "")):
             with self.subTest(old=old):
                 self.assertFails(require_new_key_section, replace_once(section, old, new),
                                  f"the section {NEW_KEY_HEADING!r}")

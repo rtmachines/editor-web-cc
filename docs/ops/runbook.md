@@ -2609,11 +2609,14 @@ First load the values of its `.env` with `. ./.env`.
    That file is also a copy of the key file.
    Try the key file of each copy once. For each copy, do these sub-steps:
    1. Run the command of step 3 until it prints `free`.
-   2. Restore only the key file of that copy to `RECIPE_SECRETS_DIR`, with the name `plc_credential_key`. Restore no other file.
+   2. Restore only the key file of that copy to `RECIPE_SECRETS_DIR`, as a regular file with the name `plc_credential_key`. Restore no other file.
    3. Do steps 1 to 3 of the text block "Key file of step 6" on that file. Do not do its step 4.
    4. When step 2 prints `valid` and step 3 prints `400 65532`, the copy passes. Go back to the place that step 6 names. Do not do steps 2 to 7 of this section.
    5. When step 2 prints `invalid`, or step 3 prints an output that starts with `777`, the copy fails. Try the next copy from sub-step 1. Do not restore a copy a second time.
-   6. After `unreadable`, another output, or an error of a command, fix the cause. Then do sub-step 3 again on the same file. When you cannot fix the cause, the copy fails. Try the next copy from sub-step 1.
+   6. After `unreadable`, another output, or an error of a command of sub-step 3, fix the cause. Then do sub-step 3 again on the same file.
+      After an error of the restore in sub-step 2, fix the cause. Then do sub-steps 1 and 2 again for the same copy.
+      A restore that gave an error does not count as the one try of that copy.
+      When you cannot fix the cause, the copy fails. Try the next copy from sub-step 1.
 
    Continue at step 2 only when each copy failed or no copy exists (ADR-0236 (c)).
 2. Tell the persons with the permission `MachineManage` to enter no PLC password until the upgrade ends.
