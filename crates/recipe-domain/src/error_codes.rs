@@ -88,6 +88,8 @@ impl ErrorCode {
     pub const PLT_057: Self = Self::new("E-PLT-057");
     /// E-PLT-058, `PlantError::PasswordForNewTarget`.
     pub const PLT_058: Self = Self::new("E-PLT-058");
+    /// E-PLT-059, `PlantError::MachineFormMismatch`.
+    pub const PLT_059: Self = Self::new("E-PLT-059");
 
     /// E-RCP-001, `RecipeError::DuplicateReference`.
     pub const RCP_001: Self = Self::new("E-RCP-001");
@@ -473,6 +475,7 @@ pub const REGISTRY: &[ErrorCode] = &[
     ErrorCode::PLT_056,
     ErrorCode::PLT_057,
     ErrorCode::PLT_058,
+    ErrorCode::PLT_059,
     ErrorCode::RCP_001,
     ErrorCode::RCP_002,
     ErrorCode::RCP_003,

@@ -113,6 +113,7 @@ Message templates are English, ASD-STE100. `{…}` marks a value from the varian
 | `E-PLT-056` | `PlantError::ConnectionNeedsDocumentV2 { code, mode }` | 409 | The connection document v1 cannot hold machine {code}, because it uses the mode {mode}. Use the route of the connection document v2. |
 | `E-PLT-057` | `PlantError::ConnectionMachineMismatch { code }` | 409 | This connection form is for a different machine. Reload the page of machine {code} and enter the settings again. |
 | `E-PLT-058` | `PlantError::PasswordForNewTarget { code }` | 422 | The connection of machine {code} has a new mode, host, port, or address. Enter the password again. |
+| `E-PLT-059` | `PlantError::MachineFormMismatch { code }` | 409 | This form is for a different machine. Reload the page of machine {code} and enter the change again. |
 | `E-RCP-001` | `RecipeError::DuplicateReference { reference }` | 409 | Reference number {reference} is already in use. |
 | `E-RCP-002` | `RecipeError::VersionNotEditable { reference, number, status }` | 409 | Version {number} of recipe {reference} is {status}. Create a new draft to make changes. |
 | `E-RCP-003` | `RecipeError::S7AddressRequired { tag }` | 422 | Parameter {tag} needs a PLC address. The machine uses an S7-300 controller. |

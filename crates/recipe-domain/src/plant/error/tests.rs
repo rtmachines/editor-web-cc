@@ -644,6 +644,12 @@ fn connection_samples_machine() -> Vec<(PlantError, Vec<(&'static str, String)>)
             PlantError::PasswordForNewTarget {
                 code: machine_code(),
             },
+            vec![code.clone()],
+        ),
+        (
+            PlantError::MachineFormMismatch {
+                code: machine_code(),
+            },
             vec![code],
         ),
     ]
@@ -654,7 +660,7 @@ fn registry_matches_reliability() {
     let rows = plant_doc_rows();
     let expected: Vec<String> = (1..=6)
         .chain(8..=29)
-        .chain(50..=58)
+        .chain(50..=59)
         .map(|number| format!("E-PLT-{number:03}"))
         .collect();
 
@@ -771,6 +777,21 @@ fn adr_0230_and_adr_0232_errors_have_their_code_status_and_text() {
     assert_eq!(
         password.to_string(),
         "The connection of machine M8 has a new mode, host, port, or address. Enter the password again."
+    );
+}
+
+/// `E-PLT-059` is in the registry and its message holds the machine code (design D5).
+#[test]
+fn machine_form_mismatch_has_code_e_plt_059_and_its_message() {
+    let error = PlantError::MachineFormMismatch {
+        code: MachineCode::parse("M8").unwrap(),
+    };
+    assert_eq!(error.code(), ErrorCode::PLT_059);
+    assert_eq!(error.code().as_str(), "E-PLT-059");
+    assert!(REGISTRY.contains(&ErrorCode::PLT_059));
+    assert_eq!(
+        error.to_string(),
+        "This form is for a different machine. Reload the page of machine M8 and enter the change again."
     );
 }
 

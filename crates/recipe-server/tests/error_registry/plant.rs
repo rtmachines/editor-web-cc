@@ -50,6 +50,7 @@ fn name_of(error: &PlantError) -> &'static str {
         PlantError::ConnectionNeedsDocumentV2 { .. } => "PlantError::ConnectionNeedsDocumentV2",
         PlantError::ConnectionMachineMismatch { .. } => "PlantError::ConnectionMachineMismatch",
         PlantError::PasswordForNewTarget { .. } => "PlantError::PasswordForNewTarget",
+        PlantError::MachineFormMismatch { .. } => "PlantError::MachineFormMismatch",
     }
 }
 
@@ -201,6 +202,7 @@ fn connection_errors() -> Vec<PlantError> {
         },
         PlantError::ConnectionMachineMismatch { code: code() },
         PlantError::PasswordForNewTarget { code: code() },
+        PlantError::MachineFormMismatch { code: code() },
     ]
 }
 

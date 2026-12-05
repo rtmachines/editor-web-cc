@@ -73,7 +73,8 @@ fn data_fields(error: &PlantError) -> Vec<(&'static str, String)> {
         | E::StringEncodingFrozen { code }
         | E::AddressNotHttpUrl { code }
         | E::ConnectionMachineMismatch { code }
-        | E::PasswordForNewTarget { code } => kv([("code", code)]),
+        | E::PasswordForNewTarget { code }
+        | E::MachineFormMismatch { code } => kv([("code", code)]),
         E::StringEncodingNotOnPlatform { code, encoding, .. } => {
             kv([("code", code), ("encoding", encoding)])
         }

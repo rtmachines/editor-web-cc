@@ -422,6 +422,14 @@ pub enum PlantError {
         /// The code of the machine of the target.
         code: MachineCode,
     },
+    /// A form that names a machine belongs to a different machine than the one it targets (`E-PLT-059`).
+    #[error(
+        "This form is for a different machine. Reload the page of machine {code} and enter the change again."
+    )]
+    MachineFormMismatch {
+        /// The code of the machine of the page.
+        code: MachineCode,
+    },
 }
 
 impl PlantError {
@@ -467,6 +475,7 @@ impl PlantError {
             Self::ConnectionNeedsDocumentV2 { .. } => ErrorCode::PLT_056,
             Self::ConnectionMachineMismatch { .. } => ErrorCode::PLT_057,
             Self::PasswordForNewTarget { .. } => ErrorCode::PLT_058,
+            Self::MachineFormMismatch { .. } => ErrorCode::PLT_059,
         }
     }
 }

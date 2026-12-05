@@ -550,6 +550,7 @@ error-E-PLT-055 = The address of machine { $code } is not an HTTP address. Use t
 error-E-PLT-056 = The connection document v1 cannot hold machine { $code }, because it uses the mode { $mode }. Use the route of the connection document v2.
 error-E-PLT-057 = This connection form is for a different machine. Reload the page of machine { $code } and enter the settings again.
 error-E-PLT-058 = The connection of machine { $code } has a new mode, host, port, or address. Enter the password again.
+error-E-PLT-059 = This form is for a different machine. Reload the page of machine { $code } and enter the change again.
 expected-json = valid JSON text
 expected-depth = a value with at most { $levels } levels
 expected-object = an object with the members { $members }

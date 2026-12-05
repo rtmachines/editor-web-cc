@@ -9,6 +9,7 @@ use recipe_app::error::AppError;
 use recipe_app::ports::NonEmpty;
 use recipe_app::recipe::{DraftOutput, GetVersion, GetVersionInput};
 use recipe_domain::audit::RequestId;
+use recipe_domain::plant::PlantError;
 use recipe_domain::recipe::RecipeError;
 
 use super::render::instant;
@@ -121,9 +122,11 @@ pub(crate) fn refusal_lines(
 ///
 /// A domain error of the Plant Model or of Recipe Management gets the line, so every error answer
 /// of a form swaps the form (ADR-0041 (e)). The snapshot check `E-RCP-020` lists its own items, so
-/// it gets `None`, as every other error does.
+/// it gets `None`, as every other error does. `E-PLT-059` also gets `None`, because a form of
+/// another machine must not render again (ADR-0239 (d)).
 pub(crate) fn domain_line(error: &AppError, target: Option<String>) -> Option<FieldError> {
     match error {
+        AppError::Plant(PlantError::MachineFormMismatch { .. }) => None,
         AppError::Plant(inner) => Some(FieldError::plant(inner, target)),
         AppError::Recipe(RecipeError::ValidationFailed { .. }) => None,
         AppError::Recipe(inner) => Some(FieldError::recipe(inner, target)),

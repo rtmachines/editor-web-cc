@@ -18,7 +18,7 @@ The plan merges as its own docs pull request before the implementation. Each tas
 
 ## 2. Error code
 
-- [ ] 2.1 (recipe-domain, recipe-web, recipe-server) Write the failing tests first.
+- [x] 2.1 (recipe-domain, recipe-web, recipe-server) Write the failing tests first.
   - `recipe-domain` `src/error_codes/tests.rs` and `src/plant/error/tests.rs`: `PlantError::MachineFormMismatch { code }` has `E-PLT-059` and status 409.
   - `recipe-web` `src/pages/draft_reply/refusal_tests.rs`: `domain_line` returns `None` for `MachineFormMismatch` (`design.md` D4).
   - Then add the row below to `reliability.md` §1.2. Then add the variant, its row in `src/error_codes.rs`, and the sample in `crates/recipe-server/tests/error_registry/plant.rs`.

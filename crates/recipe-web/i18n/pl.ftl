@@ -550,6 +550,7 @@ error-E-PLT-055 = Adres maszyny { $code } nie jest adresem HTTP. Użyj postaci h
 error-E-PLT-056 = Dokument połączenia v1 nie może objąć maszyny { $code }, ponieważ używa ona trybu { $mode }. Użyj trasy dokumentu połączenia v2.
 error-E-PLT-057 = Ten formularz połączenia dotyczy innej maszyny. Załaduj ponownie stronę maszyny { $code } i wpisz ustawienia jeszcze raz.
 error-E-PLT-058 = Połączenie maszyny { $code } ma nowy tryb, host, port lub adres. Wpisz hasło jeszcze raz.
+error-E-PLT-059 = Ten formularz dotyczy innej maszyny. Załaduj ponownie stronę maszyny { $code } i wprowadź zmianę jeszcze raz.
 expected-json = poprawny tekst JSON
 expected-depth = wartość o najwyżej { $levels } poziomach
 expected-object = obiekt ze składnikami { $members }
