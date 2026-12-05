@@ -20,6 +20,7 @@ use recipe_domain::plant::{MachineCode, MachineId};
 use recipe_domain::text::Text;
 use serde::Deserialize;
 
+use super::checked_machine::checked_machine;
 use super::form::machine_form;
 use crate::error::{FieldError, FieldReason, FormErrors, WebError};
 use crate::pages::draft_reply::{refusal_lines, refused, with_form};
@@ -177,6 +178,8 @@ pub(super) async fn rename(
     let name = match lines.finish(parsed) {
         Ok(name) => name,
         Err(lines) => {
+            // A field fault comes before the use case, so this read compares the id (ADR-0239 (d)).
+            checked_machine(&state, &request, (code, machine)).await?;
             return Err(refused_name(
                 &state,
                 &request,

@@ -23,6 +23,7 @@ use recipe_app::ports::NonEmpty;
 use recipe_domain::plant::{MachineCode, MachineId, PlantError, StringEncoding};
 use serde::Deserialize;
 
+use super::checked_machine::checked_machine;
 use super::string_encoding_form::StringEncodingForm;
 use crate::error::{FieldError, FieldReason, FormErrors, WebError};
 use crate::pages::draft_reply::{refusal_lines, refused, with_form};
@@ -192,6 +193,8 @@ pub(super) async fn set(
     let encoding = match parse_encoding(&fields.string_encoding) {
         Ok(encoding) => encoding,
         Err(lines) => {
+            // A field fault comes before the use case, so this read compares the id (ADR-0239 (d)).
+            checked_machine(&state, &request, (code, machine)).await?;
             return Err(refused_encoding(
                 &state,
                 &request,

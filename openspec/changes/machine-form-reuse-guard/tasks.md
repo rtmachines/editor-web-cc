@@ -178,7 +178,7 @@ The plan merges as its own docs pull request before the implementation. Each tas
 
 ## 12. Re-render and reads after a reuse of the code
 
-- [ ] 12.1 (recipe-web) Write failing route tests in a new file `src/pages/machines/machine_form_reuse_tests.rs`, in the pattern of `connection_reuse_tests.rs`.
+- [x] 12.1 (recipe-web) Write failing route tests in a new file `src/pages/machines/machine_form_reuse_tests.rs`, in the pattern of `connection_reuse_tests.rs`.
   - Send a valid old form and an old form with a field fault of the web layer. The faults are an empty name, the number `abc`, and the encoding `Ascii`.
   - Send each form with and without `HX-Request`. Each answer is `409 E-PLT-059` and holds no form of the new machine, no value of it, and no out-of-band form.
   - The HTMX answer has `HX-Retarget: #error-panel`, and the other answer is the error page.

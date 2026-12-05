@@ -15,14 +15,12 @@ use axum::extract::{Form, Path, State};
 use axum::response::{IntoResponse, Response};
 use recipe_app::auth::{Operation, authorize};
 use recipe_app::error::AppError;
-use recipe_app::plant::{
-    GetMachine, GetMachineInput, MachineRef, SetMachineDataBlock, SetMachineDataBlockInput,
-    SetMachineDataBlockOutput,
-};
+use recipe_app::plant::{SetMachineDataBlock, SetMachineDataBlockInput, SetMachineDataBlockOutput};
 use recipe_app::ports::NonEmpty;
 use recipe_domain::plant::{DataBlockNumber, MachineCode, MachineId, PlantError};
 use serde::Deserialize;
 
+use super::checked_machine::checked_machine;
 use super::data_block_form::DataBlockForm;
 use crate::error::{FieldError, FieldReason, FormErrors, WebError};
 use crate::pages::draft_reply::{refusal_lines, refused, with_form};
@@ -121,22 +119,18 @@ fn max_of_refusal(error: &AppError) -> Option<u16> {
 /// Read the highest data block number of the platform of the live machine `code`.
 ///
 /// A refusal of the sent text comes before the use case, so only a read can name the platform.
+/// The read compares its machine with the sent id (ADR-0239 (d)).
 ///
 /// # Errors
 ///
-/// Returns the `WebError` of the read. The mapping logs it once and the answer has no form.
+/// Returns `E-PLT-059` when the live machine has another id than `machine`. Returns the
+/// `WebError` of the read in every other fault. The mapping logs it once and the answer has no form.
 async fn max_of_platform(
     state: &WebState,
     request: &PageRequest,
-    code: MachineCode,
+    target: (MachineCode, MachineId),
 ) -> Result<Option<u16>, WebError> {
-    let input = GetMachineInput {
-        machine: MachineRef::Code(code),
-        archived: None,
-    };
-    let view = GetMachine::new(state.identity().app().clone())
-        .execute(request.auth()?.user(), &request.meta(), input)
-        .await?;
+    let view = checked_machine(state, request, target).await?;
     Ok(view.machine.platform().max_data_block())
 }
 
@@ -228,7 +222,7 @@ pub(super) async fn set(
     let db_number = match parse_number(&fields.db_number) {
         Ok(db_number) => db_number,
         Err(lines) => {
-            let max = max_of_platform(&state, &request, code).await?;
+            let max = max_of_platform(&state, &request, (code, machine)).await?;
             return Err(refused_number(
                 &state,
                 &request,
