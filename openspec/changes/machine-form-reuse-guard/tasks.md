@@ -206,26 +206,28 @@ The plan merges as its own docs pull request before the implementation. Each tas
   - Then let `tree_answer` compare the machine of `GetUnitTree` first, and pass the checked id to `GetUnitForm`.
   - Check: `cargo test -p recipe-web unit_form_reuse`.
 - [ ] 12.5 (recipe-web) Write failing route tests in a new file `src/pages/form_request_reuse_tests.rs`.
-  - `GET .../units/new`, `GET .../types/new`, and `GET .../connection/edit` with the `machine_id` of an archived machine each get `409 E-PLT-059` and no form, with and without HTMX.
+  - `GET .../units/new`, `GET .../types/new`, and `GET .../connection/edit` each send the `machine_id` of an archived machine whose code a new live machine has. Each gets `409 E-PLT-059` and no form, with and without HTMX.
   - The same requests with `machine_id=abc` get `422 E-WEB-008`. Its line has no link.
   - The same requests with `HX-Request: true` and without `machine_id` get `422 E-WEB-008` with one line for `machine_id` with the reason reload. The answer holds no form.
   - The same requests without `HX-Request` and without `machine_id` get the form of the live machine.
+  - Archived code without a successor: an HTMX request without `machine_id` gets `422 E-WEB-008`, and a request with the old id gets `404 E-WEB-005`. This applies to the three routes.
+  - An unavailable event store: the Operator with `HX-Request: true` and without `machine_id` gets `503 E-DB-005`, not `422`. The route writes one log line for it.
+  - `src/routes/plant_access_tests.rs`: the Operator with `HX-Request: true` and without `machine_id` gets `403 E-WEB-002` and one `forbidden` event on the three routes. The same applies to `machine_id=abc`.
+  - The same file: the ProcessEngineer with the same requests gets `422 E-WEB-008`. Both orders thus have a test.
+  - The same file: add `?machine_id=abc` of the three routes and `connection/edit?extra=1` to `FORM_PAGE_QUERIES` and `FORM_PAGE_QUERY_ANSWERS` (ADR-0046 (a)).
   - Then add `machine_id: Option<String>` to `NewQuery` of `units/form.rs`, `FormQuery` of `types/form.rs`, and the query of `connection/edit`. Add their rows to `registry.rs`.
   - The route runs its form query first. A malformed value, or a missing value with `HX-Request: true`, runs the query without an id, `from`, and `parent_path`.
-  - In that case only a refusal of the permission wins. Every other result of the query, also `404 E-WEB-005`, gives `WebError::BadQuery` for `machine_id` (`design.md` D1).
+  - In that case only two results of the query give `WebError::BadQuery` for `machine_id`: a success and `404 E-WEB-005` (`design.md` D1).
+  - A refusal of the permission keeps `403`. A storage fault, a failed write of the `forbidden` event (`E-DB-005`), and `TaskFailed` keep their own answer and their one log line.
   - A missing value without `HX-Request` keeps `from` and `parent_path`. A test sends `GET .../types/new?from=ST_Zone` so. It gets the members of the revision and the action `.../types/ST_Zone/revisions`.
   - The query struct of `connection/edit` has `deny_unknown_fields`. `?extra=1` gets `422 E-WEB-008` after the permission check, as on `units/new`.
   - Pass a value to `GetUnitForm` and `GetUdtForm`, and compare the output of `GetPlcConnectionForm` (ADR-0239 (l)).
-  - Permission first (ADR-0046 (a)): add `?machine_id=abc` of `units/new`, `types/new`, and `connection/edit`, and `connection/edit?extra=1`, to `FORM_PAGE_QUERIES` and `FORM_PAGE_QUERY_ANSWERS` of `src/routes/plant_access_tests.rs`.
-  - Add tests in the same file: the Operator with `HX-Request: true` and without `machine_id` gets `403 E-WEB-002` and one `forbidden` event. This applies to `units/new`, `types/new`, and `connection/edit`.
-  - The ProcessEngineer with the same requests gets `422 E-WEB-008`. Both orders thus have a test.
   - Update the existing tests that send these requests with `HX-Request: true` and expect a form. Add `machine_id` of the seeded machine to each.
-  - Some HTMX tests of `units/form_tests.rs` check a bad parent, the depth, a bad path, and the unknown machines `M99` and `M12`. Each gets a well-formed `machine_id`, so it still tests its own error.
-  - The test of `lang-next` in `units/form_tests.rs` expects the full query with `machine_id` and the separator `&amp;`.
-  - `xss_the_query_pages_are_every_get_page_of_the_table_without_a_query_extractor` of `pages/xss_tests.rs` loses `/machines/{code}/connection/edit` from its list.
-  - Archived code without a successor: an HTMX request without `machine_id` gets `422 E-WEB-008`, and a request with the old id gets `404 E-WEB-005`. This applies to the three routes.
-  - The Operator with `HX-Request: true` and `machine_id=abc` gets `403 E-WEB-002` and one `forbidden` event on the three routes.
   - Find them with `grep -rnE 'units/new|types/new|connection/edit' crates/recipe-web/src`. Among them are `units/form_tests.rs`, `types/form_tests.rs`, `plant_sweep_tests.rs`, `plant_xss_tests.rs`, and `machines/tree_page_tests.rs`.
+  - Some HTMX tests of `units/form_tests.rs` check a bad parent and the depth on the live machines `M7` and `M31`. Each sends the id of its own machine, so it still reaches its own error.
+  - The cases of the unknown machines `M99` and `M12` send a well-formed id and keep `404 E-WEB-005`.
+  - The test of `lang-next` in `units/form_tests.rs` decodes the value of `next`. The value holds both `parent_path` and `machine_id`. Askama writes `&` as `&#38;` in the raw HTML.
+  - `xss_the_query_pages_are_every_get_page_of_the_table_without_a_query_extractor` of `pages/xss_tests.rs` loses `/machines/{code}/connection/edit` from its list.
   - Check: `cargo test -p recipe-web form_request_reuse`, `cargo test -p recipe-web plant_access`, and `cargo test -p recipe-web --all-features --locked`.
 - [ ] 12.6 (recipe-web) Write failing template tests first (`design.md` D2).
   - Each link to a form request carries `machine_id` of its page: `add_href` of `machines/page.rs` and `machines/tree.rs`, and `connection_href` of `page.rs`.

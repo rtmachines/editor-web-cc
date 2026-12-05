@@ -80,7 +80,8 @@ The gap is real for each route below. It does not need equal `row_version` value
 - The reader of pairs of the UDT form (`types/form_rows.rs`) accepts the key `machine_id` once (ADR-0039). It keeps `add` as text, so the route parses and compares the id before it parses the flag. The compare comes with D4 (task 12.3).
 - The parser of `ConnectionRequest::machine` moves into one free function in `crates/recipe-web/src/pages/form_fields.rs`. Each route calls it after the form body and before the value fields.
 - The query structs of `GET .../units/new`, `GET .../types/new`, and `GET .../connection/edit` get `machine_id: Option<String>` (ADR-0239 (l)).
-- A route of a form request runs its form query first. A malformed value, or a missing value with `HX-Request: true`, runs the query without an id, `from`, and `parent_path` (ADR-0046 (a)). Only a refusal of the permission then wins. Every other result, also `404 E-WEB-005`, gives the `422`.
+- A route of a form request runs its form query first. A malformed value, or a missing value with `HX-Request: true`, runs the query without an id, `from`, and `parent_path` (ADR-0046 (a)). Then a success of the query and its `404 E-WEB-005` give the `422`.
+- A refusal of the permission keeps `403`. A storage fault, `E-DB-005` of the `forbidden` event, and `TaskFailed` keep their own answer and their one log line (`reliability.md` §1.1).
 - A missing value without `HX-Request` keeps `from` and `parent_path`. The query struct of `connection/edit` has `deny_unknown_fields`, as the two other query structs.
 - After the query, a malformed value, or a missing value with `HX-Request: true`, gives `WebError::BadQuery` for `machine_id` with the reason reload. The answer of ADR-0036 holds one line with no link and no form.
 - A valid value goes into `UnitFormInput` or `UdtFormInput`. The connection route compares it with the output of `GetPlcConnectionForm`.
