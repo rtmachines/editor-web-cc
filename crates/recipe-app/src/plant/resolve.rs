@@ -1,6 +1,6 @@
 //! Step 2 of design D10 for the commands that start from a machine code.
 
-use recipe_domain::plant::{Machine, MachineCode, MachineId};
+use recipe_domain::plant::{Machine, MachineCode, MachineId, PlantError};
 
 use crate::context::AppContext;
 use crate::error::{AppError, Missing};
@@ -26,25 +26,53 @@ pub(super) fn require_live(
         })
 }
 
-/// Resolve the live machine with `code` in a `ReadOnly` transaction.
+/// Read the live machine with `code` in a `ReadOnly` transaction and compare it with the form.
 ///
-/// The function solves one problem: a URL names a machine by its code, but a lock needs its
-/// identifier. The transaction takes no lock and ends before the function returns. The caller
-/// never runs a domain method on the state of this read (design D10).
+/// The function solves one problem: a form names a machine by its code in the URL and by its
+/// identifier in the body. A form of an old machine must not change a new machine that reuses
+/// the code (ADR-0239 (b)). The transaction takes no lock and ends before the function returns.
+/// The caller never runs a domain method on the state of this read (design D10).
 ///
 /// # Errors
 ///
 /// Returns `AppError::NotFound` (`E-WEB-005`) when no live machine has the code.
+/// Returns `PlantError::MachineFormMismatch` (`E-PLT-059`) when `sent` names another machine.
 /// Returns `AppError::Storage` when the read fails.
+pub(super) async fn live_machine(
+    ctx: &AppContext,
+    code: MachineCode,
+    sent: Option<MachineId>,
+) -> Result<Machine, AppError> {
+    let mut tx = ctx.uow.begin(Isolation::ReadOnly).await?;
+    let machine = tx
+        .plant()
+        .machine_by_code(code)
+        .await?
+        .ok_or(AppError::NotFound {
+            entity: Missing::Machine(code),
+        })?;
+    match sent {
+        Some(id) if id != machine.id() => Err(PlantError::MachineFormMismatch { code }.into()),
+        _ => Ok(machine),
+    }
+}
+
+/// Resolve the live machine with `code` in a `ReadOnly` transaction.
+///
+/// The function solves one problem: a URL names a machine by its code, but a lock needs its
+/// identifier. It sends no identifier of a form, so it does not compare one.
+///
+/// # Errors
+///
+/// Returns the errors of [`live_machine`] without the mismatch.
 pub(super) async fn live_machine_id(
     ctx: &AppContext,
     code: MachineCode,
 ) -> Result<MachineId, AppError> {
-    let mut tx = ctx.uow.begin(Isolation::ReadOnly).await?;
-    let machine = tx.plant().machine_by_code(code).await?;
-    machine
+    live_machine(ctx, code, None)
+        .await
         .map(|machine| machine.id())
-        .ok_or(AppError::NotFound {
-            entity: Missing::Machine(code),
-        })
 }
+
+#[cfg(test)]
+mod tests;
