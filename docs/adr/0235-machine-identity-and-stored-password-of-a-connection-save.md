@@ -1,6 +1,6 @@
 # ADR-0235: Machine identity and stored password of a connection save
 
-Status: Accepted. Amends ADR-0154 (h) (the password stays on its connection target) and (i) (the save checks the machine id and the `row_version` of its unlocked read). Amends ADR-0230 (c) (a form without `machine_id` gets `422 E-WEB-008`) and (f) (the stored password stays only on the same connection target).
+Status: Accepted. Amends ADR-0154 (h) (the password stays on its connection target) and (i) (the save checks the machine id and the `row_version` of its unlocked read). Amends ADR-0230 (c) (a form without `machine_id` gets `422 E-WEB-008`) and (f) (the stored password stays only on the same connection target). Amended by ADR-0239 (Consequences, Negative: the rename form, the data block form, and the STRING encoding form also send `machine_id`).
 Date: 2026-12-03
 Deciders: project owner
 

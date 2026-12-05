@@ -46,7 +46,7 @@ Exemption of the adapter routes. A route under `/adapter/v1/` gives `404 E-LNK-0
 
 Query values. A query value of a `GET` route can name a resource that the route needs. It then follows the rule of the path value with the same value object, for example `parent_path`, `from`, and `rev` of section 2 (ADR-0037). A query value that only selects a message, such as `archived`, is a request field. A malformed value gives the code of its value object, or `422 E-WEB-008` when the value object has no code. The audit filter `actor` of section 2.9 is an exception (ADR-0051 (d)).
 
-Request fields. `E-WEB-005` is for URL values only. A request field that names a machine that does not exist returns `404 E-PLT-019 MachineNotFound`, for example `machine_code` of `CreateRecipe`. A request field that names a unit that does not exist returns `404 E-PLT-020 UnitNotFound`, for example `unit_path` of `AddParameter`. A missing parent in `AddUnit` returns `422 E-PLT-003 ParentNotFound`.
+Request fields. `E-WEB-005` is for URL values only. A request field that names a machine that does not exist returns `404 E-PLT-019 MachineNotFound`, for example `machine_id` of `CreateRecipe` (ADR-0239 (k)). A request field that names a unit that does not exist returns `404 E-PLT-020 UnitNotFound`, for example `unit_path` of `AddParameter`. A missing parent in `AddUnit` returns `422 E-PLT-003 ParentNotFound`.
 
 Mutating requests use `POST`. No route uses `PUT` or `DELETE`, because a form sends only `GET` and `POST` (ADR-0040). Every mutating request carries the CSRF token (section 7). The adapter routes of section 2.11 are the exception. They need no CSRF token and no `Origin` header (section 7.3, ADR-0227). Every mutating request on a `Draft` carries `row_version` (section 4).
 
@@ -90,20 +90,20 @@ Static files. `GET /static/*` serves the files of section 9, the style sheets `s
 | POST | `/machines` | `CreateMachine` | `MachineManage` | `code`, `name`, `plc_platform`, `db_number`, `string_encoding`, `main_unit_name` | `303` to `/machines/{code}` | `409 E-PLT-001`, `422 E-PLT-024`, `422 E-PLT-050`, `422 E-PLT-051`, `422 E-PLT-053` |
 | GET | `/machines/{code}` | `GetMachine` | `RecipeView` | optional `archived` | `200` page of the live machine with this code, with the unit tree. A `GET` with `HX-Request` and `HX-Target: machine-link-panel` renews the status part every `ui.link_poll_interval` (`reliability.md` 7.11, ADR-0227) | `404 E-WEB-005` |
 | GET | `/machines/by-id/{uuid}` | `GetMachine` | `RecipeView` | - | `200` machine page of a live or an archived machine, with the unit tree. Read-only for an archived machine. On a live machine, a `GET` with `HX-Request` and `HX-Target: machine-link-panel` renews the status part every `ui.link_poll_interval` (`reliability.md` 7.11, ADR-0227) | `404 E-WEB-005` |
-| POST | `/machines/{code}/rename` | `RenameMachine` | `MachineManage` | `name` | `200` fragment. A request without `HX-Request` gets `303` to `/machines/{code}` | `404 E-WEB-005`, `409 E-PLT-010` |
-| POST | `/machines/{code}/data-block` | `SetMachineDataBlock` | `MachineManage` | `db_number` | `200` fragment. A request without `HX-Request` gets `303` to `/machines/{code}` | `404 E-WEB-005`, `409 E-PLT-010`, `422 E-PLT-024`, `422 E-PLT-050`, `422 E-PLT-051` |
-| POST | `/machines/{code}/string-encoding` | `SetMachineStringEncoding` | `MachineManage` | `string_encoding` | `200` fragment. A request without `HX-Request` gets `303` to `/machines/{code}` | `404 E-WEB-005`, `409 E-PLT-010`, `409 E-PLT-054`, `422 E-PLT-053` |
+| POST | `/machines/{code}/rename` | `RenameMachine` | `MachineManage` | `machine_id`, `name` | `200` fragment. A request without `HX-Request` gets `303` to `/machines/{code}` | `404 E-WEB-005`, `409 E-PLT-010`, `409 E-PLT-059` |
+| POST | `/machines/{code}/data-block` | `SetMachineDataBlock` | `MachineManage` | `machine_id`, `db_number` | `200` fragment. A request without `HX-Request` gets `303` to `/machines/{code}` | `404 E-WEB-005`, `409 E-PLT-010`, `422 E-PLT-024`, `422 E-PLT-050`, `422 E-PLT-051`, `409 E-PLT-059` |
+| POST | `/machines/{code}/string-encoding` | `SetMachineStringEncoding` | `MachineManage` | `machine_id`, `string_encoding` | `200` fragment. A request without `HX-Request` gets `303` to `/machines/{code}` | `404 E-WEB-005`, `409 E-PLT-010`, `409 E-PLT-054`, `422 E-PLT-053`, `409 E-PLT-059` |
 | GET | `/machines/{code}/connection/edit` | `GetPlcConnectionForm` | `MachineManage` | - | `200` form with the connection fields of the platform of the machine and the hidden fields `row_version` and `machine_id` | `404 E-WEB-005` |
 | POST | `/machines/{code}/connection` | `SetPlcConnection` | `MachineManage` | `row_version`, `machine_id`, `host`, `rack`, `slot`, `port`, `address`, `comm_mode`, `login`, `password` | `200` fragment with `HX-Trigger: {"rowVersion": <new>}`. A request without `HX-Request` gets `303` to `/machines/{code}` | `404 E-WEB-005`, `409 E-PLT-010`, `422 E-PLT-022`, `422 E-PLT-023`, `422 E-PLT-025`, `422 E-PLT-026`, `422 E-PLT-028`, `422 E-PLT-055`, `409 E-PLT-057`, `422 E-PLT-058`, `409 E-WEB-013` |
-| POST | `/machines/{code}/archive` | `ArchiveMachine` | `MachineManage` | CSRF token | `303` to `/machines?archived={code}` (ADR-0037) | `404 E-WEB-005`, `409 E-PLT-011`, `409 E-LNK-003` (ADR-0227) |
+| POST | `/machines/{code}/archive` | `ArchiveMachine` | `MachineManage` | `machine_id`, CSRF token | `303` to `/machines?archived={code}` (ADR-0037) | `404 E-WEB-005`, `409 E-PLT-011`, `409 E-LNK-003` (ADR-0227), `409 E-PLT-059` |
 | POST | `/machines/{code}/load-requests/{request_id}/cancel` | `CancelRecipeLoad` | `RecipeLoadRequest` | CSRF token | `200` fresh action part `#machine-link-actions`. A request without `HX-Request` gets `303` to `/machines/{code}` (ADR-0227) | `404 E-WEB-005`, `409 E-LNK-005`, `409 E-LNK-006` |
 | POST | `/machines/{code}/load-requests/{request_id}/release` | `ReleaseRecipeLoad` | `RecipeLoadRequest` | CSRF token | `200` fresh action part `#machine-link-actions`. A request without `HX-Request` gets `303` to `/machines/{code}` (ADR-0227) | `404 E-WEB-005`, `409 E-LNK-017` |
 | GET | `/machines/{code}/units` | `GetUnitTree` | `RecipeView` | - | `200` fragment of the whole unit tree. A request without `HX-Request` gets the page of the tree (ADR-0037) | `404 E-WEB-005` |
 | GET | `/machines/{code}/units/new` | `GetUnitForm` | `UnitManage` | optional `parent_path` | `200` form | `404 E-WEB-005` |
-| POST | `/machines/{code}/units` | `AddUnit` | `UnitManage` | `parent_path` (empty for a main unit), `segment`, `name` | `200` tree fragment with the new unit as the focus unit. A request without `HX-Request` gets `303` to `/machines/{code}` (ADR-0037) | `404 E-WEB-005`, `422 E-PLT-002`, `422 E-PLT-003`, `409 E-PLT-004`, `409 E-PLT-009`, `409 E-PLT-010`, `422 E-PLT-017` |
+| POST | `/machines/{code}/units` | `AddUnit` | `UnitManage` | `machine_id`, `parent_path` (empty for a main unit), `segment`, `name` | `200` tree fragment with the new unit as the focus unit. A request without `HX-Request` gets `303` to `/machines/{code}` (ADR-0037) | `404 E-WEB-005`, `422 E-PLT-002`, `422 E-PLT-003`, `409 E-PLT-004`, `409 E-PLT-009`, `409 E-PLT-010`, `422 E-PLT-017`, `409 E-PLT-059` |
 | GET | `/machines/{code}/units/{path}` | `GetUnit` | `RecipeView` | - | `200` unit detail | `404 E-WEB-005` |
-| POST | `/machines/{code}/units/{path}/rename` | `RenameUnit` | `UnitManage` | `name` | `200` fragment. A request without `HX-Request` gets `303` to `/machines/{code}/units/{path}` | `404 E-WEB-005`, `409 E-PLT-009` |
-| POST | `/machines/{code}/units/{path}/archive` | `ArchiveUnit` | `UnitManage` | CSRF token | `303` to `/machines/{code}?archived={path}`. The unit and its descendants are archived (ADR-0037) | `404 E-WEB-005`, `409 E-PLT-009`, `409 E-PLT-012`, `409 E-PLT-014`, `409 E-PLT-008` |
+| POST | `/machines/{code}/units/{path}/rename` | `RenameUnit` | `UnitManage` | `machine_id`, `name` | `200` fragment. A request without `HX-Request` gets `303` to `/machines/{code}/units/{path}` | `404 E-WEB-005`, `409 E-PLT-009`, `409 E-PLT-059` |
+| POST | `/machines/{code}/units/{path}/archive` | `ArchiveUnit` | `UnitManage` | `machine_id`, CSRF token | `303` to `/machines/{code}?archived={path}`. The unit and its descendants are archived (ADR-0037) | `404 E-WEB-005`, `409 E-PLT-009`, `409 E-PLT-012`, `409 E-PLT-014`, `409 E-PLT-008`, `409 E-PLT-059` |
 
 `q` of `ListMachines` is a `Text`. It matches a part of the code or of the name, with no difference between upper and lower case. The rows come in the order of the code number. `page` starts at 1 (ADR-0037).
 
@@ -112,6 +112,15 @@ A malformed `parent_path` of `GetUnitForm` gives the code of `UnitPath` (section
 `archived` holds the code or the unit path of the last archive. The page shows a success message only when the query finds that machine or unit archived (ADR-0037).
 
 Data block number (ADR-0156). `recipe-web` turns an empty `db_number` text into no value. The rule of the number is in `domain-model.md` 2.1. The machine page shows the number of an S7 machine and its edit form. The connection form has no `db_number` field.
+
+Machine identity of a form under `/machines/{code}` (ADR-0239). The form of each route below holds the hidden field `machine_id`. The rules follow:
+
+- The routes are the rename, the archive, the data block, and the STRING encoding of a machine. They also include `AddUnit`, `RenameUnit`, `ArchiveUnit`, and both `DefineUdt` routes.
+- The connection form follows ADR-0235 and `E-PLT-057`. The forms of a load request need no field, because the request id names the machine.
+- `machine_id` is the id of the machine that the server rendered. The page, the saved form, and the refused form hold it.
+- The id of another live machine gives `409 E-PLT-059`, also before a refusal renders the form again. Neither the fragment nor the error page of `E-PLT-059` holds a form of the machine. The answer of `add=1` of a UDT form follows the same rule.
+- A missing or malformed `machine_id` gets `422 E-WEB-008` for the field `machine_id`. A form of a release before ADR-0239 gets this answer.
+- These commands compare no `row_version` of the machine. The rename, the data block, and the STRING encoding keep the last write (ADR-0156 (e), ADR-0239 (f)).
 
 PLC connection record (ADR-0154). The machine page shows the record without the password. It shows the text "password stored" or "no password" in place of the password. The rules of the edit form follow:
 
@@ -143,7 +152,7 @@ Link panel (ADR-0227). The page of a live machine holds the status part `#machin
 |---|---|---|---|---|---|---|
 | GET | `/machines/{code}/types` | `ListTypes` | `RecipeView` | - | `200` list of UDTs, one row per revision. Inside one name the latest revision comes first | `404 E-WEB-005` |
 | GET | `/machines/{code}/types/new` | `GetUdtForm` | `UdtManage` | optional `from` (ADR-0037) | `200` form. With `from`, the form of a new revision of `from` with the members of its latest revision | `404 E-WEB-005` |
-| POST | `/machines/{code}/types` | `DefineUdt` | `UdtManage` | `name`, `members[i].name`, `members[i].type` (a `TypeExpr`), optional `add` (ADR-0037) | `303` to the new type. With `add=1`, the query `GetUdtForm` runs in place of `DefineUdt`. Then `200` with the form, the sent rows, and one more empty row | `422 E-PLT-005`, `422 E-PLT-006`, `422 E-PLT-013`, `409 E-PLT-015`, `422 E-PLT-016`, `422 E-PLT-018`, `422 E-PLT-021` |
+| POST | `/machines/{code}/types` | `DefineUdt` | `UdtManage` | `machine_id`, `name`, `members[i].name`, `members[i].type` (a `TypeExpr`), optional `add` (ADR-0037) | `303` to the new type. With `add=1`, the query `GetUdtForm` runs in place of `DefineUdt`. Then `200` with the form, the sent rows, and one more empty row | `422 E-PLT-005`, `422 E-PLT-006`, `422 E-PLT-013`, `409 E-PLT-015`, `422 E-PLT-016`, `422 E-PLT-018`, `422 E-PLT-021`, `409 E-PLT-059` |
 | GET | `/machines/{code}/types/{name}` | `GetTypeTree` | `RecipeView` | optional `rev` | `200` type tree of the latest revision, or of `rev`. A machine on `S7_300`, `S7_1200`, or `S7_1500` also gets the S7 layout (ADR-0108 (h)) | `404 E-WEB-005` |
 | POST | `/machines/{code}/types/{name}/revisions` | `DefineUdt` | `UdtManage` | same as `POST /types`. The server sets `supersedes` | `303` to the new revision | same as `POST /types`, and `409 E-PLT-052` (ADR-0159) |
 | GET | `/machines/{code}/types/{name}/usage` | `GetTypeUsage` | `RecipeView` | optional `rev`, `page` | `200` list of recipes and parameters that use the revision, directly or through another type. `page.type_usage` rows per page | `404 E-WEB-005` |
@@ -166,13 +175,19 @@ The fields `members[i].type` of `DefineUdt` and `type` of section 2.6 carry a `T
 |---|---|---|---|---|---|---|
 | GET | `/recipes` | `ListRecipes` | `RecipeView` | `q`, `machine`, `status`, `page`, `show_deleted` | `200` list, `page.recipes` rows per page. Deleted recipes are hidden. `show_deleted=1` runs `ListDeletedRecipes` with `RecipeRestore` and adds the deleted recipes (ADR-0043) | - |
 | GET | `/recipes/new` | `GetRecipeForm` | `RecipeCreate` | - | `200` form | - |
-| POST | `/recipes` | `CreateRecipe` | `RecipeCreate` | `machine_code`, `reference_number`, `name`, `change_note` | `303` to `/recipes/{ref}/versions/1` | `409 E-RCP-001`, `409 E-PLT-010`, `404 E-PLT-019` |
+| POST | `/recipes` | `CreateRecipe` | `RecipeCreate` | `machine_id`, `reference_number`, `name`, `change_note` | `303` to `/recipes/{ref}/versions/1` | `409 E-RCP-001`, `409 E-PLT-010`, `404 E-PLT-019` |
 | GET | `/recipes/{ref}` | `GetRecipe` | `RecipeView` | `page` | `200` recipe page with version list, `page.versions` rows per page | `404 E-WEB-005`, `409 E-RCP-012` |
 | POST | `/recipes/{ref}/rename` | `RenameRecipe` | `RecipeEdit` | `name` | `200` fragment | `404 E-WEB-005`, `409 E-RCP-012` |
 | POST | `/recipes/{ref}/delete` | `DeleteRecipe` | `RecipeDelete` (conditional, section 3) | CSRF token | `303` to `/recipes` | `404 E-WEB-005`, `409 E-RCP-010`, `409 E-RCP-026`, `409 E-RCP-012` |
 | POST | `/recipes/{ref}/restore` | `RestoreRecipe` | `RecipeRestore` | CSRF token | `303` to `/recipes/{ref}` | `404 E-WEB-005`, `409 E-RCP-025`, `409 E-PLT-010` |
 
 `DeleteRecipe` discards the live `Draft` in the same transaction.
+
+Machine of a new recipe (ADR-0239 (i) to (k)). Each option of the machine select of `GET /recipes/new` has the id of a live machine as its value.
+
+- `POST /recipes` sends that id in `machine_id`. A body with `machine_code` gets `422 E-WEB-008` with one line (ADR-0138).
+- An empty or malformed `machine_id` gets `422 E-WEB-008` under the select. No machine with the id gives `404 E-PLT-019`.
+- An archived machine gives `409 E-PLT-010` with the code of that machine, also when a new machine uses the code.
 
 `q` is a `Text`. It matches a part of the reference number or of the name, with no difference between upper and lower case. `machine` follows the rule of the path value `{code}` (section 1). `status` is `draft`, `approved`, or `retired` and keeps a recipe with a version in that state. The rows come in the byte order of the reference number (ADR-0043).
 
