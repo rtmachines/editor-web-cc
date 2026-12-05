@@ -452,3 +452,106 @@ async fn clear_failures_clears_a_pending_miss() {
     let mut tx = store.begin_memory(Isolation::ReadCommitted).unwrap();
     assert!(tx.recipes().lock_recipe(rid(1)).await.unwrap().is_some());
 }
+
+/// Read the live machine of the code M1 in a new transaction and return its identifier.
+async fn live_m1(store: &MemoryStore) -> Option<MachineId> {
+    let mut tx = store.begin_memory(Isolation::ReadCommitted).unwrap();
+    let code = recipe_domain::plant::MachineCode::parse("M1").unwrap();
+    tx.plant()
+        .machine_by_code(code)
+        .await
+        .unwrap()
+        .map(|machine| machine.id())
+}
+
+/// Read the archived machine of the code M1 in a new transaction and return its identifier.
+async fn archived_m1(store: &MemoryStore) -> Option<MachineId> {
+    let mut tx = store.begin_memory(Isolation::ReadCommitted).unwrap();
+    let code = recipe_domain::plant::MachineCode::parse("M1").unwrap();
+    tx.plant()
+        .archived_machine_by_code(code)
+        .await
+        .unwrap()
+        .map(|machine| machine.id())
+}
+
+#[tokio::test]
+async fn the_machine_hook_on_the_second_read_replaces_the_machine_after_that_read() {
+    use super::ReplaceTrigger;
+    use crate::memory::fixtures::{machine, mid};
+
+    let store = crate::memory::fixtures::store();
+    store.replace_machine_at(ReplaceTrigger::MachineRead(2), machine(2, "M1"));
+    assert_eq!(live_m1(&store).await, Some(mid(1)));
+    assert_eq!(
+        archived_m1(&store).await,
+        None,
+        "the first read does not fire"
+    );
+    assert_eq!(
+        live_m1(&store).await,
+        Some(mid(1)),
+        "the read that fires sees the old row"
+    );
+    assert_eq!(live_m1(&store).await, Some(mid(2)));
+    assert_eq!(archived_m1(&store).await, Some(mid(1)));
+    let state = store.state();
+    assert!(state.machines.get(&mid(1)).unwrap().archived_at.is_some());
+    assert!(state.machines.get(&mid(2)).unwrap().archived_at.is_none());
+}
+
+#[tokio::test]
+async fn the_machine_hook_on_the_second_commit_replaces_the_machine_after_that_commit() {
+    use super::ReplaceTrigger;
+    use crate::memory::fixtures::{machine, mid};
+
+    let store = crate::memory::fixtures::store();
+    store.replace_machine_at(ReplaceTrigger::Commit(2), machine(2, "M1"));
+    let tx = store.begin(Isolation::ReadCommitted).await.unwrap();
+    commit(&store, tx, &[1]).await.unwrap();
+    assert_eq!(
+        live_m1(&store).await,
+        Some(mid(1)),
+        "the first commit does not fire"
+    );
+    let tx = store.begin(Isolation::ReadCommitted).await.unwrap();
+    commit(&store, tx, &[2]).await.unwrap();
+    assert_eq!(live_m1(&store).await, Some(mid(2)));
+    assert_eq!(archived_m1(&store).await, Some(mid(1)));
+    assert_eq!(
+        store.audit_entries().len(),
+        2,
+        "the commits keep their entries"
+    );
+}
+
+#[tokio::test]
+async fn the_machine_hook_fires_once_and_counts_only_its_own_trigger() {
+    use super::ReplaceTrigger;
+    use crate::memory::fixtures::{machine, mid};
+
+    let store = crate::memory::fixtures::store();
+    store.replace_machine_at(ReplaceTrigger::Commit(1), machine(2, "M1"));
+    assert_eq!(live_m1(&store).await, Some(mid(1)), "a read is no commit");
+    let tx = store.begin(Isolation::ReadCommitted).await.unwrap();
+    commit(&store, tx, &[1]).await.unwrap();
+    let tx = store.begin(Isolation::ReadCommitted).await.unwrap();
+    commit(&store, tx, &[2]).await.unwrap();
+    assert_eq!(
+        live_m1(&store).await,
+        Some(mid(2)),
+        "the hook does not run twice"
+    );
+    assert_eq!(store.state().machines.len(), 2);
+}
+
+#[tokio::test]
+async fn the_machine_hook_with_call_zero_never_fires() {
+    use super::ReplaceTrigger;
+    use crate::memory::fixtures::{machine, mid};
+
+    let store = crate::memory::fixtures::store();
+    store.replace_machine_at(ReplaceTrigger::MachineRead(0), machine(2, "M1"));
+    assert_eq!(live_m1(&store).await, Some(mid(1)));
+    assert_eq!(live_m1(&store).await, Some(mid(1)));
+}

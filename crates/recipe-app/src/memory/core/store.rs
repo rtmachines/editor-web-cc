@@ -6,10 +6,12 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use parking_lot::Mutex;
 use recipe_domain::audit::AuditEntry;
+use recipe_domain::plant::Machine;
 use recipe_domain::plant::PlcTypeId;
 use recipe_domain::timestamp::Timestamp;
 
 use super::journal::{DraftWrite, JournalEntry};
+use super::machine_replacement::{MachineReplacement, ReplaceEvent, ReplaceTrigger, run_due};
 use super::state::MemoryState;
 use super::transaction::{MemoryTransaction, VisibleLogs};
 use crate::error::StorageError;
@@ -80,6 +82,8 @@ pub(super) struct Shared {
     pub(super) clock: MemoryClock,
     pub(super) read_draft_hook: ReadDraftHook,
     pub(super) lock_version_hook: LockVersionHook,
+    /// The replacement of a machine that `replace_machine_at` armed.
+    pub(super) machine_replacement: Option<MachineReplacement>,
     /// The security event sink of the store. It shares the clock (ADR-0051 (a)).
     pub(super) sink: MemorySink,
 }
@@ -115,6 +119,7 @@ impl Shared {
             clock,
             read_draft_hook: ReadDraftHook::default(),
             lock_version_hook: LockVersionHook::default(),
+            machine_replacement: None,
         }
     }
 
@@ -125,6 +130,12 @@ impl Shared {
             .iter()
             .position(|(queued, _fault)| *queued == point)?;
         Some(self.queued_faults.remove(index).1)
+    }
+
+    /// Count `event` for the armed machine replacement and run it when it is due.
+    pub(super) fn run_machine_replacement(&mut self, event: ReplaceEvent) {
+        let now = self.clock.now();
+        run_due(&mut self.machine_replacement, event, &mut self.state, now);
     }
 
     /// Take one pending miss of `lookup` out of the list and return `true`, or return `false`.
@@ -403,6 +414,18 @@ impl MemoryStore {
         if let Some(hook) = hook {
             hook(self);
         }
+    }
+
+    /// Replace the live machine with the code of `replacement` just after the event `trigger`.
+    ///
+    /// The method solves one problem: a request reads a machine by code, and another request
+    /// can archive that machine and create a new one with the same code before the first
+    /// request ends (ADR-0239). The replacement archives the live machine with the code and
+    /// inserts `replacement`, which must be live and have that code. It runs once. The event
+    /// itself sees the old state. A `begin` after the event sees the new machine. A second call
+    /// replaces a replacement that did not run yet. A trigger with the number 0 arms nothing.
+    pub fn replace_machine_at(&self, trigger: ReplaceTrigger, replacement: Machine) {
+        self.shared.lock().machine_replacement = MachineReplacement::new(trigger, replacement);
     }
 
     /// Make the next call of `lookup` return `Ok(None)`, although the row exists.
