@@ -161,20 +161,41 @@ fn add_input(error: &AppError) -> Option<String> {
 ///
 /// The form of an error answer shows the sent parent and segment, so it needs no parent of its own.
 /// Each write route runs it before its field check, so a role without the right gets
-/// `403 E-WEB-002` and no form (ADR-0046 (a)).
+/// `403 E-WEB-002` and no form (ADR-0046 (a)). The id `machine` is the checked id of the form. The
+/// query compares it with the live machine and gives `E-PLT-059` for another machine (ADR-0239 (d)).
+/// The first call of a route has no id yet, because the route parses the form after the permission.
 pub(super) async fn unit_form(
     state: &WebState,
     request: &PageRequest,
-    (code, purpose): (MachineCode, UnitFormPurpose),
+    (code, purpose, machine): (MachineCode, UnitFormPurpose, Option<MachineId>),
 ) -> Result<UnitForm, WebError> {
     let input = UnitFormInput {
         purpose,
         code,
+        machine,
         parent: None,
     };
     Ok(GetUnitForm::new(state.identity().app().clone())
         .execute(request.auth()?.user(), &request.meta(), input)
         .await?)
+}
+
+/// Compare the machine of the first form query with the id that the form sent (ADR-0239 (d)).
+///
+/// The function solves one problem: the first form query runs before the route reads the form, so
+/// only this compare finds an old form that names a machine with a reused code.
+///
+/// # Errors
+///
+/// Returns `E-PLT-059` (`PlantError::MachineFormMismatch`) when the live machine has another id.
+pub(super) fn same_machine(
+    first: &UnitForm,
+    (code, sent): (MachineCode, MachineId),
+) -> Result<(), WebError> {
+    if first.machine.id() == sent {
+        return Ok(());
+    }
+    Err(AppError::Plant(PlantError::MachineFormMismatch { code }).into())
 }
 
 /// Build the error of a form with bad fields: every line and the form with the sent texts.
@@ -186,7 +207,8 @@ async fn refuse(
     (code, machine, fields): (MachineCode, MachineId, &AddFields),
     lines: NonEmpty<FieldError>,
 ) -> WebError {
-    let form = match unit_form(state, request, (code, UnitFormPurpose::AddUnit)).await {
+    let first = (code, UnitFormPurpose::AddUnit, Some(machine));
+    let form = match unit_form(state, request, first).await {
         Ok(form) => form,
         Err(error) => return error,
     };
@@ -223,9 +245,10 @@ pub(super) async fn add(
 ) -> Result<Response, WebError> {
     let code = path_code(path)?;
     // The form query checks the permission of `AddUnit` before the fields are read (ADR-0046).
-    unit_form(&state, &request, (code, UnitFormPurpose::AddUnit)).await?;
+    let first = unit_form(&state, &request, (code, UnitFormPurpose::AddUnit, None)).await?;
     let Form(fields) = form?;
     let machine = fields.machine()?;
+    same_machine(&first, (code, machine))?;
     let input = match fields.check((code, machine)) {
         Ok(input) => input,
         Err(lines) => return Err(refuse(&state, &request, (code, machine, &fields), lines).await),
@@ -268,6 +291,7 @@ async fn read_after_add(
             UnitFormInput {
                 purpose: UnitFormPurpose::AddUnit,
                 code,
+                machine: None,
                 parent,
             },
         )

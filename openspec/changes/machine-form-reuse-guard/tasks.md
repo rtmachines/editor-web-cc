@@ -185,7 +185,7 @@ The plan merges as its own docs pull request before the implementation. Each tas
   - Then the data block route compares the output of `max_of_platform` with the sent id.
   - The rename route and the STRING encoding route read no machine on a field fault today. Add a `GetMachine` read with `MachineRef::Code` after the `machine_id` parse, on a field fault only, and compare its id (`design.md` D4).
   - Check: `cargo test -p recipe-web machine_form_reuse`.
-- [ ] 12.2 (recipe-app, recipe-web) Write the failing tests first.
+- [x] 12.2 (recipe-app, recipe-web) Write the failing tests first.
   - `recipe-app` `src/plant/queries/units_tests.rs`: `GetUnitForm` with another `machine` gives `E-PLT-059` before every other read.
   - `recipe-web` new file `src/pages/units/unit_form_reuse_tests.rs`: an old add form with the segment `x` gets `409 E-PLT-059` and no unit form. An old rename form with an empty name gets the same answer.
   - The same file: the hook of task 3.2 replaces the machine between the first read and the read of `refuse`. The answer is `409 E-PLT-059` and no unit form.

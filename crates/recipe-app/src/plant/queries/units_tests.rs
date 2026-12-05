@@ -4,7 +4,7 @@
 
 use recipe_domain::error_codes::ErrorCode;
 use recipe_domain::identity::Role;
-use recipe_domain::plant::{Machine, MachineCode, PlantError, Unit, UnitPath};
+use recipe_domain::plant::{Machine, MachineCode, MachineId, PlantError, Unit, UnitPath};
 
 use super::units::{
     GetUnit, GetUnitForm, GetUnitTree, UnitForm, UnitFormInput, UnitRef, UnitTreeInput, UnitView,
@@ -65,10 +65,28 @@ async fn form_as(
     let input = UnitFormInput {
         purpose: crate::auth::UnitFormPurpose::AddUnit,
         code: code(machine_code),
+        machine: None,
         parent: parent.map(path),
     };
     GetUnitForm::new(fixture.context())
         .execute(&actor(role), &meta(), input)
+        .await
+}
+
+/// Run `GetUnitForm` as an engineer with the id `machine` that the form sent (ADR-0239 (d)).
+async fn form_of_machine(
+    fixture: &Fixture,
+    (machine_code, machine): (&str, MachineId),
+    parent: Option<&str>,
+) -> Result<UnitForm, AppError> {
+    let input = UnitFormInput {
+        purpose: crate::auth::UnitFormPurpose::AddUnit,
+        code: code(machine_code),
+        machine: Some(machine),
+        parent: parent.map(path),
+    };
+    GetUnitForm::new(fixture.context())
+        .execute(&actor(Role::ProcessEngineer), &meta(), input)
         .await
 }
 
@@ -335,6 +353,42 @@ async fn the_form_opens_one_read_only_transaction_and_writes_nothing() {
         [JournalEntry::Begin(Isolation::ReadOnly)]
     );
     assert!(fixture.store.audit_entries().is_empty());
+}
+
+/// ADR-0239 (d): a form that names another machine than the live one of its code gets `E-PLT-059`.
+#[tokio::test]
+async fn unit_form_with_another_machine_gives_e_plt_059_before_every_other_read() {
+    let live = deep_machine();
+    let other = machine_named(8, "M8", "Other").id();
+    let fixture = world(&live);
+
+    // A missing parent and a parent of depth 5 each give another error without the compare.
+    for parent in [None, Some("U1.9"), Some("U1.2.4.5.6")] {
+        let error = form_of_machine(&fixture, ("M7", other), parent)
+            .await
+            .unwrap_err();
+
+        assert_eq!(error.code(), ErrorCode::PLT_059, "{parent:?}: {error:?}");
+        assert!(
+            matches!(
+                error,
+                AppError::Plant(PlantError::MachineFormMismatch { code: found }) if found == code("M7")
+            ),
+            "{parent:?}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn unit_form_with_the_id_of_the_live_machine_gives_the_form() {
+    let live = deep_machine();
+    let fixture = world(&live);
+
+    let form = form_of_machine(&fixture, ("M7", live.id()), Some("U1"))
+        .await
+        .unwrap();
+
+    assert_eq!(form.machine.id(), live.id());
 }
 
 /// `M7` with `U1.2` that has the live children `U1.2.4` and `U1.2.9`, one archived child `U1.2.7`,

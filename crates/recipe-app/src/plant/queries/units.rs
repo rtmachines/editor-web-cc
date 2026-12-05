@@ -4,7 +4,7 @@
 
 use std::collections::BTreeSet;
 
-use recipe_domain::plant::{Machine, MachineCode, PlantError, Unit, UnitPath};
+use recipe_domain::plant::{Machine, MachineCode, MachineId, PlantError, Unit, UnitPath};
 
 use super::read_live_machine;
 use crate::auth::{CurrentUser, FormPurpose, Operation, RequestMeta, UnitFormPurpose, authorize};
@@ -72,6 +72,9 @@ pub struct UnitFormInput {
     pub purpose: UnitFormPurpose,
     /// The code of the live machine.
     pub code: MachineCode,
+    /// The id of the machine that the form named, or `None` when no form named one (ADR-0239 (d)).
+    /// With a value, the query compares it with the live machine before every other read.
+    pub machine: Option<MachineId>,
     /// The parent unit that the URL names. `None` means a main unit.
     pub parent: Option<UnitPath>,
 }
@@ -121,6 +124,8 @@ impl GetUnitForm {
     /// permission.
     /// Returns `NotFound` (`E-WEB-005`) when no live machine has the code, or when the parent is
     /// not a live unit of the machine.
+    /// Returns `PlantError::MachineFormMismatch` (`E-PLT-059`) when the input names a machine id
+    /// and the live machine has another id. The compare comes before the parent check.
     /// Returns `PlantError::UnitDepthExceeded` (`E-PLT-002`) when the parent has depth 5.
     /// Returns `AppError::Storage` when the database fails.
     #[tracing::instrument(name = "use_case", skip_all, fields(operation = %Self::OPERATION))]
@@ -138,6 +143,9 @@ impl GetUnitForm {
         )
         .await?;
         let machine = read_live_machine(&self.ctx, input.code).await?;
+        if input.machine.is_some_and(|sent| sent != machine.id()) {
+            return Err(PlantError::MachineFormMismatch { code: input.code }.into());
+        }
         let segment = proposed_segment(&machine, input.parent.as_ref())?;
         let parents = machine
             .units()

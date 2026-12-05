@@ -169,6 +169,7 @@ pub(super) async fn new_form(
             UnitFormInput {
                 purpose: UnitFormPurpose::AddUnit,
                 code,
+                machine: None,
                 parent,
             },
         )

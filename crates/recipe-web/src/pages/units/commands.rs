@@ -19,7 +19,7 @@ use recipe_domain::plant::{MachineCode, MachineId, UnitPath};
 use recipe_domain::text::Text;
 use serde::Deserialize;
 
-use super::add::unit_form;
+use super::add::{same_machine, unit_form};
 use crate::error::{FieldError, FieldReason, FormErrors, WebError};
 use crate::pages::draft_reply::{refusal_lines, refused, with_form};
 use crate::pages::form_fields::{FieldLines, MachineTokenFields, machine_id_field};
@@ -171,9 +171,10 @@ pub(super) async fn rename(
 ) -> Result<Response, WebError> {
     let (code, unit) = path_code_unit(path)?;
     // The form query checks the permission of `RenameUnit` before the field check (ADR-0046).
-    unit_form(&state, &request, (code, UnitFormPurpose::RenameUnit)).await?;
+    let first = unit_form(&state, &request, (code, UnitFormPurpose::RenameUnit, None)).await?;
     let Form(fields) = form?;
     let machine = fields.machine()?;
+    same_machine(&first, (code, machine))?;
     let mut lines = FieldLines::default();
     let parsed = lines.field(Text::parse(&fields.name), "unit_name", FieldReason::Name);
     let target = (code, machine, &unit);

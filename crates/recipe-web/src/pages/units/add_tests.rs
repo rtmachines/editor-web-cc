@@ -766,8 +766,10 @@ async fn units_add_refused_form_holds_the_sent_machine_id() {
     assert_hidden_machine_id(form.split("</form>").next().unwrap(), M7_ID_TEXT);
 }
 
+/// ADR-0239 (d): a form with bad fields and the id of another machine gets `409 E-PLT-059` and no
+/// form. The first form query compares the id before the route reads a field.
 #[tokio::test]
-async fn units_add_refused_form_with_bad_fields_and_another_machine_id_holds_the_sent_id() {
+async fn units_add_refused_form_with_bad_fields_and_another_machine_id_gives_409_and_no_form() {
     let world = world();
     let before = world.audit_count();
     let reply = htmx_post(
@@ -776,10 +778,13 @@ async fn units_add_refused_form_with_bad_fields_and_another_machine_id_holds_the
         &format!("{M31_ID_FIELD}&parent_path=&segment=%3Cb%3E&name=A"),
     )
     .await;
-    let form = reply.body.split(OOB_FORM_TAG).nth(1).unwrap();
-    let form = form.split("</form>").next().unwrap();
-    assert_hidden_machine_id(form, "73570020-0000-0000-0000-00000000001f");
-    assert!(!form.contains(M7_ID_TEXT), "{form}");
+    assert_htmx_error(&reply, StatusCode::CONFLICT, "E-PLT-059");
+    assert!(!reply.body.contains(OOB_FORM_TAG), "{}", reply.body);
+    assert!(
+        !reply.body.contains("id=\"unit-add-form\""),
+        "{}",
+        reply.body
+    );
     assert_eq!(world.audit_count(), before);
 }
 
