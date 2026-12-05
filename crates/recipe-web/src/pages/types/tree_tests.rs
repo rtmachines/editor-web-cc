@@ -14,7 +14,7 @@ use super::test_kit::{
 };
 use crate::pages::test_helpers::{assert_clean_html, assert_no_user_text_in_hx_attributes};
 use crate::test_support::icon_tag;
-use crate::test_support::plant::{HTMX_CONTENT, POLISH, World, world};
+use crate::test_support::plant::{HTMX_CONTENT, M7_ID, POLISH, World, world};
 
 const ZONE: &str = "/machines/M7/types/ST_Zone";
 
@@ -77,10 +77,7 @@ async fn types_tree_page_shows_the_tree_of_the_latest_revision_and_the_links_to_
         body.contains("<h2 id=\"type-tree-title\">Type tree</h2>"),
         "{body}"
     );
-    assert!(
-        !body.contains("/machines/M7/types/new?from=ST_Zone"),
-        "{body}"
-    );
+    assert!(!body.contains("/machines/M7/types/new"), "{body}");
 }
 
 #[tokio::test]
@@ -118,15 +115,16 @@ async fn types_tree_page_offers_the_usage_page_of_the_shown_revision() {
 #[tokio::test]
 async fn types_tree_page_link_to_a_new_revision_needs_the_udt_permission() {
     let world = world();
-    let link =
-        "<a class=\"target-link\" href=\"/machines/M7/types/new?from=ST_Zone\">New revision</a>";
+    let link = format!(
+        "<a class=\"target-link\" href=\"/machines/M7/types/new?machine_id={M7_ID}&#38;from=ST_Zone\">New revision</a>"
+    );
     for (session, shown) in [
         (&world.admin, true),
         (&world.engineer, true),
         (&world.operator, false),
     ] {
         let reply = get_as(&world, session, ZONE, &[]).await;
-        assert_eq!(reply.body.contains(link), shown, "{}", reply.body);
+        assert_eq!(reply.body.contains(&link), shown, "{}", reply.body);
     }
 }
 

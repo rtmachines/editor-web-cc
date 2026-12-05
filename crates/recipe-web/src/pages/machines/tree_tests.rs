@@ -232,7 +232,11 @@ fn machines_tree_model_gives_an_add_link_to_live_nodes_of_depth_1_to_4() {
         let expected = !unit.archived && unit.depth < 5;
         assert_eq!(!unit.add_href.is_empty(), expected, "{}", unit.path);
         if expected {
-            let href = format!("/machines/M5/units/new?parent_path={}", unit.path);
+            let href = format!(
+                "/machines/M5/units/new?machine_id={}&parent_path={}",
+                machine().id(),
+                unit.path
+            );
             assert_eq!(unit.add_href, href);
         }
     }

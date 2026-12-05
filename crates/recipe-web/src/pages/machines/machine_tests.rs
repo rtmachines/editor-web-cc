@@ -15,8 +15,13 @@ use crate::test_support::{icon_tag, text};
 const RENAME_TAG: &str = "<form id=\"machine-rename-form\" method=\"post\" action=\"/machines/M7/rename\" hx-boost=\"true\" hx-target=\"#machine-name\" hx-swap=\"innerHTML\" hx-push-url=\"false\" hx-sync=\"closest form:drop\">";
 /// The opening tag of the archive form (design D6).
 const ARCHIVE_TAG: &str = "<form method=\"post\" action=\"/machines/M7/archive\" hx-boost=\"true\" hx-target=\"#content\" hx-push-url=\"true\" hx-sync=\"closest form:drop\">";
-/// The link "Add a main unit" with its literal `hx-*` attributes (design D6).
-const ADD_MAIN_UNIT: &str = "<a class=\"target-link\" href=\"/machines/M7/units/new\" hx-boost=\"true\" hx-target=\"#unit-form\" hx-swap=\"innerHTML\" hx-push-url=\"false\">Add a main unit</a>";
+/// The link "Add a main unit" with its literal `hx-*` attributes (design D6). The query holds the
+/// id of the machine (ADR-0239 (l)).
+fn add_main_unit() -> String {
+    format!(
+        "<a class=\"target-link\" href=\"/machines/M7/units/new?machine_id={M7_ID}\" hx-boost=\"true\" hx-target=\"#unit-form\" hx-swap=\"innerHTML\" hx-push-url=\"false\">Add a main unit</a>"
+    )
+}
 
 /// The `hx-*` attributes that the machine page may write. Each value is a literal.
 const ALLOWED_HX: [(&str, &str); 14] = [
@@ -224,7 +229,7 @@ async fn machines_page_of_an_engineer_has_the_link_to_add_a_main_unit_and_an_emp
     for session in [&world.engineer, &world.admin] {
         let reply = world.get_en(session, "/machines/M7").await;
         let main = main_of(&reply.body);
-        assert!(main.contains(ADD_MAIN_UNIT), "{main}");
+        assert!(main.contains(&add_main_unit()), "{main}");
         assert!(main.contains("<div id=\"unit-form\"></div>"), "{main}");
         assert!(main.contains(RENAME_TAG) && main.contains(ARCHIVE_TAG));
     }

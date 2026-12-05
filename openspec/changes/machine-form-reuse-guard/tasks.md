@@ -229,7 +229,7 @@ The plan merges as its own docs pull request before the implementation. Each tas
   - The test of `lang-next` in `units/form_tests.rs` decodes the value of `next`. The value holds both `parent_path` and `machine_id`. Askama writes `&` as `&#38;` in the raw HTML.
   - `xss_the_query_pages_are_every_get_page_of_the_table_without_a_query_extractor` of `pages/xss_tests.rs` loses `/machines/{code}/connection/edit` from its list.
   - Check: `cargo test -p recipe-web form_request_reuse`, `cargo test -p recipe-web plant_access`, and `cargo test -p recipe-web --all-features --locked`.
-- [ ] 12.6 (recipe-web) Write failing template tests first (`design.md` D2).
+- [x] 12.6 (recipe-web) Write failing template tests first (`design.md` D2).
   - Each link to a form request carries `machine_id` of its page: `add_href` of `machines/page.rs` and `machines/tree.rs`, and `connection_href` of `page.rs`.
   - The same applies to `new_href` of `types/list.rs` and `new_revision_href` of `types/tree.rs`.
   - The tests render `machine.html`, `unit-tree.html`, `unit-tree-page.html`, the out-of-band tree of `unit-added.html`, `types.html`, and `type.html`.

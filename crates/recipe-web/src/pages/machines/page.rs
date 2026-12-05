@@ -204,9 +204,12 @@ impl<'a> MachinePage<'a> {
             can_add: allows(Operation::AddUnit)?,
             can_edit_connection: allows(Operation::SetPlcConnection)?,
             types_href: format!("/machines/{code}/types"),
-            connection_href: format!("/machines/{code}/connection/edit"),
+            connection_href: format!(
+                "/machines/{code}/connection/edit?machine_id={}",
+                machine.id()
+            ),
             recipes_href: format!("/recipes?machine={code}"),
-            add_href: format!("/machines/{code}/units/new"),
+            add_href: format!("/machines/{code}/units/new?machine_id={}", machine.id()),
             archive_action: format!("/machines/{code}/archive"),
             machine_id: machine.id(),
             form,

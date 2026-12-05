@@ -26,6 +26,8 @@ pub(crate) mod form_fields;
 #[cfg(test)]
 mod form_fields_tests;
 #[cfg(test)]
+mod form_request_link_tests;
+#[cfg(test)]
 mod form_request_reuse_tests;
 pub(crate) mod history;
 mod hrefs;
