@@ -121,7 +121,7 @@ Machine identity of a form under `/machines/{code}` (ADR-0239). ADR-0239 holds t
 - A missing or malformed `machine_id` gets `422 E-WEB-008` for the field `machine_id`.
 - The form requests `GET .../units/new`, `GET .../types/new`, and `GET .../connection/edit` accept `machine_id` as a query value with the same compare (ADR-0239 (l)).
 - An HTMX request for one of these forms without `machine_id` gets `422 E-WEB-008` with one line that asks for a reload, and no form. A request without `HX-Request` and without the value gets the form of the live machine.
-- The form query of these routes checks the permission before the route reads `machine_id` (ADR-0046 (a)). The line of a hidden or query `machine_id` has no link (ADR-0239 (n)).
+- The form query of these routes checks the permission before the route reads `machine_id` (ADR-0046 (a)). The line of a hidden or query `machine_id` has no link (ADR-0239 (n)). `connection/edit` refuses an unknown query key with `422 E-WEB-008`, as the two other routes do.
 - After a committed save, a read for another machine gives the notice of a saved change and no form (ADR-0239 (m), ADR-0163).
 
 PLC connection record (ADR-0154). The machine page shows the record without the password. It shows the text "password stored" or "no password" in place of the password. The rules of the edit form follow:

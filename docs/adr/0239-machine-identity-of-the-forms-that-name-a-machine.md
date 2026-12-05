@@ -61,6 +61,8 @@ The project uses **Option 1**, **Option R1**, **Option E1**, and **Option N1**. 
 - (a) Form identity. The form of each route of the list in Context holds the hidden field `machine_id`. Its value is the id of the machine that the server rendered.
   - The page or fragment of the form, the saved form of a success answer, and the refused form hold it.
   - The archive forms of a machine and of a unit hold it too.
+  - A page takes the id from the read that renders it. The unit page takes the machine of `GetUnit` and makes no second read by code.
+  - A success answer takes the id that the request checked.
 - (b) Order of the checks. Each command checks the permission first (ADR-0013). Then it resolves the code to the live machine and compares the id with `machine_id`.
   - No live machine with the code gives `404 E-WEB-005`, as before.
   - A live machine with another id gives `409 E-PLT-059`, `PlantError::MachineFormMismatch { code }`. Nothing changes, and the audit log gets no entry.
@@ -94,7 +96,8 @@ The project uses **Option 1**, **Option R1**, **Option E1**, and **Option N1**. 
 - (l) Form request. Some links and fragment requests on the page of a machine open a form of this decision or of ADR-0235. Each sends `machine_id` of the page as a query value.
   - The routes are `GET /machines/{code}/units/new`, `GET /machines/{code}/types/new`, and `GET /machines/{code}/connection/edit`.
   - The route runs its form query first, because the form query checks the permission (ADR-0046 (a)). A user without the permission gets `403 E-WEB-002` and one `forbidden` event.
-  - A missing or malformed value runs the form query without an id and without `from`. Only then does the route give its answer `422`.
+  - A malformed value, or a missing value with `HX-Request: true`, runs the form query without an id, `from`, and `parent_path`. Only then does the route give its answer `422`.
+  - An unknown query key of `connection/edit` gets `422 E-WEB-008` after the permission check, as on the two other routes.
   - The route compares the value with its read before the render. A mismatch gives `409 E-PLT-059` and no form. A malformed value gets `422 E-WEB-008`.
   - An HTMX request (`HX-Request: true`) without `machine_id` gets `422 E-WEB-008` and no form. Its one line for the field `machine_id` asks for a reload of the page.
   - Thus a page that the server rendered before this decision loads no form of a new machine.
@@ -103,7 +106,8 @@ The project uses **Option 1**, **Option R1**, **Option E1**, and **Option N1**. 
 - (m) Read after a commit. A route that reads again after its command committed compares each read with the checked id.
   - A mismatch gives the notice of a saved change of ADR-0163 and no form. The success answer of `AddUnit` is such a route.
 - (n) Line of a bad `machine_id`. The hidden field and the query value have no visible input. Their line names the field `machine_id` and has no link.
-  - Only the visible select of the recipe form links its line to `#machine_id`. The line uses the label of the select (item (k)).
+  - Only the visible select of the recipe form links its lines to `#machine_id`. Its line `E-WEB-008` uses the label of the select.
+  - Its lines of `E-PLT-019` and `E-PLT-010` keep their code and link to the select (item (k)).
 
 ## Consequences
 

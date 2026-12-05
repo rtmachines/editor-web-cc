@@ -60,8 +60,14 @@ The unit forms and the UDT form SHALL hold the hidden field `machine_id`. The un
 - **THEN** the server returns `422 E-WEB-008` for the field `machine_id`
 - **AND** the type catalog of `M8` does not change
 
+#### Scenario: Forms of the unit page after a reuse of the code
+- **GIVEN** the unit `U1` of the live machine `M8`
+- **AND** a second user archives `M8` and creates a new `M8` right after the read of `GetUnit`
+- **WHEN** the server renders `GET /machines/M8/units/U1`
+- **THEN** the rename form and the archive form hold the `machine_id` of the machine that `GetUnit` read
+
 ### Requirement: Refused form after a reuse of the code
-A refused request can render a form under `/machines/{code}` again. Before that render, the server SHALL compare the sent `machine_id` with the live machine. Another id SHALL give `409 E-PLT-059` and no form, in `#error-panel` or on the error page. The answer of `add=1` of a UDT form SHALL follow the same rule (R38, R39, A32).
+A refused request of a route of ADR-0239 (a) can render its form again. Before that render, the server SHALL compare the sent `machine_id` with the live machine. The connection form keeps `E-PLT-057` (ADR-0235). Another id SHALL give `409 E-PLT-059` and no form, in `#error-panel` or on the error page. The answer of `add=1` of a UDT form SHALL follow the same rule (R38, R39, A32).
 
 #### Scenario: Refused form after a reuse of the code
 - **GIVEN** a rename form of the old machine `M1` that the server rendered before an archive of `M1` and a new machine with the code `M1`
@@ -102,9 +108,10 @@ A request for the form of a unit, of a type, or of a connection SHALL carry `mac
 - **AND** `#unit-form` gets no form of the new `M1`
 
 #### Scenario: Form request without a machine id
-- **GIVEN** the live machine `M8`
-- **WHEN** the ProcessEngineer opens `GET /machines/M8/types/new` without `machine_id` and without `HX-Request`
-- **THEN** the server returns the form of `M8` with the hidden field `machine_id` of `M8`
+- **GIVEN** the live machine `M8` with the struct `ST_Zone@2`
+- **WHEN** the ProcessEngineer opens `GET /machines/M8/types/new?from=ST_Zone` without `machine_id` and without `HX-Request`
+- **THEN** the server returns the form of `M8` with the hidden field `machine_id` of `M8` and the members of `ST_Zone@2`
+- **AND** the form sends `POST /machines/M8/types/ST_Zone/revisions`
 
 #### Scenario: Fragment request for a form without a machine id
 - **GIVEN** the page of the live machine `M8` that the server rendered before this change
