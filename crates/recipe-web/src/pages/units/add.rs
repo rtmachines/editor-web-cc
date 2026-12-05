@@ -183,7 +183,7 @@ pub(super) async fn unit_form(
 async fn refuse(
     state: &WebState,
     request: &PageRequest,
-    (code, fields): (MachineCode, &AddFields),
+    (code, machine, fields): (MachineCode, MachineId, &AddFields),
     lines: NonEmpty<FieldError>,
 ) -> WebError {
     let form = match unit_form(state, request, (code, UnitFormPurpose::AddUnit)).await {
@@ -198,6 +198,7 @@ async fn refuse(
             segment: Some(fields.segment.clone()),
             name: fields.name.clone(),
             errors,
+            machine_id: machine.to_string(),
             ..FormView::new(t, &form, request.csrf_token(), Place::Refused)
         },
     })
@@ -227,7 +228,7 @@ pub(super) async fn add(
     let machine = fields.machine()?;
     let input = match fields.check((code, machine)) {
         Ok(input) => input,
-        Err(lines) => return Err(refuse(&state, &request, (code, &fields), lines).await),
+        Err(lines) => return Err(refuse(&state, &request, (code, machine, &fields), lines).await),
     };
     let parent = input.parent_path.clone();
     let result = AddUnit::new(state.identity().app().clone())
@@ -237,7 +238,7 @@ pub(super) async fn add(
         Ok(added) => added,
         Err(error) => {
             return Err(match refusal_lines(error, add_input) {
-                Ok(lines) => refuse(&state, &request, (code, &fields), lines).await,
+                Ok(lines) => refuse(&state, &request, (code, machine, &fields), lines).await,
                 Err(other) => other,
             });
         }
@@ -245,7 +246,7 @@ pub(super) async fn add(
     if !request.is_htmx() {
         return see_other_path(&format!("/machines/{code}"), request.request_id(), []);
     }
-    tree_answer(&state, &request, (code, parent), &added.path).await
+    tree_answer(&state, &request, (code, machine, parent), &added.path).await
 }
 
 /// Read the tree and the renewed form after the command of `AddUnit` committed.
@@ -277,15 +278,16 @@ async fn read_after_add(
 /// Answer a valid HTMX request: the tree with the new unit `path` in focus and the renewed form.
 ///
 /// The command committed before this function runs. A failed read gives the notice answer, so the
-/// error does not hide the saved unit (ADR-0163). `AddUnitOutput` holds no row version.
+/// error does not hide the saved unit (ADR-0163). `AddUnitOutput` holds no row version. The renewed
+/// form holds the id of `machine`, the id that the command checked (ADR-0239 (a)).
 async fn tree_answer(
     state: &WebState,
     request: &PageRequest,
-    (code, parent): (MachineCode, Option<UnitPath>),
+    (code, machine, parent): (MachineCode, MachineId, Option<UnitPath>),
     path: &UnitPath,
 ) -> Result<Response, WebError> {
     let t = Texts::new(state.bundles(), request.lang());
-    let (machine, next) = match read_after_add(state, request, (code, parent)).await {
+    let (tree_machine, next) = match read_after_add(state, request, (code, parent)).await {
         Ok(read) => read,
         Err(fault) => {
             let href = format!("/machines/{code}");
@@ -293,7 +295,7 @@ async fn tree_answer(
         }
     };
     let tree = UnitTree::build(
-        &machine,
+        &tree_machine,
         Scope::Live,
         request.may_run(Operation::AddUnit)?,
         Some(path),
@@ -302,7 +304,10 @@ async fn tree_answer(
     let fragment = UnitAddedFragment {
         t,
         tree,
-        form: FormView::new(t, &next, request.csrf_token(), Place::Renewed),
+        form: FormView {
+            machine_id: machine.to_string(),
+            ..FormView::new(t, &next, request.csrf_token(), Place::Renewed)
+        },
         message: t.with_arg("unit-added", "path", path),
     };
     Ok(render(&fragment, request.request_id())?.into_response())

@@ -180,3 +180,16 @@ pub(super) fn seed_approved_use(fixture: &Fixture, unit_text: &str) {
         .store
         .seed_parameter(RecipeVersionId::from(APPROVED_VERSION), &parameter);
 }
+
+/// The id of the machine `M7` as the hidden field `machine_id` holds it.
+pub(super) const M7_ID_TEXT: &str = "73570001-0000-0000-0000-000000000007";
+
+/// Assert that the add form `form` holds the hidden field `machine_id` with `id` once, after the
+/// hidden field `csrf_token` (ADR-0239 (a)).
+pub(super) fn assert_hidden_machine_id(form: &str, id: &str) {
+    let field = format!("<input type=\"hidden\" name=\"machine_id\" value=\"{id}\">");
+    assert_eq!(form.matches(&field).count(), 1, "{form}");
+    assert_eq!(form.matches("name=\"machine_id\"").count(), 1, "{form}");
+    let token = form.find("name=\"csrf_token\"").unwrap();
+    assert!(token < form.find(&field).unwrap(), "{form}");
+}

@@ -4,7 +4,7 @@
 use axum::http::StatusCode;
 use recipe_app::memory::Fault;
 
-use super::test_world::world;
+use super::test_world::{M7_ID_TEXT, assert_hidden_machine_id, world};
 use crate::i18n::Lang;
 use crate::pages::test_helpers::{
     assert_clean_html, assert_htmx_error, assert_no_user_text_in_hx_attributes, hx_pairs,
@@ -748,4 +748,54 @@ async fn units_add_without_htmx_keeps_the_parent_in_the_form_of_the_error_page()
     assert!(form.contains("name=\"segment\""), "{form}");
     assert!(form.contains("value=\"2\""), "{form}");
     assert_eq!(world.audit_count(), before);
+}
+
+// --- The hidden field machine_id (ADR-0239 (a), task 8.2) ----------------------------------------
+
+#[tokio::test]
+async fn units_add_refused_form_holds_the_sent_machine_id() {
+    let world = world();
+    let reply = htmx_post(
+        &world,
+        ROUTE,
+        &format!("{M7_ID_FIELD}&parent_path=&segment=%3Cb%3E&name=A"),
+    )
+    .await;
+    assert_htmx_error(&reply, StatusCode::UNPROCESSABLE_ENTITY, "E-PLT-017");
+    let form = reply.body.split(OOB_FORM_TAG).nth(1).unwrap();
+    assert_hidden_machine_id(form.split("</form>").next().unwrap(), M7_ID_TEXT);
+}
+
+#[tokio::test]
+async fn units_add_refused_form_with_bad_fields_and_another_machine_id_holds_the_sent_id() {
+    let world = world();
+    let before = world.audit_count();
+    let reply = htmx_post(
+        &world,
+        ROUTE,
+        &format!("{M31_ID_FIELD}&parent_path=&segment=%3Cb%3E&name=A"),
+    )
+    .await;
+    let form = reply.body.split(OOB_FORM_TAG).nth(1).unwrap();
+    let form = form.split("</form>").next().unwrap();
+    assert_hidden_machine_id(form, "73570020-0000-0000-0000-00000000001f");
+    assert!(!form.contains(M7_ID_TEXT), "{form}");
+    assert_eq!(world.audit_count(), before);
+}
+
+#[tokio::test]
+async fn units_add_renewed_form_holds_the_machine_id_that_the_post_checked() {
+    let world = world();
+    let reply = htmx_post(
+        &world,
+        ROUTE,
+        &format!("{M7_ID_FIELD}&parent_path=U1.2&segment=5&name=Added"),
+    )
+    .await;
+    assert_eq!(reply.status, StatusCode::OK, "{}", reply.body);
+    let (_before, rest) = reply
+        .body
+        .split_once("<div id=\"unit-form\" hx-swap-oob=\"innerHTML\">")
+        .unwrap();
+    assert_hidden_machine_id(rest.split("</form>").next().unwrap(), M7_ID_TEXT);
 }

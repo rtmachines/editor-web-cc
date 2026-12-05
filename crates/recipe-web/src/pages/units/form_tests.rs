@@ -3,7 +3,7 @@
 
 use axum::http::StatusCode;
 
-use super::test_world::world;
+use super::test_world::{M7_ID_TEXT, assert_hidden_machine_id, world};
 use crate::i18n::Lang;
 use crate::pages::test_helpers::{
     assert_clean_html, assert_no_user_text_in_hx_attributes, hx_pairs,
@@ -521,4 +521,25 @@ async fn units_form_in_read_only_mode_still_refuses_an_operator() {
         .get_form(&world.operator, "/machines/M7/units/new")
         .await;
     assert_eq!(reply.status, StatusCode::FORBIDDEN, "{}", reply.body);
+}
+
+// --- The hidden field machine_id (ADR-0239 (a), task 8.2) ----------------------------------------
+
+#[tokio::test]
+async fn units_form_fragment_holds_the_hidden_machine_id_of_the_machine() {
+    let world = world();
+    for query in ["", "?parent_path=U1.2"] {
+        let body = fragment(&world, query).await;
+        assert_hidden_machine_id(form_of(&body), M7_ID_TEXT);
+    }
+}
+
+#[tokio::test]
+async fn units_form_page_holds_the_hidden_machine_id_of_the_machine() {
+    let world = world();
+    let reply = world
+        .get_en(&world.engineer, "/machines/M7/units/new")
+        .await;
+    assert_eq!(reply.status, StatusCode::OK, "{}", reply.body);
+    assert_hidden_machine_id(form_of(main_of(&reply.body)), M7_ID_TEXT);
 }

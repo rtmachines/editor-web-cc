@@ -78,6 +78,9 @@ pub(super) struct FormView {
     pub(super) name: String,
     /// The CSRF token of the session.
     pub(super) csrf_token: String,
+    /// The id of the machine that the form names. It is the value of the hidden field
+    /// `machine_id` (ADR-0239 (a)).
+    pub(super) machine_id: String,
     /// True when the answer swaps the form out of band (ADR-0041 (e)).
     pub(super) oob: bool,
     /// The error lines under the inputs.
@@ -111,6 +114,7 @@ impl FormView {
             segment: form.segment.map(|segment| segment.to_string()),
             name: String::new(),
             csrf_token,
+            machine_id: form.machine.id().to_string(),
             oob: place == Place::Refused,
             errors: FormErrors::default(),
             blocked: false,
