@@ -248,7 +248,7 @@ The plan merges as its own docs pull request before the implementation. Each tas
   - In `e2e/compose/end-to-end.spec.ts`, select the option of the machine code in `#machine_id` by its text.
   - In `e2e/tests/connection.spec.ts`, lines 80 and 110 wait for `**/machines/${code}/connection/edit`. The link now holds a query. Wait for a URL with that path and check that its query holds `machine_id`.
   - Check: `cd e2e && npx playwright test --list` and `npx playwright test -c playwright.compose.config.ts --list` load every spec. Task 15.1 runs both suites.
-- [ ] 13.2 (deploy/ci) Write failing tests in `deploy/ci/test_load_seed.py`.
+- [x] 13.2 (deploy/ci) Write failing tests in `deploy/ci/test_load_seed.py`.
   - The body of `POST /machines/M9000001/types` holds the `machine_id` of its form page.
   - Each `POST /recipes` holds the id of the option of `/recipes/new` whose text starts with its exact code. The test uses two codes with two different ids.
   - Then let `load_client.py` `form` keep `machine_id` of the selected form, as it keeps the CSRF token. Add a reader of the options of a select to `http_probe.py`.

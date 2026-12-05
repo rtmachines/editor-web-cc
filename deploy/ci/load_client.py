@@ -16,6 +16,7 @@ _spec = importlib.util.spec_from_file_location(
 _probe = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(_probe)
 HttpCheckError = _probe.HttpCheckError
+form_options = _probe.form_options
 SESSION = "__Host-recipe_session"
 ORIGIN = "https://localhost:8443"
 # Match http.request_timeout in reliability.md section 7.11.
@@ -68,6 +69,7 @@ class Client:
         self.cookies = {}
         self.csrf_token = None
         self.row_version = None
+        self.machine_id = None
 
     def request(self, path, fields=None, *, hx=False):
         """Return status, headers, and text after reading the last byte on a new connection."""
@@ -127,12 +129,16 @@ class Client:
         return body
 
     def form(self, path, action=None):
-        """Select the form by its action and keep its CSRF token and optional row_version."""
-        self.csrf_token, self.row_version = None, None
+        """Select the form by its action and keep its CSRF token, row version, and machine id."""
+        self.csrf_token, self.row_version, self.machine_id = None, None, None
         body = self.get(path)
         action = action or urllib.parse.urlsplit(path).path
         try:
             token = _probe.form_token(body, action, "csrf_token")
+            machine = _probe.TokenParser(action, "machine_id")
+            machine.feed(body)
+            if machine.values and (len(machine.values) != 1 or not machine.values[0]):
+                raise ValueError("invalid machine_id")
             parser = _probe.TokenParser(action, "row_version")
             parser.feed(body)
             if parser.values:
@@ -142,6 +148,7 @@ class Client:
         except ValueError:
             raise HttpCheckError("invalid form fields", 200, "") from None
         self.csrf_token = token
+        self.machine_id = machine.values[0] if machine.values else None
         return body
 
     def post(self, path, fields, *, hx=True, draft=False):
@@ -149,6 +156,8 @@ class Client:
         if self.csrf_token is None or (draft and self.row_version is None):
             raise ValueError("select a form before its command")
         payload = dict(fields, csrf_token=self.csrf_token)
+        if self.machine_id is not None:
+            payload["machine_id"] = self.machine_id
         if draft:
             payload["row_version"] = self.row_version
         status, headers, body = self.request(path, payload, hx=hx)
