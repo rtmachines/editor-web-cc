@@ -76,7 +76,11 @@ const REFUSED_POSTS: [(&str, &str, &str); 9] = [
         "string_encoding=Utf8&machine_id=73570001-0000-0000-0000-000000000007",
         "E-WEB-005",
     ),
-    ("/machines/{}/archive", "", "E-WEB-005"),
+    (
+        "/machines/{}/archive",
+        "machine_id=73570001-0000-0000-0000-000000000007",
+        "E-WEB-005",
+    ),
     (
         "/machines/{}/units",
         "parent_path=&segment=5&name=A",

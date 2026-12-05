@@ -72,7 +72,7 @@ The plan merges as its own docs pull request before the implementation. Each tas
 
 ## 7. Archive of a machine
 
-- [ ] 7.1 (recipe-app, recipe-db, recipe-web) Write the failing tests first.
+- [x] 7.1 (recipe-app, recipe-db, recipe-web) Write the failing tests first.
   - `recipe-app` `src/plant/archive_machine/tests.rs`: the id of another machine gives `E-PLT-059`. The machine stays live, and the audit log gets no entry.
   - `recipe-web` `src/pages/machines/commands_tests.rs`: a missing `machine_id` and `machine_id=abc` each get `422 E-WEB-008` for the field `machine_id`. The machine stays live.
   - `recipe-web`: a role without `MachineManage` and without `machine_id` gets `403 E-WEB-002`, not `422` (ADR-0239 (c)).

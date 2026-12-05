@@ -56,7 +56,11 @@ pub(crate) fn route_rows() -> Vec<(Endpoint, [Want; 6])> {
             [Login, renamed, renamed, Forbidden, Password, Login],
         ),
         (
-            endpoint(Method::POST, "/machines/{code}/archive", ""),
+            endpoint(
+                Method::POST,
+                "/machines/{code}/archive",
+                "machine_id=73570001-0000-0000-0000-000000000007",
+            ),
             [Login, blocked, blocked, Forbidden, Password, Login],
         ),
         (

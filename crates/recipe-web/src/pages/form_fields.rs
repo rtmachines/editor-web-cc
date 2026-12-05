@@ -149,6 +149,32 @@ pub(crate) struct TokenFields {
     _csrf_token: Option<String>,
 }
 
+/// The fields of a form that carries the CSRF token and the id of the machine that the form showed.
+///
+/// The archive form of a machine and the archive form of a unit send these two fields. The struct
+/// solves one problem: `TokenFields` leaves a stale form free to name a reused code (ADR-0239 (a)).
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct MachineTokenFields {
+    /// The session token. The CSRF layer checked it before the handler runs.
+    #[serde(default, rename = "csrf_token")]
+    _csrf_token: Option<String>,
+    /// The id of the machine that the form showed (ADR-0239 (a)). The route parses it.
+    #[serde(default)]
+    machine_id: Option<String>,
+}
+
+impl MachineTokenFields {
+    /// Read the id of the machine that the form showed (ADR-0239 (a)).
+    ///
+    /// # Errors
+    ///
+    /// Returns `WebError::BadRequest` (`E-WEB-008`) when the field is missing or malformed.
+    pub(crate) fn machine(&self) -> Result<MachineId, WebError> {
+        machine_id_field(self.machine_id.as_deref())
+    }
+}
+
 /// Read the id of the machine that a form showed (ADR-0239 (n)).
 ///
 /// Every form that names a machine sends its `machine_id`, so one parser gives them one line. A

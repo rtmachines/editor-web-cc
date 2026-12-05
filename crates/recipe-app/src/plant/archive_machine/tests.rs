@@ -17,7 +17,31 @@ use crate::ports::Isolation;
 fn input(code: &str) -> ArchiveMachineInput {
     ArchiveMachineInput {
         code: MachineCode::parse(code).unwrap(),
+        machine: mid(1),
     }
+}
+
+#[tokio::test]
+async fn the_id_of_another_machine_gives_plt_059_and_writes_nothing() {
+    let fixture = Fixture::new();
+    fixture.seed_machine_on(PlcPlatform::TwinCat3, 1, "M1");
+    let mut sent = input("M1");
+    sent.machine = mid(2);
+    let error = ArchiveMachine::new(fixture.context())
+        .execute(&actor(Role::Administrator), &meta(), sent)
+        .await
+        .unwrap_err();
+    assert_eq!(error.code(), ErrorCode::PLT_059);
+    assert!(matches!(
+        error,
+        AppError::Plant(PlantError::MachineFormMismatch { .. })
+    ));
+    assert_eq!(
+        fixture.store.journal(),
+        vec![JournalEntry::Begin(Isolation::ReadOnly)]
+    );
+    assert!(fixture.store.audit_entries().is_empty());
+    assert!(fixture.store.state().machine(mid(1)).unwrap().is_live());
 }
 
 #[test]

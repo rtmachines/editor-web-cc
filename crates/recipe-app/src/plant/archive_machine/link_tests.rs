@@ -29,6 +29,7 @@ fn at(seconds: i64) -> Timestamp {
 fn input() -> ArchiveMachineInput {
     ArchiveMachineInput {
         code: MachineCode::parse("M1").unwrap(),
+        machine: mid(1),
     }
 }
 

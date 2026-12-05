@@ -12,6 +12,8 @@ use crate::test_support::{icon_tag, post_fields, text};
 
 /// The field of the id of the seeded machine `M7` (ADR-0239 (a)).
 const M7_ID_FIELD: &str = "machine_id=73570001-0000-0000-0000-000000000007";
+/// The field of the machine `M101` that `seed_machines` makes.
+const M101_ID_FIELD: &str = "machine_id=73570010-0000-0000-0000-000000000065";
 
 /// The body of a rename of `M7` with the sent `name` and the id of `M7`.
 fn rename_body(name: &str) -> String {
@@ -284,7 +286,12 @@ async fn machines_archive_redirects_to_the_list_with_the_code_with_and_without_h
         seed_machines(&world.fixture, 1, "Spare");
         let before = world.audit_count();
         let reply = world
-            .post(&world.engineer, "/machines/M101/archive", "", htmx)
+            .post(
+                &world.engineer,
+                "/machines/M101/archive",
+                M101_ID_FIELD,
+                htmx,
+            )
             .await;
         assert_eq!(
             reply.status,
@@ -302,7 +309,12 @@ async fn machines_archive_shows_the_message_on_the_list_and_the_machine_leaves_t
     let world = world();
     seed_machines(&world.fixture, 1, "Spare");
     let reply = world
-        .post(&world.engineer, "/machines/M101/archive", "", false)
+        .post(
+            &world.engineer,
+            "/machines/M101/archive",
+            M101_ID_FIELD,
+            false,
+        )
         .await;
     assert_eq!(reply.status, StatusCode::SEE_OTHER, "{}", reply.body);
     let list = world
@@ -321,7 +333,7 @@ async fn machines_archive_shows_the_message_on_the_list_and_the_machine_leaves_t
 async fn machines_archive_accepts_the_token_field() {
     let world = world();
     seed_machines(&world.fixture, 1, "Spare");
-    let body = format!("csrf_token={}", world.admin.csrf);
+    let body = format!("csrf_token={}&{M101_ID_FIELD}", world.admin.csrf);
     let reply = world
         .post(&world.admin, "/machines/M101/archive", &body, false)
         .await;
@@ -335,7 +347,7 @@ async fn machines_archive_with_a_live_draft_gives_409_e_plt_011_in_the_error_pan
     let world = world();
     let before = world.audit_count();
     let reply = world
-        .post(&world.engineer, "/machines/M7/archive", "", true)
+        .post(&world.engineer, "/machines/M7/archive", M7_ID_FIELD, true)
         .await;
     assert_htmx_error(&reply, StatusCode::CONFLICT, "E-PLT-011");
     assert!(reply.body.contains("R-100"), "{}", reply.body);
@@ -349,7 +361,7 @@ async fn machines_archive_of_an_unknown_archived_or_malformed_code_gives_404_e_w
     let world = world();
     for code in ["M99", "M12", "X7"] {
         let path = format!("/machines/{code}/archive");
-        let reply = world.post(&world.engineer, &path, "", true).await;
+        let reply = world.post(&world.engineer, &path, M7_ID_FIELD, true).await;
         assert_htmx_error(&reply, StatusCode::NOT_FOUND, "E-WEB-005");
     }
 }
@@ -358,8 +370,9 @@ async fn machines_archive_of_an_unknown_archived_or_malformed_code_gives_404_e_w
 async fn machines_archive_rejects_an_unknown_field_and_an_operator_and_archives_nothing() {
     let world = world();
     seed_machines(&world.fixture, 1, "Spare");
+    let body = format!("{M101_ID_FIELD}&extra=1");
     let reply = world
-        .post(&world.engineer, "/machines/M101/archive", "extra=1", true)
+        .post(&world.engineer, "/machines/M101/archive", &body, true)
         .await;
     assert_htmx_error(&reply, StatusCode::UNPROCESSABLE_ENTITY, "E-WEB-008");
     let before = world.audit_count();
@@ -369,4 +382,49 @@ async fn machines_archive_rejects_an_unknown_field_and_an_operator_and_archives_
     assert_eq!(reply.status, StatusCode::FORBIDDEN, "{}", reply.body);
     assert!(reply.body.contains("E-WEB-002"));
     assert_eq!(world.audit_count(), before);
+}
+
+/// ADR-0239 (n): a missing or malformed `machine_id` gives one line and the machine stays live.
+#[tokio::test]
+async fn machines_archive_refuses_a_missing_or_malformed_machine_id_and_archives_nothing() {
+    let world = world();
+    seed_machines(&world.fixture, 1, "Spare");
+    let before = world.fixture.snapshot();
+    let label = text(Lang::En, "field-machine-id");
+    let reason = text(Lang::En, "reason-reload");
+    for (what, body) in [("missing", ""), ("malformed", "machine_id=abc")] {
+        let reply = world
+            .post(&world.engineer, "/machines/M101/archive", body, true)
+            .await;
+        assert_htmx_error(&reply, StatusCode::UNPROCESSABLE_ENTITY, "E-WEB-008");
+        assert_eq!(summary_lines(&reply.body), 1, "{what}: {}", reply.body);
+        assert!(reply.body.contains(&label), "{what}: {}", reply.body);
+        assert!(reply.body.contains(&reason), "{what}: {}", reply.body);
+    }
+    assert_eq!(world.fixture.snapshot(), before);
+}
+
+/// ADR-0239 (b): the id of another machine gives `409 E-PLT-059` and the machine stays live.
+#[tokio::test]
+async fn machines_archive_with_the_id_of_another_machine_archives_nothing() {
+    let world = world();
+    seed_machines(&world.fixture, 1, "Spare");
+    let before = world.fixture.snapshot();
+    let reply = world
+        .post(&world.engineer, "/machines/M101/archive", M7_ID_FIELD, true)
+        .await;
+    assert_htmx_error(&reply, StatusCode::CONFLICT, "E-PLT-059");
+    assert_eq!(world.fixture.snapshot(), before);
+    let page = world.get_en(&world.engineer, "/machines/M101").await;
+    assert_eq!(page.status, StatusCode::OK, "the machine stays live");
+}
+
+/// ADR-0239 (c): a role without `MachineManage` gets `403 E-WEB-002` before the field check.
+#[tokio::test]
+async fn machines_archive_of_an_operator_without_machine_id_gives_e_web_002_not_422() {
+    let world = world();
+    seed_machines(&world.fixture, 1, "Spare");
+    for body in ["", "machine_id=abc", "extra=1"] {
+        assert_operator_refused(&world, "/machines/M101/archive", body).await;
+    }
 }

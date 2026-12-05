@@ -160,10 +160,11 @@ async fn archive_machine_against_create_version_gives_no_deadlock_and_e_plt_010(
     world.add_speed(&mut app, world.version, "SPEED").await;
     fixtures::approve(app.migrator(), world.version, world.creator).await;
     let code = code_of(&mut app, world.machine).await;
+    let machine = MachineId::from(world.machine);
     let (ctx, user, meta) = who(&app);
     let archive = async move {
         ArchiveMachine::new(ctx)
-            .execute(&user, &meta, ArchiveMachineInput { code })
+            .execute(&user, &meta, ArchiveMachineInput { code, machine })
             .await
     };
     let (ctx, user, meta) = who(&app);

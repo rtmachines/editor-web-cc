@@ -211,6 +211,7 @@ pub(crate) fn set_machine_string_encoding_input() -> SetMachineStringEncodingInp
 pub(crate) fn archive_machine_input() -> ArchiveMachineInput {
     ArchiveMachineInput {
         code: MachineCode::parse("M1").unwrap(),
+        machine: mid(1),
     }
 }
 

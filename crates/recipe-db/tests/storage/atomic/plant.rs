@@ -342,7 +342,10 @@ async fn archive_machine_commits_the_archive_mark_and_one_entry() {
         .execute(
             &app.user,
             &app.meta,
-            ArchiveMachineInput { code: seed.code },
+            ArchiveMachineInput {
+                code: seed.code,
+                machine: MachineId::from(seed.id),
+            },
         )
         .await
         .unwrap();
@@ -370,7 +373,10 @@ async fn archive_machine_fails_in_the_audit_insert_and_keeps_the_machine_live() 
         .execute(
             &app.user,
             &app.meta,
-            ArchiveMachineInput { code: seed.code },
+            ArchiveMachineInput {
+                code: seed.code,
+                machine: MachineId::from(seed.id),
+            },
         )
         .await
         .unwrap_err();

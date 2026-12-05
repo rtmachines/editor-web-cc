@@ -188,6 +188,7 @@ async fn archive(app: &App, seed: &Seed) -> Result<(), AppError> {
             &app.meta,
             ArchiveMachineInput {
                 code: seed.machine.code,
+                machine: MachineId::from(seed.machine.id),
             },
         )
         .await
@@ -360,15 +361,16 @@ async fn archive_machine_holds_the_machine_and_recipe_locks_while_it_waits_for_t
         .await
         .unwrap();
     let before = app.head().await;
-    let (context, user, meta, code) = (
+    let (context, user, meta, code, machine) = (
         app.context(),
         app.user.clone(),
         app.meta.clone(),
         seed.machine.code,
+        MachineId::from(seed.machine.id),
     );
     let archive = tokio::spawn(async move {
         ArchiveMachine::new(context)
-            .execute(&user, &meta, ArchiveMachineInput { code })
+            .execute(&user, &meta, ArchiveMachineInput { code, machine })
             .await
     });
     wait_until_app_session_waits(app.admin()).await;

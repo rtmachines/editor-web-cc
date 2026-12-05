@@ -13,7 +13,7 @@ use askama::Template;
 use axum::extract::rejection::{FormRejection, PathRejection};
 use axum::extract::{Form, Path, State};
 use axum::response::{IntoResponse, Response};
-use recipe_app::auth::MachineFormPurpose;
+use recipe_app::auth::{MachineFormPurpose, Operation, authorize};
 use recipe_app::plant::{ArchiveMachine, ArchiveMachineInput, RenameMachine, RenameMachineInput};
 use recipe_app::ports::NonEmpty;
 use recipe_domain::plant::{MachineCode, MachineId};
@@ -23,7 +23,7 @@ use serde::Deserialize;
 use super::form::machine_form;
 use crate::error::{FieldError, FieldReason, FormErrors, WebError};
 use crate::pages::draft_reply::{refusal_lines, refused, with_form};
-use crate::pages::form_fields::{FieldLines, TokenFields, machine_id_field};
+use crate::pages::form_fields::{FieldLines, MachineTokenFields, machine_id_field};
 use crate::pages::path_values::path_code;
 use crate::pages::render::{render, see_other_path};
 use crate::pages::request::PageRequest;
@@ -214,15 +214,24 @@ pub(super) async fn archive(
     State(state): State<WebState>,
     path: Result<Path<String>, PathRejection>,
     request: PageRequest,
-    form: Result<Form<TokenFields>, FormRejection>,
+    form: Result<Form<MachineTokenFields>, FormRejection>,
 ) -> Result<Response, WebError> {
     let code = path_code(path)?;
-    let Form(_fields) = form?;
+    // The route checks the permission before the first field is read (ADR-0239 (c)).
+    authorize(
+        Operation::ArchiveMachine,
+        request.auth()?.user(),
+        &request.meta(),
+        state.security(),
+    )
+    .await?;
+    let Form(fields) = form?;
+    let machine = fields.machine()?;
     ArchiveMachine::new(state.identity().app().clone())
         .execute(
             request.auth()?.user(),
             &request.meta(),
-            ArchiveMachineInput { code },
+            ArchiveMachineInput { code, machine },
         )
         .await?;
     see_other_path(

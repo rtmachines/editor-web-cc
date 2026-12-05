@@ -157,6 +157,18 @@ pub(super) const TABLE: &[Entry] = &[
     ("pages/users.rs", "RoleFields", "csrf_token", CSRF),
     ("pages/form_fields.rs", "TokenFields", "csrf_token", CSRF),
     (
+        "pages/form_fields.rs",
+        "MachineTokenFields",
+        "csrf_token",
+        CSRF,
+    ),
+    (
+        "pages/form_fields.rs",
+        "MachineTokenFields",
+        "machine_id",
+        MACHINE_ID_FIELD,
+    ),
+    (
         "pages/approval/approve.rs",
         "ApproveFields",
         "row_version",
