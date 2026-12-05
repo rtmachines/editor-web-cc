@@ -144,14 +144,14 @@ async fn max_of_platform(
 fn refused_number(
     state: &WebState,
     request: &PageRequest,
-    code: MachineCode,
+    target: (MachineCode, MachineId),
     (sent, lines): (String, NonEmpty<FieldError>),
     max: Option<u16>,
 ) -> WebError {
     let t = Texts::new(state.bundles(), request.lang());
     refused(state, request, lines, |errors| DataBlockFormBlock {
         t,
-        data_block_form: DataBlockForm::new(code, sent, request.csrf_token())
+        data_block_form: DataBlockForm::new(target, sent, request.csrf_token())
             .with_max(max)
             .out_of_band(errors),
     })
@@ -161,9 +161,10 @@ fn refused_number(
 fn saved(
     state: &WebState,
     request: &PageRequest,
-    code: MachineCode,
+    target: (MachineCode, MachineId),
     (number, max): (DataBlockNumber, Option<u16>),
 ) -> Result<Response, WebError> {
+    let (code, _machine) = target;
     let t = Texts::new(state.bundles(), request.lang());
     let text = number.value().to_string();
     let fragment = DataBlockSetFragment {
@@ -172,7 +173,7 @@ fn saved(
     };
     let form = DataBlockFormBlock {
         t,
-        data_block_form: DataBlockForm::new(code, text, request.csrf_token())
+        data_block_form: DataBlockForm::new(target, text, request.csrf_token())
             .with_max(max)
             .out_of_band(FormErrors::default()),
     };
@@ -201,7 +202,7 @@ async fn run(
     };
     let max = max_of_refusal(&error);
     Err(match refusal_lines(error, target_of) {
-        Ok(lines) => refused_number(state, request, code, (sent, lines), max),
+        Ok(lines) => refused_number(state, request, (code, machine), (sent, lines), max),
         Err(other) => other,
     })
 }
@@ -231,7 +232,7 @@ pub(super) async fn set(
             return Err(refused_number(
                 &state,
                 &request,
-                code,
+                (code, machine),
                 (fields.db_number, lines),
                 max,
             ));
@@ -252,7 +253,7 @@ pub(super) async fn set(
         Some(number) => saved(
             &state,
             &request,
-            code,
+            (code, output.machine),
             (number, output.platform.max_data_block()),
         ),
         None => Err(WebError::Internal {

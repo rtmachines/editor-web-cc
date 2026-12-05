@@ -55,7 +55,7 @@ The plan merges as its own docs pull request before the implementation. Each tas
   - Add `machine_id` to `DataBlockFields`, parse it with the function of task 3.1, and pass it into the input. Add its row to `registry.rs`. Update the callers in `scenarios.rs` and in the `recipe-db` tests.
   - Add `machine_id` to every `recipe-web` test body of `POST /machines/{code}/data-block`. Find them with `grep -rlnE '/data-block"' crates/recipe-web/src`.
   - Check: `cargo test --workspace --all-features --locked`.
-- [ ] 5.2 (recipe-web) Write failing template tests. Three data block forms each hold the hidden field `machine_id`. These are the form of the page, the saved form, and the refused form of the number `abc`. Then give `DataBlockForm` the id and render it in the block `data_block_form`. The saved form takes `SetMachineDataBlockOutput.machine`, and the refused form takes the sent id. Check: `cargo test -p recipe-web data_block`.
+- [x] 5.2 (recipe-web) Write failing template tests. Three data block forms each hold the hidden field `machine_id`. These are the form of the page, the saved form, and the refused form of the number `abc`. Then give `DataBlockForm` the id and render it in the block `data_block_form`. The saved form takes `SetMachineDataBlockOutput.machine`, and the refused form takes the sent id. Check: `cargo test -p recipe-web data_block`.
 
 ## 6. STRING encoding
 

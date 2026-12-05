@@ -6,6 +6,7 @@ use axum::http::StatusCode;
 use recipe_app::memory::{Fault, FaultPoint, JournalEntry};
 use recipe_app::ports::Isolation;
 
+use super::commands_tests::assert_hidden_machine_id;
 use super::test_world::seed_machine_with_archived_unit;
 use crate::i18n::Lang;
 use crate::pages::draft_reply::refusal_tests::assert_operator_refused;
@@ -482,4 +483,44 @@ async fn connection_form_loaded_before_a_data_block_change_gets_409_e_web_013_on
     );
 
     assert_form_reloaded_with_saved_values(&world).await;
+}
+
+/// ADR-0239 (a): the saved form takes the id of the changed machine.
+#[tokio::test]
+async fn machines_data_block_saved_form_holds_the_hidden_machine_id() {
+    let world = world();
+    let reply = world
+        .post(
+            &world.admin,
+            "/machines/M7/data-block",
+            &with_id("db_number=42"),
+            true,
+        )
+        .await;
+    assert_eq!(reply.status, StatusCode::OK, "{}", reply.body);
+    assert_hidden_machine_id(reply.body.split(OOB_FORM_TAG).nth(1).unwrap());
+}
+
+/// ADR-0239 (a): the form of the number `abc` and the form of a domain refusal take the sent id.
+#[tokio::test]
+async fn machines_data_block_refused_forms_hold_the_hidden_machine_id() {
+    let world = world();
+    for sent in ["abc", "65536"] {
+        let body = with_id(&format!("db_number={sent}"));
+        let reply = world
+            .post(&world.engineer, "/machines/M7/data-block", &body, true)
+            .await;
+        assert_htmx_error(&reply, StatusCode::UNPROCESSABLE_ENTITY, "E-WEB-008");
+        assert_hidden_machine_id(reply.body.split(OOB_FORM_TAG).nth(1).unwrap());
+    }
+    let reply = world
+        .post(
+            &world.engineer,
+            "/machines/M7/data-block",
+            &with_id("db_number="),
+            true,
+        )
+        .await;
+    assert_htmx_error(&reply, StatusCode::UNPROCESSABLE_ENTITY, "E-PLT-050");
+    assert_hidden_machine_id(reply.body.split(OOB_FORM_TAG).nth(1).unwrap());
 }

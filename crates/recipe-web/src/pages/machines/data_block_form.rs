@@ -1,6 +1,6 @@
 //! The data block form of the machine page (design D8, ADR-0156).
 
-use recipe_domain::plant::MachineCode;
+use recipe_domain::plant::{MachineCode, MachineId};
 
 use crate::error::FormErrors;
 use crate::pages::texts::Texts;
@@ -12,6 +12,9 @@ use crate::pages::texts::Texts;
 pub(super) struct DataBlockForm {
     /// The address of the route, for example `/machines/M7/data-block`.
     pub(super) action: String,
+    /// The id of the machine that the form changes. The hidden field `machine_id` holds it
+    /// (ADR-0239 (a)).
+    pub(super) machine_id: MachineId,
     /// The number in the input: the current number or the sent text.
     pub(super) db_number: String,
     /// The CSRF token of the session.
@@ -28,10 +31,16 @@ pub(super) struct DataBlockForm {
 }
 
 impl DataBlockForm {
-    /// Build the form of the machine `code` with the text `db_number`. The form is shown and has no line.
-    pub(super) fn new(code: MachineCode, db_number: String, csrf_token: String) -> Self {
+    /// Build the form of the machine `machine` with the code `code` and the text `db_number`. The
+    /// form is shown and has no line.
+    pub(super) fn new(
+        (code, machine): (MachineCode, MachineId),
+        db_number: String,
+        csrf_token: String,
+    ) -> Self {
         Self {
             action: format!("/machines/{code}/data-block"),
+            machine_id: machine,
             db_number,
             csrf_token,
             shown: true,

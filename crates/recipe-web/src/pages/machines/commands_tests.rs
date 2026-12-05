@@ -20,7 +20,7 @@ fn rename_body(name: &str) -> String {
 
 /// Assert that the rename form `after_tag` (the text after its opening tag) holds the hidden
 /// field with the id of `M7` once, inside the form (ADR-0239 (a)).
-fn assert_hidden_machine_id(after_tag: &str) {
+pub(super) fn assert_hidden_machine_id(after_tag: &str) {
     let form = after_tag.split("</form>").next().unwrap();
     let field = "<input type=\"hidden\" name=\"machine_id\" value=\"73570001-0000-0000-0000-000000000007\">";
     assert_eq!(form.matches(field).count(), 1, "{form}");

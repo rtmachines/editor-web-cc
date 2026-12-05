@@ -51,6 +51,7 @@
 </form>
 {% endif %}{% endblock %}{% block data_block_form %}{% if data_block_form.shown %}<form id="machine-data-block-form" method="post" action="{{ data_block_form.action }}" hx-boost="true" hx-target="#machine-db-number" hx-swap="innerHTML" hx-push-url="false" hx-sync="closest form:drop"{% if data_block_form.oob %} hx-swap-oob="true"{% endif %}>
 <input type="hidden" name="csrf_token" value="{{ data_block_form.csrf_token }}">
+<input type="hidden" name="machine_id" value="{{ data_block_form.machine_id }}">
 {{ fields::named(t, "db_number", "db_number", t.get("field-db-number"), data_block_form.hint(t), "text", true, true, 5, "off", data_block_form.db_number, data_block_form.errors.lines("db_number")) }}
 <p class="actions"><button type="submit" id="machine-data-block-submit">{{ t.get("machine-data-block-submit") }}</button></p>
 </form>

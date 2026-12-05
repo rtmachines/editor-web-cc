@@ -227,7 +227,7 @@ fn data_block_form(
     let shown =
         machine.platform().is_s7() && live && request.may_run(Operation::SetMachineDataBlock)?;
     Ok(DataBlockForm::new(
-        machine.code(),
+        (machine.code(), machine.id()),
         number.unwrap_or_default().to_owned(),
         request.csrf_token(),
     )
