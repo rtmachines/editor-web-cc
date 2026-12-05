@@ -53,6 +53,13 @@ pub(super) fn world() -> World {
     world
 }
 
+/// Build a live machine with the code `M7` and another id than the seeded `M7`.
+///
+/// The race tests of the forms (ADR-0239) swap it in for `M7` after a read.
+pub(super) fn replacement_of_m7() -> Machine {
+    machine(7, "Replacement line")
+}
+
 impl World {
     /// Send `GET path` as an HTMX request that targets the region `#unit-form`, in English.
     pub(super) async fn get_form(&self, session: &TestSession, path: &str) -> Reply {

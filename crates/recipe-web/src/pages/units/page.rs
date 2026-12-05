@@ -79,8 +79,12 @@ impl<'a> UnitPage<'a> {
         let layout = Layout::for_session(t, request, title, Some(NavTarget::Machines))?;
         let count = t.with_arg("unit-archive-count", "count", view.descendants);
         let name = view.unit.name().to_string();
-        let form = RenameForm::new((code, path), name.clone(), request.csrf_token())
-            .shown(may(Operation::RenameUnit)?);
+        let form = RenameForm::new(
+            (code, view.machine.id(), path),
+            name.clone(),
+            request.csrf_token(),
+        )
+        .shown(may(Operation::RenameUnit)?);
         Ok(Self {
             layout,
             t,

@@ -57,6 +57,9 @@ impl NameFields {
 pub(super) struct RenameForm {
     /// The address of the route, for example `/machines/M7/units/U1.2/rename`.
     pub(super) action: String,
+    /// The id of the machine that owns the unit. The hidden field `machine_id` holds it
+    /// (ADR-0239 (a)).
+    pub(super) machine_id: MachineId,
     /// The name in the input: the current name, the saved name, or the sent text.
     pub(super) name: String,
     /// The CSRF token of the session.
@@ -70,14 +73,16 @@ pub(super) struct RenameForm {
 }
 
 impl RenameForm {
-    /// Build the form of the unit `unit` of the machine `code` with `name`, shown and clean.
+    /// Build the form of the unit `unit` of the machine `machine` with the code `code` and `name`.
+    /// The form is shown and has no line.
     pub(super) fn new(
-        (code, unit): (MachineCode, &UnitPath),
+        (code, machine, unit): (MachineCode, MachineId, &UnitPath),
         name: String,
         csrf_token: String,
     ) -> Self {
         Self {
             action: format!("/machines/{code}/units/{unit}/rename"),
+            machine_id: machine,
             name,
             csrf_token,
             shown: true,
@@ -122,7 +127,7 @@ struct UnitRenamedFragment {
 fn refused_name(
     state: &WebState,
     request: &PageRequest,
-    target: (MachineCode, &UnitPath),
+    target: (MachineCode, MachineId, &UnitPath),
     (sent, lines): (String, NonEmpty<FieldError>),
 ) -> WebError {
     let t = Texts::new(state.bundles(), request.lang());
@@ -136,7 +141,7 @@ fn refused_name(
 fn renamed(
     state: &WebState,
     request: &PageRequest,
-    (code, unit): (MachineCode, &UnitPath),
+    (code, machine, unit): (MachineCode, MachineId, &UnitPath),
     name: &Text,
 ) -> Result<Response, WebError> {
     let t = Texts::new(state.bundles(), request.lang());
@@ -146,8 +151,12 @@ fn renamed(
     };
     let form = RenameFormBlock {
         t,
-        form: RenameForm::new((code, unit), name.to_string(), request.csrf_token())
-            .out_of_band(FormErrors::default()),
+        form: RenameForm::new(
+            (code, machine, unit),
+            name.to_string(),
+            request.csrf_token(),
+        )
+        .out_of_band(FormErrors::default()),
     };
     let body = render(&fragment, request.request_id())?;
     Ok(with_form(body, &form, request.request_id())?.into_response())
@@ -167,7 +176,7 @@ pub(super) async fn rename(
     let machine = fields.machine()?;
     let mut lines = FieldLines::default();
     let parsed = lines.field(Text::parse(&fields.name), "unit_name", FieldReason::Name);
-    let target = (code, &unit);
+    let target = (code, machine, &unit);
     let name = match lines.finish(parsed) {
         Ok(name) => name,
         Err(lines) => return Err(refused_name(&state, &request, target, (fields.name, lines))),
@@ -192,7 +201,7 @@ pub(super) async fn rename(
         let location = format!("/machines/{code}/units/{unit}");
         return see_other_path(&location, request.request_id(), []);
     }
-    renamed(&state, &request, (code, &unit), &name)
+    renamed(&state, &request, (code, machine, &unit), &name)
 }
 
 /// `POST /machines/{code}/units/{path}/archive`: archive the unit and its live sub-units.

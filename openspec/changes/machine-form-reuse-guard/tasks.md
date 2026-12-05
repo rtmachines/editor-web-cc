@@ -102,7 +102,7 @@ The plan merges as its own docs pull request before the implementation. Each tas
   - Update the callers in `scenarios.rs` and in the `recipe-db` tests.
   - Add `machine_id` to every `recipe-web` test body of `POST /machines/{code}/units/{path}/rename`. Find them with `grep -rlnE 'units/[^"]*/rename' crates/recipe-web/src`.
   - Check: `cargo test --workspace --all-features --locked`.
-- [ ] 8.4 (recipe-web) Write failing template tests. Three unit rename forms each hold the hidden field `machine_id`. These are the form of the unit page, the saved form of an HTMX rename, and the refused form of an empty name. Then give `RenameForm` of `src/pages/units/commands.rs` the id and render it in `templates/unit.html`.
+- [x] 8.4 (recipe-web) Write failing template tests. Three unit rename forms each hold the hidden field `machine_id`. These are the form of the unit page, the saved form of an HTMX rename, and the refused form of an empty name. Then give `RenameForm` of `src/pages/units/commands.rs` the id and render it in `templates/unit.html`.
   - The form of the page takes `view.machine` of `GetUnit`, the read that the page already makes. It never takes the id from a second read by code such as `unit_form`.
   - The saved form takes the id that the POST checked. The refused form takes the sent id.
   - A test lets the hook of task 3.2 replace the machine after the read of `GetUnit`. The rename form of the page still holds the id of the old machine.

@@ -21,6 +21,19 @@ const ARCHIVE: &str = "/machines/M7/units/U1.2/archive";
 /// The opening tag of the rename form when an answer swaps it out of band (ADR-0041 (e)).
 const OOB_RENAME_TAG: &str = "<form id=\"unit-rename-form\" method=\"post\" action=\"/machines/M7/units/U1.2/rename\" hx-boost=\"true\" hx-target=\"#unit-name\" hx-swap=\"innerHTML\" hx-push-url=\"false\" hx-sync=\"closest form:drop\" hx-swap-oob=\"true\">";
 
+/// Assert that the rename form `after_tag` (the text after its opening tag) holds the hidden
+/// field with the machine id `id` once, inside the form (ADR-0239 (a)).
+fn assert_hidden_machine_id(after_tag: &str, id: &str) {
+    let form = after_tag.split("</form>").next().unwrap();
+    let field = format!("<input type=\"hidden\" name=\"machine_id\" value=\"{id}\">");
+    assert_eq!(form.matches(&field).count(), 1, "{form}");
+}
+
+/// The id of `M7` as text.
+const M7_ID_TEXT: &str = "73570001-0000-0000-0000-000000000007";
+/// The id of `M31` as text.
+const M31_ID_TEXT: &str = "73570020-0000-0000-0000-00000000001f";
+
 /// The body of a rename of a unit of `M7` with the sent `name` and the id of `M7`.
 fn rename_body(name: &str) -> String {
     format!("name={name}&{M7_ID_FIELD}")
@@ -35,6 +48,7 @@ async fn units_rename_by_htmx_swaps_the_clean_form_with_the_saved_name() {
         .await;
     assert_eq!(reply.status, StatusCode::OK, "{}", reply.body);
     let form = reply.body.split(OOB_RENAME_TAG).nth(1).unwrap();
+    assert_hidden_machine_id(form, M7_ID_TEXT);
     assert!(form.contains("value=\"Press infeed\""), "{form}");
     assert!(form.contains("id=\"unit-rename-submit\""), "{form}");
     for mark in ["aria-invalid", "field-error"] {
@@ -55,6 +69,7 @@ async fn units_rename_with_a_bad_name_swaps_the_form_with_the_sent_text_and_a_li
     assert_eq!(reply.header("hx-push-url"), "false");
     assert!(reply.body.contains("Errors: 1."), "{}", reply.body);
     let form = reply.body.split(OOB_RENAME_TAG).nth(1).unwrap();
+    assert_hidden_machine_id(form, M7_ID_TEXT);
     assert!(form.contains("value=\" \""), "{form}");
     assert!(form.contains("aria-invalid=\"true\""), "{form}");
     assert!(
@@ -175,6 +190,7 @@ async fn units_rename_refused_by_the_use_case_swaps_the_form_without_a_line() {
         .unwrap();
     let (tag, form) = rest.split_once('>').unwrap();
     assert!(tag.contains("hx-swap-oob=\"true\""), "{tag}");
+    assert_hidden_machine_id(form, M31_ID_TEXT);
     assert!(form.contains("value=\"Kept\""), "{form}");
     for mark in ["aria-invalid", "field-error"] {
         assert!(!form.contains(mark), "{mark}: {form}");
