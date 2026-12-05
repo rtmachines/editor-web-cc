@@ -25,6 +25,9 @@ The gap is real for each route below. It does not need equal `row_version` value
 | `POST /recipes` | `machine_code` from a select of codes (`crates/recipe-web/src/pages/recipes/form.rs:38`, `templates/recipe-new.html:11`) | `crates/recipe-app/src/recipe/create_recipe.rs:56-68` |
 
 - `CreateMachine` adds the unit `U1` to each machine, so a unit path gives no protection.
+- Reads by code also feed the render. The fragment request `GET .../units/new` loads into `#unit-form` of an old page (`templates/machine.html:44`, `components/tree.html:7`).
+- `refuse` of `AddUnit` and `refuse` and `add_row` of the UDT routes read the form again (`units/add.rs:172`, `types/define.rs:339`, `:370`).
+- The success answer of `AddUnit` reads the tree and the next form after the commit (`units/add.rs:234-256`).
 - No gap: the load-request routes. The request id is a random UUID, and the lock binds it to the machine id (`crates/recipe-app/src/machine_link/cancel.rs:95-100`, `release.rs:100`, `fresh_id.rs:19-21`).
 
 ## Goals / Non-Goals
@@ -50,41 +53,60 @@ The gap is real for each route below. It does not need equal `row_version` value
 - `POST /adapter/v1/reports` stays out of this change. ADR-0227 Risks stay as they are.
 - The two archive routes call `authorize` before they read the body, as the data block route does (D1).
 - Q7: `PlantError::MachineNotFound` loses its field `code`. `404 E-PLT-019` keeps its code and its status and gets the text of D8 (ADR-0239 (k)).
+- Re-reads (owner, 2026-12-05). Every form request and fragment request that renders a form with `machine_id` carries `machine_id` of the page. The server compares it before the render, and a mismatch gives `409 E-PLT-059` with no form (ADR-0239 (l)).
+- Each re-render uses the checked id and compares the id of every fresh read with it (ADR-0239 (d)).
+- After a committed save, a mismatch gives the notice of a saved change of ADR-0163 with no form (ADR-0239 (m)).
+- Each case gets a test that changes the owner of the code between the reads.
+- Q8 (owner, 2026-12-05): only the form requests `units/new`, `types/new`, and `connection/edit` carry and compare `machine_id`. A full page gets no id (ADR-0239 (l)).
+- Q9 (owner, 2026-12-05): an HTMX request for one of these forms without `machine_id` gets `422 E-WEB-008` with one line that asks for a reload, and no form.
+  - This also closes the gap for a page that the server rendered before the upgrade. A request without `HX-Request`, for example a typed URL, gets the form of the live machine (ADR-0239 (l)).
 - Q4: the released section `[0.10.1]` of `CHANGELOG.md` does not change. The fix goes only under `[Unreleased]`. No route of this change keeps the gap, so no new known-gap line.
 
 ## Decisions
 
-### D1: Field `machine_id` in the web layer (ADR-0239 (a), (c))
+### D1: Field `machine_id` in the web layer (ADR-0239 (a), (c), (l))
 
 - Each field struct of the nine routes gets `machine_id: Option<String>` with `#[serde(default)]`. A required field would fail `axum::Form`, as D1 of `fix-review-2026-12-02` says.
 - The archive of a machine and the archive of a unit share `TokenFields` with other routes today. They get one new struct with `machine_id` and the CSRF token.
 - The two archive routes call `authorize` with their operation before they read the body, as the data block route does (ADR-0239 (c), ADR-0046 (a)). Thus `403 E-WEB-002` wins over `422`.
 - The reader of pairs of the UDT form (`types/form_rows.rs`) accepts the key `machine_id` once (ADR-0039).
 - The parser of `ConnectionRequest::machine` moves into one free function in `crates/recipe-web/src/pages/form_fields.rs`. Each route calls it after the form body and before the value fields.
+- The query structs of `GET .../units/new`, `GET .../types/new`, and `GET .../connection/edit` get `machine_id: Option<String>` (ADR-0239 (l)).
+- When the value is missing, the handler reads `HX-Request`. With `HX-Request: true`, it returns `WebError::BadRequest` for `machine_id` with the reason reload before the form query. The error answer of ADR-0036 holds one line and no form.
+- The guard test of `pages/xss_coverage_tests/` needs a row for each deserialized field. Each task that adds a `machine_id` field adds its row to `registry.rs`.
+- The shared parser gets one `Parsed` cover. Task 3.1 moves `PLC_MACHINE_ID` to it. The HTTP corpus covers both modes of the UDT reader of pairs.
 
-### D2: Hidden field in the templates (ADR-0239 (a))
+### D2: Hidden field and links in the templates (ADR-0239 (a), (l))
 
 - `machine.html` renders `machine_id` in the blocks `rename_form`, `data_block_form`, and `string_encoding_form`.
 - A new macro `danger_machine` in `components/danger.html` adds `machine_id` to the archive form. `machine.html` and `unit.html` use it. The macro `danger` stays for its other users.
 - `unit-form.html`, the rename form of `unit.html`, and `udt-form.html` render `machine_id`.
-- Each view gets the id from the machine that it shows. `UnitForm.machine` and `UdtForm.machine` already hold it. A success answer takes the id from the use-case output or from the form query.
+- A form of a page or of a renewed answer takes the checked id of its route. A refused form holds the sent `machine_id`.
+- The links to the form requests carry `machine_id` of their page as a query value. These are `add_href` of `page.rs` and `tree.rs`, `connection_href` of `page.rs`, `new_href` of `types/list.rs`, and `new_revision_href` of `types/tree.rs`.
+- The HTMX links are the add link of `machine.html` and the link "Add a sub-unit" of the macro `unit_row_end` in `components/tree.html`. Both take `add_href`.
+- The tree of `machine.html`, of `unit-tree.html`, and of the out-of-band answer of `AddUnit` builds its links in `tree.rs`. The links of `types.html` and `type.html` and the connection link of `machine.html` are plain links.
 
 ### D3: Compare in the use cases (ADR-0239 (b))
 
 - Each of the eight inputs gets the field `machine: MachineId`. `DefineUdt` serves both UDT routes.
-- `plant/resolve.rs` gets one function that reads the live machine by code in a `ReadOnly` transaction and compares its id with the sent id. No live machine gives `NotFound`. Another id gives `PlantError::MachineFormMismatch { code }`.
-- The commands that call `live_machine_id` call the new function in its place. `checked_number` and `checked_machine` call it before `check_data_block` and `check_string_encoding`. Thus a mismatch wins over every field fault.
+- `plant/resolve.rs` gets one function that reads the live machine by code in a `ReadOnly` transaction and compares its id with the sent id. It returns the machine. No live machine gives `NotFound`. Another id gives `PlantError::MachineFormMismatch { code }`.
+- The commands that call `live_machine_id` call the new function in its place.
+- `checked_number` and `checked_machine` replace their own `machine_by_code` read with the new function. The platform check and the lock use the machine of that one read. Thus no command reads the machine by code twice, and a mismatch wins over every field fault.
 - `SetPlcConnection` keeps its own compare and `E-PLT-057`. The load-request commands keep `live_machine_id` of `machine_link/person.rs`.
 - The transaction, the lock by id, and the audit entries do not change.
 
-### D4: Refused form in the web layer (ADR-0239 (d), (e))
+### D4: Re-render and reads in the web layer (ADR-0239 (d), (e), (l), (m))
 
-- The route can find a field fault before the use case runs. Then it compares the id of the live machine with the sent id before the form renders.
-- The add and rename routes of units and both UDT routes already run their form query (`GetUnitForm`, `GetUdtForm`) first. Its output holds the machine, so the compare needs no new read.
-- These routes compare right after the parse of `machine_id`. Thus the compare also covers the answer of `add=1`.
-- The data block route already reads the machine in `max_of_platform`. The rename route and the encoding route read it through `GetMachine` on their refusal path only. `RecipeView` covers that read for each role with `MachineManage` (`api.md` §3.3).
-- A mismatch returns `PlantError::MachineFormMismatch { code }` and no form. The answer uses the path of `E-PLT-010`.
-- The archive routes render no refused form. A refusal of a use case needs no second compare.
+- `domain_line` of `pages/draft_reply.rs` returns `None` for `PlantError::MachineFormMismatch`. Thus a use-case `E-PLT-059` gets the answer of `E-PLT-010` and no form.
+- `UnitFormInput` and `UdtFormInput` get the field `machine: Option<MachineId>`. With a value, the query compares it right after its machine read and before every other read. Another id gives `MachineFormMismatch`.
+- A route keeps the output of its first form query, which checks the permission. It compares that machine with the parsed `machine_id`. Each later form query of the route passes the checked id.
+- Thus `refuse` and `add_row` of the UDT routes and `refuse` of `AddUnit` render no form of another machine.
+- The revision route of a UDT runs its first `GetUdtForm` without `from`. A type of the old machine only thus gives `409`, not `404 E-WEB-005`.
+- A read without a form query compares the id of its output with the checked id. These are `GetMachine` in `max_of_platform`, the read on the refusal path of the rename and the encoding routes, and `GetPlcConnectionForm`.
+- A form request with `machine_id` passes it to its form query, or compares the output of `GetPlcConnectionForm`.
+- `tree_answer` of `AddUnit` passes the checked id to `GetUnitForm` and compares the machine of `GetUnitTree`. A mismatch gives `saved_notice` of ADR-0163 and no form.
+- The archive routes render no refused form.
+- A test changes the owner of the code between two reads. A hook of the memory store archives the machine and creates a new one with the code (task 3.2).
 
 ### D5: Error code (ADR-0239 (e), Option E1)
 
@@ -101,7 +123,8 @@ The gap is real for each route below. It does not need equal `row_version` value
 
 - `NewRecipeForm` takes the value of each option from `MachineSummary.id`. The text of an option stays the code and the name.
 - `CreateFields` replaces `machine_code` with `machine_id` and keeps `deny_unknown_fields`. Thus a body with `machine_code` gets one `E-WEB-008` line (ADR-0138).
-- An empty or malformed `machine_id` gives a line `E-WEB-008` under the select. The reason asks the person to select a machine.
+- An empty or malformed `machine_id` gives a line `E-WEB-008` under the select. The new reason `FieldReason::Machine` asks the person to choose a machine from the list.
+- `MachineNotFound` and `MachineArchived` give a line under the select and the out-of-band form, as every refusal of the form (ADR-0041).
 - `CreateRecipeInput` replaces `machine_code` with `machine: MachineId`. `live_machine_of_field` goes away.
 - `CreateRecipe` locks the machine by the id `FOR SHARE`. No row gives `MachineNotFound`. An archived row gives `MachineArchived` with the code of that row.
 

@@ -28,6 +28,13 @@
 - **THEN** the system answers `409 E-PLT-059`
 - **AND** the encoding of the new `M1` does not change
 
+#### Scenario: Reuse of the code during a data block command
+- **GIVEN** a data block form of the S7 machine `M1` with the `machine_id` of `M1`
+- **AND** a second user archives `M1` and creates a new S7 machine `M1` after the command reads the machine
+- **WHEN** the command locks the machine
+- **THEN** the command locks the machine of its one read and refuses the archived machine
+- **AND** the data block number of the new `M1` does not change
+
 #### Scenario: Old form with a bad field
 - **GIVEN** a STRING encoding form of the old `CodesysIec` machine `M1`
 - **AND** the new S7 machine `M1` after an archive of the old `M1` and a reuse of the code

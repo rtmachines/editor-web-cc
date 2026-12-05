@@ -1,6 +1,6 @@
 # ADR-0239: Machine identity of the forms that name a machine
 
-Status: Proposed. Amends ADR-0235 (Consequences, Negative: the rename form, the data block form, and the STRING encoding form also send `machine_id`).
+Status: Proposed. Amends ADR-0235 (Consequences, Negative: the rename form, the data block form, and the STRING encoding form also send `machine_id`). Amends ADR-0168 (d) (`CreateRecipe` reads no machine by code before its transaction).
 Date: 2026-12-05
 Deciders: project owner
 
@@ -56,7 +56,7 @@ ADR-0235 closed the reuse gap of the connection form. Other forms under `/machin
 
 ## Decision
 
-The project uses **Option 1**, **Option R1**, **Option E1**, and **Option N1**. The owner selected them on 2026-12-05.
+The project uses **Option 1**, **Option R1**, **Option E1**, and **Option N1**. The owner selected them on 2026-12-05. The owner also decided items (d), (l), and (m) on 2026-12-05.
 
 - (a) Form identity. The form of each route of the list in Context holds the hidden field `machine_id`. Its value is the id of the machine that the server rendered.
   - The page or fragment of the form, the saved form of a success answer, and the refused form hold it.
@@ -65,19 +65,22 @@ The project uses **Option 1**, **Option R1**, **Option E1**, and **Option N1**. 
   - No live machine with the code gives `404 E-WEB-005`, as before.
   - A live machine with another id gives `409 E-PLT-059`, `PlantError::MachineFormMismatch { code }`. Nothing changes, and the audit log gets no entry.
   - The field checks and the transaction come after the compare. The transaction locks the machine by its id, as before (ADR-0015).
+  - The compare uses the read that gives the id of the lock. No command reads the machine by its code twice.
 - (c) Bad field. `recipe-web` reads `machine_id` as an optional text, so a missing field reaches the parser.
   - A missing or malformed `machine_id` gets `422 E-WEB-008` for the field `machine_id` with the reason reload, as ADR-0235 (c).
   - The route parses `machine_id` after the form body and before the value fields. A form of a release before this decision gets this answer.
   - The reader of pairs of the UDT form accepts the key `machine_id` (ADR-0039).
   - The two archive routes have no form query. They call `authorize` before they read the body, as the data block route does (ADR-0046 (a)).
   - Thus a role without the right gets `403 E-WEB-002` and never `422` for a missing `machine_id`.
-- (d) Refused form. Before a refusal renders a form again, the web layer compares the id of the live machine with the sent `machine_id`. A mismatch gives `409 E-PLT-059` and no form.
-  - This applies to a field fault that the route finds before the use case. A refusal of the use case comes after its compare of item (b).
-  - The answer of `add=1` of a UDT form renders a sent form again, so the same compare applies to it.
+- (d) Refused form and re-render. A route renders a form only from a read whose machine id equals the checked `machine_id`. A mismatch gives `409 E-PLT-059` and no form.
+  - The route compares the id of each fresh read that it renders. A refused form holds the sent `machine_id`.
+  - The answer of `add=1` of a UDT form renders a sent form again, so the same rule applies to it.
+  - The revision route of a UDT checks the permission with `GetUdtForm` without `from`. It compares the id before it reads the revision. Thus a type of the old machine only gives `409`, not `404`.
+  - A use-case `E-PLT-059` never becomes a line of a form. It gets the answer of item (e).
 - (e) Answer of `E-PLT-059`. An HTMX request gets the fragment `error.html` in `#error-panel`, as for `E-PLT-010` (`api.md` §5). A request without `HX-Request` gets the error page with status 409.
 - (f) No `row_version`. The commands of this decision compare no `row_version` of the machine. Rename, data block, and STRING encoding keep the last write of ADR-0156 (e). ADR-0235 (h) has no counterpart here.
   - The id never changes, and the lock uses the id. An archive between the compare and the lock gives the answer of the lock, as before.
-- (g) The connection form keeps ADR-0235 and `E-PLT-057`.
+- (g) The connection form keeps ADR-0235 and `E-PLT-057`. Only the request of its form page follows item (l).
 - (h) No migration, no new column, no new route, and no new audit action.
 - (i) New recipe. Each option of the machine select of `GET /recipes/new` has the id of a live machine as its value. `POST /recipes` sends it in the field `machine_id`.
   - `CreateRecipe` checks the permission first. Then it locks the machine of `machine_id` `FOR SHARE` and requires it live under that lock (ADR-0015).
@@ -87,6 +90,16 @@ The project uses **Option 1**, **Option R1**, **Option E1**, and **Option N1**. 
 - (k) Unknown or archived machine of a new recipe.
   - No machine with the id gives `404 E-PLT-019`. The variant `PlantError::MachineNotFound` loses its field `code`, and its text asks for a new selection. The code keeps its meaning (`api.md` §1).
   - An archived machine gives `409 E-PLT-010` with the code of that machine. This also holds when a new machine uses the code.
+  - Each of the two errors gives a line under the select and the out-of-band form, as every refusal of a form (ADR-0041).
+- (l) Form request. Some links and fragment requests on the page of a machine open a form of this decision or of ADR-0235. Each sends `machine_id` of the page as a query value.
+  - The routes are `GET /machines/{code}/units/new`, `GET /machines/{code}/types/new`, and `GET /machines/{code}/connection/edit`.
+  - The route compares the value with its read before the render. A mismatch gives `409 E-PLT-059` and no form. A malformed value gets `422 E-WEB-008`.
+  - An HTMX request (`HX-Request: true`) without `machine_id` gets `422 E-WEB-008` and no form. Its one line for the field `machine_id` asks for a reload of the page.
+  - Thus a page that the server rendered before this decision loads no form of a new machine.
+  - A request without `HX-Request` and without `machine_id`, for example a typed URL, gets the form of the live machine, as before.
+  - Only these three form requests carry and compare `machine_id`. A full page, for example `/machines/{code}` or the page of a unit, shows the machine that it reads and gets no id.
+- (m) Read after a commit. A route that reads again after its command committed compares each read with the checked id.
+  - A mismatch gives the notice of a saved change of ADR-0163 and no form. The success answer of `AddUnit` is such a route.
 
 ## Consequences
 
@@ -100,6 +113,7 @@ The project uses **Option 1**, **Option R1**, **Option E1**, and **Option N1**. 
 
 - One new error code with texts in the bundles `pl` and `en`.
 - A form of a release before this decision in an open tab gets `422 E-WEB-008` after the upgrade. The person reloads the page.
+- A fragment request for a form from a page of a release before this decision gets `422 E-WEB-008`. The person reloads the page.
 - Some refusals before the use case read the live machine once more.
 - A client of `POST /recipes` that sends `machine_code` needs a change. The browser suite and the load seed of CI are such clients.
 - The text of `E-PLT-019` names no machine code.
@@ -110,7 +124,8 @@ The project uses **Option 1**, **Option R1**, **Option E1**, and **Option N1**. 
 
 ## Related
 
-- ADR-0013 (permissions), ADR-0015 (lock order), ADR-0039 (reader of pairs), ADR-0041 (error lists), ADR-0046 (permission of a form route), ADR-0138 (changed form body)
+- ADR-0013 (permissions), ADR-0015 (lock order), ADR-0163 (notice of a saved change), ADR-0168 (data-model text)
+- ADR-0039 (reader of pairs), ADR-0041 (error lists), ADR-0046 (permission of a form route), ADR-0138 (changed form body)
 - ADR-0156 (data block number), ADR-0202 (STRING encoding), ADR-0227 (link panel), ADR-0235 (connection form)
 - `overview.md` §7: R29, R38, R39. §9: A32
 - Change `openspec/changes/machine-form-reuse-guard`

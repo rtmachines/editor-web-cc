@@ -86,6 +86,50 @@ A refused request can render a form under `/machines/{code}` again. Before that 
 - **WHEN** the ProcessEngineer sends the form with the `machine_id` of `M8` and the number `abc`
 - **THEN** the refused form holds the line `E-WEB-008` under the number input and the hidden field `machine_id` with the id of `M8`
 
+### Requirement: Form request and read after a reuse of the code
+A request for the form of a unit, of a type, or of a connection SHALL carry `machine_id` of its page. An HTMX request without it SHALL get `422 E-WEB-008` and no form. The server SHALL compare it, and the id of every read that it renders, with the checked id. A mismatch before a commit SHALL give `409 E-PLT-059` and no form. A mismatch after a commit SHALL give the notice of a saved change and no form (R38, R39, A32).
+
+#### Scenario: Old link to the add form of a unit
+- **GIVEN** the page of the old machine `M1` in a tab, and a second user archived `M1` and created a new `M1`
+- **WHEN** the ProcessEngineer selects the link "Add a main unit" of the old page
+- **THEN** the server answers `GET /machines/M1/units/new` with the old `machine_id` with `409 E-PLT-059`
+- **AND** `#unit-form` gets no form of the new `M1`
+
+#### Scenario: Form request without a machine id
+- **GIVEN** the live machine `M8`
+- **WHEN** the ProcessEngineer opens `GET /machines/M8/types/new` without `machine_id` and without `HX-Request`
+- **THEN** the server returns the form of `M8` with the hidden field `machine_id` of `M8`
+
+#### Scenario: Fragment request for a form without a machine id
+- **GIVEN** the page of the live machine `M8` that the server rendered before this change
+- **WHEN** the ProcessEngineer selects its link "Add a main unit", and HTMX sends `GET /machines/M8/units/new` without `machine_id`
+- **THEN** the server returns `422 E-WEB-008` with one line for the field `machine_id` that asks for a reload of the page
+- **AND** `#unit-form` gets no form
+
+#### Scenario: Reuse of the code between two reads of a refusal
+- **GIVEN** an add form of a unit of `M8` with the `machine_id` of `M8` and the segment `x`
+- **AND** a second user archives `M8` and creates a new `M8` after the first read of the route
+- **WHEN** the route reads the form again for the refusal
+- **THEN** the server returns `409 E-PLT-059` and no unit form
+
+#### Scenario: Revision form of a type of the old machine only
+- **GIVEN** a revision form of the type `ST_Old` of the old machine `M1`, and a new `M1` without `ST_Old`
+- **WHEN** the ProcessEngineer sends the form with the `machine_id` of the old `M1`
+- **THEN** the server returns `409 E-PLT-059` and not `404 E-WEB-005`
+
+#### Scenario: Use-case refusal of a valid old form
+- **GIVEN** a valid rename form of the old machine `M1` after an archive of `M1` and a new `M1`
+- **WHEN** the ProcessEngineer sends the form with HTMX
+- **THEN** the server returns `409` with the error fragment of `E-PLT-059` in `#error-panel`
+- **AND** the answer holds no line under an input and no out-of-band form
+
+#### Scenario: Reuse of the code after a committed unit
+- **GIVEN** an add form of a unit of `M8` with the `machine_id` of `M8`
+- **AND** a second user archives `M8` and creates a new `M8` after `AddUnit` commits
+- **WHEN** the route reads the tree and the next form
+- **THEN** the answer is the notice of a saved change of ADR-0163
+- **AND** the answer holds no unit form and no tree of the new `M8`
+
 ## MODIFIED Requirements
 
 ### Requirement: Recipe form and creation
@@ -104,8 +148,15 @@ A refused request can render a form under `/machines/{code}` again. Before that 
 
 #### Scenario: Unknown machine
 - **GIVEN** the ProcessEngineer `anowak` with an open session
-- **WHEN** `anowak` sends `POST /recipes` with a `machine_id` that names no machine
-- **THEN** the server returns `404 E-PLT-019` with the fragment `error.html`
+- **WHEN** `anowak` sends an HTMX `POST /recipes` with a `machine_id` that names no machine
+- **THEN** the server returns `404 E-PLT-019` with a line under the machine select and the out-of-band form
+- **AND** the summary in `#error-panel` links to `#machine_id`
+
+#### Scenario: Archived machine of an old recipe form
+- **GIVEN** a form of a new recipe with the option of `M1`, and a second user archived `M1` and created a new `M1`
+- **WHEN** `anowak` sends the form with the machine id of the old `M1`
+- **THEN** the server returns `409 E-PLT-010` for the code `M1` with a line under the machine select
+- **AND** the server creates no recipe
 
 #### Scenario: Old form with a machine code
 - **GIVEN** a form of a new recipe of a release before ADR-0239

@@ -12,11 +12,12 @@ Release 0.10.1 lists a known gap: three machine forms identify the machine by it
 
 - The forms of nine routes send the hidden field `machine_id` (ADR-0239 (a)).
 - Each of the eight commands compares it with the live machine of the code. Another id gives `409 E-PLT-059` before every field check (ADR-0239 (b)).
-- A refusal in the web layer compares the id before it renders the form again (ADR-0239 (d)).
+- A route compares the id of each read that it renders. After a commit, a mismatch gives the saved-change notice (ADR-0239 (d), (m)).
+- `GET` of the unit, type, and connection forms compares `machine_id`. An HTMX `GET` without it gets `422 E-WEB-008` (ADR-0239 (l)).
 - **BREAKING** A form without `machine_id` gets `422 E-WEB-008` for the field `machine_id`. An old tab needs a reload (ADR-0239 (c)).
 - New error code `E-PLT-059` with texts in the bundles `pl` and `en`.
 - **BREAKING** `POST /recipes` takes `machine_id` in place of `machine_code`. `E-PLT-019` gets a new text (ADR-0239 (i) to (k)).
-- `CHANGELOG.md` gets entries under `[Unreleased]`. The released section `[0.10.1]` does not change.
+- `CHANGELOG.md` gets entries under `[Unreleased]`. `[0.10.1]` does not change.
 
 ## Capabilities
 
@@ -34,10 +35,10 @@ None.
 
 - A `row_version` for the table `machine` (ADR-0239 (f)).
 - `POST /adapter/v1/reports` (ADR-0227 Risks).
-- The connection form (ADR-0235) and the forms of a load request.
+- The commands of the connection form (ADR-0235) and the forms of a load request.
 - A migration, a new column, a new route, or a new audit action.
 
 ## Impact
 
-- Code: `recipe-domain` (two variants), `recipe-app` (nine inputs and reads), `recipe-web` (forms, handlers, templates, bundles), and the tests of `recipe-db` and `recipe-server`.
-- Docs: ADR-0239, the Status of ADR-0235, `api.md` §1, §2.2, §2.3, and §2.4, `domain-model.md` §5.1, `data-model.md` §6, and `reliability.md` §1.2 (tasks 2.1 and 10.1).
+- Code: `recipe-domain` (two variants), `recipe-app` (inputs and reads), `recipe-web` (forms, handlers, templates, bundles), and tests of `recipe-db` and `recipe-server`.
+- Docs: ADR-0239, the Status of ADR-0235 and ADR-0168, `api.md` §1, §2.2, §2.3, and §2.4, `domain-model.md` §5.1, `data-model.md` §6, and `reliability.md` §1.2.
