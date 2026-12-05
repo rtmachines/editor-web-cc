@@ -504,3 +504,73 @@ async fn machines_string_encoding_with_the_id_of_another_machine_changes_nothing
     assert!(!reply.body.contains(OOB_FORM_TAG), "{}", reply.body);
     assert_unchanged(&world, &before).await;
 }
+
+/// Assert that the form `after_tag` (the text after its opening tag) holds the hidden field with
+/// `machine_id` once, inside the form (ADR-0239 (a)).
+fn assert_hidden_machine_id(after_tag: &str, machine_id: &str) {
+    let form = after_tag.split("</form>").next().unwrap();
+    let field = format!("<input type=\"hidden\" name=\"machine_id\" value=\"{machine_id}\">");
+    assert_eq!(form.matches(&field).count(), 1, "{form}");
+}
+
+/// The id of the seeded machine `M9`.
+const M9_ID: &str = "73570010-0000-0000-0000-000000000009";
+
+/// ADR-0239 (a): the encoding form of the page holds the id of the shown machine in a hidden input.
+#[tokio::test]
+async fn machines_page_string_encoding_form_holds_the_hidden_machine_id() {
+    let world = world_with_m9();
+    let reply = world.get_en(&world.engineer, "/machines/M9").await;
+    let main = main_of(&reply.body);
+    let (_before, rest) = main.split_once(FORM_TAG).expect(main);
+    assert_hidden_machine_id(rest, M9_ID);
+}
+
+/// ADR-0239 (a): the saved form takes the id of the changed machine.
+#[tokio::test]
+async fn machines_string_encoding_saved_form_holds_the_hidden_machine_id() {
+    let world = world_with_m9();
+    let reply = world
+        .post(
+            &world.engineer,
+            ROUTE,
+            &with_id("string_encoding=Utf8"),
+            true,
+        )
+        .await;
+    assert_eq!(reply.status, StatusCode::OK, "{}", reply.body);
+    let form = reply.body.split(OOB_FORM_TAG).nth(1).expect(&reply.body);
+    assert_hidden_machine_id(form, M9_ID);
+}
+
+/// ADR-0239 (a): the form of the encoding `Ascii` and the form of a domain refusal take the sent id.
+#[tokio::test]
+async fn machines_string_encoding_refused_forms_hold_the_hidden_machine_id() {
+    let world = world_with_m9();
+    let reply = world
+        .post(
+            &world.engineer,
+            ROUTE,
+            &with_id("string_encoding=Ascii"),
+            true,
+        )
+        .await;
+    assert_htmx_error(&reply, StatusCode::UNPROCESSABLE_ENTITY, "E-WEB-008");
+    let form = reply.body.split(OOB_FORM_TAG).nth(1).expect(&reply.body);
+    assert_hidden_machine_id(form, M9_ID);
+
+    let s7_id = "73570010-0000-0000-0000-000000000005";
+    seed_live_machine(&world.fixture, 5, PlcPlatform::S7_1500, Some("5"));
+    let reply = world
+        .post(
+            &world.engineer,
+            "/machines/M5/string-encoding",
+            &format!("string_encoding=Utf8&machine_id={s7_id}"),
+            true,
+        )
+        .await;
+    assert_htmx_error(&reply, StatusCode::UNPROCESSABLE_ENTITY, "E-PLT-053");
+    let tag = OOB_FORM_TAG.replace("/machines/M9/", "/machines/M5/");
+    let form = reply.body.split(&tag).nth(1).expect(&reply.body);
+    assert_hidden_machine_id(form, s7_id);
+}

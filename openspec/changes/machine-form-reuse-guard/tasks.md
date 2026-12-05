@@ -68,7 +68,7 @@ The plan merges as its own docs pull request before the implementation. Each tas
   - Update the callers in `scenarios.rs` and in `recipe-db` (`tests/storage/race/encoding_change.rs` and the other users).
   - Add `machine_id` to every `recipe-web` test body of `POST /machines/{code}/string-encoding`. Find them with `grep -rlnE '/string-encoding"' crates/recipe-web/src`.
   - Check: `cargo test --workspace --all-features --locked`.
-- [ ] 6.2 (recipe-web) Write failing template tests. Three STRING encoding forms each hold the hidden field `machine_id`. These are the form of the page, the saved form, and the refused form of the encoding `Ascii`. Then give `StringEncodingForm` the id and render it in the block `string_encoding_form`. The empty out-of-band form of ADR-0202 (p) needs no field. Check: `cargo test -p recipe-web string_encoding`.
+- [x] 6.2 (recipe-web) Write failing template tests. Three STRING encoding forms each hold the hidden field `machine_id`. These are the form of the page, the saved form, and the refused form of the encoding `Ascii`. Then give `StringEncodingForm` the id and render it in the block `string_encoding_form`. The empty out-of-band form of ADR-0202 (p) needs no field. Check: `cargo test -p recipe-web string_encoding`.
 
 ## 7. Archive of a machine
 

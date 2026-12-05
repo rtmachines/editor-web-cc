@@ -249,7 +249,7 @@ fn string_encoding_form(
         && !has_version
         && request.may_run(Operation::SetMachineStringEncoding)?;
     Ok(StringEncodingForm::new(
-        machine.code(),
+        (machine.code(), machine.id()),
         machine.string_encoding().to_string(),
         request.csrf_token(),
     )

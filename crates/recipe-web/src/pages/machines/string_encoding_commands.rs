@@ -103,14 +103,14 @@ fn target_of(error: &AppError) -> Option<String> {
 fn refused_encoding(
     state: &WebState,
     request: &PageRequest,
-    code: MachineCode,
+    target: (MachineCode, MachineId),
     (sent, lines): (String, NonEmpty<FieldError>),
     keep_form: bool,
 ) -> WebError {
     let t = Texts::new(state.bundles(), request.lang());
     refused(state, request, lines, |errors| StringEncodingFormBlock {
         t,
-        string_encoding_form: StringEncodingForm::new(code, sent, request.csrf_token())
+        string_encoding_form: StringEncodingForm::new(target, sent, request.csrf_token())
             .shown(keep_form)
             .out_of_band(errors),
     })
@@ -123,6 +123,7 @@ fn saved(
     code: MachineCode,
     output: SetMachineStringEncodingOutput,
 ) -> Result<Response, WebError> {
+    let target = (code, output.machine);
     let t = Texts::new(state.bundles(), request.lang());
     let text = output.string_encoding.to_string();
     let mut args = FluentArgs::new();
@@ -134,7 +135,7 @@ fn saved(
     };
     let form = StringEncodingFormBlock {
         t,
-        string_encoding_form: StringEncodingForm::new(code, text, request.csrf_token())
+        string_encoding_form: StringEncodingForm::new(target, text, request.csrf_token())
             .out_of_band(FormErrors::default()),
     };
     let body = render(&fragment, request.request_id())?;
@@ -165,7 +166,7 @@ async fn run(
         AppError::Plant(PlantError::StringEncodingFrozen { .. })
     );
     Err(match refusal_lines(error, target_of) {
-        Ok(lines) => refused_encoding(state, request, code, (sent, lines), keep_form),
+        Ok(lines) => refused_encoding(state, request, (code, machine), (sent, lines), keep_form),
         Err(other) => other,
     })
 }
@@ -194,7 +195,7 @@ pub(super) async fn set(
             return Err(refused_encoding(
                 &state,
                 &request,
-                code,
+                (code, machine),
                 (fields.string_encoding, lines),
                 true,
             ));

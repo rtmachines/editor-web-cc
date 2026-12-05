@@ -57,6 +57,7 @@
 </form>
 {% endif %}{% endblock %}{% block string_encoding_form %}{% if string_encoding_form.shown %}<form id="machine-string-encoding-form" method="post" action="{{ string_encoding_form.action }}" hx-boost="true" hx-target="#machine-string-encoding" hx-swap="innerHTML" hx-push-url="false" hx-sync="closest form:drop"{% if string_encoding_form.oob %} hx-swap-oob="true"{% endif %}>
 <input type="hidden" name="csrf_token" value="{{ string_encoding_form.csrf_token }}">
+<input type="hidden" name="machine_id" value="{{ string_encoding_form.machine_id }}">
 {{ fields::select(t, "string_encoding", t.get("field-string-encoding"), t.get("machine-string-encoding-freeze-hint"), string_encoding_form.options, string_encoding_form.selected, true, string_encoding_form.errors.lines("string_encoding")) }}
 <p class="actions"><button type="submit" id="machine-string-encoding-submit">{{ t.get("machine-string-encoding-submit") }}</button></p>
 </form>

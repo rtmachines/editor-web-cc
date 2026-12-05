@@ -1,6 +1,6 @@
 //! The `STRING` encoding form of the machine page (ADR-0202, ADR-0041).
 
-use recipe_domain::plant::{MachineCode, StringEncoding};
+use recipe_domain::plant::{MachineCode, MachineId, StringEncoding};
 
 use crate::error::FormErrors;
 
@@ -19,6 +19,9 @@ pub(super) struct EncodingOption {
 pub(super) struct StringEncodingForm {
     /// The address of the route, for example `/machines/M9/string-encoding`.
     pub(super) action: String,
+    /// The id of the machine that the form changes. The hidden field `machine_id` holds it
+    /// (ADR-0239 (a)).
+    pub(super) machine_id: MachineId,
     /// The two encodings in the order of `StringEncoding::ALL`.
     pub(super) options: [EncodingOption; 2],
     /// The option that the select marks: the current encoding or the sent text.
@@ -35,10 +38,16 @@ pub(super) struct StringEncodingForm {
 }
 
 impl StringEncodingForm {
-    /// Build the form of the machine `code` with the option `selected`. The form is shown and has no line.
-    pub(super) fn new(code: MachineCode, selected: String, csrf_token: String) -> Self {
+    /// Build the form of the machine `machine` with the code `code` and the option `selected`. The
+    /// form is shown and has no line.
+    pub(super) fn new(
+        (code, machine): (MachineCode, MachineId),
+        selected: String,
+        csrf_token: String,
+    ) -> Self {
         Self {
             action: format!("/machines/{code}/string-encoding"),
+            machine_id: machine,
             options: StringEncoding::ALL.map(|encoding| EncodingOption {
                 value: encoding.as_str(),
                 text: encoding.as_str(),
