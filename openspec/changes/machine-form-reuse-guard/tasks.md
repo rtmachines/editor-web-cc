@@ -14,7 +14,7 @@ The plan merges as its own docs pull request before the implementation. Each tas
 
 ## 1. Status of the decision
 
-- [ ] 1.1 (docs/adr) [mechanical] After the owner approves this file, set the Status of ADR-0239 to "Accepted". Keep its amend notes of ADR-0235, ADR-0168, and ADR-0037. Change its row in `docs/adr/README.md` the same way. Check: `openspec validate machine-form-reuse-guard --strict` passes, and ste-lint reports 0 hard violations on `docs/adr/`.
+- [x] 1.1 (docs/adr) [mechanical] After the owner approves this file, set the Status of ADR-0239 to "Accepted". Keep its amend notes of ADR-0235, ADR-0168, and ADR-0037. Change its row in `docs/adr/README.md` the same way. Check: `openspec validate machine-form-reuse-guard --strict` passes, and ste-lint reports 0 hard violations on `docs/adr/`.
 
 ## 2. Error code
 

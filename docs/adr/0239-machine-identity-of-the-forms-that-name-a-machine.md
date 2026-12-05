@@ -1,6 +1,6 @@
 # ADR-0239: Machine identity of the forms that name a machine
 
-Status: Proposed. Amends ADR-0235 (Consequences, Negative: the rename form, the data block form, and the STRING encoding form also send `machine_id`). Amends ADR-0168 (a), (d), and (e) (`CreateRecipe` reads no machine by code before its transaction). Amends ADR-0037 (h) (`GET /machines/{code}/types/new` also accepts `machine_id`).
+Status: Accepted. Amends ADR-0235 (Consequences, Negative: the rename form, the data block form, and the STRING encoding form also send `machine_id`). Amends ADR-0168 (a), (d), and (e) (`CreateRecipe` reads no machine by code before its transaction). Amends ADR-0037 (h) (`GET /machines/{code}/types/new` also accepts `machine_id`).
 Date: 2026-12-05
 Deciders: project owner
 
