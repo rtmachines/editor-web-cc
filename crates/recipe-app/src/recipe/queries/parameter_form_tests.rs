@@ -126,6 +126,7 @@ async fn the_form_without_a_key_gives_the_live_units_the_platform_and_the_propos
             UdtFormInput {
                 purpose: crate::auth::UdtFormPurpose::DefineUdt,
                 code: MachineCode::parse("M1").unwrap(),
+                machine: None,
                 from: None,
             },
         )

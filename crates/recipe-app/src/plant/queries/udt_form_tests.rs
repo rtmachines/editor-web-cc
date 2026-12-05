@@ -5,8 +5,8 @@ use recipe_domain::identity::Role;
 use std::collections::BTreeSet;
 
 use recipe_domain::plant::{
-    MachineCode, MemberName, PlcPlatform, PlcType, PlcTypeId, PlcTypeRecord, Primitive,
-    RecordShape, RuleSet, TypeExpr, TypeMember, TypeName,
+    MachineCode, MachineId, MemberName, PlantError, PlcPlatform, PlcType, PlcTypeId, PlcTypeRecord,
+    Primitive, RecordShape, RuleSet, TypeExpr, TypeMember, TypeName,
 };
 
 use super::types::{GetUdtForm, UdtForm, UdtFormInput};
@@ -95,6 +95,7 @@ async fn form_as(
     let input = UdtFormInput {
         purpose: crate::auth::UdtFormPurpose::DefineUdt,
         code: code(machine_code),
+        machine: None,
         from: from.map(name),
     };
     GetUdtForm::new(fixture.context())
@@ -537,4 +538,55 @@ async fn adr_0204_proposals_leave_out_a_name_whose_latest_revision_is_refused() 
         !choices.iter().any(|choice| choice.starts_with("ST_X@")),
         "{choices:?}"
     );
+}
+
+/// Run `GetUdtForm` as an engineer with the id `machine` that the form sent (ADR-0239 (d)).
+async fn form_of_machine(
+    fixture: &Fixture,
+    machine: MachineId,
+    from: Option<&str>,
+) -> Result<UdtForm, AppError> {
+    let input = UdtFormInput {
+        purpose: crate::auth::UdtFormPurpose::DefineUdt,
+        code: code("M12"),
+        machine: Some(machine),
+        from: from.map(name),
+    };
+    GetUdtForm::new(fixture.context())
+        .execute(&actor(Role::ProcessEngineer), &meta(), input)
+        .await
+}
+
+/// ADR-0239 (d): a form that names another machine than the live one of its code gets `E-PLT-059`.
+#[tokio::test]
+async fn udt_form_with_another_machine_gives_e_plt_059_before_it_reads_the_revision_of_from() {
+    let fixture = world();
+
+    // A missing struct gives `NotFound` without the compare.
+    for from in [None, Some("ST_Zone"), Some("ST_Missing")] {
+        let error = form_of_machine(&fixture, mid(MACHINE + 1), from)
+            .await
+            .unwrap_err();
+
+        assert_eq!(error.code(), ErrorCode::PLT_059, "{from:?}: {error:?}");
+        assert!(
+            matches!(
+                error,
+                AppError::Plant(PlantError::MachineFormMismatch { code: found }) if found == code("M12")
+            ),
+            "{from:?}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn udt_form_with_the_id_of_the_live_machine_gives_the_form() {
+    let fixture = world();
+
+    let result = form_of_machine(&fixture, mid(MACHINE), Some("ST_Zone"))
+        .await
+        .unwrap();
+
+    assert_eq!(result.machine.id(), mid(MACHINE));
+    assert_eq!(result.from, Some((name("ST_Zone"), 2)));
 }

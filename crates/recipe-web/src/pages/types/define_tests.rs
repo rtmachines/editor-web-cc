@@ -4,7 +4,7 @@
 use axum::http::StatusCode;
 
 use super::test_kit::{
-    assert_hidden_machine_id, between, form_body, get_as, post_as, post_htmx, row_of,
+    M7_ID_TEXT, assert_hidden_machine_id, between, form_body, get_as, post_as, post_htmx, row_of,
     seed_empty_machine, seeded_machine_id_text,
 };
 use crate::pages::test_helpers::{assert_clean_html, assert_no_user_text_in_hx_attributes};
@@ -168,7 +168,12 @@ async fn types_add_member_shows_the_sent_rows_and_one_empty_row_and_creates_no_t
     let world = world();
     seed_empty_machine(&world.fixture, 3);
     let before = world.fixture.snapshot();
-    let body = form_body(Some("ST_Zone"), &[("temp_max", "REAL")], &[("add", "1")]);
+    let sent = seeded_machine_id_text(3);
+    let body = form_body(
+        Some("ST_Zone"),
+        &[("temp_max", "REAL")],
+        &[("add", "1"), ("machine_id", &sent)],
+    );
     let reply = post_as(&world, &world.engineer, "/machines/M3/types", &body, &[]).await;
     assert_eq!(reply.status, StatusCode::OK, "{}", reply.body);
     assert_eq!(reply.header("hx-push-url"), "false");
@@ -505,30 +510,36 @@ async fn types_form_at_1024_rows_has_only_the_define_button_and_the_limit_notice
 
 // --- The hidden field machine_id of the answers (task 9.2, ADR-0239 (a), (d)) --------------------
 
-/// ADR-0239 (d): the answer of `add=1` holds the sent id, and the add query compares no id.
+/// ADR-0239 (a): the answer of `add=1` holds the sent id. The sent id is the id of the live machine.
+/// A form with the id of another machine gets `409 E-PLT-059` (design D4, task 12.3).
 #[tokio::test]
 async fn types_add_member_answer_holds_the_sent_machine_id() {
     let world = world();
-    let sent = seeded_machine_id_text(3);
+    let other = seeded_machine_id_text(3);
     for (path, name) in [(NEW, Some("ST_Press")), (REVISIONS, None)] {
+        let body = form_body(name, &[("speed", "INT")], &[("add", "1")]);
+        let reply = post_as(&world, &world.engineer, path, &body, &[]).await;
+        assert_eq!(reply.status, StatusCode::OK, "{path}: {}", reply.body);
+        assert_hidden_machine_id(&reply.body, M7_ID_TEXT);
         let body = form_body(
             name,
             &[("speed", "INT")],
-            &[("add", "1"), ("machine_id", &sent)],
+            &[("add", "1"), ("machine_id", &other)],
         );
         let reply = post_as(&world, &world.engineer, path, &body, &[]).await;
-        assert_eq!(reply.status, StatusCode::OK, "{path}: {}", reply.body);
-        assert_hidden_machine_id(&reply.body, &sent);
+        assert_eq!(reply.status, StatusCode::CONFLICT, "{path}: {}", reply.body);
+        assert!(reply.body.contains("E-PLT-059"), "{path}: {}", reply.body);
     }
 }
 
-/// ADR-0239 (a): the refused form holds the sent id and not the id of the live machine.
+/// ADR-0239 (a): the refused form holds the sent id. The sent id is the id of the live machine.
+/// A form with the id of another machine gets `409 E-PLT-059` and no form (design D4, task 12.3).
 #[tokio::test]
 async fn types_define_refused_form_holds_the_sent_machine_id() {
     let world = world();
-    let sent = seeded_machine_id_text(3);
+    let other = seeded_machine_id_text(3);
     for (path, name) in [(NEW, Some("9bad name")), (REVISIONS, None)] {
-        let body = form_body(name, &[("9speed", "INT")], &[("machine_id", &sent)]);
+        let body = form_body(name, &[("9speed", "INT")], &[]);
         let reply = post_htmx(&world, &world.engineer, path, &body).await;
         assert_eq!(
             reply.status,
@@ -536,6 +547,11 @@ async fn types_define_refused_form_holds_the_sent_machine_id() {
             "{path}: {}",
             reply.body
         );
-        assert_hidden_machine_id(&reply.body, &sent);
+        assert_hidden_machine_id(&reply.body, M7_ID_TEXT);
+        let body = form_body(name, &[("9speed", "INT")], &[("machine_id", &other)]);
+        let reply = post_htmx(&world, &world.engineer, path, &body).await;
+        assert_eq!(reply.status, StatusCode::CONFLICT, "{path}: {}", reply.body);
+        assert!(reply.body.contains("E-PLT-059"), "{path}: {}", reply.body);
+        assert!(!reply.body.contains("id=\"udt-form\""), "{path}");
     }
 }

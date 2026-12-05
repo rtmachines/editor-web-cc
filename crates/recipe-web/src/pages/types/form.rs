@@ -245,6 +245,7 @@ pub(super) async fn new_form(
             UdtFormInput {
                 purpose: UdtFormPurpose::DefineUdt,
                 code,
+                machine: None,
                 from,
             },
         )

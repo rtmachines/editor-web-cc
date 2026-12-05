@@ -191,7 +191,7 @@ The plan merges as its own docs pull request before the implementation. Each tas
   - The same file: the hook of task 3.2 replaces the machine between the first read and the read of `refuse`. The answer is `409 E-PLT-059` and no unit form.
   - Then add `machine: Option<MachineId>` to `UnitFormInput` (`design.md` D4). The add route and the rename route compare the output of their first `unit_form` with the parsed id. `refuse` passes the checked id.
   - Check: `cargo test -p recipe-web unit_form_reuse` and `cargo test -p recipe-app unit_form`.
-- [ ] 12.3 (recipe-app, recipe-web) Write the failing tests first.
+- [x] 12.3 (recipe-app, recipe-web) Write the failing tests first.
   - `recipe-app` `src/plant/queries/udt_form_tests.rs`: `GetUdtForm` with another `machine` gives `E-PLT-059` before it reads the revision of `from`.
   - `recipe-web` new file `src/pages/types/udt_form_reuse_tests.rs`: an old form with `add=1` gets `409 E-PLT-059` and no UDT form. An old form with a bad member type gets the same answer. Both apply to a new type and a revision.
   - The same file: an old revision form of a type that only the old machine has gets `409 E-PLT-059`, not `404 E-WEB-005`.

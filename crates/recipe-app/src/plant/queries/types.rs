@@ -6,8 +6,8 @@ use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet};
 
 use recipe_domain::plant::{
-    Machine, MachineCode, MemberName, PlatformTypes, PlcType, PlcTypeId, Primitive, RecordShape,
-    StringKind, StringLength, TypeMember, TypeName, TypeNode, TypeTree,
+    Machine, MachineCode, MachineId, MemberName, PlantError, PlatformTypes, PlcType, PlcTypeId,
+    Primitive, RecordShape, StringKind, StringLength, TypeMember, TypeName, TypeNode, TypeTree,
 };
 
 use super::type_text::type_text;
@@ -276,6 +276,9 @@ pub struct UdtFormInput {
     pub purpose: UdtFormPurpose,
     /// The code of the live machine.
     pub code: MachineCode,
+    /// The id of the machine that the form named, or `None` when no form named one (ADR-0239 (d)).
+    /// With a value, the query compares it with the live machine before it reads `from`.
+    pub machine: Option<MachineId>,
     /// The struct whose latest revision the form copies. `None` means a new struct.
     pub from: Option<TypeName>,
 }
@@ -323,6 +326,8 @@ impl GetUdtForm {
     /// permission.
     /// Returns `NotFound` (`E-WEB-005`) when no live machine has the code or when the machine has
     /// no struct with the name `from`.
+    /// Returns `PlantError::MachineFormMismatch` (`E-PLT-059`) when the input names a machine id
+    /// and the live machine has another id. The compare comes before the read of `from`.
     /// Returns `AppError::Storage` when the database fails or when a member has a type that the
     /// catalog does not hold.
     #[tracing::instrument(name = "use_case", skip_all, fields(operation = %Self::OPERATION))]
@@ -340,6 +345,9 @@ impl GetUdtForm {
         )
         .await?;
         let (machine, rows) = read_catalog(&self.ctx, input.code).await?;
+        if input.machine.is_some_and(|sent| sent != machine.id()) {
+            return Err(PlantError::MachineFormMismatch { code: input.code }.into());
+        }
         let types = PlatformTypes::collect(
             machine.id(),
             machine.platform(),

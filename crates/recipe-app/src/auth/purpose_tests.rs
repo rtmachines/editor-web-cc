@@ -101,6 +101,7 @@ async fn get_udt_form_checks_the_permission_of_its_purpose_first() {
         let input = UdtFormInput {
             purpose,
             code: MachineCode::parse("M1").unwrap(),
+            machine: None,
             from: None,
         };
         let result = GetUdtForm::new(fixture.context())
