@@ -669,3 +669,123 @@ async fn ensure_derived_type_creates_a_string_row_and_an_array_row_on_success() 
         1
     );
 }
+
+// Reuse of a machine code (ADR-0239)
+
+/// The machine row and the record of one machine as text, to compare before and after a command.
+async fn machine_and_record(app: &mut App, machine: uuid::Uuid) -> (String, String) {
+    let row = sqlx::query_scalar("SELECT to_jsonb(machine)::text FROM machine WHERE id = $1")
+        .bind(machine)
+        .fetch_one(app.admin())
+        .await
+        .unwrap();
+    let record = sqlx::query_scalar(
+        "SELECT to_jsonb(plc_connection)::text FROM plc_connection WHERE machine_id = $1",
+    )
+    .bind(machine)
+    .fetch_one(app.admin())
+    .await
+    .unwrap();
+    (row, record)
+}
+
+/// Archive a live S7 machine with a record and create a new live machine with the same code.
+///
+/// Returns the old machine and the identifier of the new machine.
+async fn reuse_the_code(app: &mut App) -> (Seeded, uuid::Uuid) {
+    let old = s7_machine_with_record(app).await;
+    sqlx::query("UPDATE machine SET archived_at = now() WHERE id = $1")
+        .bind(old.id)
+        .execute(app.migrator())
+        .await
+        .unwrap();
+    let new: uuid::Uuid = sqlx::query_scalar(
+        "INSERT INTO machine (code, name, plc_platform, db_number) \
+         VALUES ($1, 'new machine', 'S7_1500', 100) RETURNING id",
+    )
+    .bind(old.code.to_string())
+    .fetch_one(app.migrator())
+    .await
+    .unwrap();
+    sqlx::query("INSERT INTO unit (machine_id, path, name) VALUES ($1, 'U1', 'unit')")
+        .bind(new)
+        .execute(app.migrator())
+        .await
+        .unwrap();
+    sqlx::query(
+        "INSERT INTO plc_connection (machine_id, plc_platform, host, rack, slot, db_number) \
+         VALUES ($1, 'S7_1500', 'new.plant.local', 0, 1, 100)",
+    )
+    .bind(new)
+    .execute(app.migrator())
+    .await
+    .unwrap();
+    (old, new)
+}
+
+#[tokio::test]
+async fn adr_0239_four_machine_commands_with_the_id_of_an_archived_machine_leave_the_new_machine_unchanged()
+ {
+    use recipe_domain::error_codes::ErrorCode;
+
+    let mut app = App::create().await;
+    let (old, new) = reuse_the_code(&mut app).await;
+    let sent = MachineId::from(old.id);
+    let code = old.code;
+    let rows_before = machine_and_record(&mut app, new).await;
+    let before = app.head().await;
+
+    let renamed = RenameMachine::new(app.context())
+        .execute(
+            &app.user,
+            &app.meta,
+            RenameMachineInput {
+                code,
+                machine: sent,
+                name: text("Renamed"),
+            },
+        )
+        .await
+        .unwrap_err();
+    let block = SetMachineDataBlock::new(app.context())
+        .execute(
+            &app.user,
+            &app.meta,
+            SetMachineDataBlockInput {
+                code,
+                machine: sent,
+                db_number: Some(DataBlockNumber::parse("200").unwrap()),
+            },
+        )
+        .await
+        .unwrap_err();
+    let encoding = SetMachineStringEncoding::new(app.context())
+        .execute(
+            &app.user,
+            &app.meta,
+            SetMachineStringEncodingInput {
+                code,
+                machine: sent,
+                string_encoding: StringEncoding::Utf8,
+            },
+        )
+        .await
+        .unwrap_err();
+    let archived = ArchiveMachine::new(app.context())
+        .execute(
+            &app.user,
+            &app.meta,
+            ArchiveMachineInput {
+                code,
+                machine: sent,
+            },
+        )
+        .await
+        .unwrap_err();
+
+    for error in [&renamed, &block, &encoding, &archived] {
+        assert_eq!(error.code(), ErrorCode::PLT_059);
+    }
+    assert_eq!(machine_and_record(&mut app, new).await, rows_before);
+    app.assert_chain_unchanged(&before).await;
+}
