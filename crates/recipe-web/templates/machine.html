@@ -62,6 +62,6 @@
 <p class="actions"><button type="submit" id="machine-string-encoding-submit">{{ t.get("machine-string-encoding-submit") }}</button></p>
 </form>
 {% else if string_encoding_form.oob %}<form id="machine-string-encoding-form" hx-swap-oob="true"></form>
-{% endif %}{% endblock %}{% if can_archive %}{{ dangers::danger(t, t.get("machine-archive-summary"), t.with_arg("machine-archive-warning", "code", code), t.with_arg("machine-archive-submit", "code", code), archive_action, layout.csrf_token) }}
+{% endif %}{% endblock %}{% if can_archive %}{{ dangers::danger_machine(t, t.get("machine-archive-summary"), t.with_arg("machine-archive-warning", "code", code), t.with_arg("machine-archive-submit", "code", code), archive_action, layout.csrf_token, machine_id) }}
 {% endif %}<p><a class="target-link" href="/machines">{{ t.get("machines-title") }}</a></p>
 {% endblock %}

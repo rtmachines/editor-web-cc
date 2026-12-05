@@ -82,7 +82,7 @@ The plan merges as its own docs pull request before the implementation. Each tas
   - Update the callers in `scenarios.rs`, `archive_machine/link_tests.rs`, and the `recipe-db` tests (`tests/storage/atomic/archive_machine_link.rs` and the other users).
   - Add `machine_id` to every `recipe-web` test body of `POST /machines/{code}/archive`. Find them with `grep -rlnE 'machines/[^/"]*/archive' crates/recipe-web/src`.
   - Check: `cargo test --workspace --all-features --locked`.
-- [ ] 7.2 (recipe-web) Write a failing template test. The archive form of the machine page holds the hidden field `machine_id` with the id of the machine. Then add the macro `danger_machine` to `templates/components/danger.html` (`design.md` D2). Call it in `templates/machine.html` in place of `danger`. The macro `danger` and `templates/test/danger.html` do not change. Check: `cargo test -p recipe-web machine`.
+- [x] 7.2 (recipe-web) Write a failing template test. The archive form of the machine page holds the hidden field `machine_id` with the id of the machine. Then add the macro `danger_machine` to `templates/components/danger.html` (`design.md` D2). Call it in `templates/machine.html` in place of `danger`. The macro `danger` and `templates/test/danger.html` do not change. Check: `cargo test -p recipe-web machine`.
 
 ## 8. Units
 

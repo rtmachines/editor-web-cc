@@ -13,7 +13,7 @@ use recipe_app::auth::Operation;
 use recipe_app::machine_link::{GetMachineLink, GetMachineLinkInput, MachineLinkStatus};
 use recipe_app::plant::{GetMachine, GetMachineInput, MachineConnection, MachineRef, MachineView};
 use recipe_app::ports::LinkPolicy;
-use recipe_domain::plant::{CommMode, Machine, PlcConnection};
+use recipe_domain::plant::{CommMode, Machine, MachineId, PlcConnection};
 use serde::Deserialize;
 
 use super::commands::RenameForm;
@@ -123,6 +123,8 @@ struct MachinePage<'a> {
     recipes_href: String,
     add_href: String,
     archive_action: String,
+    /// The id of the shown machine. The archive form sends it in the hidden field `machine_id` (ADR-0239 (a)).
+    machine_id: MachineId,
     /// The rename form. It is shown only for a live machine and when
     /// `PageRequest::may_run` permits the rename (ADR-0113).
     form: RenameForm,
@@ -206,6 +208,7 @@ impl<'a> MachinePage<'a> {
             recipes_href: format!("/recipes?machine={code}"),
             add_href: format!("/machines/{code}/units/new"),
             archive_action: format!("/machines/{code}/archive"),
+            machine_id: machine.id(),
             form,
             data_block_form,
             string_encoding: machine.string_encoding().to_string(),
