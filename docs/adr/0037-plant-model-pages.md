@@ -1,6 +1,6 @@
 # ADR-0037: Pages of the plant model
 
-Status: Accepted. Amended by ADR-0038 (datalist of a new revision in (i), browser test of `E-PLT-005` in (u)) and ADR-0051 (navigation link "Audit" after (q)). Amended by ADR-0057 (no `HX-Push-Url` on the answer of the backstop panic layer in (z)). Amended by ADR-0227 (item (bx): the poll of `#machine-link-panel` is the one exception to the rule of (f))
+Status: Accepted. Amended by ADR-0038 (datalist of a new revision in (i), browser test of `E-PLT-005` in (u)) and ADR-0051 (navigation link "Audit" after (q)). Amended by ADR-0057 (no `HX-Push-Url` on the answer of the backstop panic layer in (z)). Amended by ADR-0227 (item (bx): the poll of `#machine-link-panel` is the one exception to the rule of (f)). Amended by ADR-0239 (item (h): `GET /machines/{code}/types/new` also accepts `machine_id`)
 Date: 2026-10-14
 Deciders: project owner
 
