@@ -83,7 +83,7 @@ const REFUSED_POSTS: [(&str, &str, &str); 9] = [
     ),
     (
         "/machines/{}/units",
-        "parent_path=&segment=5&name=A",
+        "parent_path=&segment=5&name=A&machine_id=73570001-0000-0000-0000-000000000007",
         "E-WEB-005",
     ),
     ("/machines/M7/units/{}/rename", "name=Renamed", "E-PLT-017"),
@@ -390,7 +390,12 @@ async fn plant_xss_rename_name_is_shown_escaped_in_the_answer_and_on_the_page() 
 
 /// Return the form body of a new unit under `U1.2` with one replaced value.
 fn unit_body(field: &str, value: &str) -> String {
-    let pairs = [("parent_path", "U1.2"), ("segment", "5"), ("name", "Added")];
+    let pairs = [
+        ("parent_path", "U1.2"),
+        ("segment", "5"),
+        ("name", "Added"),
+        ("machine_id", "73570001-0000-0000-0000-000000000007"),
+    ];
     pairs
         .iter()
         .map(|(name, valid)| {

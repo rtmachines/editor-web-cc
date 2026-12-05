@@ -17,13 +17,14 @@ use recipe_app::plant::{
     AddUnit, AddUnitInput, GetUnitForm, GetUnitTree, UnitForm, UnitFormInput, UnitTreeInput,
 };
 use recipe_app::ports::NonEmpty;
-use recipe_domain::plant::{Machine, MachineCode, PlantError, UnitPath};
+use recipe_domain::plant::{Machine, MachineCode, MachineId, PlantError, UnitPath};
 use recipe_domain::text::Text;
 use serde::Deserialize;
 
 use super::form::{FormView, Place, UnitFormFragment};
 use crate::error::{FieldError, FieldReason, WebError};
 use crate::pages::draft_reply::{refusal_lines, refused};
+use crate::pages::form_fields::machine_id_field;
 use crate::pages::machines::tree::{Scope, UnitTree};
 use crate::pages::path_values::path_code;
 use crate::pages::render::{render, see_other_path};
@@ -47,12 +48,24 @@ pub(super) struct AddFields {
     parent_path: String,
     segment: String,
     name: String,
+    /// The id of the machine that the form showed (ADR-0239 (a)). The route parses it.
+    #[serde(default)]
+    machine_id: Option<String>,
     /// The session token. The CSRF layer checked it before the handler runs.
     #[serde(default, rename = "csrf_token")]
     _csrf_token: Option<String>,
 }
 
 impl AddFields {
+    /// Read the id of the machine that the form showed (ADR-0239 (a)).
+    ///
+    /// # Errors
+    ///
+    /// Returns `WebError::BadRequest` (`E-WEB-008`) when the field is missing or malformed.
+    fn machine(&self) -> Result<MachineId, WebError> {
+        machine_id_field(self.machine_id.as_deref())
+    }
+
     /// Read the parent: `None` for a main unit.
     ///
     /// # Errors
@@ -98,7 +111,10 @@ impl AddFields {
     ///
     /// Returns one line for each bad field in the order of the form: the errors of `UnitPath` for
     /// the parent and the segment, and `E-WEB-008` for the name.
-    fn check(&self, code: MachineCode) -> Result<AddUnitInput, NonEmpty<FieldError>> {
+    fn check(
+        &self,
+        (code, machine): (MachineCode, MachineId),
+    ) -> Result<AddUnitInput, NonEmpty<FieldError>> {
         let mut lines = Vec::new();
         let parent_path = self.parent().map_err(|line| lines.push(line)).ok();
         let segment = self
@@ -112,6 +128,7 @@ impl AddFields {
             (Ok(lines), ..) => Err(lines),
             (Err(_none), Some(parent_path), Some(()), Some(name)) => Ok(AddUnitInput {
                 code,
+                machine,
                 parent_path,
                 segment: self.segment.clone(),
                 name,
@@ -207,7 +224,8 @@ pub(super) async fn add(
     // The form query checks the permission of `AddUnit` before the fields are read (ADR-0046).
     unit_form(&state, &request, (code, UnitFormPurpose::AddUnit)).await?;
     let Form(fields) = form?;
-    let input = match fields.check(code) {
+    let machine = fields.machine()?;
+    let input = match fields.check((code, machine)) {
         Ok(input) => input,
         Err(lines) => return Err(refuse(&state, &request, (code, &fields), lines).await),
     };

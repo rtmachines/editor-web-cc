@@ -164,7 +164,7 @@ async fn units_page_of_a_leaf_shows_the_empty_sentence_in_the_empty_element() {
 async fn units_page_escapes_the_name_of_the_unit() {
     let world = world();
     let payload = "<img src=x onerror=alert(1)>";
-    let body = "parent_path=U1.1&segment=9&name=%3Cimg+src%3Dx+onerror%3Dalert(1)%3E";
+    let body = "machine_id=73570001-0000-0000-0000-000000000007&parent_path=U1.1&segment=9&name=%3Cimg+src%3Dx+onerror%3Dalert(1)%3E";
     let added = world
         .post(&world.engineer, "/machines/M7/units", body, false)
         .await;

@@ -56,7 +56,7 @@ const COMMANDS: [(&str, &str); 15] = [
     ),
     (
         "/machines/{code}/units",
-        "parent_path={path}&segment=5&name=Added",
+        "parent_path={path}&segment=5&name=Added&machine_id=73570001-0000-0000-0000-000000000007",
     ),
     ("/machines/{code}/units/{path}/rename", "name=Renamed"),
     ("/machines/{code}/units/{path}/archive", ""),

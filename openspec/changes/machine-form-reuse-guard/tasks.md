@@ -86,7 +86,7 @@ The plan merges as its own docs pull request before the implementation. Each tas
 
 ## 8. Units
 
-- [ ] 8.1 (recipe-app, recipe-db, recipe-web) Write the failing tests first.
+- [x] 8.1 (recipe-app, recipe-db, recipe-web) Write the failing tests first.
   - `recipe-app` `src/plant/add_unit/tests.rs`: the id of another machine gives `E-PLT-059`, also with a segment that exists. No unit is added, and the audit log gets no entry.
   - `recipe-web` `src/pages/units/add_tests.rs`: a missing `machine_id` and `machine_id=abc` each get `422 E-WEB-008` for the field `machine_id`.
   - Then add `machine: MachineId` to `AddUnitInput` and call the function of task 4.1 with the sent id in place of `live_machine_id`.

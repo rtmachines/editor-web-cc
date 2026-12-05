@@ -211,7 +211,7 @@ async fn error_refused_page_of_each_plant_form_has_a_plain_form_and_no_missing_t
     let cases = [
         (
             "/machines/M7/units",
-            "parent_path=U1.2.4.5.6&segment=7&name=Deep",
+            "parent_path=U1.2.4.5.6&segment=7&name=Deep&machine_id=73570001-0000-0000-0000-000000000007",
             "unit-add-form",
         ),
         (

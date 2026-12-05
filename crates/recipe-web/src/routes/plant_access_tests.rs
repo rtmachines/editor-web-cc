@@ -76,8 +76,8 @@ const FORM_ROUTES: [(&str, &str, &str, &str); 6] = [
     ),
     (
         "/machines/{code}/units",
-        "parent_path=&segment=x&name=",
-        "parent_path=&segment=3&name=A&extra=1",
+        "parent_path=&segment=x&name=&machine_id=73570001-0000-0000-0000-000000000007",
+        "parent_path=&segment=3&name=A&machine_id=73570001-0000-0000-0000-000000000007&extra=1",
         "AddUnit",
     ),
     (

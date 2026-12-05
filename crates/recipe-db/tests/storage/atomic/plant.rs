@@ -398,6 +398,7 @@ async fn archive_machine_fails_in_the_audit_insert_and_keeps_the_machine_live() 
 fn add_unit_input(seed: &Seeded) -> AddUnitInput {
     AddUnitInput {
         code: seed.code,
+        machine: MachineId::from(seed.id),
         parent_path: None,
         segment: "2".to_owned(),
         name: text("Second"),

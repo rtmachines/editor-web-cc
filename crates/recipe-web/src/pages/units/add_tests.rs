@@ -14,6 +14,10 @@ use crate::test_support::{capture_logs, icon_tag, text};
 
 /// The path of the route.
 const ROUTE: &str = "/machines/M7/units";
+/// The hidden field `machine_id` of the machine `M7` in a form body (ADR-0239 (a)).
+const M7_ID_FIELD: &str = "machine_id=73570001-0000-0000-0000-000000000007";
+/// The same field for the machine `M31` of the units test world.
+const M31_ID_FIELD: &str = "machine_id=73570020-0000-0000-0000-00000000001f";
 /// The opening tag of the form of a new unit on the machine page (design D6).
 const FORM_TAG: &str = "<form id=\"unit-add-form\" method=\"post\" action=\"/machines/M7/units\" hx-boost=\"true\" hx-target=\"#unit-tree\" hx-swap=\"innerHTML\" hx-push-url=\"false\" hx-sync=\"closest form:drop\">";
 /// The opening tag of the same form when an error answer swaps it out of band (ADR-0041 (e)).
@@ -29,7 +33,12 @@ async fn htmx_post(world: &World, path: &str, body: &str) -> crate::test_support
 #[tokio::test]
 async fn units_add_answers_the_whole_tree_with_the_new_unit_as_the_focus_unit() {
     let world = world();
-    let reply = htmx_post(&world, ROUTE, "parent_path=U1.2.4.5&segment=7&name=Added").await;
+    let reply = htmx_post(
+        &world,
+        ROUTE,
+        "machine_id=73570001-0000-0000-0000-000000000007&parent_path=U1.2.4.5&segment=7&name=Added",
+    )
+    .await;
     assert_eq!(reply.status, StatusCode::OK, "{}", reply.body);
     assert!(
         reply.body.starts_with("<ul class=\"tree\">"),
@@ -68,7 +77,7 @@ async fn units_add_puts_the_message_in_the_toast_and_empties_the_error_panel_out
             Some(&world.engineer),
             &headers,
             &format!(
-                "parent_path=U1&segment={}&name=Added",
+                "machine_id=73570001-0000-0000-0000-000000000007&parent_path=U1&segment={}&name=Added",
                 if lang == Lang::En { 5 } else { 6 }
             ),
         )
@@ -93,7 +102,12 @@ async fn units_add_puts_the_message_in_the_toast_and_empties_the_error_panel_out
 #[tokio::test]
 async fn units_add_renews_the_form_for_the_same_parent_without_autofocus() {
     let world = world();
-    let reply = htmx_post(&world, ROUTE, "parent_path=U1.2&segment=5&name=Added").await;
+    let reply = htmx_post(
+        &world,
+        ROUTE,
+        "machine_id=73570001-0000-0000-0000-000000000007&parent_path=U1.2&segment=5&name=Added",
+    )
+    .await;
     let (_before, rest) = reply
         .body
         .split_once("<div id=\"unit-form\" hx-swap-oob=\"innerHTML\">")
@@ -119,7 +133,12 @@ async fn units_add_renews_the_form_for_the_same_parent_without_autofocus() {
 #[tokio::test]
 async fn units_add_of_a_main_unit_renews_the_form_for_a_main_unit() {
     let world = world();
-    let reply = htmx_post(&world, ROUTE, "parent_path=&segment=2&name=Outfeed").await;
+    let reply = htmx_post(
+        &world,
+        ROUTE,
+        "machine_id=73570001-0000-0000-0000-000000000007&parent_path=&segment=2&name=Outfeed",
+    )
+    .await;
     assert_eq!(reply.status, StatusCode::OK, "{}", reply.body);
     assert!(
         reply.body.contains("<h2>New main unit</h2>"),
@@ -138,7 +157,12 @@ async fn units_add_of_a_main_unit_renews_the_form_for_a_main_unit() {
 #[tokio::test]
 async fn units_add_answer_hx_attributes_are_literals_and_the_html_is_clean() {
     let world = world();
-    let reply = htmx_post(&world, ROUTE, "parent_path=U1.2&segment=5&name=Added").await;
+    let reply = htmx_post(
+        &world,
+        ROUTE,
+        "machine_id=73570001-0000-0000-0000-000000000007&parent_path=U1.2&segment=5&name=Added",
+    )
+    .await;
     assert_eq!(reply.status, StatusCode::OK, "{}", reply.body);
     let pairs = hx_pairs(&reply.body);
     assert!(pairs.len() >= 7, "{pairs:?}");
@@ -166,13 +190,27 @@ async fn units_add_escapes_the_name_in_the_tree_and_in_the_form_of_an_error_answ
     let payload = "<img src=x onerror=alert(1)>";
     let escaped = "&#60;img src=x onerror=alert(1)&#62;";
     let name = "name=%3Cimg+src%3Dx+onerror%3Dalert(1)%3E";
-    let reply = htmx_post(&world, ROUTE, &format!("parent_path=U1.1&segment=9&{name}")).await;
+    let reply = htmx_post(
+        &world,
+        ROUTE,
+        &format!(
+            "machine_id=73570001-0000-0000-0000-000000000007&parent_path=U1.1&segment=9&{name}"
+        ),
+    )
+    .await;
     assert_eq!(reply.status, StatusCode::OK, "{}", reply.body);
     assert!(!reply.body.contains(payload), "{}", reply.body);
     assert!(reply.body.contains(escaped), "{}", reply.body);
     assert_clean_html(&reply.body);
     // A bad segment makes the answer swap the form with the sent name in the name input.
-    let reply = htmx_post(&world, ROUTE, &format!("parent_path=U1.1&segment=x&{name}")).await;
+    let reply = htmx_post(
+        &world,
+        ROUTE,
+        &format!(
+            "machine_id=73570001-0000-0000-0000-000000000007&parent_path=U1.1&segment=x&{name}"
+        ),
+    )
+    .await;
     assert_htmx_error(&reply, StatusCode::UNPROCESSABLE_ENTITY, "E-PLT-017");
     let form = reply.body.split(OOB_FORM_TAG).nth(1).unwrap();
     assert!(form.contains(&format!("value=\"{escaped}\"")), "{form}");
@@ -190,7 +228,7 @@ async fn units_add_without_htmx_redirects_to_the_machine_page_and_the_unit_exist
         .post(
             &world.admin,
             ROUTE,
-            "parent_path=U1.2&segment=5&name=Added",
+            "machine_id=73570001-0000-0000-0000-000000000007&parent_path=U1.2&segment=5&name=Added",
             false,
         )
         .await;
@@ -214,7 +252,12 @@ async fn add_unit_with_failed_read_after_commit_shows_saved_notice() {
         .fixture
         .store
         .fail_begin_after_commit(Fault::Unavailable);
-    let reply = htmx_post(&world, ROUTE, "parent_path=U1.2&segment=5&name=Added").await;
+    let reply = htmx_post(
+        &world,
+        ROUTE,
+        "machine_id=73570001-0000-0000-0000-000000000007&parent_path=U1.2&segment=5&name=Added",
+    )
+    .await;
     assert_eq!(reply.status, StatusCode::OK, "{}", reply.body);
     assert_eq!(reply.header("hx-retarget"), "#toast");
     assert_eq!(reply.header("hx-push-url"), "false");
@@ -240,7 +283,7 @@ async fn add_unit_with_failed_read_after_commit_shows_saved_notice() {
 async fn units_add_accepts_the_token_field_and_an_empty_parent_for_a_main_unit() {
     let world = world();
     let body = format!(
-        "csrf_token={}&parent_path=&segment=3&name=Third",
+        "machine_id=73570001-0000-0000-0000-000000000007&csrf_token={}&parent_path=&segment=3&name=Third",
         world.engineer.csrf
     );
     let reply = world.post(&world.engineer, ROUTE, &body, false).await;
@@ -255,7 +298,7 @@ async fn units_add_accepts_the_token_field_and_an_empty_parent_for_a_main_unit()
 async fn units_add_a_sixth_level_gives_422_e_plt_002_and_creates_no_unit() {
     let world = world();
     let before = world.audit_count();
-    let reply = htmx_post(&world, ROUTE, "parent_path=U1.2.4.5.6&segment=7&name=Deep").await;
+    let reply = htmx_post(&world, ROUTE, "machine_id=73570001-0000-0000-0000-000000000007&parent_path=U1.2.4.5.6&segment=7&name=Deep").await;
     assert_htmx_error(&reply, StatusCode::UNPROCESSABLE_ENTITY, "E-PLT-002");
     assert_eq!(world.audit_count(), before);
     assert!(!reply.body.contains("<ul class=\"tree\">"));
@@ -266,32 +309,32 @@ async fn units_add_gives_the_code_of_each_domain_error() {
     let world = world();
     let cases = [
         (
-            "parent_path=U1.9&segment=1&name=A",
+            "machine_id=73570001-0000-0000-0000-000000000007&parent_path=U1.9&segment=1&name=A",
             StatusCode::UNPROCESSABLE_ENTITY,
             "E-PLT-003",
         ),
         (
-            "parent_path=U1.2&segment=1&name=A",
+            "machine_id=73570001-0000-0000-0000-000000000007&parent_path=U1.2&segment=1&name=A",
             StatusCode::CONFLICT,
             "E-PLT-004",
         ),
         (
-            "parent_path=U1.2&segment=x&name=A",
+            "machine_id=73570001-0000-0000-0000-000000000007&parent_path=U1.2&segment=x&name=A",
             StatusCode::UNPROCESSABLE_ENTITY,
             "E-PLT-017",
         ),
         (
-            "parent_path=U1.2&segment=65&name=A",
+            "machine_id=73570001-0000-0000-0000-000000000007&parent_path=U1.2&segment=65&name=A",
             StatusCode::UNPROCESSABLE_ENTITY,
             "E-PLT-017",
         ),
         (
-            "parent_path=X&segment=1&name=A",
+            "machine_id=73570001-0000-0000-0000-000000000007&parent_path=X&segment=1&name=A",
             StatusCode::UNPROCESSABLE_ENTITY,
             "E-PLT-017",
         ),
         (
-            "parent_path=U1.2.4.5.6.7&segment=1&name=A",
+            "machine_id=73570001-0000-0000-0000-000000000007&parent_path=U1.2.4.5.6.7&segment=1&name=A",
             StatusCode::UNPROCESSABLE_ENTITY,
             "E-PLT-002",
         ),
@@ -308,7 +351,7 @@ async fn units_add_under_an_archived_parent_gives_409_e_plt_009() {
     let reply = htmx_post(
         &world,
         "/machines/M31/units",
-        "parent_path=U2&segment=1&name=A",
+        "machine_id=73570020-0000-0000-0000-00000000001f&parent_path=U2&segment=1&name=A",
     )
     .await;
     assert_htmx_error(&reply, StatusCode::CONFLICT, "E-PLT-009");
@@ -319,7 +362,12 @@ async fn units_add_for_an_unknown_or_archived_machine_gives_404_e_web_005() {
     let world = world();
     for code in ["M99", "M12", "X7"] {
         let path = format!("/machines/{code}/units");
-        let reply = htmx_post(&world, &path, "parent_path=&segment=2&name=A").await;
+        let reply = htmx_post(
+            &world,
+            &path,
+            "machine_id=73570001-0000-0000-0000-000000000007&parent_path=&segment=2&name=A",
+        )
+        .await;
         assert_htmx_error(&reply, StatusCode::NOT_FOUND, "E-WEB-005");
     }
 }
@@ -329,7 +377,9 @@ async fn units_add_names_the_field_of_a_bad_name_and_creates_nothing() {
     let world = world();
     let before = world.audit_count();
     for name in ["+", "%01"] {
-        let body = format!("parent_path=U1.2&segment=5&name={name}");
+        let body = format!(
+            "machine_id=73570001-0000-0000-0000-000000000007&parent_path=U1.2&segment=5&name={name}"
+        );
         let reply = htmx_post(&world, ROUTE, &body).await;
         assert_htmx_error(&reply, StatusCode::UNPROCESSABLE_ENTITY, "E-WEB-008");
         assert!(
@@ -351,7 +401,12 @@ async fn units_add_names_the_field_of_a_bad_name_and_creates_nothing() {
 async fn units_add_lists_every_bad_field_and_swaps_the_form_with_the_sent_texts() {
     let world = world();
     let before = world.audit_count();
-    let reply = htmx_post(&world, ROUTE, "parent_path=X&segment=%3Cb%3E&name=+").await;
+    let reply = htmx_post(
+        &world,
+        ROUTE,
+        "machine_id=73570001-0000-0000-0000-000000000007&parent_path=X&segment=%3Cb%3E&name=+",
+    )
+    .await;
     assert_htmx_error(&reply, StatusCode::UNPROCESSABLE_ENTITY, "E-PLT-017");
     assert_eq!(reply.header("hx-push-url"), "false");
     assert!(reply.body.contains("Errors: 3."), "{}", reply.body);
@@ -392,7 +447,12 @@ async fn units_add_lists_every_bad_field_and_swaps_the_form_with_the_sent_texts(
 #[tokio::test]
 async fn units_add_keeps_the_chosen_parent_in_the_form_of_an_error_answer() {
     let world = world();
-    let reply = htmx_post(&world, ROUTE, "parent_path=U1.2&segment=5&name=+").await;
+    let reply = htmx_post(
+        &world,
+        ROUTE,
+        "machine_id=73570001-0000-0000-0000-000000000007&parent_path=U1.2&segment=5&name=+",
+    )
+    .await;
     assert_htmx_error(&reply, StatusCode::UNPROCESSABLE_ENTITY, "E-WEB-008");
     let form = reply.body.split(OOB_FORM_TAG).nth(1).unwrap();
     assert!(
@@ -408,7 +468,12 @@ async fn units_add_keeps_the_chosen_parent_in_the_form_of_an_error_answer() {
 #[tokio::test]
 async fn units_add_success_renews_a_clean_form() {
     let world = world();
-    let reply = htmx_post(&world, ROUTE, "parent_path=U1.2&segment=5&name=Added").await;
+    let reply = htmx_post(
+        &world,
+        ROUTE,
+        "machine_id=73570001-0000-0000-0000-000000000007&parent_path=U1.2&segment=5&name=Added",
+    )
+    .await;
     assert_eq!(reply.status, StatusCode::OK, "{}", reply.body);
     let (_before, rest) = reply
         .body
@@ -424,15 +489,42 @@ async fn units_add_success_renews_a_clean_form() {
 async fn units_add_rejects_a_missing_or_an_unknown_field() {
     let world = world();
     let bodies = [
-        "parent_path=U1.2&segment=5",
-        "segment=5&name=A",
-        "parent_path=U1.2&segment=5&name=A&extra=1",
+        "machine_id=73570001-0000-0000-0000-000000000007&parent_path=U1.2&segment=5",
+        "machine_id=73570001-0000-0000-0000-000000000007&segment=5&name=A",
+        "machine_id=73570001-0000-0000-0000-000000000007&parent_path=U1.2&segment=5&name=A&extra=1",
         "",
     ];
     for body in bodies {
         let reply = htmx_post(&world, ROUTE, body).await;
         assert_htmx_error(&reply, StatusCode::UNPROCESSABLE_ENTITY, "E-WEB-008");
     }
+}
+
+/// ADR-0239 (n): a missing or malformed `machine_id` gives one `E-WEB-008` line and adds nothing.
+#[tokio::test]
+async fn units_add_refuses_a_missing_or_malformed_machine_id_and_adds_nothing() {
+    let world = world();
+    let before = world.audit_count();
+    let label = text(Lang::En, "field-machine-id");
+    let reason = text(Lang::En, "reason-reload");
+    for (what, body) in [
+        ("missing", "parent_path=U1.2&segment=5&name=Added"),
+        (
+            "malformed",
+            "parent_path=U1.2&segment=5&name=Added&machine_id=abc",
+        ),
+    ] {
+        let reply = htmx_post(&world, ROUTE, body).await;
+        assert_htmx_error(&reply, StatusCode::UNPROCESSABLE_ENTITY, "E-WEB-008");
+        assert!(reply.body.contains(&label), "{what}: {}", reply.body);
+        assert!(reply.body.contains(&reason), "{what}: {}", reply.body);
+        assert!(
+            !reply.body.contains("id=\"unit-add-form\""),
+            "{what}: no form in the answer: {}",
+            reply.body
+        );
+    }
+    assert_eq!(world.audit_count(), before);
 }
 
 #[tokio::test]
@@ -443,7 +535,7 @@ async fn units_add_is_forbidden_for_an_operator_and_creates_nothing() {
         .post(
             &world.operator,
             ROUTE,
-            "parent_path=U1.2&segment=5&name=A",
+            "machine_id=73570001-0000-0000-0000-000000000007&parent_path=U1.2&segment=5&name=A",
             true,
         )
         .await;
@@ -459,7 +551,7 @@ async fn units_add_without_htmx_shows_the_error_as_a_full_page() {
         .post(
             &world.engineer,
             ROUTE,
-            "parent_path=U1.2&segment=1&name=A",
+            "machine_id=73570001-0000-0000-0000-000000000007&parent_path=U1.2&segment=1&name=A",
             false,
         )
         .await;
@@ -489,10 +581,22 @@ async fn units_add_puts_a_bad_segment_under_the_segment_input() {
     let world = world();
     let before = world.audit_count();
     let cases = [
-        ("parent_path=U1.2&segment=x&name=A", "E-PLT-017"),
-        ("parent_path=U1.2&segment=65&name=A", "E-PLT-017"),
-        ("parent_path=&segment=1.2&name=A", "E-PLT-017"),
-        ("parent_path=U1.2.4.5.6&segment=7&name=A", "E-PLT-002"),
+        (
+            "machine_id=73570001-0000-0000-0000-000000000007&parent_path=U1.2&segment=x&name=A",
+            "E-PLT-017",
+        ),
+        (
+            "machine_id=73570001-0000-0000-0000-000000000007&parent_path=U1.2&segment=65&name=A",
+            "E-PLT-017",
+        ),
+        (
+            "machine_id=73570001-0000-0000-0000-000000000007&parent_path=&segment=1.2&name=A",
+            "E-PLT-017",
+        ),
+        (
+            "machine_id=73570001-0000-0000-0000-000000000007&parent_path=U1.2.4.5.6&segment=7&name=A",
+            "E-PLT-002",
+        ),
     ];
     for (body, code) in cases {
         let reply = htmx_post(&world, ROUTE, body).await;
@@ -510,7 +614,7 @@ async fn units_add_puts_the_error_of_the_use_case_under_its_input() {
     let before = world.audit_count();
     let cases = [(
         ROUTE,
-        "parent_path=U1.2&segment=1&name=A",
+        "machine_id=73570001-0000-0000-0000-000000000007&parent_path=U1.2&segment=1&name=A",
         "segment",
         "E-PLT-004",
     )];
@@ -552,7 +656,12 @@ async fn units_add_puts_an_error_of_the_parent_in_the_summary_without_a_link() {
         ),
     ];
     for (path, parent, status, code) in cases {
-        let body = format!("parent_path={parent}&segment=1&name=A");
+        let id = if path == ROUTE {
+            M7_ID_FIELD
+        } else {
+            M31_ID_FIELD
+        };
+        let body = format!("{id}&parent_path={parent}&segment=1&name=A");
         let reply = htmx_post(&world, path, &body).await;
         assert_htmx_error(&reply, status, code);
         assert_eq!(reply.header("hx-retarget"), "#error-panel", "{body}");
@@ -583,7 +692,7 @@ async fn units_add_with_a_used_segment_keeps_the_parent_in_a_hidden_field_and_a_
     let reply = htmx_post(
         &world,
         "/machines/M31/units",
-        "parent_path=U1&segment=1&name=A",
+        "machine_id=73570020-0000-0000-0000-00000000001f&parent_path=U1&segment=1&name=A",
     )
     .await;
     assert_htmx_error(&reply, StatusCode::CONFLICT, "E-PLT-004");
@@ -614,7 +723,7 @@ async fn units_add_without_htmx_keeps_the_parent_in_the_form_of_the_error_page()
         .post(
             &world.engineer,
             "/machines/M31/units",
-            "parent_path=U1&segment=2&name=",
+            "machine_id=73570020-0000-0000-0000-00000000001f&parent_path=U1&segment=2&name=",
             false,
         )
         .await;

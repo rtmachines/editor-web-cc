@@ -583,6 +583,12 @@ pub(super) const TABLE: &[Entry] = &[
         "name",
         Cover::Corpus("plant_xss_unit_name_is_shown_escaped_in_the_new_tree"),
     ),
+    (
+        "pages/units/add.rs",
+        "AddFields",
+        "machine_id",
+        MACHINE_ID_FIELD,
+    ),
     ("pages/units/add.rs", "AddFields", "csrf_token", CSRF),
     (
         "pages/units/commands.rs",

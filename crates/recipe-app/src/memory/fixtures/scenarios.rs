@@ -229,6 +229,7 @@ pub(crate) fn set_plc_connection_input() -> SetPlcConnectionInput {
 pub(crate) fn add_unit_input() -> AddUnitInput {
     AddUnitInput {
         code: MachineCode::parse("M1").unwrap(),
+        machine: mid(1),
         parent_path: Some(UnitPath::parse("U1").unwrap()),
         segment: "5".to_owned(),
         name: text("Five"),
