@@ -8,6 +8,7 @@ use axum::response::{IntoResponse, Response};
 use recipe_app::auth::{Operation, UdtFormPurpose};
 use recipe_app::plant::{GetUdtForm, UdtForm, UdtFormInput};
 use recipe_app::ports::NonEmpty;
+use recipe_domain::plant::MachineId;
 use recipe_domain::plant::limits::MAX_MEMBERS;
 use serde::Deserialize;
 
@@ -35,6 +36,9 @@ pub(super) struct FormQuery {
 
 /// What the form shows besides the machine, the origin, and the proposals.
 pub(super) struct Shown {
+    /// The id of the machine for the hidden field `machine_id`. The form of a `GET` takes the id of
+    /// the machine that the query read. A sent form takes the sent id (ADR-0239 (a)).
+    pub(super) machine: MachineId,
     /// The text of the name input. A form of a new revision has no name input.
     pub(super) type_name: String,
     /// The member rows in the order of the form.
@@ -66,6 +70,8 @@ struct MemberRow {
 struct UdtFormView {
     action: String,
     csrf_token: String,
+    /// The text of the hidden field `machine_id`.
+    machine_id: String,
     /// True for the form of a new revision. It has no name input.
     revision: bool,
     type_name: String,
@@ -94,6 +100,7 @@ impl UdtFormView {
         Self {
             action,
             csrf_token,
+            machine_id: shown.machine.to_string(),
             revision: form.from.is_some(),
             type_name: shown.type_name,
             at_max: shown.rows.len() >= MAX_MEMBERS,
@@ -244,6 +251,7 @@ pub(super) async fn new_form(
         .await?;
     wanted?;
     let shown = Shown {
+        machine: form.machine.id(),
         type_name: String::new(),
         rows: opening_rows(&form),
         focus_last: false,

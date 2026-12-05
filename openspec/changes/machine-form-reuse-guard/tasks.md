@@ -133,7 +133,7 @@ The plan merges as its own docs pull request before the implementation. Each tas
   - Update the callers in `scenarios.rs`, `define_udt/name_tests.rs`, `define_udt/tests/*.rs`, and the `recipe-db` tests.
   - Add `machine_id` to every `recipe-web` test body of the two UDT routes. Find them with `grep -rlnE '/types(/[^/"]*/revisions)?"' crates/recipe-web/src`.
   - Check: `cargo test --workspace --all-features --locked`.
-- [ ] 9.2 (recipe-web) Write failing template tests. The UDT form holds the hidden field `machine_id` with the id of the machine. This applies to the new form, the revision form, the answer of `add=1`, and the refused form. Then render the field in `templates/udt-form.html`. The view takes the id from `UdtForm.machine`, and a sent form takes the sent id. Check: `cargo test -p recipe-web types`.
+- [x] 9.2 (recipe-web) Write failing template tests. The UDT form holds the hidden field `machine_id` with the id of the machine. This applies to the new form, the revision form, the answer of `add=1`, and the refused form. Then render the field in `templates/udt-form.html`. The view takes the id from `UdtForm.machine`, and a sent form takes the sent id. Check: `cargo test -p recipe-web types`.
 
 ## 10. Form of a new recipe
 

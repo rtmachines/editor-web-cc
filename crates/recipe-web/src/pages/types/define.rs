@@ -338,7 +338,7 @@ async fn udt_form(
 async fn refuse(
     state: &WebState,
     request: &PageRequest,
-    (code, target, sent): (MachineCode, &Target, SentForm),
+    (code, machine, target, sent): (MachineCode, MachineId, &Target, SentForm),
     lines: NonEmpty<FieldError>,
 ) -> WebError {
     let form = match udt_form(state, request, code, target).await {
@@ -346,6 +346,7 @@ async fn refuse(
         Err(error) => return error,
     };
     let shown = Shown {
+        machine,
         type_name: sent.name.unwrap_or_default(),
         rows: sent.rows,
         focus_last: false,
@@ -357,11 +358,12 @@ async fn refuse(
 ///
 /// The function defines no type. It runs the query `GetUdtForm` for the proposals and for the
 /// check that the machine and the struct exist. The answer sets `HX-Push-Url: false`, so the
-/// address bar keeps the URL of the form.
+/// address bar keeps the URL of the form. The form holds the sent `machine_id`, and the answer
+/// compares no id (ADR-0239 (a), (d)).
 async fn add_row(
     state: &WebState,
     request: &PageRequest,
-    code: MachineCode,
+    (code, machine): (MachineCode, MachineId),
     (target, sent): (&Target, SentForm),
 ) -> Result<Response, WebError> {
     let mut rows = sent.rows;
@@ -374,6 +376,7 @@ async fn add_row(
     });
     let form = udt_form(state, request, code, target).await?;
     let shown = Shown {
+        machine,
         type_name: sent.name.unwrap_or_default(),
         rows,
         focus_last: true,
@@ -394,7 +397,9 @@ async fn define(
 ) -> Result<Response, WebError> {
     let input = match define_input((code, machine), &target, &sent.rows, sent.name.as_deref()) {
         Ok(input) => input,
-        Err(lines) => return Err(refuse(state, request, (code, &target, sent), lines).await),
+        Err(lines) => {
+            return Err(refuse(state, request, (code, machine, &target, sent), lines).await);
+        }
     };
     let (name, mode) = (input.name.clone(), input.mode);
     let result = DefineUdt::new(state.identity().app().clone())
@@ -405,7 +410,7 @@ async fn define(
         Err(error) => {
             let named = |refusal: &AppError| refused_input(refusal, &target, &name, &sent.rows);
             return Err(match refusal_lines(error, named) {
-                Ok(lines) => refuse(state, request, (code, &target, sent), lines).await,
+                Ok(lines) => refuse(state, request, (code, machine, &target, sent), lines).await,
                 Err(other) => other,
             });
         }
@@ -430,7 +435,7 @@ async fn run(
     let sent = read(pairs)?;
     let machine = machine_id_field(sent.machine_id.as_deref())?;
     if flag("add", sent.add.as_deref())? {
-        add_row(state, request, code, (&target, sent)).await
+        add_row(state, request, (code, machine), (&target, sent)).await
     } else {
         define(state, request, (code, machine), (target, sent)).await
     }

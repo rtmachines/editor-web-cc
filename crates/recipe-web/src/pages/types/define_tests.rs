@@ -4,8 +4,8 @@
 use axum::http::StatusCode;
 
 use super::test_kit::{
-    between, form_body, get_as, post_as, post_htmx, row_of, seed_empty_machine,
-    seeded_machine_id_text,
+    assert_hidden_machine_id, between, form_body, get_as, post_as, post_htmx, row_of,
+    seed_empty_machine, seeded_machine_id_text,
 };
 use crate::pages::test_helpers::{assert_clean_html, assert_no_user_text_in_hx_attributes};
 use crate::test_support::plant::world;
@@ -501,4 +501,41 @@ async fn types_form_at_1024_rows_has_only_the_define_button_and_the_limit_notice
         .find("The form holds the maximum of 1024 members.")
         .unwrap();
     assert!(define < notice, "the notice follows the define button");
+}
+
+// --- The hidden field machine_id of the answers (task 9.2, ADR-0239 (a), (d)) --------------------
+
+/// ADR-0239 (d): the answer of `add=1` holds the sent id, and the add query compares no id.
+#[tokio::test]
+async fn types_add_member_answer_holds_the_sent_machine_id() {
+    let world = world();
+    let sent = seeded_machine_id_text(3);
+    for (path, name) in [(NEW, Some("ST_Press")), (REVISIONS, None)] {
+        let body = form_body(
+            name,
+            &[("speed", "INT")],
+            &[("add", "1"), ("machine_id", &sent)],
+        );
+        let reply = post_as(&world, &world.engineer, path, &body, &[]).await;
+        assert_eq!(reply.status, StatusCode::OK, "{path}: {}", reply.body);
+        assert_hidden_machine_id(&reply.body, &sent);
+    }
+}
+
+/// ADR-0239 (a): the refused form holds the sent id and not the id of the live machine.
+#[tokio::test]
+async fn types_define_refused_form_holds_the_sent_machine_id() {
+    let world = world();
+    let sent = seeded_machine_id_text(3);
+    for (path, name) in [(NEW, Some("9bad name")), (REVISIONS, None)] {
+        let body = form_body(name, &[("9speed", "INT")], &[("machine_id", &sent)]);
+        let reply = post_htmx(&world, &world.engineer, path, &body).await;
+        assert_eq!(
+            reply.status,
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "{path}: {}",
+            reply.body
+        );
+        assert_hidden_machine_id(&reply.body, &sent);
+    }
 }

@@ -74,6 +74,16 @@ pub(super) fn seeded_machine_id_text(number: u32) -> String {
     format!("73570f00-0000-0000-0000-{number:012x}")
 }
 
+/// Assert that the form markup `form` holds the hidden field `machine_id` with `id` once, after the
+/// hidden field `csrf_token` (ADR-0239 (a)).
+pub(super) fn assert_hidden_machine_id(form: &str, id: &str) {
+    let field = format!("<input type=\"hidden\" name=\"machine_id\" value=\"{id}\">");
+    assert_eq!(form.matches(&field).count(), 1, "{form}");
+    assert_eq!(form.matches("name=\"machine_id\"").count(), 1, "{form}");
+    let token = form.find("name=\"csrf_token\"").unwrap();
+    assert!(token < form.find(&field).unwrap(), "{form}");
+}
+
 /// Build the body of the UDT form without the field `machine_id`.
 ///
 /// The body holds `name` when there is one, then `members[i].name` and `members[i].type` for each
