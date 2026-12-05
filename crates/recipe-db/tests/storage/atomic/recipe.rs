@@ -17,6 +17,7 @@ use recipe_app::recipe::{
     RenameRecipe, RenameRecipeInput, RestoreRecipe, RestoreRecipeInput, RetireVersion,
     RetireVersionInput,
 };
+use recipe_domain::plant::MachineId;
 use recipe_domain::recipe::ReferenceNumber;
 use uuid::Uuid;
 
@@ -54,9 +55,9 @@ async fn second_draft(app: &mut App, world: &World) -> Uuid {
 
 // CreateRecipe
 
-fn create_recipe_input(app_code: recipe_domain::plant::MachineCode) -> CreateRecipeInput {
+fn create_recipe_input(machine: MachineId) -> CreateRecipeInput {
     CreateRecipeInput {
-        machine_code: app_code,
+        machine,
         reference: ReferenceNumber::parse("NEW-1").unwrap(),
         name: text("New recipe"),
         change_note: long_text("First version"),
@@ -70,7 +71,11 @@ async fn create_recipe_commits_the_recipe_the_version_and_two_entries() {
     let before = app.head().await;
 
     let output = CreateRecipe::new(app.context())
-        .execute(&app.user, &app.meta, create_recipe_input(seed.code))
+        .execute(
+            &app.user,
+            &app.meta,
+            create_recipe_input(MachineId::from(seed.id)),
+        )
         .await
         .unwrap();
 
@@ -97,7 +102,11 @@ async fn create_recipe_fails_on_the_version_insert_and_leaves_no_recipe() {
         .await;
 
     let error = CreateRecipe::new(app.context())
-        .execute(&app.user, &app.meta, create_recipe_input(seed.code))
+        .execute(
+            &app.user,
+            &app.meta,
+            create_recipe_input(MachineId::from(seed.id)),
+        )
         .await
         .unwrap_err();
 

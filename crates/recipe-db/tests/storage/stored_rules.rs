@@ -331,7 +331,7 @@ pub(crate) async fn approve_case(app: &mut App, engineer: &CurrentUser, case: &C
     }
     let reference = ReferenceNumber::parse(case.reference).unwrap();
     let created = CreateRecipeInput {
-        machine_code: seed.code,
+        machine: MachineId::from(seed.id),
         reference: reference.clone(),
         name: text(case.reference),
         change_note: long_text("Stored row of the matrix"),

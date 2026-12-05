@@ -165,7 +165,7 @@ The plan merges as its own docs pull request before the implementation. Each tas
   - Update the callers: `scenarios.rs`, `crates/recipe-web/src/test_support/recipes/approval.rs`, and `crates/recipe-web/src/test_support/recipes/platform_range_world.rs`.
   - Replace `machine_code` with `machine_id` in every `recipe-web` test body of `POST /recipes`. Find them with `grep -rln 'machine_code' crates/recipe-web/src`. The adapter and export files keep their `machine_code`.
   - Check: `cargo test -p recipe-app --all-features --locked` and `cargo test -p recipe-web --all-features --locked`. The tests of `recipe-db` compile again after task 10.3. Run 10.3 right after this task.
-- [ ] 10.3 (recipe-db) [mechanical] Update the callers of `CreateRecipeInput` in the `recipe-db` tests. Replace `machine_code` with `machine: MachineId` of the seeded machine.
+- [x] 10.3 (recipe-db) [mechanical] Update the callers of `CreateRecipeInput` in the `recipe-db` tests. Replace `machine_code` with `machine: MachineId` of the seeded machine.
   - The files are `tests/storage/atomic/recipe.rs`, `race/encoding_change.rs`, `rollback_query.rs`, `scenario/scene.rs`, and `stored_rules.rs`. Find others with `grep -rln 'machine_code' crates/recipe-db/tests`.
   - The red step is the failed build of the `recipe-db` tests after task 10.2.
   - Check: `cargo test --workspace --all-features --locked`.
