@@ -259,6 +259,7 @@ pub(crate) fn archive_unit_input() -> ArchiveUnitInput {
 pub(crate) fn define_udt_input() -> DefineUdtInput {
     DefineUdtInput {
         code: MachineCode::parse("M1").unwrap(),
+        machine: mid(1),
         name: TypeName::parse("ST_Tank").unwrap(),
         members: vec![(
             MemberName::parse("label").unwrap(),

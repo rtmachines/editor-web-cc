@@ -207,7 +207,7 @@ async fn assert_plain_refused_form(world: &World, (path, body, form_id): (&str, 
 #[tokio::test]
 async fn error_refused_page_of_each_plant_form_has_a_plain_form_and_no_missing_target() {
     let world = recipe_world();
-    let udt = "name=ST_Press&members%5B0%5D.name=9a&members%5B0%5D.type=INT";
+    let udt = "name=ST_Press&members%5B0%5D.name=9a&members%5B0%5D.type=INT&machine_id=73570001-0000-0000-0000-000000000007";
     let cases = [
         (
             "/machines/M7/units",

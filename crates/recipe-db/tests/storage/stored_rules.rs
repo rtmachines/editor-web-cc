@@ -28,7 +28,7 @@ use recipe_db::migrate;
 use recipe_db::settings::MigrateSettings;
 use recipe_domain::identity::{Login, Role};
 use recipe_domain::plant::{
-    LeafPath, MachineCode, MemberName, S7Address, TypeExpr, TypeName, UnitPath,
+    LeafPath, MachineCode, MachineId, MemberName, S7Address, TypeExpr, TypeName, UnitPath,
 };
 use recipe_domain::recipe::{
     LimitInput, LimitList, Ordinal, ParameterTag, ReferenceNumber, ValueInput,
@@ -36,7 +36,7 @@ use recipe_domain::recipe::{
 use sqlx::PgConnection;
 
 use crate::atomic::world::{long_text, text};
-use crate::support::app::App;
+use crate::support::app::{App, Seeded};
 use crate::support::database::DumpDirectory;
 use crate::support::identity::PASSWORD;
 use crate::support::writers::DocumentFactsWriter;
@@ -270,14 +270,10 @@ pub(crate) async fn row_version(app: &App, reference: &ReferenceNumber) -> i64 {
 }
 
 /// Define one struct of a case as the administrator.
-async fn define_struct(
-    app: &App,
-    code: MachineCode,
-    name: &str,
-    members: &[(&'static str, String)],
-) {
+async fn define_struct(app: &App, seed: &Seeded, name: &str, members: &[(&'static str, String)]) {
     let input = DefineUdtInput {
-        code,
+        code: seed.code,
+        machine: MachineId::from(seed.id),
         name: TypeName::parse(name).unwrap(),
         members: members
             .iter()
@@ -331,7 +327,7 @@ pub(crate) async fn add_case_parameter(
 pub(crate) async fn approve_case(app: &mut App, engineer: &CurrentUser, case: &Case) {
     let seed = app.seed_machine(case.platform, &["U1"]).await;
     for (name, members) in &case.structs {
-        define_struct(app, seed.code, name, members).await;
+        define_struct(app, &seed, name, members).await;
     }
     let reference = ReferenceNumber::parse(case.reference).unwrap();
     let created = CreateRecipeInput {

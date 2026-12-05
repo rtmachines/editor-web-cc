@@ -64,9 +64,10 @@ pub(crate) fn route_rows() -> Vec<(Endpoint, [Want; 6])> {
 }
 
 /// The body that defines the new struct `ST_Press` with one member.
-const NEW_BODY: &str = "name=ST_Press&members[0].name=speed&members[0].type=INT";
+const NEW_BODY: &str = "name=ST_Press&members[0].name=speed&members[0].type=INT&machine_id=73570001-0000-0000-0000-000000000007";
 /// The body that defines the next revision of `ST_Zone` with one member.
-const REVISION_BODY: &str = "members[0].name=speed&members[0].type=INT";
+const REVISION_BODY: &str =
+    "members[0].name=speed&members[0].type=INT&machine_id=73570001-0000-0000-0000-000000000007";
 
 /// Return the pattern and the request path of each full `GET` page of the type pages.
 ///

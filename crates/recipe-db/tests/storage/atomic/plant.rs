@@ -554,6 +554,7 @@ async fn archive_unit_fails_on_the_second_unit_and_archives_no_unit() {
 fn define_input(seed: &Seeded) -> DefineUdtInput {
     DefineUdtInput {
         code: seed.code,
+        machine: MachineId::from(seed.id),
         name: TypeName::parse("ST_Zone").unwrap(),
         members: vec![
             (

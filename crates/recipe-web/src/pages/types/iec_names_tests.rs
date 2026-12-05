@@ -7,7 +7,9 @@
 use axum::http::StatusCode;
 use recipe_domain::plant::{MachineId, PlcPlatform, PlcTypeId, Primitive};
 
-use super::test_kit::{form_body, post_htmx, primitive_id, seed_machine_on, seed_struct_for};
+use super::test_kit::{
+    M7_ID_TEXT, form_body, post_htmx, primitive_id, seed_machine_on, seed_struct_for,
+};
 use crate::i18n::Lang;
 use crate::test_support::plant::{World, world};
 use crate::test_support::{Reply, text};
@@ -15,9 +17,13 @@ use crate::test_support::{Reply, text};
 #[tokio::test]
 async fn adr_0203_struct_form_names_the_reserved_member_name() {
     let world = world();
-    let (code, _id) = seed_machine_on(&world.fixture, 9, PlcPlatform::CodesysIec);
+    let (code, id) = seed_machine_on(&world.fixture, 9, PlcPlatform::CodesysIec);
     let before = world.fixture.snapshot();
-    let body = form_body(Some("ST_Coil"), &[("END_IF", "BOOL"), ("S", "BOOL")], &[]);
+    let body = form_body(
+        Some("ST_Coil"),
+        &[("END_IF", "BOOL"), ("S", "BOOL")],
+        &[("machine_id", &id.to_string())],
+    );
     let reply = post_htmx(
         &world,
         &world.engineer,
@@ -40,9 +46,13 @@ async fn adr_0203_struct_form_names_the_reserved_member_name() {
 #[tokio::test]
 async fn adr_0203_struct_form_names_the_reserved_struct_name_on_twincat() {
     let world = world();
-    let (code, _id) = seed_machine_on(&world.fixture, 8, PlcPlatform::TwinCat3);
+    let (code, id) = seed_machine_on(&world.fixture, 8, PlcPlatform::TwinCat3);
     let before = world.fixture.snapshot();
-    let body = form_body(Some("VERSION"), &[("major", "INT"), ("minor", "INT")], &[]);
+    let body = form_body(
+        Some("VERSION"),
+        &[("major", "INT"), ("minor", "INT")],
+        &[("machine_id", &id.to_string())],
+    );
     let reply = post_htmx(
         &world,
         &world.engineer,
@@ -65,9 +75,13 @@ async fn adr_0203_struct_form_names_the_reserved_struct_name_on_twincat() {
 #[tokio::test]
 async fn adr_0204_struct_form_names_too_few_members() {
     let world = world();
-    let (code, _id) = seed_machine_on(&world.fixture, 9, PlcPlatform::CodesysIec);
+    let (code, id) = seed_machine_on(&world.fixture, 9, PlcPlatform::CodesysIec);
     let before = world.fixture.snapshot();
-    let body = form_body(Some("ST_One"), &[("value", "INT")], &[]);
+    let body = form_body(
+        Some("ST_One"),
+        &[("value", "INT")],
+        &[("machine_id", &id.to_string())],
+    );
     let reply = post_htmx(
         &world,
         &world.engineer,
@@ -108,8 +122,12 @@ fn assert_line_under(body: &str, id: &str) {
 #[tokio::test]
 async fn adr_0203_reserved_struct_name_gets_its_line_under_the_name_input() {
     let world = world();
-    let (code, _id) = seed_machine_on(&world.fixture, 8, PlcPlatform::TwinCat3);
-    let body = form_body(Some("VERSION"), &[("major", "INT"), ("minor", "INT")], &[]);
+    let (code, id) = seed_machine_on(&world.fixture, 8, PlcPlatform::TwinCat3);
+    let body = form_body(
+        Some("VERSION"),
+        &[("major", "INT"), ("minor", "INT")],
+        &[("machine_id", &id.to_string())],
+    );
     let reply = post_htmx(
         &world,
         &world.engineer,
@@ -130,9 +148,9 @@ async fn adr_0203_reserved_struct_name_gets_its_line_under_the_name_input() {
 #[tokio::test]
 async fn adr_0203_reserved_member_name_gets_its_line_under_the_name_input_of_the_row() {
     let world = world();
-    let (code, _id) = seed_machine_on(&world.fixture, 9, PlcPlatform::CodesysIec);
+    let (code, id) = seed_machine_on(&world.fixture, 9, PlcPlatform::CodesysIec);
     let rows = [("speed", "INT"), ("END_IF", "BOOL"), ("then", "INT")];
-    let body = form_body(Some("ST_Coil"), &rows, &[]);
+    let body = form_body(Some("ST_Coil"), &rows, &[("machine_id", &id.to_string())]);
     let reply = post_htmx(
         &world,
         &world.engineer,
@@ -153,8 +171,12 @@ async fn adr_0203_reserved_member_name_gets_its_line_under_the_name_input_of_the
 #[tokio::test]
 async fn adr_0204_too_few_members_names_no_input() {
     let world = world();
-    let (code, _id) = seed_machine_on(&world.fixture, 9, PlcPlatform::CodesysIec);
-    let body = form_body(Some("ST_One"), &[("value", "INT")], &[]);
+    let (code, id) = seed_machine_on(&world.fixture, 9, PlcPlatform::CodesysIec);
+    let body = form_body(
+        Some("ST_One"),
+        &[("value", "INT")],
+        &[("machine_id", &id.to_string())],
+    );
     let reply = post_htmx(
         &world,
         &world.engineer,
@@ -170,9 +192,9 @@ async fn adr_0204_too_few_members_names_no_input() {
 #[tokio::test]
 async fn adr_0203_refused_referenced_struct_keeps_its_line_under_the_type_input() {
     let world = world();
-    let (code, _id) = seed_machine_on(&world.fixture, 9, PlcPlatform::CodesysIec);
+    let (code, id) = seed_machine_on(&world.fixture, 9, PlcPlatform::CodesysIec);
     let rows = [("speed", "INT"), ("zone", "ST_Nope@1")];
-    let body = form_body(Some("ST_Coil"), &rows, &[]);
+    let body = form_body(Some("ST_Coil"), &rows, &[("machine_id", &id.to_string())]);
     let reply = post_htmx(
         &world,
         &world.engineer,
@@ -189,9 +211,13 @@ async fn adr_0203_refused_referenced_struct_keeps_its_line_under_the_type_input(
     assert_line_under(&reply.body, "members-1-type");
 }
 
-/// Post the struct form `ST_Coil` with the member rows `rows` to the machine `code`.
-async fn post_coil(world: &World, code: impl std::fmt::Display, rows: &[(&str, &str)]) -> Reply {
-    let body = form_body(Some("ST_Coil"), rows, &[]);
+/// Post the struct form `ST_Coil` with the member rows `rows` to the machine `code` with its `id`.
+async fn post_coil(
+    world: &World,
+    (code, id): (impl std::fmt::Display, impl std::fmt::Display),
+    rows: &[(&str, &str)],
+) -> Reply {
+    let body = form_body(Some("ST_Coil"), rows, &[("machine_id", &id.to_string())]);
     post_htmx(
         world,
         &world.engineer,
@@ -247,7 +273,12 @@ async fn adr_0203_referenced_struct_with_reserved_name_gets_its_line_under_the_t
         (1, "VERSION", 1),
         &["a", "b"],
     );
-    let reply = post_coil(&world, code, &[("speed", "INT"), ("zone", "VERSION@1")]).await;
+    let reply = post_coil(
+        &world,
+        (code, id),
+        &[("speed", "INT"), ("zone", "VERSION@1")],
+    )
+    .await;
     assert_eq!(
         reply.status,
         StatusCode::UNPROCESSABLE_ENTITY,
@@ -272,7 +303,7 @@ async fn adr_0203_referenced_struct_with_reserved_member_name_in_an_array_gets_i
         &["END_IF", "b"],
     );
     let rows = [("speed", "INT"), ("zones", "ARRAY[0..3] OF ST_x@1")];
-    let reply = post_coil(&world, code, &rows).await;
+    let reply = post_coil(&world, (code, id), &rows).await;
     assert_eq!(
         reply.status,
         StatusCode::UNPROCESSABLE_ENTITY,
@@ -295,7 +326,7 @@ async fn adr_0204_referenced_struct_with_one_member_gets_its_line_under_the_type
         (1, "ST_x", 1),
         &["only"],
     );
-    let reply = post_coil(&world, code, &[("speed", "INT"), ("zone", "ST_x@1")]).await;
+    let reply = post_coil(&world, (code, id), &[("speed", "INT"), ("zone", "ST_x@1")]).await;
     assert_eq!(
         reply.status,
         StatusCode::UNPROCESSABLE_ENTITY,
@@ -313,6 +344,7 @@ async fn adr_0204_referenced_struct_with_one_member_gets_its_line_under_the_type
 async fn adr_0186_referenced_struct_with_siemens_reserved_name_gets_its_line_under_the_type_input()
 {
     let world = world();
+    // The code `M7` is the machine of the world. The seeded id only owns the stored structs.
     let (code, id) = seed_machine_on(&world.fixture, 7, PlcPlatform::S7_300);
     seed_int_struct(
         &world,
@@ -320,7 +352,12 @@ async fn adr_0186_referenced_struct_with_siemens_reserved_name_gets_its_line_und
         (1, "AXIS_REF", 1),
         &["a", "b"],
     );
-    let reply = post_coil(&world, code, &[("speed", "INT"), ("axis", "AXIS_REF@1")]).await;
+    let reply = post_coil(
+        &world,
+        (code, M7_ID_TEXT),
+        &[("speed", "INT"), ("axis", "AXIS_REF@1")],
+    )
+    .await;
     assert_eq!(
         reply.status,
         StatusCode::UNPROCESSABLE_ENTITY,
@@ -351,7 +388,7 @@ async fn adr_0203_two_revisions_of_the_refused_struct_name_no_input() {
         &["END_IF", "b"],
     );
     let rows = [("old", "ST_x@1"), ("new", "ST_x@2")];
-    let reply = post_coil(&world, code, &rows).await;
+    let reply = post_coil(&world, (code, id), &rows).await;
     assert_no_input_named(&reply);
 }
 
@@ -360,6 +397,7 @@ async fn adr_0203_two_revisions_of_the_refused_struct_name_no_input() {
 #[tokio::test]
 async fn adr_0186_two_revisions_of_a_siemens_reserved_struct_name_the_first_row() {
     let world = world();
+    // The code `M7` is the machine of the world. The seeded id only owns the stored structs.
     let (code, id) = seed_machine_on(&world.fixture, 7, PlcPlatform::S7_300);
     for (number, revision) in [(1, 1), (2, 2)] {
         seed_int_struct(
@@ -374,7 +412,7 @@ async fn adr_0186_two_revisions_of_a_siemens_reserved_struct_name_the_first_row(
         ("axis", "AXIS_REF@1"),
         ("axes", "AXIS_REF@2"),
     ];
-    let reply = post_coil(&world, code, &rows).await;
+    let reply = post_coil(&world, (code, M7_ID_TEXT), &rows).await;
     assert_eq!(
         reply.status,
         StatusCode::UNPROCESSABLE_ENTITY,
@@ -401,7 +439,7 @@ async fn adr_0203_two_revisions_of_an_iec_reserved_struct_name_the_first_row() {
         );
     }
     let rows = [("speed", "INT"), ("old", "VERSION@1"), ("new", "VERSION@2")];
-    let reply = post_coil(&world, code, &rows).await;
+    let reply = post_coil(&world, (code, id), &rows).await;
     assert_eq!(
         reply.status,
         StatusCode::UNPROCESSABLE_ENTITY,
@@ -429,7 +467,7 @@ async fn adr_0203_two_references_to_one_refused_revision_name_the_first_row() {
         ("zone", "ST_x@1"),
         ("zones", "ARRAY[0..1] OF ST_x@1"),
     ];
-    let reply = post_coil(&world, code, &rows).await;
+    let reply = post_coil(&world, (code, id), &rows).await;
     assert_eq!(
         reply.status,
         StatusCode::UNPROCESSABLE_ENTITY,
@@ -451,7 +489,11 @@ async fn adr_0203_revision_that_names_a_refused_older_revision_of_itself_names_n
         (1, "ST_x", 1),
         &["END_IF", "b"],
     );
-    let body = form_body(None, &[("a", "INT"), ("old", "ST_x@1")], &[]);
+    let body = form_body(
+        None,
+        &[("a", "INT"), ("old", "ST_x@1")],
+        &[("machine_id", &id.to_string())],
+    );
     let reply = post_htmx(
         &world,
         &world.engineer,

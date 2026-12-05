@@ -10,7 +10,7 @@ use recipe_app::auth::{CurrentUser, RequestMeta};
 use recipe_app::context::AppContext;
 use recipe_app::error::AppError;
 use recipe_app::plant::{DefineUdt, DefineUdtInput, DefineUdtMode, DefineUdtOutput};
-use recipe_domain::plant::{MemberName, PlantError, TypeExpr, TypeName};
+use recipe_domain::plant::{MachineId, MemberName, PlantError, TypeExpr, TypeName};
 
 use crate::support::app::{App, Seeded};
 use crate::support::fixtures::TWIN_CAT;
@@ -31,6 +31,7 @@ const STRUCT_ROWS: &str = "SELECT count(*) FROM plc_type WHERE machine_id = $1 A
 fn define_input(seed: &Seeded, members: &[(&str, &str)], mode: DefineUdtMode) -> DefineUdtInput {
     DefineUdtInput {
         code: seed.code,
+        machine: MachineId::from(seed.id),
         name: TypeName::parse(STRUCT_NAME).unwrap(),
         members: members
             .iter()

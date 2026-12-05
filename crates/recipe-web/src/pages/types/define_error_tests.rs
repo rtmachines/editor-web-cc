@@ -7,7 +7,9 @@
 use axum::body::Body;
 use axum::http::{Method, StatusCode};
 
-use super::test_kit::{form_body, post_as, post_htmx, seed_cycle};
+use super::test_kit::{
+    form_body, form_body_bare, post_as, post_htmx, seed_cycle, seeded_machine_id_text,
+};
 use crate::pages::test_helpers::{assert_clean_html, summary_lines};
 use crate::test_support::plant::{World, world};
 use crate::test_support::{Reply, call, request};
@@ -626,4 +628,107 @@ async fn types_define_error_e_plt_052_an_unchanged_revision_stands_in_the_summar
     assert!(!form.contains("class=\"field-error\""), "{form}");
     assert!(!form.contains("aria-invalid"), "{form}");
     assert_clean_html(&reply.body);
+}
+
+// --- The machine id of the form (task 9.1, ADR-0239 (b), (c), (n)) ------------------------------
+
+/// ADR-0239 (b): the id of another machine gives `409 E-PLT-059` and writes nothing.
+#[tokio::test]
+async fn types_define_error_e_plt_059_the_id_of_another_machine_writes_nothing() {
+    let world = world();
+    let other = seeded_machine_id_text(3);
+    let new = form_body(
+        Some("ST_Press"),
+        &[("speed", "INT")],
+        &[("machine_id", &other)],
+    );
+    refused(&world, NEW, &new, StatusCode::CONFLICT, "E-PLT-059").await;
+    let revision = form_body(None, &[("speed", "REAL")], &[("machine_id", &other)]);
+    refused(
+        &world,
+        REVISIONS,
+        &revision,
+        StatusCode::CONFLICT,
+        "E-PLT-059",
+    )
+    .await;
+}
+
+/// ADR-0239 (n): a missing or malformed `machine_id` gives one `E-WEB-008` line and writes nothing.
+#[tokio::test]
+async fn types_define_error_a_missing_or_bad_machine_id_gives_one_web_008_line() {
+    let world = world();
+    for (what, extra) in [
+        ("missing", Vec::new()),
+        ("malformed", vec![("machine_id", "abc")]),
+        ("empty", vec![("machine_id", "")]),
+    ] {
+        let body = form_body_bare(Some("ST_Press"), &[("speed", "INT")], &extra);
+        for path in [NEW, REVISIONS] {
+            let reply = refused(
+                &world,
+                path,
+                &body,
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "E-WEB-008",
+            )
+            .await;
+            assert_eq!(
+                summary_lines(&reply.body),
+                1,
+                "{what} {path}: {}",
+                reply.body
+            );
+        }
+    }
+}
+
+/// Design D1: the field `machine_id` is read before the flag `add`.
+#[tokio::test]
+async fn types_define_error_a_bad_add_without_machine_id_names_the_machine_id() {
+    let world = world();
+    let body = form_body_bare(Some("ST_Press"), &[], &[("add", "2")]);
+    let reply = refused(
+        &world,
+        NEW,
+        &body,
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "E-WEB-008",
+    )
+    .await;
+    assert!(
+        reply.body.contains("machine_id") || reply.body.contains("Machine"),
+        "{}",
+        reply.body
+    );
+    let with_id = form_body(Some("ST_Press"), &[], &[("add", "2")]);
+    let reply = refused(
+        &world,
+        NEW,
+        &with_id,
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "E-WEB-008",
+    )
+    .await;
+    assert_eq!(summary_lines(&reply.body), 1, "{}", reply.body);
+}
+
+/// ADR-0039: a repeated `machine_id` is a form error.
+#[tokio::test]
+async fn types_define_error_a_repeated_machine_id_gives_the_form_error() {
+    let world = world();
+    let body = format!(
+        "{}&machine_id={}",
+        form_body(Some("ST_Press"), &[("speed", "INT")], &[]),
+        "x"
+    );
+    let reply = refused(
+        &world,
+        NEW,
+        &body,
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "E-WEB-008",
+    )
+    .await;
+    assert_eq!(summary_lines(&reply.body), 1, "{}", reply.body);
 }

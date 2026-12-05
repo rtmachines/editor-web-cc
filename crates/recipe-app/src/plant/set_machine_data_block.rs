@@ -115,7 +115,7 @@ impl SetMachineDataBlock {
         &self,
         input: SetMachineDataBlockInput,
     ) -> Result<(MachineId, PlcPlatform, DataBlockNumber), AppError> {
-        let machine = live_machine(&self.ctx, input.code, Some(input.machine)).await?;
+        let machine = live_machine(&self.ctx, input.code, input.machine).await?;
         check_data_block(input.code, machine.platform(), input.db_number)?;
         let Some(number) = input.db_number else {
             return Err(PlantError::DataBlockNotOnPlatform {

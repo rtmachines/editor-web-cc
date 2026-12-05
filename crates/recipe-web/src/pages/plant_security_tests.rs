@@ -19,13 +19,15 @@ use crate::test_support::plant::HTMX;
 use crate::test_support::{Fixture, Reply, TestSession, call, get_with, post_fields, request};
 
 /// The body that defines a new struct with one member.
-const NEW_BODY: &str = "name=ST_P&members[0].name=a&members[0].type=INT";
+const NEW_BODY: &str = "name=ST_P&members[0].name=a&members[0].type=INT&machine_id=73570001-0000-0000-0000-000000000007";
 /// The same body with the button "Add a member".
-const NEW_ADD_BODY: &str = "name=ST_P&members[0].name=a&members[0].type=INT&add=1";
+const NEW_ADD_BODY: &str = "name=ST_P&members[0].name=a&members[0].type=INT&add=1&machine_id=73570001-0000-0000-0000-000000000007";
 /// The body that defines a new revision of `ST_Zone`.
-const REVISION_BODY: &str = "members[0].name=a&members[0].type=INT";
+const REVISION_BODY: &str =
+    "members[0].name=a&members[0].type=INT&machine_id=73570001-0000-0000-0000-000000000007";
 /// The same body with the button "Add a member".
-const REVISION_ADD_BODY: &str = "members[0].name=a&members[0].type=INT&add=1";
+const REVISION_ADD_BODY: &str =
+    "members[0].name=a&members[0].type=INT&add=1&machine_id=73570001-0000-0000-0000-000000000007";
 /// Every `POST` route of the plant pages with a valid body, also the two routes with `add=1`.
 const COMMANDS: [(&str, &str); 15] = [
     (

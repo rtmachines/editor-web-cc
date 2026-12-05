@@ -68,7 +68,7 @@ impl RenameUnit {
         input: RenameUnitInput,
     ) -> Result<RenameUnitOutput, AppError> {
         authorize(Self::OPERATION, user, meta, self.ctx.security.as_ref()).await?;
-        let machine_id = live_machine(&self.ctx, input.code, Some(input.machine))
+        let machine_id = live_machine(&self.ctx, input.code, input.machine)
             .await?
             .id();
         let mut tx = self.ctx.uow.begin(Isolation::ReadCommitted).await?;

@@ -34,7 +34,8 @@ fn form_rows_read_the_name_the_rows_and_ignore_the_token() {
     ])
     .unwrap();
     assert_eq!(form.name.as_deref(), Some("ST_Zone"));
-    assert!(!form.add);
+    assert_eq!(form.add, None);
+    assert_eq!(form.machine_id, None);
     assert_eq!(form.rows.len(), 1);
     assert_eq!(form.rows[0].name, "temp_max");
     assert_eq!(form.rows[0].type_text, "REAL");
@@ -44,7 +45,8 @@ fn form_rows_read_the_name_the_rows_and_ignore_the_token() {
 fn form_rows_of_an_empty_body_are_empty() {
     let form = read_of(&[]).unwrap();
     assert_eq!(form.name, None);
-    assert!(!form.add);
+    assert_eq!(form.add, None);
+    assert_eq!(form.machine_id, None);
     assert!(form.rows.is_empty());
 }
 
@@ -89,13 +91,15 @@ fn form_rows_keep_the_text_of_a_value_as_it_is() {
 }
 
 #[test]
-fn form_rows_read_the_flag_add() {
-    assert!(read_of(&[("add", "1")]).unwrap().add);
-    assert!(!read_of(&[("name", "ST_A")]).unwrap().add);
+fn form_rows_keep_the_text_of_add_and_machine_id_without_a_parse() {
+    let form = read_of(&[("add", "1"), ("machine_id", "not-a-uuid")]).unwrap();
+    assert_eq!(form.add.as_deref(), Some("1"));
+    assert_eq!(form.machine_id.as_deref(), Some("not-a-uuid"));
     for value in ["", "0", "2", "true", "01", " 1"] {
-        let result = read_of(&[("add", value)]);
-        assert!(is_bad(&result, "add", FieldReason::Flag), "{value:?}");
+        let form = read_of(&[("add", value)]).unwrap();
+        assert_eq!(form.add.as_deref(), Some(value));
     }
+    assert_eq!(read_of(&[("name", "ST_A")]).unwrap().add, None);
 }
 
 #[test]
@@ -179,6 +183,7 @@ fn form_rows_refuse_two_keys_for_one_field() {
         [("members[1].type", "a"), ("members[1].type", "b")],
         [("name", "ST_A"), ("name", "ST_B")],
         [("add", "1"), ("add", "1")],
+        [("machine_id", "a"), ("machine_id", "b")],
         [("csrf_token", "a"), ("csrf_token", "b")],
     ];
     for items in repeated {

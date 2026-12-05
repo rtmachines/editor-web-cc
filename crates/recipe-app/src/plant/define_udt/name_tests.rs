@@ -156,6 +156,7 @@ fn input_on(
 ) -> DefineUdtInput {
     DefineUdtInput {
         code: MachineCode::parse(code).unwrap(),
+        machine: mid(code.trim_start_matches('M').parse().unwrap()),
         ..input(mode, name, members)
     }
 }

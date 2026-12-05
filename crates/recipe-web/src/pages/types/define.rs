@@ -4,6 +4,9 @@
 //! A body with `add=1` runs the query `GetUdtForm` and defines no type. It answers `200` with the
 //! form, the sent rows, and one more empty row. Any other body runs the command `DefineUdt`.
 //!
+//! Every body sends the hidden field `machine_id`. The handler parses it before `add`. The command
+//! compares it with the machine of the URL (ADR-0239 (b)).
+//!
 //! Before the command, the handler reads the name and every member row. A body with bad inputs
 //! gets one line for each of them at once (ADR-0041 (a)). An HTMX answer also swaps the form out
 //! of band with the sent texts and a line under each bad input (ADR-0041 (e)). A domain error of
@@ -22,8 +25,8 @@ use recipe_app::plant::{
 use recipe_app::ports::NonEmpty;
 use recipe_domain::plant::limits::MAX_MEMBERS;
 use recipe_domain::plant::{
-    BaseExpr, DerivedTypeReason, MachineCode, MemberName, PlantError, TypeExpr, TypeName,
-    is_iec_reserved_member_name,
+    BaseExpr, DerivedTypeReason, MachineCode, MachineId, MemberName, PlantError, TypeExpr,
+    TypeName, is_iec_reserved_member_name,
 };
 
 use super::form::{Shown, refused_form, respond};
@@ -32,7 +35,8 @@ use super::{revision_href, type_href};
 use crate::error::{FieldError, FieldReason, RowField, WebError};
 use crate::pages::PageRequest;
 use crate::pages::draft_reply::refusal_lines;
-use crate::pages::path_values::{path_code, path_code_type};
+use crate::pages::form_fields::machine_id_field;
+use crate::pages::path_values::{flag, path_code, path_code_type};
 use crate::pages::render::see_other_path;
 use crate::state::WebState;
 
@@ -154,7 +158,7 @@ fn member_inputs(rows: &[SentRow]) -> Result<Vec<(MemberName, TypeExpr)>, Vec<Fi
 ///
 /// Returns the line of the name first, then the lines of the rows.
 fn define_input(
-    code: MachineCode,
+    (code, machine): (MachineCode, MachineId),
     target: &Target,
     rows: &[SentRow],
     name: Option<&str>,
@@ -173,6 +177,7 @@ fn define_input(
     match (NonEmpty::try_from(lines), named, members) {
         (Err(_none), Some((name, mode)), Some(members)) => Ok(DefineUdtInput {
             code,
+            machine,
             name,
             members,
             mode,
@@ -384,10 +389,10 @@ async fn add_row(
 async fn define(
     state: &WebState,
     request: &PageRequest,
-    code: MachineCode,
+    (code, machine): (MachineCode, MachineId),
     (target, sent): (Target, SentForm),
 ) -> Result<Response, WebError> {
-    let input = match define_input(code, &target, &sent.rows, sent.name.as_deref()) {
+    let input = match define_input((code, machine), &target, &sent.rows, sent.name.as_deref()) {
         Ok(input) => input,
         Err(lines) => return Err(refuse(state, request, (code, &target, sent), lines).await),
     };
@@ -413,6 +418,9 @@ async fn define(
 }
 
 /// Read the body and run the query or the command that it asks for.
+///
+/// The function parses `machine_id` before `add`, so a bad `add` without `machine_id` names the
+/// machine (design D1). The add-row query compares no machine id (ADR-0239 (d)).
 async fn run(
     state: &WebState,
     request: &PageRequest,
@@ -420,10 +428,11 @@ async fn run(
     (target, pairs): (Target, &[(String, String)]),
 ) -> Result<Response, WebError> {
     let sent = read(pairs)?;
-    if sent.add {
+    let machine = machine_id_field(sent.machine_id.as_deref())?;
+    if flag("add", sent.add.as_deref())? {
         add_row(state, request, code, (&target, sent)).await
     } else {
-        define(state, request, code, (target, sent)).await
+        define(state, request, (code, machine), (target, sent)).await
     }
 }
 

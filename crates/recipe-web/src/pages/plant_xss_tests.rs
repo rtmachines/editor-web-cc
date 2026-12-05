@@ -98,12 +98,12 @@ const REFUSED_POSTS: [(&str, &str, &str); 9] = [
     ),
     (
         "/machines/{}/types",
-        "name=ST_P&members[0].name=a&members[0].type=INT",
+        "name=ST_P&members[0].name=a&members[0].type=INT&machine_id=73570001-0000-0000-0000-000000000007",
         "E-WEB-005",
     ),
     (
         "/machines/M7/types/{}/revisions",
-        "members[0].name=a&members[0].type=INT",
+        "members[0].name=a&members[0].type=INT&machine_id=73570001-0000-0000-0000-000000000007",
         "E-WEB-005",
     ),
 ];
@@ -460,14 +460,18 @@ fn udt_body(pairs: &[(&str, &str)]) -> String {
         .join("&")
 }
 
+/// The id of the machine `M7` in the field `machine_id` of the UDT forms.
+const M7_ID_TEXT: &str = "73570001-0000-0000-0000-000000000007";
 /// The fields of a valid UDT form. A test replaces one value or adds one field.
-const UDT_FIELDS: [(&str, &str); 3] = [
+const UDT_FIELDS: [(&str, &str); 4] = [
+    ("machine_id", M7_ID_TEXT),
     ("name", "ST_P"),
     ("members[0].name", "a"),
     ("members[0].type", "INT"),
 ];
 /// The UDT fields that no payload can satisfy, and the code of the answer.
-const REFUSED_UDT_KEYS: [(&str, &str); 4] = [
+const REFUSED_UDT_KEYS: [(&str, &str); 5] = [
+    ("machine_id", "E-WEB-008"),
     ("name", "E-WEB-008"),
     ("members[0].name", "E-WEB-008"),
     ("members[0].type", "E-PLT-013"),
@@ -507,7 +511,11 @@ async fn plant_xss_udt_row_index_gives_form_error() {
     let plant = plant();
     for payload in payloads() {
         let key = format!("members[{payload}].name");
-        let pairs = [("name", "ST_P"), (key.as_str(), "a")];
+        let pairs = [
+            ("machine_id", M7_ID_TEXT),
+            ("name", "ST_P"),
+            (key.as_str(), "a"),
+        ];
         let reply = plant.post("/machines/M7/types", &udt_body(&pairs)).await;
         assert_refused(&reply, "E-WEB-008", &payload, "POST types index");
         assert_error_panel(&reply, "POST types index");
@@ -519,6 +527,7 @@ async fn plant_xss_udt_rows_with_add_are_echoed_escaped() {
     for payload in payloads() {
         let plant = plant();
         let pairs = [
+            ("machine_id", M7_ID_TEXT),
             ("name", payload.as_str()),
             ("members[0].name", payload.as_str()),
             ("members[0].type", payload.as_str()),
@@ -540,6 +549,7 @@ async fn plant_xss_revision_rows_with_add_are_echoed_escaped() {
     for payload in payloads() {
         let plant = plant();
         let pairs = [
+            ("machine_id", M7_ID_TEXT),
             ("members[0].name", payload.as_str()),
             ("members[0].type", payload.as_str()),
             ("add", "1"),

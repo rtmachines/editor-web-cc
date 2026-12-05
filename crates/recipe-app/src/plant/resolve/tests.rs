@@ -1,6 +1,6 @@
 use recipe_domain::plant::{MachineCode, PlantError, PlcPlatform};
 
-use super::{live_machine, live_machine_id};
+use super::live_machine;
 use crate::error::{AppError, Missing};
 use crate::memory::fixtures::{Fixture, mid};
 
@@ -12,7 +12,7 @@ fn code(value: &str) -> MachineCode {
 async fn a_sent_id_of_the_live_machine_gives_the_machine() {
     let fixture = Fixture::new();
     fixture.seed_machine_on(PlcPlatform::TwinCat3, 1, "M1");
-    let machine = live_machine(&fixture.context(), code("M1"), Some(mid(1)))
+    let machine = live_machine(&fixture.context(), code("M1"), mid(1))
         .await
         .unwrap();
     assert_eq!(machine.id(), mid(1));
@@ -22,7 +22,7 @@ async fn a_sent_id_of_the_live_machine_gives_the_machine() {
 async fn another_sent_id_gives_the_form_mismatch_with_the_code() {
     let fixture = Fixture::new();
     fixture.seed_machine_on(PlcPlatform::TwinCat3, 1, "M1");
-    let error = live_machine(&fixture.context(), code("M1"), Some(mid(2)))
+    let error = live_machine(&fixture.context(), code("M1"), mid(2))
         .await
         .unwrap_err();
     assert!(matches!(
@@ -32,10 +32,10 @@ async fn another_sent_id_gives_the_form_mismatch_with_the_code() {
 }
 
 #[tokio::test]
-async fn no_live_machine_gives_not_found_with_or_without_a_sent_id() {
+async fn no_live_machine_gives_not_found_for_any_sent_id() {
     let fixture = Fixture::new();
     fixture.seed_machine_on(PlcPlatform::TwinCat3, 1, "M1");
-    for sent in [None, Some(mid(1))] {
+    for sent in [mid(1), mid(2)] {
         let error = live_machine(&fixture.context(), code("M2"), sent)
             .await
             .unwrap_err();
@@ -54,22 +54,8 @@ async fn an_archived_machine_gives_not_found() {
         .archive(crate::memory::fixtures::timestamp(), None)
         .unwrap();
     fixture.store.seed_machine(&machine);
-    let error = live_machine(&fixture.context(), code("M1"), Some(mid(1)))
+    let error = live_machine(&fixture.context(), code("M1"), mid(1))
         .await
         .unwrap_err();
     assert!(matches!(error, AppError::NotFound { .. }));
-}
-
-#[tokio::test]
-async fn without_a_sent_id_the_function_gives_the_live_machine() {
-    let fixture = Fixture::new();
-    fixture.seed_machine_on(PlcPlatform::TwinCat3, 1, "M1");
-    let machine = live_machine(&fixture.context(), code("M1"), None)
-        .await
-        .unwrap();
-    assert_eq!(machine.id(), mid(1));
-    let id = live_machine_id(&fixture.context(), code("M1"))
-        .await
-        .unwrap();
-    assert_eq!(id, mid(1));
 }

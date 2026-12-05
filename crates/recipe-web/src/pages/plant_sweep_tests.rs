@@ -64,12 +64,12 @@ const COMMANDS: [(&str, &str, &str); 6] = [
     ),
     (
         "/machines/M7/types",
-        "name=ST_P&members[0].name=a&members[0].type=INT&add=1",
+        "name=ST_P&members[0].name=a&members[0].type=INT&add=1&machine_id=73570001-0000-0000-0000-000000000007",
         "content",
     ),
     (
         "/machines/M7/types/ST_Zone/revisions",
-        "members[0].name=a&members[0].type=INT&add=1",
+        "members[0].name=a&members[0].type=INT&add=1&machine_id=73570001-0000-0000-0000-000000000007",
         "content",
     ),
     (
@@ -348,7 +348,7 @@ async fn plant_sweep_redirects_hold_no_token_and_send_the_csp() {
         ),
         (
             "/machines/M7/types",
-            "name=ST_P&members[0].name=a&members[0].type=INT",
+            "name=ST_P&members[0].name=a&members[0].type=INT&machine_id=73570001-0000-0000-0000-000000000007",
         ),
         (
             "/machines/M7/connection",

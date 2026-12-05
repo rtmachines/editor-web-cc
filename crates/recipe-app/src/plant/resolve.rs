@@ -41,7 +41,7 @@ pub(super) fn require_live(
 pub(super) async fn live_machine(
     ctx: &AppContext,
     code: MachineCode,
-    sent: Option<MachineId>,
+    sent: MachineId,
 ) -> Result<Machine, AppError> {
     let mut tx = ctx.uow.begin(Isolation::ReadOnly).await?;
     let machine = tx
@@ -51,27 +51,11 @@ pub(super) async fn live_machine(
         .ok_or(AppError::NotFound {
             entity: Missing::Machine(code),
         })?;
-    match sent {
-        Some(id) if id != machine.id() => Err(PlantError::MachineFormMismatch { code }.into()),
-        _ => Ok(machine),
+    if sent == machine.id() {
+        Ok(machine)
+    } else {
+        Err(PlantError::MachineFormMismatch { code }.into())
     }
-}
-
-/// Resolve the live machine with `code` in a `ReadOnly` transaction.
-///
-/// The function solves one problem: a URL names a machine by its code, but a lock needs its
-/// identifier. It sends no identifier of a form, so it does not compare one.
-///
-/// # Errors
-///
-/// Returns the errors of [`live_machine`] without the mismatch.
-pub(super) async fn live_machine_id(
-    ctx: &AppContext,
-    code: MachineCode,
-) -> Result<MachineId, AppError> {
-    live_machine(ctx, code, None)
-        .await
-        .map(|machine| machine.id())
 }
 
 #[cfg(test)]

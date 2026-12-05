@@ -120,7 +120,7 @@ The plan merges as its own docs pull request before the implementation. Each tas
 
 ## 9. UDT types
 
-- [ ] 9.1 (recipe-app, recipe-db, recipe-web) Write the failing tests first.
+- [x] 9.1 (recipe-app, recipe-db, recipe-web) Write the failing tests first.
   - `recipe-app` `src/plant/define_udt/tests.rs`: the id of another machine gives `E-PLT-059` for a new type and for a revision. No type changes, and the audit log gets no entry.
   - `recipe-web` `src/pages/types/form_rows_tests.rs`: the reader of pairs accepts the key `machine_id` once and refuses a second one (ADR-0039). It keeps the text of `add` and does not parse it.
   - `recipe-web` `src/pages/types/define_tests.rs`: a bad `add` without `machine_id` gets `422 E-WEB-008` for `machine_id`. Task 12.3 adds the case of an old id.

@@ -120,7 +120,7 @@ impl SetMachineStringEncoding {
         &self,
         input: SetMachineStringEncodingInput,
     ) -> Result<MachineId, AppError> {
-        let machine = live_machine(&self.ctx, input.code, Some(input.machine)).await?;
+        let machine = live_machine(&self.ctx, input.code, input.machine).await?;
         check_string_encoding(input.code, machine.platform(), input.string_encoding)?;
         Ok(machine.id())
     }

@@ -88,14 +88,14 @@ const FORM_ROUTES: [(&str, &str, &str, &str); 6] = [
     ),
     (
         "/machines/{code}/types",
-        "name=",
-        "name=ST_New&extra=1",
+        "name=&machine_id=73570001-0000-0000-0000-000000000007",
+        "name=ST_New&machine_id=73570001-0000-0000-0000-000000000007&extra=1",
         "DefineUdt",
     ),
     (
         "/machines/{code}/types/{name}/revisions",
-        "members%5B0%5D.name=&members%5B0%5D.type=",
-        "extra=1",
+        "members%5B0%5D.name=&members%5B0%5D.type=&machine_id=73570001-0000-0000-0000-000000000007",
+        "machine_id=73570001-0000-0000-0000-000000000007&extra=1",
         "DefineUdt",
     ),
 ];

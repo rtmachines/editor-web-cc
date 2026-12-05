@@ -12,7 +12,7 @@ use recipe_app::plant::{DefineUdt, DefineUdtInput, DefineUdtMode};
 use recipe_app::recipe::{
     AddParameter, AddParameterInput, RebindTypeRevision, RebindTypeRevisionInput,
 };
-use recipe_domain::plant::{LeafPath, MemberName, TypeExpr, TypeName, UnitPath};
+use recipe_domain::plant::{LeafPath, MachineId, MemberName, TypeExpr, TypeName, UnitPath};
 use recipe_domain::recipe::{
     LimitInput, LimitList, Ordinal, ParameterTag, ReferenceNumber, ValueInput,
 };
@@ -76,6 +76,7 @@ async fn draft(app: &mut App) -> Draft {
 async fn define_text(app: &mut App, seed: &Seeded, label: &str, mode: DefineUdtMode) -> Uuid {
     let input = DefineUdtInput {
         code: seed.code,
+        machine: MachineId::from(seed.id),
         name: TypeName::parse("ST_Text").unwrap(),
         members: vec![
             (

@@ -3,7 +3,10 @@
 
 use axum::http::StatusCode;
 
-use super::test_kit::{between, form_body, get_as, post_as, post_htmx, row_of, seed_empty_machine};
+use super::test_kit::{
+    between, form_body, get_as, post_as, post_htmx, row_of, seed_empty_machine,
+    seeded_machine_id_text,
+};
 use crate::pages::test_helpers::{assert_clean_html, assert_no_user_text_in_hx_attributes};
 use crate::test_support::plant::world;
 
@@ -55,7 +58,7 @@ async fn types_define_skips_a_row_with_an_empty_name_and_an_empty_type() {
     let body = form_body(
         Some("ST_Zone"),
         &[("temp_max", "REAL"), ("", ""), ("", "")],
-        &[],
+        &[("machine_id", &seeded_machine_id_text(3))],
     );
     let reply = post_as(&world, &world.engineer, "/machines/M3/types", &body, &[]).await;
     assert_eq!(reply.status, StatusCode::SEE_OTHER, "{}", reply.body);
@@ -71,7 +74,7 @@ async fn types_define_skips_a_row_with_an_empty_name_and_an_empty_type() {
 #[tokio::test]
 async fn types_define_reads_the_keys_of_a_browser_with_percent_encoded_brackets() {
     let world = world();
-    let body = "name=ST_Press&members%5B0%5D.name=speed&members%5B0%5D.type=ARRAY%5B1..8%5D+OF+REAL&csrf_token=ignored";
+    let body = "name=ST_Press&members%5B0%5D.name=speed&members%5B0%5D.type=ARRAY%5B1..8%5D+OF+REAL&csrf_token=ignored&machine_id=73570001-0000-0000-0000-000000000007";
     let reply = post_as(&world, &world.engineer, NEW, body, &[]).await;
     assert_eq!(reply.status, StatusCode::SEE_OTHER, "{}", reply.body);
     assert_eq!(reply.header("location"), "/machines/M7/types/ST_Press");
@@ -275,7 +278,7 @@ async fn types_define_a_revision_with_a_member_of_its_own_struct_gives_422_e_plt
 #[tokio::test]
 async fn types_add_member_renumbers_the_rows_from_zero() {
     let world = world();
-    let body = "name=ST_Press&members[7].name=b&members[7].type=INT&members[2].name=a&members[2].type=REAL&add=1";
+    let body = "name=ST_Press&members[7].name=b&members[7].type=INT&members[2].name=a&members[2].type=REAL&add=1&machine_id=73570001-0000-0000-0000-000000000007";
     let reply = post_as(&world, &world.engineer, NEW, body, &[]).await;
     assert_eq!(reply.status, StatusCode::OK, "{}", reply.body);
     assert!(input(&reply.body, "members-0-name").contains("value=\"a\""));
