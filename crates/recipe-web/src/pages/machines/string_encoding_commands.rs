@@ -20,13 +20,13 @@ use recipe_app::plant::{
     SetMachineStringEncoding, SetMachineStringEncodingInput, SetMachineStringEncodingOutput,
 };
 use recipe_app::ports::NonEmpty;
-use recipe_domain::plant::{MachineCode, PlantError, StringEncoding};
+use recipe_domain::plant::{MachineCode, MachineId, PlantError, StringEncoding};
 use serde::Deserialize;
 
 use super::string_encoding_form::StringEncodingForm;
 use crate::error::{FieldError, FieldReason, FormErrors, WebError};
 use crate::pages::draft_reply::{refusal_lines, refused, with_form};
-use crate::pages::form_fields::FieldLines;
+use crate::pages::form_fields::{FieldLines, machine_id_field};
 use crate::pages::path_values::path_code;
 use crate::pages::render::{render, see_other_path};
 use crate::pages::request::PageRequest;
@@ -42,9 +42,23 @@ const ENCODING_INPUT: &str = "string_encoding";
 pub(super) struct StringEncodingFields {
     /// The encoding name, `Latin1` or `Utf8`.
     string_encoding: String,
+    /// The id of the machine that the form showed (ADR-0239 (a)). The route parses it.
+    #[serde(default)]
+    machine_id: Option<String>,
     /// The session token. The CSRF layer checked it before the handler runs.
     #[serde(default, rename = "csrf_token")]
     _csrf_token: Option<String>,
+}
+
+impl StringEncodingFields {
+    /// Read the id of the machine that the form showed (ADR-0239 (a)).
+    ///
+    /// # Errors
+    ///
+    /// Returns `WebError::BadRequest` (`E-WEB-008`) when the field is missing or malformed.
+    fn machine(&self) -> Result<MachineId, WebError> {
+        machine_id_field(self.machine_id.as_deref())
+    }
 }
 
 /// The block `string_encoding_form` of `machine.html` alone: the form that an answer swaps out of band.
@@ -132,10 +146,11 @@ async fn run(
     state: &WebState,
     request: &PageRequest,
     code: MachineCode,
-    (string_encoding, sent): (StringEncoding, String),
+    (machine, string_encoding, sent): (MachineId, StringEncoding, String),
 ) -> Result<SetMachineStringEncodingOutput, WebError> {
     let input = SetMachineStringEncodingInput {
         code,
+        machine,
         string_encoding,
     };
     let error = match SetMachineStringEncoding::new(state.identity().app().clone())
@@ -172,6 +187,7 @@ pub(super) async fn set(
     )
     .await?;
     let Form(fields) = form?;
+    let machine = fields.machine()?;
     let encoding = match parse_encoding(&fields.string_encoding) {
         Ok(encoding) => encoding,
         Err(lines) => {
@@ -184,7 +200,13 @@ pub(super) async fn set(
             ));
         }
     };
-    let output = run(&state, &request, code, (encoding, fields.string_encoding)).await?;
+    let output = run(
+        &state,
+        &request,
+        code,
+        (machine, encoding, fields.string_encoding),
+    )
+    .await?;
     if !request.is_htmx() {
         return see_other_path(&format!("/machines/{code}"), request.request_id(), []);
     }

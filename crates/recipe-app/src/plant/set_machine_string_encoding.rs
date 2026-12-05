@@ -5,6 +5,7 @@ use recipe_domain::plant::{
     MachineCode, MachineId, PlantError, StringEncoding, check_string_encoding,
 };
 
+use super::resolve::live_machine;
 use crate::auth::{CurrentUser, Operation, RequestMeta, authorize};
 use crate::context::{AppContext, UseCase, audit_context};
 use crate::error::{AppError, Missing};
@@ -15,6 +16,8 @@ use crate::ports::{Isolation, Locked, NonEmpty};
 pub struct SetMachineStringEncodingInput {
     /// The code of the live machine in the URL.
     pub code: MachineCode,
+    /// The identifier of the machine that the form showed (ADR-0239 (b)).
+    pub machine: MachineId,
     /// The new `STRING` encoding of the machine.
     pub string_encoding: StringEncoding,
 }
@@ -61,6 +64,7 @@ impl SetMachineStringEncoding {
     ///
     /// Returns `Forbidden` when the role lacks `MachineManage`.
     /// Returns `NotFound` (`E-WEB-005`) when no live machine has the code.
+    /// Returns `PlantError::MachineFormMismatch` (`E-PLT-059`) when the live machine has another id.
     /// Returns `PlantError::StringEncodingNotOnPlatform` (`E-PLT-053`) before the transaction opens.
     /// Returns `PlantError::MachineArchived` (`E-PLT-010`) when the machine is archived under the lock.
     /// Returns `PlantError::StringEncodingFrozen` (`E-PLT-054`) when a recipe of the machine has a version row.
@@ -111,19 +115,12 @@ impl SetMachineStringEncoding {
         })
     }
 
-    /// Read the live machine without a lock and check the encoding against its platform.
+    /// Read the live machine without a lock, compare its id, and check the encoding against its platform.
     async fn checked_machine(
         &self,
         input: SetMachineStringEncodingInput,
     ) -> Result<MachineId, AppError> {
-        let mut tx = self.ctx.uow.begin(Isolation::ReadOnly).await?;
-        let machine = tx
-            .plant()
-            .machine_by_code(input.code)
-            .await?
-            .ok_or(AppError::NotFound {
-                entity: Missing::Machine(input.code),
-            })?;
+        let machine = live_machine(&self.ctx, input.code, Some(input.machine)).await?;
         check_string_encoding(input.code, machine.platform(), input.string_encoding)?;
         Ok(machine.id())
     }

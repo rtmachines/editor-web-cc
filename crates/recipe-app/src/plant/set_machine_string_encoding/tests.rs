@@ -1,7 +1,7 @@
 use recipe_domain::audit::{AggregateType, AuditAction, SecurityEventKind};
 use recipe_domain::error_codes::ErrorCode;
 use recipe_domain::identity::Role;
-use recipe_domain::plant::{MachineCode, PlcPlatform, StringEncoding};
+use recipe_domain::plant::{MachineCode, PlantError, PlcPlatform, StringEncoding};
 use serde_json::json;
 
 use super::{SetMachineStringEncoding, SetMachineStringEncodingInput};
@@ -9,14 +9,15 @@ use crate::auth::Operation;
 use crate::context::UseCase;
 use crate::error::{AppError, Missing};
 use crate::memory::fixtures::{
-    Fixture, actor, lock_line, meta, mid, scenarios, timestamp, utf8_machine,
+    Fixture, actor, lock_line, machine_on, meta, mid, scenarios, timestamp, utf8_machine,
 };
-use crate::memory::{Fault, JournalEntry, LockMode};
+use crate::memory::{Fault, JournalEntry, LockMode, ReplaceTrigger};
 use crate::ports::Isolation;
 
 fn input(code: &str, string_encoding: StringEncoding) -> SetMachineStringEncodingInput {
     SetMachineStringEncodingInput {
         code: MachineCode::parse(code).unwrap(),
+        machine: mid(1),
         string_encoding,
     }
 }
@@ -368,4 +369,64 @@ async fn adr_0202_set_machine_string_encoding_journal_holds_the_read_the_transac
             lock_line("machine", LockMode::ForNoKeyUpdate, mid(1).to_string()),
         ]
     );
+}
+
+#[tokio::test]
+async fn the_id_of_another_machine_gives_plt_059_also_with_utf8_on_an_s7_platform() {
+    let fixture = Fixture::new();
+    fixture.seed_machine_on(PlcPlatform::S7_300, 1, "M1");
+    let mut sent = input("M1", StringEncoding::Utf8);
+    sent.machine = mid(2);
+    let error = SetMachineStringEncoding::new(fixture.context())
+        .execute(&actor(Role::ProcessEngineer), &meta(), sent)
+        .await
+        .unwrap_err();
+    assert_eq!(error.code(), ErrorCode::PLT_059);
+    assert!(matches!(
+        error,
+        AppError::Plant(PlantError::MachineFormMismatch { .. })
+    ));
+    assert_eq!(fixture.store.journal(), read_only_journal());
+    assert!(fixture.store.audit_entries().is_empty());
+    assert_eq!(stored_encoding(&fixture), StringEncoding::Latin1);
+}
+
+#[tokio::test]
+async fn an_unknown_code_with_a_well_formed_id_still_gives_web_005() {
+    let fixture = Fixture::new();
+    fixture.seed_machine_on(PlcPlatform::TwinCat3, 1, "M1");
+    let error = SetMachineStringEncoding::new(fixture.context())
+        .execute(
+            &actor(Role::ProcessEngineer),
+            &meta(),
+            input("M9", StringEncoding::Utf8),
+        )
+        .await
+        .unwrap_err();
+    assert_eq!(error.code(), ErrorCode::WEB_005);
+}
+
+#[tokio::test]
+async fn a_machine_replaced_after_the_read_gives_plt_010_and_the_new_machine_keeps_its_encoding() {
+    let fixture = Fixture::new();
+    fixture.seed_machine_on(PlcPlatform::TwinCat3, 1, "M1");
+    fixture.store.replace_machine_at(
+        ReplaceTrigger::MachineRead(1),
+        machine_on(PlcPlatform::TwinCat3, 2, "M1"),
+    );
+    let error = SetMachineStringEncoding::new(fixture.context())
+        .execute(
+            &actor(Role::ProcessEngineer),
+            &meta(),
+            input("M1", StringEncoding::Utf8),
+        )
+        .await
+        .unwrap_err();
+    assert_eq!(error.code(), ErrorCode::PLT_010);
+    assert!(fixture.store.audit_entries().is_empty());
+    let state = fixture.store.state();
+    let replacement = state.machine(mid(2)).unwrap();
+    assert!(replacement.is_live());
+    assert_eq!(replacement.string_encoding(), StringEncoding::Latin1);
+    assert!(!state.machine(mid(1)).unwrap().is_live());
 }

@@ -254,6 +254,12 @@ pub(super) const TABLE: &[Entry] = &[
     (
         "pages/machines/string_encoding_commands.rs",
         "StringEncodingFields",
+        "machine_id",
+        MACHINE_ID_FIELD,
+    ),
+    (
+        "pages/machines/string_encoding_commands.rs",
+        "StringEncodingFields",
         "csrf_token",
         CSRF,
     ),

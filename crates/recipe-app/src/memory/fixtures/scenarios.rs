@@ -202,6 +202,7 @@ pub(crate) fn set_machine_data_block_input() -> SetMachineDataBlockInput {
 pub(crate) fn set_machine_string_encoding_input() -> SetMachineStringEncodingInput {
     SetMachineStringEncodingInput {
         code: MachineCode::parse("M1").unwrap(),
+        machine: mid(1),
         string_encoding: recipe_domain::plant::StringEncoding::Utf8,
     }
 }

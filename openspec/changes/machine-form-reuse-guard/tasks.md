@@ -59,7 +59,7 @@ The plan merges as its own docs pull request before the implementation. Each tas
 
 ## 6. STRING encoding
 
-- [ ] 6.1 (recipe-app, recipe-db, recipe-web) Write the failing tests first.
+- [x] 6.1 (recipe-app, recipe-db, recipe-web) Write the failing tests first.
   - `recipe-app` `src/plant/set_machine_string_encoding/tests.rs`: the id of another machine gives `E-PLT-059`, also with `Utf8` on an S7 platform. The encoding does not change, and the audit log gets no entry.
   - The same file: the hook of task 3.2 replaces the machine after the first read. The command locks the machine of that read and refuses it as archived.
   - `recipe-web` `src/pages/machines/machine_string_encoding_tests.rs`: a missing `machine_id` and `machine_id=abc` each get `422 E-WEB-008` for the field `machine_id`.

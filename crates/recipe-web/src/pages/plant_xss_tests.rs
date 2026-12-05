@@ -73,7 +73,7 @@ const REFUSED_POSTS: [(&str, &str, &str); 9] = [
     ),
     (
         "/machines/{}/string-encoding",
-        "string_encoding=Utf8",
+        "string_encoding=Utf8&machine_id=73570001-0000-0000-0000-000000000007",
         "E-WEB-005",
     ),
     ("/machines/{}/archive", "", "E-WEB-005"),

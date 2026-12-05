@@ -13,6 +13,14 @@ use crate::pages::test_helpers::{assert_clean_html, assert_htmx_error, summary_l
 use crate::test_support::plant::{HTMX, World, cookie_of, main_of, world};
 use crate::test_support::{TestSession, call, icon_tag, post_fields, request};
 
+/// The field of the id of the seeded machine `M9` (ADR-0239 (a)).
+const M9_ID_FIELD: &str = "machine_id=73570010-0000-0000-0000-000000000009";
+
+/// Return the body `fields` with the id of `M9`.
+fn with_id(fields: &str) -> String {
+    format!("{fields}&{M9_ID_FIELD}")
+}
+
 /// The route of the command for `M9`.
 const ROUTE: &str = "/machines/M9/string-encoding";
 /// The opening tag of the form of `M9` when the page shows it.
@@ -134,7 +142,7 @@ async fn adr_0202_machine_page_set_through_htmx_answers_the_encoding_the_toast_a
             ROUTE,
             Some(&world.engineer),
             &[cookie_of(lang), HTMX],
-            "string_encoding=Utf8",
+            &with_id("string_encoding=Utf8"),
         )
         .await;
         assert_eq!(reply.status, StatusCode::OK, "{}", reply.body);
@@ -194,7 +202,12 @@ fn fluent_args<'a>(pairs: &[(&'a str, &'a str)]) -> fluent::FluentArgs<'a> {
 async fn adr_0202_machine_page_set_without_htmx_redirects_to_the_machine_page() {
     let world = world_with_m9();
     let reply = world
-        .post(&world.engineer, ROUTE, "string_encoding=Utf8", false)
+        .post(
+            &world.engineer,
+            ROUTE,
+            &with_id("string_encoding=Utf8"),
+            false,
+        )
         .await;
     assert_eq!(reply.status, StatusCode::SEE_OTHER, "{}", reply.body);
     assert_eq!(reply.header("location"), "/machines/M9");
@@ -223,7 +236,12 @@ async fn adr_0202_machine_page_frozen_encoding_through_htmx_gives_409_e_plt_054(
     let world = world_with_m9_and_draft();
     let before = world.fixture.snapshot();
     let reply = world
-        .post(&world.engineer, ROUTE, "string_encoding=Utf8", true)
+        .post(
+            &world.engineer,
+            ROUTE,
+            &with_id("string_encoding=Utf8"),
+            true,
+        )
         .await;
     assert_htmx_error(&reply, StatusCode::CONFLICT, "E-PLT-054");
     assert_eq!(reply.header("hx-retarget"), "#error-panel");
@@ -235,7 +253,12 @@ async fn adr_0202_machine_page_frozen_encoding_through_htmx_gives_409_e_plt_054(
 async fn adr_0202_a_frozen_encoding_answer_removes_the_form() {
     let world = world_with_m9_and_draft();
     let reply = world
-        .post(&world.engineer, ROUTE, "string_encoding=Utf8", true)
+        .post(
+            &world.engineer,
+            ROUTE,
+            &with_id("string_encoding=Utf8"),
+            true,
+        )
         .await;
     assert_htmx_error(&reply, StatusCode::CONFLICT, "E-PLT-054");
     assert_eq!(reply.header("hx-retarget"), "#error-panel");
@@ -270,7 +293,7 @@ async fn adr_0202_machine_page_utf8_on_an_s7_machine_gives_422_e_plt_053_with_th
         .post(
             &world.engineer,
             "/machines/M5/string-encoding",
-            "string_encoding=Utf8",
+            "string_encoding=Utf8&machine_id=73570010-0000-0000-0000-000000000005",
             true,
         )
         .await;
@@ -297,7 +320,12 @@ async fn adr_0202_machine_page_read_only_mode_hides_the_form_and_refuses_a_post(
     assert!(!has_encoding_form(&page.body), "{}", page.body);
     for htmx in [true, false] {
         let reply = world
-            .post(&world.engineer, ROUTE, "string_encoding=Utf8", htmx)
+            .post(
+                &world.engineer,
+                ROUTE,
+                &with_id("string_encoding=Utf8"),
+                htmx,
+            )
             .await;
         assert_eq!(
             reply.status,
@@ -315,11 +343,11 @@ async fn adr_0202_machine_page_read_only_mode_hides_the_form_and_refuses_a_post(
 async fn adr_0202_machine_page_operator_post_gives_403_e_web_002_and_a_security_event() {
     let world = world_with_m9();
     for body in [
-        "string_encoding=Utf8",
-        "string_encoding=Latin1",
-        "string_encoding=",
+        with_id("string_encoding=Utf8"),
+        with_id("string_encoding=Latin1"),
+        with_id("string_encoding="),
     ] {
-        assert_operator_refused(&world, ROUTE, body).await;
+        assert_operator_refused(&world, ROUTE, &body).await;
     }
     let page = world.get_en(&world.engineer, "/machines/M9").await;
     assert!(page.body.contains(&fact("Latin1")), "{}", page.body);
@@ -341,7 +369,9 @@ async fn post_with_token(world: &World, session: &TestSession, token: Option<&st
     let events = world.fixture.sink.events().len();
     let reply = call(
         &world.fixture.router(),
-        builder.body(Body::from("string_encoding=Utf8")).unwrap(),
+        builder
+            .body(Body::from(with_id("string_encoding=Utf8")))
+            .unwrap(),
     )
     .await;
     assert_eq!(reply.status, StatusCode::FORBIDDEN, "{}", reply.body);
@@ -384,7 +414,12 @@ async fn adr_0202_machine_page_post_of_an_unknown_or_archived_machine_gives_404_
     for code in ["M99", "M31"] {
         let path = format!("/machines/{code}/string-encoding");
         let reply = world
-            .post(&world.engineer, &path, "string_encoding=Utf8", true)
+            .post(
+                &world.engineer,
+                &path,
+                &with_id("string_encoding=Utf8"),
+                true,
+            )
             .await;
         assert_htmx_error(&reply, StatusCode::NOT_FOUND, "E-WEB-005");
     }
@@ -397,13 +432,15 @@ async fn adr_0202_machine_page_post_with_a_changed_body_gives_one_e_web_008_line
     let world = world_with_m9();
     let before = world.fixture.snapshot();
     for body in [
-        "string_encoding=Utf8&extra=1",
-        "other=Utf8",
-        "",
-        "string_encoding=Utf8&string_encoding=Latin1",
-        "string_encoding[0]=Utf8",
+        with_id("string_encoding=Utf8&extra=1"),
+        with_id("other=Utf8"),
+        String::new(),
+        with_id("string_encoding=Utf8&string_encoding=Latin1"),
+        with_id("string_encoding[0]=Utf8"),
+        with_id("string_encoding=Utf8&row_version=1"),
+        with_id("string_encoding=Utf8&machine_id=73570010-0000-0000-0000-000000000008"),
     ] {
-        let reply = world.post(&world.engineer, ROUTE, body, true).await;
+        let reply = world.post(&world.engineer, ROUTE, &body, true).await;
         assert_htmx_error(&reply, StatusCode::UNPROCESSABLE_ENTITY, "E-WEB-008");
         assert_eq!(summary_lines(&reply.body), 1, "{body}: {}", reply.body);
         assert!(!reply.body.contains("<form"), "{body}: {}", reply.body);
@@ -416,11 +453,11 @@ async fn adr_0202_machine_page_post_with_a_bad_encoding_gives_a_line_and_never_s
     let world = world_with_m9();
     let before = world.fixture.snapshot();
     for body in [
-        "string_encoding=utf8",
-        "string_encoding=",
-        "string_encoding=%3Cb%3E",
+        with_id("string_encoding=utf8"),
+        with_id("string_encoding="),
+        with_id("string_encoding=%3Cb%3E"),
     ] {
-        let reply = world.post(&world.engineer, ROUTE, body, true).await;
+        let reply = world.post(&world.engineer, ROUTE, &body, true).await;
         assert_htmx_error(&reply, StatusCode::UNPROCESSABLE_ENTITY, "E-WEB-008");
         assert_eq!(summary_lines(&reply.body), 1, "{body}: {}", reply.body);
         assert!(reply.body.contains(OOB_FORM_TAG), "{body}: {}", reply.body);
@@ -435,4 +472,35 @@ async fn adr_0202_machine_page_post_with_a_bad_encoding_gives_a_line_and_never_s
         assert!(!reply.body.contains("utf8"), "{body}: {}", reply.body);
         assert_eq!(world.fixture.snapshot(), before, "{body}");
     }
+}
+
+/// ADR-0239 (n): a missing or malformed `machine_id` gives one line and no form, and changes nothing.
+#[tokio::test]
+async fn machines_string_encoding_refuses_a_missing_or_malformed_machine_id_and_changes_nothing() {
+    let world = world_with_m9();
+    let before = world.fixture.snapshot();
+    let label = crate::test_support::text(Lang::En, "field-machine-id");
+    for (what, body) in [
+        ("missing", "string_encoding=Utf8"),
+        ("malformed", "string_encoding=Utf8&machine_id=abc"),
+    ] {
+        let reply = world.post(&world.engineer, ROUTE, body, true).await;
+        assert_htmx_error(&reply, StatusCode::UNPROCESSABLE_ENTITY, "E-WEB-008");
+        assert_eq!(summary_lines(&reply.body), 1, "{what}: {}", reply.body);
+        assert!(reply.body.contains(&label), "{what}: {}", reply.body);
+        assert!(!reply.body.contains(OOB_FORM_TAG), "{what}: {}", reply.body);
+    }
+    assert_eq!(world.fixture.snapshot(), before);
+}
+
+/// ADR-0239 (b): the id of another machine gives `409 E-PLT-059`, no form, and changes nothing.
+#[tokio::test]
+async fn machines_string_encoding_with_the_id_of_another_machine_changes_nothing() {
+    let world = world_with_m9();
+    let before = world.fixture.snapshot();
+    let body = "string_encoding=Utf8&machine_id=73570010-0000-0000-0000-000000000008";
+    let reply = world.post(&world.engineer, ROUTE, body, true).await;
+    assert_htmx_error(&reply, StatusCode::CONFLICT, "E-PLT-059");
+    assert!(!reply.body.contains(OOB_FORM_TAG), "{}", reply.body);
+    assert_unchanged(&world, &before).await;
 }

@@ -262,6 +262,7 @@ const MACHINE_ENCODING: &str = "SELECT string_encoding FROM machine WHERE id = $
 fn set_encoding_input(seed: &Seeded) -> SetMachineStringEncodingInput {
     SetMachineStringEncodingInput {
         code: seed.code,
+        machine: MachineId::from(seed.id),
         string_encoding: StringEncoding::Utf8,
     }
 }

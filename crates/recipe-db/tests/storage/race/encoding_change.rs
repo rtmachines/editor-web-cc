@@ -11,12 +11,12 @@ use recipe_app::error::AppError;
 use recipe_app::plant::{SetMachineStringEncoding, SetMachineStringEncodingInput};
 use recipe_app::recipe::{CreateRecipe, CreateRecipeInput, CreateRecipeOutput};
 use recipe_domain::error_codes::ErrorCode;
-use recipe_domain::plant::{MachineCode, StringEncoding};
+use recipe_domain::plant::{MachineCode, MachineId, StringEncoding};
 use recipe_domain::recipe::ReferenceNumber;
 use uuid::Uuid;
 
 use crate::atomic::world::{long_text, text};
-use crate::support::app::App;
+use crate::support::app::{App, Seeded};
 use crate::support::fixtures::TWIN_CAT;
 use crate::support::gate::{self, assert_no_deadlock, error_code};
 
@@ -36,9 +36,10 @@ const CHANGE_ENTRIES: &str =
 /// Start the change to `Utf8` as a future that owns its data.
 fn set_utf8(
     app: &App,
-    code: MachineCode,
+    seed: &Seeded,
 ) -> impl Future<Output = Result<StringEncoding, AppError>> + Send + 'static {
     let (ctx, user, meta) = (app.context(), app.user.clone(), app.meta.clone());
+    let (code, machine) = (seed.code, MachineId::from(seed.id));
     async move {
         SetMachineStringEncoding::new(ctx)
             .execute(
@@ -46,6 +47,7 @@ fn set_utf8(
                 &meta,
                 SetMachineStringEncodingInput {
                     code,
+                    machine,
                     string_encoding: StringEncoding::Utf8,
                 },
             )
@@ -90,7 +92,7 @@ async fn text_of(app: &mut App, query: &str, id: Uuid) -> String {
 async fn adr_0202_encoding_change_and_create_recipe_serialize_when_the_change_goes_first() {
     let mut app = App::create_with(&gate::pool()).await;
     let machine = app.seed_machine(TWIN_CAT, &["U1"]).await;
-    let change = set_utf8(&app, machine.code);
+    let change = set_utf8(&app, &machine);
     let recipe = create_recipe(&app, machine.code);
     app.install_gate("machine", "UPDATE", SETTING_UTF8).await;
 
@@ -120,7 +122,7 @@ async fn adr_0202_encoding_change_and_create_recipe_serialize_when_the_recipe_go
     let mut app = App::create_with(&gate::pool()).await;
     let machine = app.seed_machine(TWIN_CAT, &["U1"]).await;
     let recipe = create_recipe(&app, machine.code);
-    let change = set_utf8(&app, machine.code);
+    let change = set_utf8(&app, &machine);
     app.install_gate("recipe", "INSERT", "true").await;
 
     let (recipe, change) = gate::run(&mut app, recipe, change).await;
