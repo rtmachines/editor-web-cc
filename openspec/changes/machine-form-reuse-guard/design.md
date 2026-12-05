@@ -77,10 +77,10 @@ The gap is real for each route below. It does not need equal `row_version` value
 - Each field struct of the nine routes gets `machine_id: Option<String>` with `#[serde(default)]`. A required field would fail `axum::Form`, as D1 of `fix-review-2026-12-02` says.
 - The archive of a machine and the archive of a unit share `TokenFields` with other routes today. They get one new struct with `machine_id` and the CSRF token.
 - The two archive routes call `authorize` with their operation before they read the body, as the data block route does (ADR-0239 (c), ADR-0046 (a)). Thus `403 E-WEB-002` wins over `422`.
-- The reader of pairs of the UDT form (`types/form_rows.rs`) accepts the key `machine_id` once (ADR-0039). It keeps `add` as text, so the route compares the id before it parses the flag.
+- The reader of pairs of the UDT form (`types/form_rows.rs`) accepts the key `machine_id` once (ADR-0039). It keeps `add` as text, so the route parses and compares the id before it parses the flag. The compare comes with D4 (task 12.3).
 - The parser of `ConnectionRequest::machine` moves into one free function in `crates/recipe-web/src/pages/form_fields.rs`. Each route calls it after the form body and before the value fields.
 - The query structs of `GET .../units/new`, `GET .../types/new`, and `GET .../connection/edit` get `machine_id: Option<String>` (ADR-0239 (l)).
-- A route of a form request runs its form query first. A malformed value, or a missing value with `HX-Request: true`, runs the query without an id, `from`, and `parent_path` (ADR-0046 (a)).
+- A route of a form request runs its form query first. A malformed value, or a missing value with `HX-Request: true`, runs the query without an id, `from`, and `parent_path` (ADR-0046 (a)). Only a refusal of the permission then wins. Every other result, also `404 E-WEB-005`, gives the `422`.
 - A missing value without `HX-Request` keeps `from` and `parent_path`. The query struct of `connection/edit` has `deny_unknown_fields`, as the two other query structs.
 - After the query, a malformed value, or a missing value with `HX-Request: true`, gives `WebError::BadQuery` for `machine_id` with the reason reload. The answer of ADR-0036 holds one line with no link and no form.
 - A valid value goes into `UnitFormInput` or `UdtFormInput`. The connection route compares it with the output of `GetPlcConnectionForm`.

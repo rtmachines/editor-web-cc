@@ -125,6 +125,17 @@ A request for the form of a unit, of a type, or of a connection SHALL carry `mac
 - **THEN** the server returns `403 E-WEB-002` and writes one `forbidden` event that names `AddUnit`
 - **AND** the answer holds no form
 
+#### Scenario: Fragment request for an archived code without a machine id
+- **GIVEN** the machine `M8` archived, and no live machine with the code `M8`
+- **WHEN** HTMX sends `GET /machines/M8/units/new` for the ProcessEngineer without `machine_id`
+- **THEN** the server returns `422 E-WEB-008` with the line that asks for a reload, not `404 E-WEB-005`
+- **AND** the same request with the id of the archived `M8` gets `404 E-WEB-005`
+
+#### Scenario: Unknown query key of the connection form
+- **GIVEN** the live machine `M8`
+- **WHEN** the ProcessEngineer sends `GET /machines/M8/connection/edit?extra=1`
+- **THEN** the server returns `422 E-WEB-008` and no form
+
 #### Scenario: Reuse of the code between two reads of a refusal
 - **GIVEN** an add form of a unit of `M8` with the `machine_id` of `M8` and the segment `x`
 - **AND** a second user archives `M8` and creates a new `M8` after the first read of the route
@@ -178,7 +189,7 @@ The unit tree SHALL be nested lists inside `.tree` with no `role="tree"` and no 
 - **THEN** the rule sets `display` to `flex` and `gap` to `var(--target-gap)`
 
 ### Requirement: Addition of a unit
-The link "Add a sub-unit" SHALL send `machine_id` of the page. It SHALL load the unit form into `#unit-form` with an `h2` that names the parent and `autofocus` on its first input. A valid HTMX `POST /machines/{code}/units` SHALL answer `200` with the whole tree, the ancestors of the new unit expanded, and `autofocus` on its link. The answer SHALL put a success message into `#toast` and SHALL empty `#error-panel` (R06, R07, R39, A30).
+The link "Add a sub-unit" SHALL send `machine_id` of the page. It SHALL load the unit form into `#unit-form` with an `h2` that names the parent and `autofocus` on its first input. A valid HTMX `POST /machines/{code}/units` SHALL answer `200` with the whole tree, the ancestors of the new unit expanded, and `autofocus` on its link. A reuse of the code after the commit SHALL give the notice of ADR-0239 (m) instead. The answer SHALL put a success message into `#toast` and SHALL empty `#error-panel` (R06, R07, R39, A30).
 
 #### Scenario: Unit form in the machine page
 - **GIVEN** the ProcessEngineer `anowak` with an open session and the machine `M7` with the unit `U1.2`

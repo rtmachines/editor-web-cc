@@ -105,7 +105,7 @@ The plan merges as its own docs pull request before the implementation. Each tas
 - [ ] 8.4 (recipe-web) Write failing template tests. Three unit rename forms each hold the hidden field `machine_id`. These are the form of the unit page, the saved form of an HTMX rename, and the refused form of an empty name. Then give `RenameForm` of `src/pages/units/commands.rs` the id and render it in `templates/unit.html`.
   - The form of the page takes `view.machine` of `GetUnit`, the read that the page already makes. It never takes the id from a second read by code such as `unit_form`.
   - The saved form takes the id that the POST checked. The refused form takes the sent id.
-  - A test lets the hook of task 3.2 replace the machine after the read of `GetUnit`. The rename form and the archive form of the page still hold the id of the old machine.
+  - A test lets the hook of task 3.2 replace the machine after the read of `GetUnit`. The rename form of the page still holds the id of the old machine.
   - Check: `cargo test -p recipe-web units`.
 - [ ] 8.5 (recipe-app, recipe-db, recipe-web) Write the failing tests first.
   - `recipe-app` `src/plant/archive_unit/tests.rs`: the id of another machine gives `E-PLT-059`. The unit and its sub-units stay live, and the audit log gets no entry.
@@ -116,18 +116,18 @@ The plan merges as its own docs pull request before the implementation. Each tas
   - Update the callers in `scenarios.rs` and in the `recipe-db` tests.
   - Add `machine_id` to every `recipe-web` test body of `POST /machines/{code}/units/{path}/archive`. Find them with `grep -rlnE 'units/[^"]*/archive' crates/recipe-web/src`.
   - Check: `cargo test --workspace --all-features --locked`.
-- [ ] 8.6 (recipe-web) Write a failing template test. The archive form of the unit page holds the hidden field `machine_id` with the id of `view.machine` of `GetUnit` (task 8.4). Then call the macro `danger_machine` of task 7.2 in `templates/unit.html` in place of `danger`. Check: `cargo test -p recipe-web units`.
+- [ ] 8.6 (recipe-web) Write a failing template test. The archive form of the unit page holds the hidden field `machine_id` with the id of `view.machine` of `GetUnit` (task 8.4). Extend the hook test of task 8.4: the archive form also holds the id of the old machine. Then call the macro `danger_machine` of task 7.2 in `templates/unit.html` in place of `danger`. Check: `cargo test -p recipe-web units`.
 
 ## 9. UDT types
 
 - [ ] 9.1 (recipe-app, recipe-db, recipe-web) Write the failing tests first.
   - `recipe-app` `src/plant/define_udt/tests.rs`: the id of another machine gives `E-PLT-059` for a new type and for a revision. No type changes, and the audit log gets no entry.
   - `recipe-web` `src/pages/types/form_rows_tests.rs`: the reader of pairs accepts the key `machine_id` once and refuses a second one (ADR-0039). It keeps the text of `add` and does not parse it.
-  - `recipe-web` `src/pages/types/define_tests.rs`: a bad `add` with the id of an old machine gets `409 E-PLT-059`. A bad `add` without `machine_id` gets `422 E-WEB-008` for `machine_id`.
+  - `recipe-web` `src/pages/types/define_tests.rs`: a bad `add` without `machine_id` gets `422 E-WEB-008` for `machine_id`. Task 12.3 adds the case of an old id.
   - `recipe-web` `src/pages/types/define_tests.rs`: a missing `machine_id` and `machine_id=abc` each get `422 E-WEB-008` for the field `machine_id`, also with `add=1`.
   - Then add `machine: MachineId` to `DefineUdtInput` and call the function of task 4.1 with the sent id in place of `live_machine_id`.
   - No caller passes `None` now. Change the parameter of the function of task 4.1 to `MachineId`, and remove `live_machine_id` of `plant/resolve.rs` if no caller is left.
-  - Let `src/pages/types/form_rows.rs` read `machine_id` and keep `add` as text in `SentForm`. `run` of `src/pages/types/define.rs` parses `machine_id` with the function of task 3.1 and compares it first. Then it parses `add` with `flag` (`design.md` D1).
+  - Let `src/pages/types/form_rows.rs` read `machine_id` and keep `add` as text in `SentForm`. `run` of `src/pages/types/define.rs` parses `machine_id` with the function of task 3.1 first. Then it parses `add` with `flag` (`design.md` D1). Task 12.3 adds the compare in the web layer.
   - Add the key as a constant next to `TOKEN_KEY` of `form_rows.rs`. The reader has no `Deserialize` struct, so `registry.rs` gets no row (`design.md` D1).
   - Let the HTTP corpus of `plant_xss_tests.rs` send `machine_id` in both modes of the reader of pairs.
   - Update the callers in `scenarios.rs`, `define_udt/name_tests.rs`, `define_udt/tests/*.rs`, and the `recipe-db` tests.
@@ -196,6 +196,7 @@ The plan merges as its own docs pull request before the implementation. Each tas
   - `recipe-web` new file `src/pages/types/udt_form_reuse_tests.rs`: an old form with `add=1` gets `409 E-PLT-059` and no UDT form. An old form with a bad member type gets the same answer. Both apply to a new type and a revision.
   - The same file: an old revision form of a type that only the old machine has gets `409 E-PLT-059`, not `404 E-WEB-005`.
   - The same file: the hook of task 3.2 replaces the machine before the read of `refuse` or `add_row`. The answer is `409 E-PLT-059` and no UDT form.
+  - The same file: a bad `add` with the id of an old machine gets `409 E-PLT-059` on both routes. The route compares the id before it parses `add`.
   - Then add `machine: Option<MachineId>` to `UdtFormInput`. The revision route runs its first `GetUdtForm` without `from`. Both routes compare its output with the parsed id, and `refuse` and `add_row` pass the checked id.
   - Check: `cargo test -p recipe-web udt_form_reuse` and `cargo test -p recipe-app udt_form`.
 - [ ] 12.4 (recipe-web) Write two failing tests in `src/pages/units/unit_form_reuse_tests.rs` (`design.md` D4).
@@ -210,7 +211,8 @@ The plan merges as its own docs pull request before the implementation. Each tas
   - The same requests with `HX-Request: true` and without `machine_id` get `422 E-WEB-008` with one line for `machine_id` with the reason reload. The answer holds no form.
   - The same requests without `HX-Request` and without `machine_id` get the form of the live machine.
   - Then add `machine_id: Option<String>` to `NewQuery` of `units/form.rs`, `FormQuery` of `types/form.rs`, and the query of `connection/edit`. Add their rows to `registry.rs`.
-  - The route runs its form query first. A malformed value, or a missing value with `HX-Request: true`, runs the query without an id, `from`, and `parent_path`. Then the route gives `WebError::BadQuery` for `machine_id` (`design.md` D1).
+  - The route runs its form query first. A malformed value, or a missing value with `HX-Request: true`, runs the query without an id, `from`, and `parent_path`.
+  - In that case only a refusal of the permission wins. Every other result of the query, also `404 E-WEB-005`, gives `WebError::BadQuery` for `machine_id` (`design.md` D1).
   - A missing value without `HX-Request` keeps `from` and `parent_path`. A test sends `GET .../types/new?from=ST_Zone` so. It gets the members of the revision and the action `.../types/ST_Zone/revisions`.
   - The query struct of `connection/edit` has `deny_unknown_fields`. `?extra=1` gets `422 E-WEB-008` after the permission check, as on `units/new`.
   - Pass a value to `GetUnitForm` and `GetUdtForm`, and compare the output of `GetPlcConnectionForm` (ADR-0239 (l)).
@@ -218,7 +220,11 @@ The plan merges as its own docs pull request before the implementation. Each tas
   - Add tests in the same file: the Operator with `HX-Request: true` and without `machine_id` gets `403 E-WEB-002` and one `forbidden` event. This applies to `units/new`, `types/new`, and `connection/edit`.
   - The ProcessEngineer with the same requests gets `422 E-WEB-008`. Both orders thus have a test.
   - Update the existing tests that send these requests with `HX-Request: true` and expect a form. Add `machine_id` of the seeded machine to each.
-  - The HTMX tests of a bad parent, of the depth, and of a bad path in `units/form_tests.rs` also get a valid `machine_id`. Thus they still test their own error.
+  - Some HTMX tests of `units/form_tests.rs` check a bad parent, the depth, a bad path, and the unknown machines `M99` and `M12`. Each gets a well-formed `machine_id`, so it still tests its own error.
+  - The test of `lang-next` in `units/form_tests.rs` expects the full query with `machine_id` and the separator `&amp;`.
+  - `xss_the_query_pages_are_every_get_page_of_the_table_without_a_query_extractor` of `pages/xss_tests.rs` loses `/machines/{code}/connection/edit` from its list.
+  - Archived code without a successor: an HTMX request without `machine_id` gets `422 E-WEB-008`, and a request with the old id gets `404 E-WEB-005`. This applies to the three routes.
+  - The Operator with `HX-Request: true` and `machine_id=abc` gets `403 E-WEB-002` and one `forbidden` event on the three routes.
   - Find them with `grep -rnE 'units/new|types/new|connection/edit' crates/recipe-web/src`. Among them are `units/form_tests.rs`, `types/form_tests.rs`, `plant_sweep_tests.rs`, `plant_xss_tests.rs`, and `machines/tree_page_tests.rs`.
   - Check: `cargo test -p recipe-web form_request_reuse`, `cargo test -p recipe-web plant_access`, and `cargo test -p recipe-web --all-features --locked`.
 - [ ] 12.6 (recipe-web) Write failing template tests first (`design.md` D2).
@@ -253,6 +259,7 @@ The plan merges as its own docs pull request before the implementation. Each tas
   - Under `### Security`: a form under `/machines/{code}` whose `machine_id` names another machine gets `409 E-PLT-059` (`ADR-0239`). Name the rename, archive, data block, and STRING encoding forms, the unit forms, and the UDT form. The form of a new recipe names its machine by the id.
   - Under `### Changed`: these forms without `machine_id` get `422 E-WEB-008`, and the person reloads the page (`ADR-0239` (c)).
   - Under `### Changed`: an HTMX request for the form of a unit, a type, or a connection without `machine_id` gets `422 E-WEB-008`. The person reloads the page (`ADR-0239` (l)).
+  - In the same entry: `GET /machines/{code}/connection/edit` with an unknown query key gets `422 E-WEB-008`. Before, it showed the form.
   - Under `### Changed`: `POST /recipes` takes `machine_id` in place of `machine_code`. A body with `machine_code` gets `422 E-WEB-008` (`ADR-0239` (i), (j)).
   - Check: ste-lint reports 0 hard violations on `CHANGELOG.md`.
 

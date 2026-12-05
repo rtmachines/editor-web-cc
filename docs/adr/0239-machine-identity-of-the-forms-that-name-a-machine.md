@@ -97,6 +97,7 @@ The project uses **Option 1**, **Option R1**, **Option E1**, and **Option N1**. 
   - The routes are `GET /machines/{code}/units/new`, `GET /machines/{code}/types/new`, and `GET /machines/{code}/connection/edit`.
   - The route runs its form query first, because the form query checks the permission (ADR-0046 (a)). A user without the permission gets `403 E-WEB-002` and one `forbidden` event.
   - A malformed value, or a missing value with `HX-Request: true`, runs the form query without an id, `from`, and `parent_path`. Only then does the route give its answer `422`.
+  - In that case only a refusal of the permission wins. A code without a live machine also gets `422`, so the person reloads the page.
   - An unknown query key of `connection/edit` gets `422 E-WEB-008` after the permission check, as on the two other routes.
   - The route compares the value with its read before the render. A mismatch gives `409 E-PLT-059` and no form. A malformed value gets `422 E-WEB-008`.
   - An HTMX request (`HX-Request: true`) without `machine_id` gets `422 E-WEB-008` and no form. Its one line for the field `machine_id` asks for a reload of the page.
