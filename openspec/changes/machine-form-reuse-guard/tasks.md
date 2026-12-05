@@ -1,15 +1,16 @@
 # Tasks
 
-The plan merges as its own docs pull request before the implementation. Each task leaves the workspace compiling and passes the three commands of `openspec/config.yaml` `operations.apply`. When a task changes a signature, it also updates every caller in the other crates. The groups run in the order of their numbers.
+The plan merges as its own docs pull request before the implementation. Each task leaves the workspace compiling and passes the three commands of `openspec/config.yaml` `operations.apply`. One exception has the approval of the owner (2026-12-05): after task 10.2, the tests of `recipe-db` compile again only after task 10.3. When a task changes a signature, it also updates every caller in the other crates. The groups run in the order of their numbers.
 
 - Tasks 4.3, 5.2, 6.2, and 7.2 each change `crates/recipe-web/templates/machine.html`. Run them one after the other.
 - Tasks 8.4 and 8.6 each change `crates/recipe-web/templates/unit.html`. Run them one after the other.
+- Task 10.2 leaves the tests of `recipe-db` without a build. Task 10.3 runs right after it and restores the build of the workspace.
 - Between a command task and its render task, the real page can send a form without `machine_id`. The browser suites run only in task 15.1.
 - These shared test tables post to the routes of ADR-0239. Each command task updates its rows in them:
   - `COMMANDS` of `crates/recipe-web/src/pages/plant_security_tests.rs`, `crates/recipe-web/src/pages/plant_xss_tests.rs`, and `crates/recipe-web/src/pages/plant_sweep_tests.rs`.
   - `crates/recipe-web/src/pages/machines/test_world.rs`, `crates/recipe-web/src/pages/units/test_world.rs`, and `crates/recipe-web/src/pages/types/test_kit.rs`.
   - For `POST /recipes`: `crates/recipe-web/src/pages/recipe_sweep_tests.rs` and `crates/recipe-web/src/pages/recipe_xss_tests.rs`.
-- The guard test of `crates/recipe-web/src/pages/xss_coverage_tests/` needs a row for each deserialized field. Each task that adds a field adds its row to `registry.rs` (`design.md` D1).
+- The guard test of `crates/recipe-web/src/pages/xss_coverage_tests/` needs a row for each deserialized field. Each task that adds a field to a `Deserialize` struct adds its row to `registry.rs`. The UDT reader of pairs gets no row (`design.md` D1).
 
 ## 1. Status of the decision
 
@@ -28,7 +29,7 @@ The plan merges as its own docs pull request before the implementation. Each tas
 
 ## 3. Shared parts
 
-- [ ] 3.1 (recipe-web) Write failing unit tests for one free function in `src/pages/form_fields.rs`. A missing text and the text `abc` each give `WebError::BadRequest` for `machine_id` with the reason reload. A hyphenated UUID gives its `MachineId`. Then move the body of `ConnectionRequest::machine` (`src/pages/machines/connection_request.rs`) into that function. Let `ConnectionRequest::machine` call it. Move the cover `PLC_MACHINE_ID` of `xss_coverage_tests/registry.rs` to a `Parsed` cover of the new function. Check: `cargo test -p recipe-web connection` and `cargo test -p recipe-web xss_coverage`.
+- [ ] 3.1 (recipe-web) Write failing unit tests for one free function in `src/pages/form_fields.rs`. A missing text and the text `abc` each give `WebError::BadRequest` for `machine_id` with the reason reload. A hyphenated UUID gives its `MachineId`. The line of the error has the label `field-machine-id` and no link, and `has_input("machine_id")` is false (ADR-0239 (n)). Then move the body of `ConnectionRequest::machine` (`src/pages/machines/connection_request.rs`) into that function. Let `ConnectionRequest::machine` call it. Move the cover `PLC_MACHINE_ID` of `xss_coverage_tests/registry.rs` to a `Parsed` cover of the new function. Check: `cargo test -p recipe-web connection` and `cargo test -p recipe-web xss_coverage`.
 - [ ] 3.2 (recipe-app) Write a failing test in `src/memory/core/tests.rs`. A hook of the memory store runs after a chosen read of a machine by code. It archives the machine and creates a new machine with the code. The next read by code gives the new machine. Then add the hook in the pattern of `ReadDraftHook` and `src/memory/fixtures/race.rs`. Expose it to the tests of `recipe-web` through the feature `memory` (`design.md` D4). Check: `cargo test -p recipe-app --features memory memory`.
 
 ## 4. Rename of a machine
@@ -101,7 +102,7 @@ The plan merges as its own docs pull request before the implementation. Each tas
   - Update the callers in `scenarios.rs` and in the `recipe-db` tests.
   - Add `machine_id` to every `recipe-web` test body of `POST /machines/{code}/units/{path}/rename`. Find them with `grep -rlnE 'units/[^"]*/rename' crates/recipe-web/src`.
   - Check: `cargo test --workspace --all-features --locked`.
-- [ ] 8.4 (recipe-web) Write failing template tests. Three unit rename forms each hold the hidden field `machine_id`. These are the form of the unit page, the saved form of an HTMX rename, and the refused form of an empty name. Then give `RenameForm` of `src/pages/units/commands.rs` the id and render it in `templates/unit.html`. The rename route keeps the output of `unit_form` and passes `UnitForm.machine`. Check: `cargo test -p recipe-web units`.
+- [ ] 8.4 (recipe-web) Write failing template tests. Three unit rename forms each hold the hidden field `machine_id`. These are the form of the unit page, the saved form of an HTMX rename, and the refused form of an empty name. Then give `RenameForm` of `src/pages/units/commands.rs` the id and render it in `templates/unit.html`. The page and the saved form take `UnitForm.machine` of the output of `unit_form`. The refused form takes the sent id. Check: `cargo test -p recipe-web units`.
 - [ ] 8.5 (recipe-app, recipe-db, recipe-web) Write the failing tests first.
   - `recipe-app` `src/plant/archive_unit/tests.rs`: the id of another machine gives `E-PLT-059`. The unit and its sub-units stay live, and the audit log gets no entry.
   - `recipe-web` `src/pages/units/commands_tests.rs`: a missing `machine_id` and `machine_id=abc` each get `422 E-WEB-008` for the field `machine_id` of the archive route.
@@ -122,7 +123,8 @@ The plan merges as its own docs pull request before the implementation. Each tas
   - Then add `machine: MachineId` to `DefineUdtInput` and call the function of task 4.1 with the sent id in place of `live_machine_id`.
   - No caller passes `None` now. Change the parameter of the function of task 4.1 to `MachineId`, and remove `live_machine_id` of `plant/resolve.rs` if no caller is left.
   - Let `src/pages/types/form_rows.rs` read `machine_id`. `run` of `src/pages/types/define.rs` parses it with the function of task 3.1 and passes it into the input.
-  - Add the row of `machine_id` to `registry.rs`. Let the HTTP corpus send `machine_id` in both modes of the reader of pairs.
+  - Add the key as a constant next to `TOKEN_KEY` of `form_rows.rs`. The reader has no `Deserialize` struct, so `registry.rs` gets no row (`design.md` D1).
+  - Let the HTTP corpus of `plant_xss_tests.rs` send `machine_id` in both modes of the reader of pairs.
   - Update the callers in `scenarios.rs`, `define_udt/name_tests.rs`, `define_udt/tests/*.rs`, and the `recipe-db` tests.
   - Add `machine_id` to every `recipe-web` test body of the two UDT routes. Find them with `grep -rlnE '/types(/[^/"]*/revisions)?"' crates/recipe-web/src`.
   - Check: `cargo test --workspace --all-features --locked`.
@@ -131,26 +133,34 @@ The plan merges as its own docs pull request before the implementation. Each tas
 ## 10. Form of a new recipe
 
 - [ ] 10.1 (recipe-domain, recipe-app, recipe-web, recipe-server) Write failing tests in `src/error_codes/tests.rs` and `src/plant/error/tests.rs` of `recipe-domain`. `PlantError::MachineNotFound` has no field and keeps `E-PLT-019` and status 404 (`design.md` D8).
+  - First change the cases of `E-PLT-019` in `recipe-web` `src/error/recipe_answer_tests.rs` to the new texts in `pl` and `en`, without `M99`. Show that they fail.
   - Then change the row of `E-PLT-019` in `reliability.md` §1.2 to the row below. In the paragraph about `E-PLT-019` there, change `machine_code` to `machine_id`.
   - Change the variant, its row in `src/error_codes.rs`, and the sample in `crates/recipe-server/tests/error_registry/plant.rs`.
   - Change the arm in `data_fields` of `recipe-web/src/error/plant.rs` and the text `error-E-PLT-019` in `i18n/pl.ftl` and `i18n/en.ftl`.
   - `live_machine_of_field` of `CreateRecipe` returns the variant without a field. Update its tests.
   - Check: `cargo test --workspace --all-features --locked`.
   Row: `| E-PLT-019 | PlantError::MachineNotFound | 404 | The selected machine does not exist. Reload the page and select a machine again. |` (put each of the first two cells in backticks).
-- [ ] 10.2 (recipe-app, recipe-db, recipe-web) Write the failing tests first. This task changes the command, the form, and the template together, so the existing form tests stay green (`design.md` D7).
+- [ ] 10.2 (recipe-app, recipe-web) Write the failing tests first. This task changes the command, the form, and the template together, so the existing form tests stay green (`design.md` D7).
+  - The task is larger than the size rule of `openspec/config.yaml`. It stays one task, so the POST and the select never disagree. Task 10.3 takes its `recipe-db` part.
+  - `recipe-app` `src/recipe/create_recipe/tests.rs`: change `the_journal_holds_the_machine_share_lock_only` first. The journal holds one `Begin(ReadCommitted)` and the `FOR SHARE` lock of the sent id, and no `Begin(ReadOnly)`.
   - `recipe-app` `src/recipe/create_recipe/tests.rs`: an id of no machine gives `E-PLT-019`. The id of an archived machine gives `E-PLT-010` with the code of that machine.
   - The same test covers a new live machine with the code of the archived machine. No recipe and no audit entry appear.
   - `recipe-web` `src/pages/recipes/post_error_tests.rs`: a body with `machine_code` gets `422 E-WEB-008` with one line and no out-of-band form (ADR-0138).
   - The same file: an empty `machine_id` and `machine_id=abc` each get a line `E-WEB-008` under the select with the reason of `FieldReason::Machine`.
-  - The same file: `E-PLT-019` and `E-PLT-010` each give a line under the select and the out-of-band form. The summary links to `#machine_id`.
+  - The same file: `E-PLT-019` and `E-PLT-010` each give a line under the select and the out-of-band form. The summary links to `#machine_id` with the label of the select.
+  - `recipe-web` `src/error/lists_tests.rs`: `has_input("machine_id")` and `has_input("machine_code")` are false. A line of the shared parser of task 3.1 still has no link.
   - `recipe-web` `src/pages/recipes/form_tests.rs`: each option has the id of a live machine as its value and shows the code and the name. The refused form selects the sent id.
   - Then replace `machine_code` of `CreateRecipeInput` with `machine: MachineId`. Remove `live_machine_of_field`. Lock the machine of the id as `design.md` D7 says.
   - Replace `machine_code` of `CreateFields` with `machine_id` and keep `deny_unknown_fields`. Let `create_input` map `MachineNotFound` and `MachineArchived` to `machine_id`.
   - Add `FieldReason::Machine` with its rows in `src/error/reason.rs` and the keys `reason-machine` in both bundles.
+  - Build each line of the select with `FieldError::bad_input`, the label key `field-machine-code`, and the input `machine_id`. Remove `machine_code` from `INPUT_FIELDS` of `src/error/view.rs` and from `D6_INPUT_IDS` (ADR-0239 (n)).
   - Change `NewRecipeForm` and `templates/recipe-new.html`: the select `machine_id` and the option values from `MachineSummary.id`. Update the row of `CreateFields` in `registry.rs`.
-  - Update the callers: `scenarios.rs`, `crates/recipe-web/src/test_support/recipes/approval.rs`, `crates/recipe-web/src/test_support/recipes/platform_range_world.rs`, and the `recipe-db` tests.
-  - The `recipe-db` tests are `tests/storage/atomic/recipe.rs`, `race/encoding_change.rs`, `rollback_query.rs`, `scenario/scene.rs`, and `stored_rules.rs`.
+  - Update the callers: `scenarios.rs`, `crates/recipe-web/src/test_support/recipes/approval.rs`, and `crates/recipe-web/src/test_support/recipes/platform_range_world.rs`.
   - Replace `machine_code` with `machine_id` in every `recipe-web` test body of `POST /recipes`. Find them with `grep -rln 'machine_code' crates/recipe-web/src`. The adapter and export files keep their `machine_code`.
+  - Check: `cargo test -p recipe-app --all-features --locked` and `cargo test -p recipe-web --all-features --locked`. The tests of `recipe-db` compile again after task 10.3. Run 10.3 right after this task.
+- [ ] 10.3 (recipe-db) [mechanical] Update the callers of `CreateRecipeInput` in the `recipe-db` tests. Replace `machine_code` with `machine: MachineId` of the seeded machine.
+  - The files are `tests/storage/atomic/recipe.rs`, `race/encoding_change.rs`, `rollback_query.rs`, `scenario/scene.rs`, and `stored_rules.rs`. Find others with `grep -rln 'machine_code' crates/recipe-db/tests`.
+  - The red step is the failed build of the `recipe-db` tests after task 10.2.
   - Check: `cargo test --workspace --all-features --locked`.
 
 ## 11. Storage tests
@@ -165,7 +175,8 @@ The plan merges as its own docs pull request before the implementation. Each tas
   - Send a valid old form and an old form with a field fault of the web layer. The faults are an empty name, the number `abc`, and the encoding `Ascii`.
   - Send each form with and without `HX-Request`. Each answer is `409 E-PLT-059` and holds no form of the new machine, no value of it, and no out-of-band form.
   - The HTMX answer has `HX-Retarget: #error-panel`, and the other answer is the error page.
-  - Then the rename, data block, and STRING encoding routes compare the id of each read of a refusal with the sent id (`design.md` D4).
+  - Then the data block route compares the output of `max_of_platform` with the sent id.
+  - The rename route and the STRING encoding route read no machine on a field fault today. Add a `GetMachine` read with `MachineRef::Code` after the `machine_id` parse, on a field fault only, and compare its id (`design.md` D4).
   - Check: `cargo test -p recipe-web machine_form_reuse`.
 - [ ] 12.2 (recipe-app, recipe-web) Write the failing tests first.
   - `recipe-app` `src/plant/queries/units_tests.rs`: `GetUnitForm` with another `machine` gives `E-PLT-059` before every other read.
@@ -180,22 +191,33 @@ The plan merges as its own docs pull request before the implementation. Each tas
   - The same file: the hook of task 3.2 replaces the machine before the read of `refuse` or `add_row`. The answer is `409 E-PLT-059` and no UDT form.
   - Then add `machine: Option<MachineId>` to `UdtFormInput`. The revision route runs its first `GetUdtForm` without `from`. Both routes compare its output with the parsed id, and `refuse` and `add_row` pass the checked id.
   - Check: `cargo test -p recipe-web udt_form_reuse` and `cargo test -p recipe-app udt_form`.
-- [ ] 12.4 (recipe-web) Write a failing test in `src/pages/units/unit_form_reuse_tests.rs`. The hook of task 3.2 replaces the machine after `AddUnit` commits. The answer is the notice of a saved change of ADR-0163 with no unit form and no tree of the new machine. Then let `tree_answer` pass the checked id to `GetUnitForm` and compare the machine of `GetUnitTree` (`design.md` D4). Check: `cargo test -p recipe-web unit_form_reuse`.
+- [ ] 12.4 (recipe-web) Write two failing tests in `src/pages/units/unit_form_reuse_tests.rs` (`design.md` D4).
+  - The hook of task 3.2 replaces the machine after `AddUnit` commits and before `GetUnitTree`. The answer is the notice of a saved change of ADR-0163 with no unit form and no tree of the new machine. The route runs no `GetUnitForm`.
+  - The hook replaces the machine between `GetUnitTree` and `GetUnitForm`. The answer is the same notice with no unit form.
+  - Each test fails when its own compare is removed.
+  - Then let `tree_answer` compare the machine of `GetUnitTree` first, and pass the checked id to `GetUnitForm`.
+  - Check: `cargo test -p recipe-web unit_form_reuse`.
 - [ ] 12.5 (recipe-web) Write failing route tests in a new file `src/pages/form_request_reuse_tests.rs`.
   - `GET .../units/new`, `GET .../types/new`, and `GET .../connection/edit` with the `machine_id` of an archived machine each get `409 E-PLT-059` and no form, with and without HTMX.
-  - The same requests with `machine_id=abc` get `422 E-WEB-008`.
+  - The same requests with `machine_id=abc` get `422 E-WEB-008`. Its line has no link.
   - The same requests with `HX-Request: true` and without `machine_id` get `422 E-WEB-008` with one line for `machine_id` with the reason reload. The answer holds no form.
   - The same requests without `HX-Request` and without `machine_id` get the form of the live machine.
   - Then add `machine_id: Option<String>` to `NewQuery` of `units/form.rs`, `FormQuery` of `types/form.rs`, and the query of `connection/edit`. Add their rows to `registry.rs`.
-  - A missing value with `HX-Request: true` gives `WebError::BadRequest` before the form query (`design.md` D1).
+  - The route runs its form query first. A missing or malformed value runs the query without an id and without `from`. Then the route gives `WebError::BadQuery` for `machine_id` (`design.md` D1).
   - Pass a value to `GetUnitForm` and `GetUdtForm`, and compare the output of `GetPlcConnectionForm` (ADR-0239 (l)).
-  - Check: `cargo test -p recipe-web form_request_reuse`.
+  - Permission first (ADR-0046 (a)): add `?machine_id=abc` of `units/new` and `types/new` to `FORM_PAGE_QUERIES` and `FORM_PAGE_QUERY_ANSWERS` of `src/routes/plant_access_tests.rs`.
+  - Add tests in the same file: the Operator with `HX-Request: true` and without `machine_id` gets `403 E-WEB-002` and one `forbidden` event. This applies to `units/new`, `types/new`, and `connection/edit`.
+  - The ProcessEngineer with the same requests gets `422 E-WEB-008`. Both orders thus have a test.
+  - Update the existing tests that send these requests with `HX-Request: true` and expect a form. Add `machine_id` of the seeded machine to each.
+  - Find them with `grep -rnE 'units/new|types/new|connection/edit' crates/recipe-web/src`. Among them are `units/form_tests.rs`, `types/form_tests.rs`, `plant_sweep_tests.rs`, `plant_xss_tests.rs`, and `machines/tree_page_tests.rs`.
+  - Check: `cargo test -p recipe-web form_request_reuse`, `cargo test -p recipe-web plant_access`, and `cargo test -p recipe-web --all-features --locked`.
 - [ ] 12.6 (recipe-web) Write failing template tests first (`design.md` D2).
   - Each link to a form request carries `machine_id` of its page: `add_href` of `machines/page.rs` and `machines/tree.rs`, and `connection_href` of `page.rs`.
   - The same applies to `new_href` of `types/list.rs` and `new_revision_href` of `types/tree.rs`.
   - The tests render `machine.html`, `unit-tree.html`, `unit-tree-page.html`, the out-of-band tree of `unit-added.html`, `types.html`, and `type.html`.
   - Each `href` to `units/new`, `types/new`, or `connection/edit` in these pages holds `machine_id`. This includes the link "Add a sub-unit" of each tree node.
   - A test selects the old link "Add a main unit" after a reuse of the code and gets `409 E-PLT-059`.
+  - Update each test that asserts a full `href` of these links: `machines/tree_tests.rs`, `machines/machine_tests.rs`, `types/list_tests.rs`, `types/tree_tests.rs`, and `components_tests/plant.rs`.
   - Then add the query value to each link.
   - Check: `cargo test -p recipe-web tree`, `cargo test -p recipe-web types`, and `grep -rnE 'units/new|types/new|connection/edit' crates/recipe-web/templates` (no `hx-get` to these routes).
 
@@ -206,6 +228,7 @@ The plan merges as its own docs pull request before the implementation. Each tas
   - Add `machine_id` to each direct request to the routes of ADR-0239: `support/seed.ts`, `support/pages.ts`, `udt-form.spec.ts`, and the archive of `machine-link.spec.ts`. Find them with `grep -rnE "post[A-Za-z]*\([^)]*machines/" e2e/tests`.
   - Replace `machine_code` with `machine_id` in each `POST /recipes` of `support/seed.ts`, `support/pages.ts`, `version-pages.spec.ts`, and `machine-link.spec.ts`.
   - In `e2e/compose/end-to-end.spec.ts`, select the option of the machine code in `#machine_id` by its text.
+  - In `e2e/tests/connection.spec.ts`, lines 80 and 110 wait for `**/machines/${code}/connection/edit`. The link now holds a query. Wait for a URL with that path and check that its query holds `machine_id`.
   - Check: `cd e2e && npx playwright test --list` and `npx playwright test -c playwright.compose.config.ts --list` load every spec. Task 15.1 runs both suites.
 - [ ] 13.2 (deploy/ci) Write failing tests in `deploy/ci/test_load_seed.py`.
   - The body of `POST /machines/M9000001/types` holds the `machine_id` of its form page.

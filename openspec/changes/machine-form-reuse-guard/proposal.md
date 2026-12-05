@@ -41,4 +41,4 @@ None.
 ## Impact
 
 - Code: `recipe-domain` (two variants), `recipe-app` (inputs and reads), `recipe-web` (forms, handlers, templates, bundles), and tests of `recipe-db` and `recipe-server`.
-- Docs: ADR-0239, the Status of ADR-0235 and ADR-0168, `api.md` §1, §2.2, §2.3, and §2.4, `domain-model.md` §5.1, `data-model.md` §6, and `reliability.md` §1.2.
+- Docs: ADR-0239, the Status of ADR-0235, ADR-0168, and ADR-0037, `api.md` §1, §2.2, §2.3, and §2.4, `domain-model.md` §5.1, `data-model.md` §6, and `reliability.md` §1.2.

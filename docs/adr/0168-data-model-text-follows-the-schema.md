@@ -1,6 +1,6 @@
 # ADR-0168: Text of the data model follows the schema and the code
 
-Status: Accepted. Amends `data-model.md` §1.1, §1.3, and §6. Amended by ADR-0213 (item (a): a `READ ONLY` read before the command transaction for every command). Amended by ADR-0239 (item (d): `CreateRecipe` locks the machine of `machine_id` and reads no machine by code before its transaction)
+Status: Accepted. Amends `data-model.md` §1.1, §1.3, and §6. Amended by ADR-0213 (item (a): a `READ ONLY` read before the command transaction for every command). Amended by ADR-0239 (items (a), (d), and (e): `CreateRecipe` locks the machine of `machine_id` and reads no machine by code before its transaction)
 Date: 2026-11-14
 Deciders: project owner
 
