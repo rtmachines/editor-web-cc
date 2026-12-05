@@ -789,3 +789,134 @@ async fn adr_0239_four_machine_commands_with_the_id_of_an_archived_machine_leave
     assert_eq!(machine_and_record(&mut app, new).await, rows_before);
     app.assert_chain_unchanged(&before).await;
 }
+
+/// The units, the types with their members, and the revisions of one machine as text.
+async fn units_and_types(app: &mut App, machine: uuid::Uuid) -> (String, String, String) {
+    let units = sqlx::query_scalar(
+        "SELECT coalesce(jsonb_agg(to_jsonb(unit) ORDER BY path), '[]')::text \
+         FROM unit WHERE machine_id = $1",
+    )
+    .bind(machine)
+    .fetch_one(app.admin())
+    .await
+    .unwrap();
+    let types = sqlx::query_scalar(
+        "SELECT coalesce(jsonb_agg(to_jsonb(plc_type) ORDER BY id), '[]')::text \
+         FROM plc_type WHERE machine_id = $1",
+    )
+    .bind(machine)
+    .fetch_one(app.admin())
+    .await
+    .unwrap();
+    let members = sqlx::query_scalar(
+        "SELECT coalesce(jsonb_agg(to_jsonb(m) ORDER BY m.struct_type_id, m.ordinal), '[]')::text \
+         FROM plc_type_member m JOIN plc_type t ON t.id = m.struct_type_id \
+         WHERE t.machine_id = $1",
+    )
+    .bind(machine)
+    .fetch_one(app.admin())
+    .await
+    .unwrap();
+    (units, types, members)
+}
+
+/// The input of `DefineUdt` for `ST_Zone` on the machine `machine` of the code `code`.
+fn zone_input(code: MachineCode, machine: MachineId, mode: DefineUdtMode) -> DefineUdtInput {
+    DefineUdtInput {
+        code,
+        machine,
+        name: TypeName::parse("ST_Zone").unwrap(),
+        members: vec![(
+            MemberName::parse("label").unwrap(),
+            TypeExpr::parse("STRING(16)").unwrap(),
+        )],
+        mode,
+    }
+}
+
+#[tokio::test]
+async fn adr_0239_unit_and_udt_commands_with_the_id_of_an_archived_machine_leave_the_new_machine_unchanged()
+ {
+    use recipe_domain::error_codes::ErrorCode;
+
+    let mut app = App::create().await;
+    let (old, new) = reuse_the_code(&mut app).await;
+    let (sent, code, current) = (MachineId::from(old.id), old.code, MachineId::from(new));
+    sqlx::query("INSERT INTO unit (machine_id, path, name) VALUES ($1, 'U1.2', 'child')")
+        .bind(new)
+        .execute(app.migrator())
+        .await
+        .unwrap();
+    DefineUdt::new(app.context())
+        .execute(
+            &app.user,
+            &app.meta,
+            zone_input(code, current, DefineUdtMode::New),
+        )
+        .await
+        .unwrap();
+    let rows_before = units_and_types(&mut app, new).await;
+    let before = app.head().await;
+
+    let added = AddUnit::new(app.context())
+        .execute(
+            &app.user,
+            &app.meta,
+            AddUnitInput {
+                code,
+                machine: sent,
+                parent_path: None,
+                segment: "2".to_owned(),
+                name: text("Second"),
+            },
+        )
+        .await
+        .unwrap_err();
+    let renamed = RenameUnit::new(app.context())
+        .execute(
+            &app.user,
+            &app.meta,
+            RenameUnitInput {
+                code,
+                machine: sent,
+                path: UnitPath::parse("U1.2").unwrap(),
+                name: text("Renamed unit"),
+            },
+        )
+        .await
+        .unwrap_err();
+    let archived = ArchiveUnit::new(app.context())
+        .execute(
+            &app.user,
+            &app.meta,
+            ArchiveUnitInput {
+                code,
+                path: UnitPath::parse("U1.2").unwrap(),
+                machine: sent,
+            },
+        )
+        .await
+        .unwrap_err();
+    let defined = DefineUdt::new(app.context())
+        .execute(
+            &app.user,
+            &app.meta,
+            zone_input(code, sent, DefineUdtMode::New),
+        )
+        .await
+        .unwrap_err();
+    let revised = DefineUdt::new(app.context())
+        .execute(
+            &app.user,
+            &app.meta,
+            zone_input(code, sent, DefineUdtMode::Revision),
+        )
+        .await
+        .unwrap_err();
+
+    for error in [&added, &renamed, &archived, &defined, &revised] {
+        assert_eq!(error.code(), ErrorCode::PLT_059);
+    }
+    assert_eq!(units_and_types(&mut app, new).await, rows_before);
+    app.assert_chain_unchanged(&before).await;
+}
