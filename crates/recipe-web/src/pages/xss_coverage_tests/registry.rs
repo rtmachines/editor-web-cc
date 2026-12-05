@@ -516,7 +516,7 @@ pub(super) const TABLE: &[Entry] = &[
     (
         "pages/recipes/form.rs",
         "CreateFields",
-        "machine_code",
+        "machine_id",
         RECIPE_REFUSED,
     ),
     (

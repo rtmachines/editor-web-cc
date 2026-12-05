@@ -111,12 +111,14 @@ pub enum FieldReason {
     ConnectionLogin,
     /// A PLC symbol does not match the grammar of `PlcSymbol`.
     PlcSymbol,
+    /// The machine of the select is missing or is not the identifier of a machine (ADR-0239 (n)).
+    Machine,
 }
 
 impl FieldReason {
     /// Every reason, in the order of the table in design D13. The reasons of the filter inputs
     /// of design D6 come last.
-    pub const ALL: [Self; 51] = [
+    pub const ALL: [Self; 52] = [
         Self::Form,
         Self::Lang,
         Self::LoginLength,
@@ -168,6 +170,7 @@ impl FieldReason {
         Self::ConnectionMode,
         Self::ConnectionLogin,
         Self::PlcSymbol,
+        Self::Machine,
     ];
 
     /// Return the key of the message of the reason in the bundles.
@@ -225,6 +228,7 @@ impl FieldReason {
             Self::ConnectionMode => "reason-connection-mode",
             Self::ConnectionLogin => "reason-connection-login",
             Self::PlcSymbol => "reason-plc-symbol",
+            Self::Machine => "reason-machine",
         }
     }
 }
@@ -268,6 +272,7 @@ const fn recipe_text(reason: FieldReason) -> &'static str {
         }
         FieldReason::LangList => "choose a language from the list",
         FieldReason::Reload => "reload the page and try again",
+        FieldReason::Machine => "choose a machine from the list",
         _older => "",
     }
 }

@@ -25,7 +25,7 @@ pub(crate) struct FieldLine {
 /// The recipe pages add the field ids of design D6. The audit list and the security events add the
 /// visible filter inputs of ADR-0051. A hidden field has no entry. A line of `WebError::BadQuery`
 /// never links (ADR-0050 (e)). The connection form adds its inputs (ADR-0154).
-const INPUT_FIELDS: [&str; 47] = [
+const INPUT_FIELDS: [&str; 46] = [
     "login",
     "password",
     "current_password",
@@ -45,7 +45,6 @@ const INPUT_FIELDS: [&str; 47] = [
     "recipe_machine",
     "recipe_status",
     "show_deleted",
-    "machine_code",
     "reference_number",
     "recipe_name",
     "change_note",

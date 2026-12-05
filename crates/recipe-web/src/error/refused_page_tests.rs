@@ -89,7 +89,7 @@ async fn error_refused_page_of_the_machine_form_keeps_the_sent_texts_in_the_sess
 async fn error_refused_page_of_the_recipe_form_shows_every_line_under_its_input() {
     let world = recipe_world();
     let before = world.fixture.snapshot();
-    let body = "machine_code=&reference_number=-bad%3C&name=Kept+name&change_note=";
+    let body = "machine_id=&reference_number=-bad%3C&name=Kept+name&change_note=";
     let reply = world.post(&world.engineer, "/recipes", body, false).await;
     let form = refused_page(
         &world,
@@ -101,7 +101,7 @@ async fn error_refused_page_of_the_recipe_form_shows_every_line_under_its_input(
     assert!(form.contains("value=\"-bad&#60;\""), "{form}");
     assert!(form.contains("value=\"Kept name\""), "{form}");
     assert_eq!(form.matches("aria-invalid=\"true\"").count(), 3, "{form}");
-    for id in ["machine_code", "reference_number", "change_note"] {
+    for id in ["machine_id", "reference_number", "change_note"] {
         let line = format!("<div class=\"field-error\" id=\"{id}-error\">");
         assert!(form.contains(&line), "{id}: {form}");
         assert!(reply.body.contains(&format!("href=\"#{id}\"")), "{id}");
@@ -132,7 +132,7 @@ async fn error_refused_page_of_the_parameter_form_keeps_the_bad_value_under_its_
 #[tokio::test]
 async fn error_refused_page_another_error_without_htmx_keeps_the_full_error_page() {
     let world = recipe_world();
-    let body = "machine_code=M7&reference_number=R-502&name=New&change_note=Note";
+    let body = "machine_id=73570001-0000-0000-0000-000000000007&reference_number=R-502&name=New&change_note=Note";
     let reply = world.post(&world.operator, "/recipes", body, false).await;
     assert_eq!(reply.status, StatusCode::FORBIDDEN, "{}", reply.body);
     assert!(reply.body.contains("E-WEB-002"), "{}", reply.body);
@@ -247,7 +247,7 @@ async fn error_refused_page_of_each_recipe_form_has_a_plain_form_and_no_missing_
         ("/recipes/R-100/rename", "name=", "recipe-rename-form"),
         (
             "/recipes",
-            "machine_code=&reference_number=-bad%3C&name=Kept+name&change_note=",
+            "machine_id=&reference_number=-bad%3C&name=Kept+name&change_note=",
             "recipe-new-form",
         ),
         (

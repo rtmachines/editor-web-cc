@@ -8,7 +8,7 @@
 {% block form %}{% if form.blocked %}{{ alerts::notice("warning", t.get("readonly-form-unavailable")) }}
 {% else %}<form id="recipe-new-form" method="post" action="/recipes" hx-boost="true" hx-target="#content" hx-push-url="true" hx-sync="closest form:drop"{% if form.oob %} hx-swap-oob="true"{% endif %}>
 <input type="hidden" name="csrf_token" value="{{ form.csrf_token }}">
-{{ fields::select(t, "machine_code", t.get("field-machine-code"), String::new(), form.machines, form.machine, true, form.errors.lines("machine_code")) }}
+{{ fields::select(t, "machine_id", t.get("field-machine-code"), String::new(), form.machines, form.machine, true, form.errors.lines("machine_id")) }}
 {{ fields::named(t, "reference_number", "reference_number", t.get("field-reference-number"), t.get("recipe-reference-hint"), "text", true, true, 50, "off", form.reference, form.errors.lines("reference_number")) }}
 {{ fields::named(t, "recipe_name", "name", t.get("field-recipe-name"), String::new(), "text", true, false, 200, "off", form.name, form.errors.lines("recipe_name")) }}
 {{ fields::lines(t, "change_note", "change_note", t.get("field-change-note"), t.get("recipe-change-note-hint"), true, 4000, String::new(), form.note, form.errors.lines("change_note")) }}

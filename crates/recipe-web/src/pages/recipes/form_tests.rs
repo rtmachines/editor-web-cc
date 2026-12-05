@@ -21,7 +21,7 @@ async fn recipes_new_form_offers_the_live_machines_and_the_four_fields() {
     let main = main_of(&reply.body);
     assert!(main.contains(FORM_TAG), "{main}");
     assert!(
-        main.contains("<select id=\"machine_code\" name=\"machine_code\" aria-required=\"true\">"),
+        main.contains("<select id=\"machine_id\" name=\"machine_id\" aria-required=\"true\">"),
         "{main}"
     );
     assert!(
@@ -29,14 +29,23 @@ async fn recipes_new_form_offers_the_live_machines_and_the_four_fields() {
         "{main}"
     );
     assert!(
-        main.contains("<option value=\"M7\">M7 Press line</option>"),
+        main.contains(
+            "<option value=\"73570001-0000-0000-0000-000000000007\">M7 Press line</option>"
+        ),
         "{main}"
     );
     assert!(
-        main.contains("<option value=\"M20\">M20 Packing line</option>"),
+        main.contains(
+            "<option value=\"73570001-0000-0000-0000-000000000014\">M20 Packing line</option>"
+        ),
         "{main}"
     );
     assert!(!main.contains("M12"), "{main}");
+    assert!(
+        !main.contains("73570001-0000-0000-0000-00000000000c"),
+        "{main}"
+    );
+    assert!(!main.contains("value=\"M7\""), "{main}");
     assert!(
         main.contains(
             "<input id=\"reference_number\" name=\"reference_number\" type=\"text\" class=\"data\""
@@ -85,7 +94,7 @@ async fn recipes_new_form_of_an_operator_gives_e_web_002() {
 #[tokio::test]
 async fn recipes_create_folds_the_reference_and_goes_to_version_1() {
     let world = recipe_world();
-    let body = "machine_code=M7&reference_number=r-500&name=New+recipe&change_note=First+version";
+    let body = "machine_id=73570001-0000-0000-0000-000000000007&reference_number=r-500&name=New+recipe&change_note=First+version";
     let reply = world.post(&world.engineer, "/recipes", body, false).await;
     assert_eq!(reply.status, StatusCode::SEE_OTHER, "{}", reply.body);
     assert_eq!(reply.header("location"), "/recipes/R-500/versions/1");
@@ -101,7 +110,7 @@ async fn recipes_create_folds_the_reference_and_goes_to_version_1() {
 async fn recipes_create_lists_every_bad_field_and_swaps_the_form_with_the_sent_text() {
     let world = recipe_world();
     let before = world.fixture.snapshot();
-    let body = "machine_code=&reference_number=-bad%3C&name=&change_note=";
+    let body = "machine_id=&reference_number=-bad%3C&name=&change_note=";
     let reply = world.post(&world.engineer, "/recipes", body, true).await;
     assert_htmx_error(&reply, StatusCode::UNPROCESSABLE_ENTITY, "E-WEB-008");
     assert_eq!(reply.header("hx-push-url"), "false");
@@ -110,7 +119,7 @@ async fn recipes_create_lists_every_bad_field_and_swaps_the_form_with_the_sent_t
     assert!(form.contains("value=\"-bad&#60;\""), "{form}");
     assert_eq!(form.matches("aria-invalid=\"true\"").count(), 4, "{form}");
     for id in [
-        "machine_code",
+        "machine_id",
         "reference_number",
         "recipe_name",
         "change_note",
@@ -138,10 +147,24 @@ fn assert_one_line_under(body: &str, id: &str, code: &str) {
 #[tokio::test]
 async fn recipes_create_with_an_unknown_machine_gives_e_plt_019() {
     let world = recipe_world();
-    let body = "machine_code=M99&reference_number=R-501&name=New&change_note=Note";
+    let body = "machine_id=73570001-0000-0000-0000-0000000000ff&reference_number=R-501&name=New&change_note=Note";
     let reply = world.post(&world.engineer, "/recipes", body, true).await;
     assert_htmx_error(&reply, StatusCode::NOT_FOUND, "E-PLT-019");
-    assert_one_line_under(&reply.body, "machine_code", "E-PLT-019");
+    assert_one_line_under(&reply.body, "machine_id", "E-PLT-019");
+}
+
+/// ADR-0239 (j): the refused form selects the sent id, so the person keeps the choice.
+#[tokio::test]
+async fn recipes_create_refused_form_selects_the_sent_machine_id() {
+    let world = recipe_world();
+    let body = "machine_id=73570001-0000-0000-0000-000000000014&reference_number=R-100&name=Copy&change_note=Note";
+    let reply = world.post(&world.engineer, "/recipes", body, true).await;
+    assert_htmx_error(&reply, StatusCode::CONFLICT, "E-RCP-001");
+    let form = reply.body.split(OOB_FORM_TAG).nth(1).unwrap();
+    let selected =
+        "<option value=\"73570001-0000-0000-0000-000000000014\" selected>M20 Packing line</option>";
+    assert!(form.contains(selected), "{form}");
+    assert_eq!(form.matches(" selected>").count(), 1, "{form}");
 }
 
 /// K12: the refused use case swaps the form with its line under the reference number.
@@ -149,7 +172,7 @@ async fn recipes_create_with_an_unknown_machine_gives_e_plt_019() {
 async fn recipes_create_with_a_used_reference_gives_e_rcp_001() {
     let world = recipe_world();
     let before = world.fixture.snapshot();
-    let body = "machine_code=M7&reference_number=R-100&name=Copy&change_note=Note";
+    let body = "machine_id=73570001-0000-0000-0000-000000000007&reference_number=R-100&name=Copy&change_note=Note";
     let reply = world.post(&world.engineer, "/recipes", body, true).await;
     assert_htmx_error(&reply, StatusCode::CONFLICT, "E-RCP-001");
     assert_one_line_under(&reply.body, "reference_number", "E-RCP-001");
@@ -161,7 +184,7 @@ async fn recipes_create_with_a_used_reference_gives_e_rcp_001() {
 #[tokio::test]
 async fn recipes_create_of_an_operator_gives_e_web_002() {
     let world = recipe_world();
-    let body = "machine_code=M7&reference_number=R-502&name=New&change_note=Note";
+    let body = "machine_id=73570001-0000-0000-0000-000000000007&reference_number=R-502&name=New&change_note=Note";
     let reply = world.post(&world.operator, "/recipes", body, true).await;
     assert_htmx_error(&reply, StatusCode::FORBIDDEN, "E-WEB-002");
 }
@@ -173,7 +196,9 @@ const CLEF: &str = "%F0%9D%84%9E";
 
 /// Build the body of `POST /recipes` with the percent-encoded change note `note`.
 fn create_body(reference: &str, note: &str) -> String {
-    format!("machine_code=M7&reference_number={reference}&name=Long&change_note={note}")
+    format!(
+        "machine_id=73570001-0000-0000-0000-000000000007&reference_number={reference}&name=Long&change_note={note}"
+    )
 }
 
 /// Return the change note that the page of version 1 of `reference` shows.

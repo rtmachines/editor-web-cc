@@ -12,12 +12,11 @@ use super::{FieldReason, RowField, WebError};
 use crate::i18n::{Bundles, Lang};
 
 /// The field ids of the recipe forms of design D6 that have an input with that `id`.
-const D6_INPUT_IDS: [&str; 17] = [
+const D6_INPUT_IDS: [&str; 16] = [
     "recipe_q",
     "recipe_machine",
     "recipe_status",
     "show_deleted",
-    "machine_code",
     "reference_number",
     "recipe_name",
     "change_note",
@@ -311,6 +310,37 @@ fn lists_every_field_id_of_design_d6_has_an_input_and_a_label_in_both_bundles() 
             assert!(bundles.message(lang, &key, None).is_some(), "{key} {lang}");
         }
     }
+}
+
+/// ADR-0239 (n): no input of the forms has the id `machine_code` or `machine_id` for `has_input`.
+///
+/// The select of the new recipe form has the id `machine_id`. Its line comes from `bad_input`,
+/// which names the input itself, so `INPUT_FIELDS` holds neither name.
+#[test]
+fn lists_no_input_field_is_named_machine_id_or_machine_code() {
+    assert!(!has_input("machine_id"));
+    assert!(!has_input("machine_code"));
+}
+
+/// ADR-0239 (n): the line of the select keeps its label and links to the select.
+#[test]
+fn lists_the_line_of_the_machine_select_has_its_label_and_a_link() {
+    let line = FieldError::bad_input(
+        "field-machine-code",
+        Vec::new(),
+        FieldReason::Machine,
+        "machine_id".to_owned(),
+    );
+    assert_eq!(line.code(), ErrorCode::WEB_008);
+    assert_eq!(line.target(), Some("machine_id"));
+    assert_eq!(
+        message(&line, Lang::En),
+        "Field Machine is not valid: choose a machine from the list."
+    );
+    assert_eq!(
+        message(&line, Lang::Pl),
+        "Pole Maszyna jest niepoprawne: wybierz maszynę z listy."
+    );
 }
 
 #[test]

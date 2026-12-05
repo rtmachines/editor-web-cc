@@ -272,7 +272,7 @@ pub(crate) fn define_udt_input() -> DefineUdtInput {
 /// The request of `CreateRecipe` for the new recipe `R-2` on `M1`.
 pub(crate) fn create_recipe_input() -> CreateRecipeInput {
     CreateRecipeInput {
-        machine_code: MachineCode::parse("M1").unwrap(),
+        machine: mid(1),
         reference: reference("R-2"),
         name: text("Second"),
         change_note: long_text("Initial"),

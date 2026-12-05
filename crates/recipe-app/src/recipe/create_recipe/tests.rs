@@ -1,7 +1,7 @@
 use recipe_domain::audit::{AggregateType, AuditAction, SecurityEventKind};
 use recipe_domain::error_codes::ErrorCode;
 use recipe_domain::identity::Role;
-use recipe_domain::plant::{MachineCode, PlantError, PlcPlatform};
+use recipe_domain::plant::{MachineCode, MachineId, PlantError, PlcPlatform};
 use recipe_domain::recipe::{RecipeError, VersionState};
 
 use super::{CreateRecipe, CreateRecipeInput};
@@ -14,9 +14,9 @@ use crate::memory::fixtures::{
 use crate::memory::{JournalEntry, LockMode};
 use crate::ports::Isolation;
 
-fn input(code: &str, reference_text: &str) -> CreateRecipeInput {
+fn input(machine: MachineId, reference_text: &str) -> CreateRecipeInput {
     CreateRecipeInput {
-        machine_code: MachineCode::parse(code).unwrap(),
+        machine,
         reference: reference(reference_text),
         name: text("Front door"),
         change_note: long_text("First version"),
@@ -35,7 +35,7 @@ async fn success_creates_the_recipe_with_version_one_and_writes_two_entries() {
     let user = actor(Role::ProcessEngineer);
     let request = meta();
     let output = CreateRecipe::new(fixture.context())
-        .execute(&user, &request, input("M1", "R-1"))
+        .execute(&user, &request, input(mid(1), "R-1"))
         .await
         .unwrap();
     let state = fixture.store.state();
@@ -76,13 +76,12 @@ async fn the_journal_holds_the_machine_share_lock_only() {
     let fixture = Fixture::new();
     fixture.seed_machine_on(PlcPlatform::TwinCat3, 1, "M1");
     CreateRecipe::new(fixture.context())
-        .execute(&actor(Role::Administrator), &meta(), input("M1", "R-1"))
+        .execute(&actor(Role::Administrator), &meta(), input(mid(1), "R-1"))
         .await
         .unwrap();
     assert_eq!(
         fixture.store.journal(),
         vec![
-            JournalEntry::Begin(Isolation::ReadOnly),
             JournalEntry::Begin(Isolation::ReadCommitted),
             lock_line("machine", LockMode::ForShare, mid(1).to_string()),
         ]
@@ -95,7 +94,7 @@ async fn a_used_reference_gives_rcp_001_and_writes_nothing() {
     let machine = fixture.seed_machine_on(PlcPlatform::TwinCat3, 1, "M1");
     fixture.seed_draft(&machine, 5, "R-1");
     let error = CreateRecipe::new(fixture.context())
-        .execute(&actor(Role::ProcessEngineer), &meta(), input("M1", "R-1"))
+        .execute(&actor(Role::ProcessEngineer), &meta(), input(mid(1), "R-1"))
         .await
         .unwrap_err();
     assert_eq!(error.code(), ErrorCode::RCP_001);
@@ -108,10 +107,10 @@ async fn a_used_reference_gives_rcp_001_and_writes_nothing() {
 }
 
 #[tokio::test]
-async fn an_unknown_machine_code_gives_plt_019() {
+async fn an_unknown_machine_id_gives_plt_019() {
     let fixture = Fixture::new();
     let error = CreateRecipe::new(fixture.context())
-        .execute(&actor(Role::ProcessEngineer), &meta(), input("M9", "R-1"))
+        .execute(&actor(Role::ProcessEngineer), &meta(), input(mid(9), "R-1"))
         .await
         .unwrap_err();
     assert_eq!(error.code(), ErrorCode::PLT_019);
@@ -123,18 +122,25 @@ async fn an_unknown_machine_code_gives_plt_019() {
 }
 
 #[tokio::test]
-async fn an_archived_machine_gives_plt_010() {
+async fn an_archived_machine_gives_plt_010_with_its_own_code_also_when_a_live_machine_has_that_code()
+ {
     let fixture = Fixture::new();
     let mut machine = fixture.seed_machine_on(PlcPlatform::TwinCat3, 1, "M1");
     machine
         .archive(crate::memory::fixtures::timestamp(), None)
         .unwrap();
     fixture.store.seed_machine(&machine);
+    fixture.seed_machine_on(PlcPlatform::TwinCat3, 2, "M1");
     let error = CreateRecipe::new(fixture.context())
-        .execute(&actor(Role::ProcessEngineer), &meta(), input("M1", "R-1"))
+        .execute(&actor(Role::ProcessEngineer), &meta(), input(mid(1), "R-1"))
         .await
         .unwrap_err();
     assert_eq!(error.code(), ErrorCode::PLT_010);
+    assert!(matches!(
+        &error,
+        AppError::Plant(PlantError::MachineArchived { code })
+            if *code == MachineCode::parse("M1").unwrap()
+    ));
     assert!(fixture.store.audit_entries().is_empty());
     assert!(
         fixture
@@ -146,7 +152,7 @@ async fn an_archived_machine_gives_plt_010() {
 }
 
 #[tokio::test]
-async fn a_machine_archived_between_the_read_and_the_lock_gives_plt_010() {
+async fn a_machine_archived_before_the_lock_gives_plt_010() {
     let fixture = Fixture::new();
     let machine = fixture.seed_machine_on(PlcPlatform::TwinCat3, 1, "M1");
     let context = fixture.context_racing(move |store| {
@@ -157,7 +163,7 @@ async fn a_machine_archived_between_the_read_and_the_lock_gives_plt_010() {
         store.seed_machine(&archived);
     });
     let error = CreateRecipe::new(context)
-        .execute(&actor(Role::ProcessEngineer), &meta(), input("M1", "R-1"))
+        .execute(&actor(Role::ProcessEngineer), &meta(), input(mid(1), "R-1"))
         .await
         .unwrap_err();
     assert_eq!(error.code(), ErrorCode::PLT_010);
@@ -169,7 +175,7 @@ async fn an_operator_is_forbidden_with_one_event_and_no_transaction() {
     let fixture = Fixture::new();
     fixture.seed_machine_on(PlcPlatform::TwinCat3, 1, "M1");
     let error = CreateRecipe::new(fixture.context())
-        .execute(&actor(Role::Operator), &meta(), input("M1", "R-1"))
+        .execute(&actor(Role::Operator), &meta(), input(mid(1), "R-1"))
         .await
         .unwrap_err();
     assert_eq!(error.code(), ErrorCode::WEB_002);

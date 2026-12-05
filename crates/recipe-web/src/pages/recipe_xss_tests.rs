@@ -313,7 +313,7 @@ fn recipe_cases() -> Vec<Case> {
     let web = Fate::Refused("E-WEB-008");
     let text = Fate::Text(Outcome::Accepted);
     vec![
-        (RECIPES, "machine_code", web, ""),
+        (RECIPES, "machine_id", web, ""),
         (RECIPES, "reference_number", web, ""),
         (RECIPES, "name", text, ""),
         (RECIPES, "change_note", text, ""),
@@ -540,8 +540,9 @@ async fn recipe_xss_sent_texts_of_a_refused_recipe_form_are_echoed_escaped() {
     for payload in payloads() {
         let world = recipe_world();
         let text = encode(&payload);
-        let body =
-            format!("machine_code=M7&reference_number={text}&name={text}&change_note={text}");
+        let body = format!(
+            "machine_id=73570001-0000-0000-0000-000000000007&reference_number={text}&name={text}&change_note={text}"
+        );
         let reply = post(&world, "/recipes", &body).await;
         assert_refused(&reply, "E-WEB-008", &payload, "POST /recipes");
         for id in ["reference_number", "recipe_name"] {
@@ -633,7 +634,9 @@ async fn recipe_xss_recipe_texts_are_stored_and_shown_escaped() {
     for payload in payloads().iter().filter(|payload| !has_control(payload)) {
         let world = recipe_world();
         let text = encode(payload);
-        let body = format!("machine_code=M7&reference_number=R-500&name={text}&change_note={text}");
+        let body = format!(
+            "machine_id=73570001-0000-0000-0000-000000000007&reference_number=R-500&name={text}&change_note={text}"
+        );
         let created = post(&world, "/recipes", &body).await;
         assert_eq!(created.status, StatusCode::SEE_OTHER, "{}", created.body);
         let renamed = post(&world, "/recipes/R-100/rename", &format!("name={text}")).await;

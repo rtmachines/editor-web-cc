@@ -29,7 +29,7 @@ use recipe_app::recipe::{
 use recipe_domain::audit::RequestId;
 use recipe_domain::identity::{Login, Role, UserId};
 use recipe_domain::plant::{
-    LeafPath, MachineCode, PlcPlatform, PlcType, PlcTypeId, Primitive, RecordShape, S7Address,
+    LeafPath, MachineId, PlcPlatform, PlcType, PlcTypeId, Primitive, RecordShape, S7Address,
     TypeExpr, TypeName, UnitPath,
 };
 use recipe_domain::recipe::{
@@ -44,7 +44,7 @@ use uuid::Uuid;
 mod units;
 
 use super::{CELL_ID, PAIR_ID, RecipeIds, m7_row, member, parameters, text};
-use crate::test_support::plant::PlantIds;
+use crate::test_support::plant::{M7_ID, PlantIds};
 use crate::test_support::{Fixture, TestSession};
 
 /// The number of the user `admin`. The numbers of the sessions are the same.
@@ -297,7 +297,7 @@ impl Runner<'_> {
     ) -> (RecipeId, RecipeVersionId) {
         let meta = self.meta();
         let input = CreateRecipeInput {
-            machine_code: MachineCode::parse("M7").unwrap(),
+            machine: MachineId::from(M7_ID),
             reference: ReferenceNumber::parse(reference).unwrap(),
             name: text(name),
             change_note: LongText::parse("First version").unwrap(),

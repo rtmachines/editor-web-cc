@@ -1,7 +1,7 @@
 //! The use case `CreateRecipe` (`domain-model.md` section 5.2, `data-model.md` section 6).
 
 use recipe_domain::audit::{AuditEntry, AuditTarget, RowAction, RowChange};
-use recipe_domain::plant::{MachineCode, MachineId, PlantError};
+use recipe_domain::plant::{MachineId, PlantError};
 use recipe_domain::recipe::{Recipe, RecipeError, RecipeId, RecipeVersionId, ReferenceNumber};
 use recipe_domain::text::{LongText, Text};
 
@@ -14,8 +14,8 @@ use crate::ports::{InsertedRecipe, Isolation, Locked, NewVersion, NonEmpty, Tran
 /// The parsed request of `CreateRecipe`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CreateRecipeInput {
-    /// The code of the machine in the request field `machine_code`.
-    pub machine_code: MachineCode,
+    /// The identifier of the machine that the form showed (ADR-0239 (i)).
+    pub machine: MachineId,
     /// The reference number of the new recipe.
     pub reference: ReferenceNumber,
     /// The name of the new recipe.
@@ -36,9 +36,9 @@ pub struct CreateRecipeOutput {
 /// Creates a recipe with an empty first version.
 ///
 /// The use case solves one problem: a recipe must not appear on a machine that a concurrent
-/// command archives. It locks the machine `FOR SHARE` and requires it live under that lock
-/// (`data-model.md` section 6). The unique constraint `recipe_reference_unique` guards the
-/// reference number.
+/// command archives. It locks the machine of the sent identifier `FOR SHARE` and requires it
+/// live under that lock (`data-model.md` section 6, ADR-0239 (i)). The unique constraint
+/// `recipe_reference_unique` guards the reference number.
 #[derive(Clone)]
 pub struct CreateRecipe {
     ctx: AppContext,
@@ -46,25 +46,6 @@ pub struct CreateRecipe {
 
 impl UseCase for CreateRecipe {
     const OPERATION: Operation = Operation::CreateRecipe;
-}
-
-/// Resolve the live machine of the request field `machine_code` in a `ReadOnly` transaction.
-///
-/// The function solves one problem: the field names a machine, so a missing machine gives
-/// `E-PLT-019` and not `E-WEB-005` (`api.md` section 1). A machine that exists only as an
-/// archived machine gives `E-PLT-010`.
-async fn live_machine_of_field(ctx: &AppContext, code: MachineCode) -> Result<MachineId, AppError> {
-    let mut tx = ctx.uow.begin(Isolation::ReadOnly).await?;
-    if let Some(machine) = tx.plant().machine_by_code(code).await? {
-        return Ok(machine.id());
-    }
-    let archived = tx.plant().archived_machine_by_code(code).await?;
-    Err(if archived.is_some() {
-        PlantError::MachineArchived { code }
-    } else {
-        PlantError::MachineNotFound
-    }
-    .into())
 }
 
 impl CreateRecipe {
@@ -79,8 +60,8 @@ impl CreateRecipe {
     /// # Errors
     ///
     /// Returns `Forbidden` when the role lacks `RecipeCreate`.
-    /// Returns `PlantError::MachineNotFound` (`E-PLT-019`) when no machine has the code.
-    /// Returns `PlantError::MachineArchived` (`E-PLT-010`) when the machine is archived.
+    /// Returns `PlantError::MachineNotFound` (`E-PLT-019`) when no machine has the identifier.
+    /// Returns `PlantError::MachineArchived` (`E-PLT-010`) with the code of the archived machine.
     /// Returns `RecipeError::DuplicateReference` (`E-RCP-001`) when the reference number is in use.
     /// Returns `AppError::Storage` or `AppError::AuditWriteFailed` when the database fails.
     #[tracing::instrument(name = "use_case", skip_all, fields(operation = %Self::OPERATION))]
@@ -91,10 +72,9 @@ impl CreateRecipe {
         input: CreateRecipeInput,
     ) -> Result<CreateRecipeOutput, AppError> {
         authorize(Self::OPERATION, user, meta, self.ctx.security.as_ref()).await?;
-        let code = input.machine_code;
-        let machine_id = live_machine_of_field(&self.ctx, code).await?;
+        let machine_id = input.machine;
         let mut tx = self.ctx.uow.begin(Isolation::ReadCommitted).await?;
-        lock_live_machine(tx.as_mut(), machine_id, code).await?;
+        lock_live_machine(tx.as_mut(), machine_id).await?;
         let (output, inserted) = insert_new_recipe(tx.as_mut(), user, machine_id, input).await?;
         let entries = creation_entries(user, meta, output, inserted);
         self.ctx.uow.commit(tx, entries).await?;
@@ -106,7 +86,6 @@ impl CreateRecipe {
 async fn lock_live_machine(
     tx: &mut dyn Transaction,
     machine_id: MachineId,
-    code: MachineCode,
 ) -> Result<(), AppError> {
     let Locked { state: machine, .. } = tx
         .plant()
@@ -114,7 +93,10 @@ async fn lock_live_machine(
         .await?
         .ok_or(PlantError::MachineNotFound)?;
     if !machine.is_live() {
-        return Err(PlantError::MachineArchived { code }.into());
+        return Err(PlantError::MachineArchived {
+            code: machine.code(),
+        }
+        .into());
     }
     Ok(())
 }

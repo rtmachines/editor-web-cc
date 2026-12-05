@@ -145,7 +145,7 @@ The plan merges as its own docs pull request before the implementation. Each tas
   - `live_machine_of_field` of `CreateRecipe` returns the variant without a field. Update its tests.
   - Check: `cargo test --workspace --all-features --locked`.
   Row: `| E-PLT-019 | PlantError::MachineNotFound | 404 | The selected machine does not exist. Reload the page and select a machine again. |` (put each of the first two cells in backticks).
-- [ ] 10.2 (recipe-app, recipe-web) Write the failing tests first. This task changes the command, the form, and the template together, so the existing form tests stay green (`design.md` D7).
+- [x] 10.2 (recipe-app, recipe-web) Write the failing tests first. This task changes the command, the form, and the template together, so the existing form tests stay green (`design.md` D7).
   - The task is larger than the size rule of `openspec/config.yaml`. It stays one task, so the POST and the select never disagree. Task 10.3 takes its `recipe-db` part.
   - `recipe-app` `src/recipe/create_recipe/tests.rs`: change `the_journal_holds_the_machine_share_lock_only` first. The journal holds one `Begin(ReadCommitted)` and the `FOR SHARE` lock of the sent id, and no `Begin(ReadOnly)`.
   - `recipe-app` `src/recipe/create_recipe/tests.rs`: an id of no machine gives `E-PLT-019`. The id of an archived machine gives `E-PLT-010` with the code of that machine.

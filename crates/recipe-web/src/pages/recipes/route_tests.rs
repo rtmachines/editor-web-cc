@@ -42,7 +42,7 @@ pub(crate) fn route_rows() -> Vec<(Endpoint, [Want; 6])> {
             endpoint(
                 Method::POST,
                 "/recipes",
-                "machine_code=M7&reference_number=R-500&name=Created&change_note=First",
+                "machine_id=73570001-0000-0000-0000-000000000007&reference_number=R-500&name=Created&change_note=First",
             ),
             [Login, created, created, Forbidden, Password, Login],
         ),

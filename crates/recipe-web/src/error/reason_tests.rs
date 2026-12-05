@@ -191,13 +191,31 @@ fn reason_each_connection_reason_has_its_key_in_both_bundles_and_its_english_tex
 }
 
 #[test]
-fn reason_plc_symbol_ends_the_list_and_has_its_key_in_both_bundles_and_its_english_text() {
+fn reason_plc_symbol_ends_the_list_before_machine_and_has_its_key_in_both_bundles_and_its_english_text()
+ {
     let english = "a PLC symbol has 1 to 255 printable ASCII characters and does not start or end with a space";
     let bundles = Bundles::load().unwrap();
-    assert_eq!(FieldReason::ALL.last(), Some(&FieldReason::PlcSymbol));
+    assert_eq!(FieldReason::ALL.get(50), Some(&FieldReason::PlcSymbol));
     assert_eq!(FieldReason::PlcSymbol.key(), "reason-plc-symbol");
     assert!(bundles.has_message(Lang::Pl, "reason-plc-symbol"));
     assert_eq!(FieldReason::PlcSymbol.to_string(), english);
     let message = bundles.message(Lang::En, "reason-plc-symbol", None);
     assert_eq!(message.as_deref(), Some(english));
+}
+
+/// ADR-0239 (n): the reason of the machine select is the last reason of `ALL`.
+#[test]
+fn reason_machine_asks_for_a_machine_from_the_list_in_both_languages() {
+    assert_eq!(FieldReason::ALL.last(), Some(&FieldReason::Machine));
+    let key = FieldReason::Machine.key();
+    assert_eq!(key, "reason-machine");
+    assert_eq!(
+        FieldReason::Machine.to_string(),
+        "choose a machine from the list"
+    );
+    let bundles = Bundles::load().unwrap();
+    let english = bundles.message(Lang::En, key, None);
+    assert_eq!(english.as_deref(), Some("choose a machine from the list"));
+    let polish = bundles.message(Lang::Pl, key, None);
+    assert_eq!(polish.as_deref(), Some("wybierz maszynę z listy"));
 }
