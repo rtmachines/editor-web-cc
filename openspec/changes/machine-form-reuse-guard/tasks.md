@@ -199,7 +199,7 @@ The plan merges as its own docs pull request before the implementation. Each tas
   - The same file: a bad `add` with the id of an old machine gets `409 E-PLT-059` on both routes. The route compares the id before it parses `add`.
   - Then add `machine: Option<MachineId>` to `UdtFormInput`. The revision route runs its first `GetUdtForm` without `from`. Both routes compare its output with the parsed id, and `refuse` and `add_row` pass the checked id.
   - Check: `cargo test -p recipe-web udt_form_reuse` and `cargo test -p recipe-app udt_form`.
-- [ ] 12.4 (recipe-web) Write two failing tests in `src/pages/units/unit_form_reuse_tests.rs` (`design.md` D4).
+- [x] 12.4 (recipe-web) Write two failing tests in `src/pages/units/unit_form_reuse_tests.rs` (`design.md` D4).
   - The hook of task 3.2 with the trigger "after the commit" replaces the machine after `AddUnit` commits and before `GetUnitTree`. The answer is the notice of a saved change of ADR-0163 with no unit form and no tree of the new machine. The route runs no `GetUnitForm`.
   - The hook replaces the machine between `GetUnitTree` and `GetUnitForm`. The answer is the same notice with no unit form.
   - Each test fails when its own compare is removed.

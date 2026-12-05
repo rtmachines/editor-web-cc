@@ -273,17 +273,24 @@ pub(super) async fn add(
 }
 
 /// Read the tree and the renewed form after the command of `AddUnit` committed.
+///
+/// The function compares the machine of the tree with the checked id `machine` first. A reuse of
+/// the code between the commit and the read gives `E-PLT-059` and no form query (ADR-0239 (d)). The
+/// renewed form query gets the same id, so it refuses a machine that changed after the tree read.
 async fn read_after_add(
     state: &WebState,
     request: &PageRequest,
-    (code, parent): (MachineCode, Option<UnitPath>),
+    (code, machine, parent): (MachineCode, MachineId, Option<UnitPath>),
 ) -> Result<(Machine, UnitForm), WebError> {
     let app = state.identity().app().clone();
     let auth = request.auth()?;
     let meta = request.meta();
-    let machine = GetUnitTree::new(app.clone())
+    let tree = GetUnitTree::new(app.clone())
         .execute(auth.user(), &meta, UnitTreeInput { code })
         .await?;
+    if tree.id() != machine {
+        return Err(AppError::Plant(PlantError::MachineFormMismatch { code }).into());
+    }
     let next = GetUnitForm::new(app)
         .execute(
             auth.user(),
@@ -291,12 +298,12 @@ async fn read_after_add(
             UnitFormInput {
                 purpose: UnitFormPurpose::AddUnit,
                 code,
-                machine: None,
+                machine: Some(machine),
                 parent,
             },
         )
         .await?;
-    Ok((machine, next))
+    Ok((tree, next))
 }
 
 /// Answer a valid HTMX request: the tree with the new unit `path` in focus and the renewed form.
@@ -311,7 +318,7 @@ async fn tree_answer(
     path: &UnitPath,
 ) -> Result<Response, WebError> {
     let t = Texts::new(state.bundles(), request.lang());
-    let (tree_machine, next) = match read_after_add(state, request, (code, parent)).await {
+    let (tree_machine, next) = match read_after_add(state, request, (code, machine, parent)).await {
         Ok(read) => read,
         Err(fault) => {
             let href = format!("/machines/{code}");

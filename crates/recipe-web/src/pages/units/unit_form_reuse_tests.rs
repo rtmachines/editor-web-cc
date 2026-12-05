@@ -4,14 +4,16 @@
 //! the new machine, also when the form has a fault of a field. The save writes nothing.
 
 use axum::http::StatusCode;
-use recipe_app::memory::ReplaceTrigger;
+use recipe_app::memory::{JournalEntry, ReplaceTrigger};
 use recipe_domain::plant::MachineId;
 use recipe_domain::timestamp::Timestamp;
 use time::OffsetDateTime;
 
 use super::test_world::{M7_ID_TEXT, replacement_of_m7, world};
+use crate::i18n::Lang;
 use crate::pages::test_helpers::{assert_error, assert_htmx_error, assert_refusal_headers};
 use crate::test_support::plant::{M7_ID, World};
+use crate::test_support::text;
 
 /// The instant of the archive of the old machine, in Unix seconds.
 const ARCHIVED_AT_SECONDS: i64 = 1_700_000_000;
@@ -113,4 +115,98 @@ async fn an_old_rename_form_after_a_reuse_of_the_code_gives_409_e_plt_059_and_no
 async fn a_reuse_of_the_code_between_the_first_read_and_the_refused_add_form_gives_409_and_no_unit_form()
  {
     assert_refused_after_the_first_read(ADD, "add, hook").await;
+}
+
+/// The valid add form of a main unit of the old machine `M7`. The new machine has no parent to miss.
+const VALID_ADD: &str = "parent_path=&segment=9&name=Added";
+/// The count of machine reads by code that the route makes up to the read of `GetUnitTree`.
+///
+/// The reads are the first form query, `AddUnit`, and `GetUnitTree`. The hook replaces the machine
+/// just after the last of them, so the read of `GetUnitForm` finds the new machine.
+const READS_UP_TO_THE_TREE: u32 = 3;
+
+/// Count the transactions that the store opened.
+fn begins(world: &World) -> usize {
+    world
+        .fixture
+        .store
+        .journal()
+        .iter()
+        .filter(|entry| matches!(entry, JournalEntry::Begin(_)))
+        .count()
+}
+
+/// Send the valid add form as HTMX and return the reply and the count of transactions.
+async fn add_valid(world: &World) -> (crate::test_support::Reply, usize) {
+    let body = format!("{VALID_ADD}&machine_id={M7_ID_TEXT}");
+    let reply = world.post(&world.engineer, ADD.0, &body, true).await;
+    (reply, begins(world))
+}
+
+/// Count the transactions of an add without a reuse of the code. It is the baseline of the tests.
+async fn begins_of_a_clean_add() -> usize {
+    let world = world();
+    let (reply, count) = add_valid(&world).await;
+    assert_eq!(reply.status, StatusCode::OK, "{}", reply.body);
+    assert!(
+        reply.body.contains("id=\"unit-add-form\""),
+        "{}",
+        reply.body
+    );
+    count
+}
+
+/// Assert the notice answer of ADR-0163: a saved change, no unit form, and nothing of `new_id`.
+fn assert_saved_notice(reply: &crate::test_support::Reply, (new_id, what): (MachineId, &str)) {
+    assert_eq!(reply.status, StatusCode::OK, "{what}: {}", reply.body);
+    assert_eq!(reply.header("hx-retarget"), "#toast", "{what}");
+    assert!(
+        reply.body.contains(&text(Lang::En, "saved-notice")),
+        "{what}: {}",
+        reply.body
+    );
+    for form in FORM_IDS.into_iter().chain(["id=\"unit-tree\""]) {
+        assert!(!reply.body.contains(form), "{what}: {}", reply.body);
+    }
+    assert!(!reply.body.contains(NEW_NAME), "{what}: {}", reply.body);
+    assert!(
+        !reply.body.contains(&new_id.to_string()),
+        "{what}: {}",
+        reply.body
+    );
+}
+
+#[tokio::test]
+async fn a_reuse_of_the_code_after_the_commit_of_add_unit_gives_the_saved_notice_and_runs_no_unit_form_query()
+ {
+    let clean = begins_of_a_clean_add().await;
+    let world = world();
+    let replacement = replacement_of_m7();
+    let new_id = replacement.id();
+    // The first form query only reads. `AddUnit` makes the first commit of the route.
+    world
+        .fixture
+        .store
+        .replace_machine_at(ReplaceTrigger::Commit(1), replacement);
+    let (reply, count) = add_valid(&world).await;
+    assert_saved_notice(&reply, (new_id, "after the commit"));
+    // The route stops at the compare of `GetUnitTree`, so it opens one transaction less.
+    assert_eq!(count, clean.checked_sub(1).unwrap(), "no GetUnitForm");
+}
+
+#[tokio::test]
+async fn a_reuse_of_the_code_between_the_tree_and_the_renewed_form_gives_the_saved_notice_and_no_unit_form()
+ {
+    let clean = begins_of_a_clean_add().await;
+    let world = world();
+    let replacement = replacement_of_m7();
+    let new_id = replacement.id();
+    world.fixture.store.replace_machine_at(
+        ReplaceTrigger::MachineRead(READS_UP_TO_THE_TREE),
+        replacement,
+    );
+    let (reply, count) = add_valid(&world).await;
+    assert_saved_notice(&reply, (new_id, "between the tree and the form"));
+    // `GetUnitForm` runs and refuses the machine, so the count equals the clean count.
+    assert_eq!(count, clean, "GetUnitForm ran and refused");
 }
