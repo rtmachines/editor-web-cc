@@ -341,6 +341,11 @@ fn deploy_values_ci_volume_deletions_stay_in_throwaway_scripts() {
             "ci/restore-switch.sh".into(),
             r#"compose --profile restore --profile pitr down -v --remove-orphans || fail "keep: the project stop failed.""#.into(),
         ),
+        // The text test pins a runbook sentence and runs no command.
+        (
+            "ci/test_failed_upgrade_state_text.py".into(),
+            r#""Delete the new volume with `docker volume rm <new volume>`, fix the cause, and start again at step 3 (ADR-0103 (i)).","#.into(),
+        ),
         (
             "ci/upgrade.sh".into(),
             "compose --profile upgrade-rollback down -v --remove-orphans || status=$?".into(),

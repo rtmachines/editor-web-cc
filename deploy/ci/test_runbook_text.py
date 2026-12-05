@@ -406,7 +406,8 @@ class RecoveryAdapterEntryRunbookTests(unittest.TestCase):
 
 
 class UpgradeKeyCheckRunbookTests(unittest.TestCase):
-    key_check = 'test -s "$RECIPE_SECRETS_DIR/plc_credential_key"'
+    key_check = ('if ! test -L "${RECIPE_SECRETS_DIR:?}/plc_credential_key" && test -f "${RECIPE_SECRETS_DIR:?}/plc_credential_key" && test -s "${RECIPE_SECRETS_DIR:?}/plc_credential_key"; '
+                 "then printf 'exit 0\\n'; else printf 'exit 1\\n'; fi")
     stop_text = "Stop the upgrade if the check fails."
     backup_link = "[Copy the backups off site](#copy-the-backups-off-site)"
     recovery_link = "[Create a new PLC credential key](#create-a-new-plc-credential-key)"
@@ -471,19 +472,23 @@ class UpgradeKeyCheckRunbookTests(unittest.TestCase):
 class UpgradeStepSixKeyFileRunbookTests(unittest.TestCase):
     heading = "Key file of step 6"
     key_name = "plc_credential_key"
-    key_file = f'"$RECIPE_SECRETS_DIR/{key_name}"'
+    key_file = runbook.KEY_FILE_TEXT
     chown = f"chown 65532 {key_file}"
     chmod = f"chmod 0400 {key_file}"
-    size_check = f"stat -c '%s' {key_file}"
-    form_check = f"grep -c -E '^[0-9a-f]{{64}}$' {key_file}"
+    form_check = f"perl -e '{runbook.KEY_FORM_PROGRAM}' < {key_file}"
+    owner_check = f"stat -c '%a %u' {key_file}"
+    old_checks = (f"stat -c '%s' {key_file}", f"grep -c -E '^[0-9a-f]{{64}}$' {key_file}")
+    perl_line = "The form check runs `perl` on the Docker host."
+    intro_line = "Run the steps before step 8, so `docker compose up` finds the file."
+    perl_sentences = ('Before step 1, also run `perl -v`. The form check of the text block "Key file of step 6" '
+                      "needs it. Install Perl from the distribution if the command fails.")
+    manifest_paragraph = 'Before step 1, do the check of the text block "Manifest key file before step 1".'
+    step_lines = tuple(line for line in runbook.KEY_BLOCK_STEPS if line[0] in "1234" and line[1] == ".")
+    after_fence = runbook.KEY_BLOCK_STEPS[9]
+    unreadable_line = runbook.KEY_BLOCK_STEPS[10]
 
     def section(self, text=None):
-        if text is None:
-            section = runbook_heading_section("Upgrade", 3)
-        else:
-            with mock.patch.object(pathlib.Path, "read_text", return_value=text):
-                section = runbook_heading_section("Upgrade", 3)
-
+        section = self.upgrade_section(text)
         in_block = False
         block = []
         for line, previous, fence in runbook_fence_lines(section.splitlines()):
@@ -518,13 +523,48 @@ class UpgradeStepSixKeyFileRunbookTests(unittest.TestCase):
             commands.extend(line.strip() for line in bash.splitlines())
         self.assertIn(self.chown, commands, "Set the key file owner with chown.")
         self.assertIn(self.chmod, commands, "Set the key file mode with chmod.")
-        self.assertIn(self.size_check, commands, "Check the key file size.")
         self.assertIn(self.form_check, commands, "Check the key file form.")
+        self.assertIn(self.owner_check, commands, "Check the key file owner and mode.")
+        self.assertNotRegex(block, r"stat -c '%s'|grep -c", "Remove the size check and the line count.")
+        prose = " ".join(block.split())
+        for text in (f"{self.intro_line} {self.perl_line}", self.after_fence, self.unreadable_line):
+            self.assertIn(text, prose, f"The step 6 block lacks the sentence {text!r}.")
+        self.assertEqual(re.findall(r"^\d+\. .*$", block, re.M), list(self.step_lines),
+                         "The step 6 block has wrong numbered lines.")
+        self.require_form_check_outputs(next(line for line in commands if line.startswith("perl ")))
+        lines = [line for line in block.splitlines() if line.strip()]  # design D10.2 text (R3C-15), exact (R5C-11)
+        lines = lines[next((n for n, line in enumerate(lines) if line.startswith("1. ")), len(lines)):]
+        self.assertEqual(lines, list(runbook.KEY_BLOCK_STEPS), "The step 6 block differs from the approved text.")
+
+    def require_form_check_outputs(self, command):
+        wrong = runbook.key_form_check_wrong_samples(command, self.key_name)
+        self.assertEqual(wrong, [], "The form check gives a wrong output for these samples.")
+
+    def require_perl_sentences(self, text=None):
+        section = self.upgrade_section(text)
+        before_step_one = re.split(r"^1\. ", section, maxsplit=1, flags=re.M)[0]
+        paragraphs = [" ".join(paragraph.split()) for paragraph in before_step_one.split("\n\n")]
+        holders = [paragraph for paragraph in paragraphs if "Manifest key file before step 1" in paragraph]
+        self.assertEqual(len(holders), 1, "Name the manifest key block in one paragraph before step 1.")
+        self.assertNotIn("perl -v", holders[0], "Keep the perl -v sentences out of the manifest paragraph.")
+        self.assertEqual([item for item in paragraphs if item][-1], self.perl_sentences, "Give the perl -v sentences the last paragraph before step 1.")
+
+    def upgrade_section(self, text=None):
+        if text is None:
+            return runbook_heading_section("Upgrade", 3)
+        with mock.patch.object(pathlib.Path, "read_text", return_value=text):
+            return runbook_heading_section("Upgrade", 3)
 
     def runbook_text(self):
-        commands = f"{self.chown}\n{self.chmod}\n{self.size_check}\n{self.form_check}"
-        return (f"### Upgrade\n\n{self.heading} (ADR-0236):\n\n```bash\n{commands}\n```\n\n"
-                f"Installation of step 2 (ADR-0105):\n\n```bash\n{commands}\n```\n")
+        commands = f"{self.chown}\n{self.chmod}\n{self.form_check}\n{self.owner_check}"
+        first, second, third, fourth = self.step_lines
+        steps = "\n\n".join([
+            first, f"```bash\n{self.chown}\n{self.chmod}\n```",
+            second, f"```bash\n{self.form_check}\n```", self.after_fence, self.unreadable_line,
+            third, f"```bash\n{self.owner_check}\n```", "\n".join((fourth, *runbook.KEY_BLOCK_STEPS[-2:]))])
+        return (f"### Upgrade\n\n{self.manifest_paragraph}\n\n{self.perl_sentences}\n\n1. Read the release notes.\n\n"
+                f"{self.heading} (ADR-0236):\nThis block checks the file. {self.intro_line} {self.perl_line}\n\n"
+                f"{steps}\n\nInstallation of step 2 (ADR-0105):\n\n```bash\n{commands}\n```\n")
 
     def require_rejection_without_command(self, command, message):
         text = self.runbook_text().replace(command + "\n", "", 1)
@@ -554,28 +594,75 @@ class UpgradeStepSixKeyFileRunbookTests(unittest.TestCase):
         with self.assertRaisesRegex(AssertionError, "Remove SettingChanged"):
             self.require_existing_key_file_checks(text)
 
-    def test_negative_case_missing_chown_in_step_six_fails(self):
-        self.require_rejection_without_command(self.chown, "Set the key file owner with chown")
+    def test_negative_case_missing_command_in_step_six_fails(self):
+        for command, message in ((self.chown, "Set the key file owner with chown"),
+                                 (self.chmod, "Set the key file mode with chmod"),
+                                 (self.form_check, "Check the key file form")):
+            with self.subTest(command=command):
+                self.require_rejection_without_command(command, message)
 
-    def test_negative_case_missing_chmod_in_step_six_fails(self):
-        self.require_rejection_without_command(self.chmod, "Set the key file mode with chmod")
+    def test_negative_case_old_checks_in_step_six_fail(self):
+        for old in self.old_checks:
+            with self.subTest(old=old):
+                text = self.runbook_text().replace(f"```bash\n{self.form_check}\n```",
+                                                   f"```bash\n{self.form_check}\n{old}\n```", 1)
+                with self.assertRaisesRegex(AssertionError, "Remove the size check and the line count"):
+                    self.require_existing_key_file_checks(text)
 
-    def test_negative_case_missing_size_check_in_step_six_fails(self):
-        self.require_rejection_without_command(self.size_check, "Check the key file size")
+    def test_negative_case_changed_form_check_in_step_six_fails(self):
+        for old, new in (("\\A", ""), ("\\z", ""), ("\\z", "$"), ("{64}", "{64,}"), ("valid", "ok")):
+            with self.subTest(old=old, new=new):
+                text = self.runbook_text().replace(self.form_check, self.form_check.replace(old, new, 1))
+                with self.assertRaisesRegex(AssertionError, "Check the key file form"):
+                    self.require_existing_key_file_checks(text)
 
-    def test_negative_case_missing_form_check_in_step_six_fails(self):
-        self.require_rejection_without_command(self.form_check, "Check the key file form")
+    def test_negative_case_wrong_sentences_and_lines_in_step_six_fail(self):
+        lacks, approved = "lacks the sentence", "differs from the approved text"
+        for old, new, message in (
+                (self.perl_line, "", lacks), (self.after_fence, "", lacks), (self.unreadable_line, "", lacks),
+                (self.step_lines[1], "2. Check it:", "wrong numbered lines"),
+                (self.chmod, f"{self.chmod}\nchmod 0644 {self.key_file}", approved),
+                (self.owner_check, f"{self.owner_check}\ntrue", approved),
+                (self.unreadable_line, f"{self.unreadable_line}\nRun it twice.", approved)):
+            with self.subTest(old=old, new=new):
+                text = self.runbook_text().replace(old, new, 1)
+                with self.assertRaisesRegex(AssertionError, message):
+                    self.require_existing_key_file_checks(text)
+
+    def test_negative_case_form_check_gives_a_wrong_output_fails(self):
+        check = self.form_check
+        wrong = [check.replace(old, new) for old, new in (
+            ("\\A", ""), ("\\z", ""), ("\\z", "$"), ("{64}", "{64,}"), ("[0-9a-f]", "[0-9a-fA-F]"),
+            ("exit 1", "exit 0"), ("sysread STDIN", "read STDIN"))]
+        wrong += ["cat " + self.key_file, check + "; cat " + self.key_file]
+        for command in wrong:
+            with self.subTest(command=command):
+                with self.assertRaisesRegex(AssertionError, "wrong output"):
+                    self.require_form_check_outputs(command)
+
+    def test_negative_case_wrong_perl_sentences_before_step_one_fail(self):
+        text = self.runbook_text()
+        merged = text.replace(f"\n\n{self.perl_sentences}", f" {self.perl_sentences}", 1)
+        cases = ((text.replace(self.perl_sentences, "", 1), "Give"), (text.replace("Before step 1, also run `perl -v`. ", "", 1), "Give"), (merged, "Keep"))
+        for changed, message in cases:
+            with self.assertRaisesRegex(AssertionError, f"{message} the perl -v sentences"):
+                self.require_perl_sentences(changed)
+
+    def test_fixture_text_passes_the_checks_and_the_samples(self):
+        self.require_existing_key_file_checks(self.runbook_text())
+        self.require_perl_sentences(self.runbook_text())
 
     def test_runbook_checks_the_existing_key_file_in_step_six(self):
+        self.require_perl_sentences()
         self.require_existing_key_file_checks()
 
 
 class CreatePlcCredentialKeyRunbookTests(unittest.TestCase):
     heading = "Create a new PLC credential key"
     secret_link = "[Create the secret files](#create-the-secret-files)"
-    create_key = '( umask 077 && openssl rand -hex 32 > "$RECIPE_SECRETS_DIR/plc_credential_key" )'
+    create_key = (r"""new=$(mktemp "${RECIPE_SECRETS_DIR:?}/plc_credential_key.new.XXXXXX") && openssl rand -hex 32 > "${new:?}" && test "$(perl -e 'my $d = ""; while (1) { my $n = sysread STDIN, $d, 4096, length $d; defined $n or do { print "unreadable\n"; exit 1 }; $n or last } print $d =~ /\A[0-9a-f]{64}\n?\z/ ? "valid\n" : "invalid\n"' < "${new:?}")" = valid && chown 65532 "${new:?}" && chmod 0400 "${new:?}" && ln -T -- "${new:?}" "${RECIPE_SECRETS_DIR:?}/plc_credential_key" && rm -- "${new:?}" && printf 'created\n'""")
     create_key_block = f"```bash\n{create_key}\n```\n\n"
-    restart = "Start the upgrade again at the check before step 1."
+    restart = "Run the check of the PLC credential key again, at the place where it failed."
     copy_search = "Search every copy of the secret files for `plc_credential_key`."
     password_stop = ("Tell the persons with the permission `MachineManage` "
                      "to enter no PLC password")
@@ -627,9 +714,8 @@ class CreatePlcCredentialKeyRunbookTests(unittest.TestCase):
                         stop_message)
 
         prose = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", " ".join(prose.split())).replace("`", "")
-        restart = re.search(r"(?i)\b(?:start|restart|resume) (?:the )?upgrade(?: again)? (?:at|from)\b"
-                            r"[^.!?]*\bcheck\b[^.!?]*\bbefore step 1\b", prose)
-        self.assertIsNotNone(restart, "Restart the upgrade at the check before step 1.")
+        restart = re.search(r"(?i)\brun the check of the PLC credential key again, at the place where it failed\.", prose)
+        self.assertIsNotNone(restart, "Run the key check again at the place where it failed.")
         entry = re.search(r"(?i)\b(?:after the upgrade|when the upgrade (?:ends|is complete))\b"
                           r"[^.!?]*\b(?:enter|re-?enter)s?\b[^.!?]*\bpassword\b[^.!?]*", prose)
         self.assertIsNotNone(entry, "Enter the PLC password after the upgrade.")
@@ -690,7 +776,7 @@ class CreatePlcCredentialKeyRunbookTests(unittest.TestCase):
             self.require_recovery_steps(text)
 
     def test_negative_case_wrong_restart_point_fails(self):
-        self.require_rejection("the check before step 1", "step 1", "Restart the upgrade at the check before step 1")
+        self.require_rejection("at the place where it failed", "at step 1", "Run the key check again")
 
     def test_negative_case_password_entry_without_machine_manage_fails(self):
         self.require_rejection(" with `MachineManage`", "", "Require MachineManage")

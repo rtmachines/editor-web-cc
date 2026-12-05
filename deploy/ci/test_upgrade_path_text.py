@@ -1,19 +1,19 @@
 """Check the start release and the adapter step of the upgrade path in the docs without Docker.
 
-The next release changes START_RELEASE, UPGRADE_HEADING, OLDER_RELEASE, OLDER_TARGET, OLDER_TAG, START_ADR, and ADAPTER_ADR.
-Every negative case builds its edit from these values, the pinned phrases of the checks, and the helpers below.
+The next release changes START_RELEASE, OLDER_RELEASE, OLDER_TARGET, OLDER_TAG, and START_ADR.
+ROLLBACK_090_RELEASE, ADAPTER_ADR, and UPGRADE_HEADING stay fixed: the adapter step checks read them.
+Helper users: test_failed_upgrade_state_text.py, test_plc_key_recovery_text.py, test_rollback_0_10_1_text.py,
+test_rollback_path_text.py, test_start_release_text.py.
 No case holds a step number, a release literal, or a copied sentence of the docs.
-The texts that the checks read are the section "Upgrade", the subsection "Counts of a rollback to 0.9.0",
-and the section "Roll back with the _premigrate set" of `docs/ops/runbook.md`.
-The cited steps are in the section "Roll back the code" of `docs/ops/adapter-account.md`.
+The checks read the section "Upgrade", the subsection of COUNTS_090_HEADING, and the section "Roll back with the
+_premigrate set" of `docs/ops/runbook.md`. The cited steps are in the section "Roll back the code" of `docs/ops/adapter-account.md`.
 The release procedure is in the section "Release" of `CONTRIBUTING.md`.
 """
-
 import importlib.util
 import pathlib
 import re
 import unittest
-
+from typing import NoReturn
 
 TEXT_SPEC = importlib.util.spec_from_file_location(
     "test_runbook_text", pathlib.Path(__file__).with_name("test_runbook_text.py"))
@@ -45,18 +45,19 @@ RELEASE_MERGE = "merge the pull request"
 RELEASE_TAG = re.compile(r"^\d+\. tag\b", re.IGNORECASE | re.MULTILINE)
 RELEASE_PHRASES = ("head commit", "new dispatch")
 
-START_RELEASE = "0.9.0"
+START_RELEASE = "0.10.0"
+ROLLBACK_090_RELEASE = "0.9.0"
 UPGRADE_HEADING = "Upgrade"
-OLDER_RELEASE = "0.7.1"
-OLDER_TAG = "v0.8.0"
-START_ADR = "ADR-0234 (a)"
+OLDER_RELEASE = "0.8.0"
+OLDER_TAG = "v0.9.0"
+START_ADR = "ADR-0238 (a)"
 ADAPTER_ADR = "ADR-0234 (g)"
 ROLLBACK_LINK = "#roll-back-on-the-newer-schema"
 UPGRADE_FIRST_LABEL = f"Upgrade an older installation to {START_RELEASE} first"
 UPGRADE_FIRST = re.compile(rf"\bupgrade\b.*\bto {re.escape(START_RELEASE)} first\b", re.IGNORECASE)
 USE_START_LABEL = f"use the directory `deploy/` and the runbook of tag `v{START_RELEASE}`"
 USE_START_TAG = re.compile(rf"\buse the directory `deploy/` and the runbook of tag `v{re.escape(START_RELEASE)}`")
-OLDER_TARGET = "0.8.0"
+OLDER_TARGET = "0.9.0"
 OLDER_UPGRADE_LABEL = f"{OLDER_RELEASE} first upgrades to {OLDER_TARGET} with the runbook of tag `{OLDER_TAG}`"
 OLDER_UPGRADE = re.compile(
     rf"\bfirst upgrades to {re.escape(OLDER_TARGET)}\b.*\brunbook of tag `{re.escape(OLDER_TAG)}`")
@@ -66,15 +67,14 @@ PREMIGRATE_HEADING = "Roll back with the _premigrate set"
 ADAPTER_GUIDE_HEADING = "Roll back the code"
 V1_ROUTE = "v1 connection route"
 KEEP_STOPPED_TEXT = "keep each adapter stopped"
-KEEP_STOPPED = re.compile(rf"keep (?:each|the) adapter stopped until `app` of {re.escape(START_RELEASE)} runs\.")
+KEEP_STOPPED = re.compile(rf"keep (?:each|the) adapter stopped until `app` of {re.escape(ROLLBACK_090_RELEASE)} runs\.")
 KEEP_STOPPED_V2 = re.compile(
     r"else keep (?:it|the adapter) stopped until a release with the v2 connection route runs\.")
 BOTH_COUNTS_ZERO = "both counts are 0"
-STOP_RULES = ((f"keep each adapter stopped until app of {START_RELEASE} runs", KEEP_STOPPED),
+STOP_RULES = ((f"keep each adapter stopped until app of {ROLLBACK_090_RELEASE} runs", KEEP_STOPPED),
               ("else keep it stopped until a release with the v2 connection route runs", KEEP_STOPPED_V2))
 CITATION = re.compile(
     rf"\b[Ss]tep (\d+)(?: of)? \[Roll back the code\]\({re.escape(LOAD_COUNT_LINK)}\)")
-
 
 ROUTE_STEP_SCOPE = "both rollback paths"
 ROUTE_STEP_CONDITION = re.compile(
@@ -85,7 +85,7 @@ SENTENCE_BREAK = re.compile(r"(?<=[.!?])\s+|\n[ \t]*\n")
 NOT_TRUE = "This is not true: "
 ONLY_FROM = re.compile(rf"\bonly from {re.escape(START_RELEASE)}\b")
 STOP_UPGRADE = "stop the upgrade"
-STOP_TEXT = (f"Keep each adapter stopped until `app` of {START_RELEASE} runs. "
+STOP_TEXT = (f"Keep each adapter stopped until `app` of {ROLLBACK_090_RELEASE} runs. "
              "Else keep it stopped until a release with the v2 connection route runs.")
 
 
@@ -99,7 +99,7 @@ def sentences(text):
     return re.split(r"(?<=[.!?])\s+", squash(text))
 
 
-def fail(message):
+def fail(message: str) -> NoReturn:
     raise AssertionError(message)
 
 
@@ -130,12 +130,12 @@ def require_start_release_lead(section):
 
 
 def require_upgrade_first_sentences(lead, where):
-    """The lead sends an older site to 0.9.0 first, and a 0.7.1 site to 0.8.0 first, each with its tag."""
+    """The lead sends an older site to the start release first, and an even older site to its target first, each with its tag."""
     lines = sentences(lead)
     first = [index for index, line in enumerate(lines) if UPGRADE_FIRST.search(line)]
     if len(first) != 1:
         fail(f"{where} needs one sentence '{UPGRADE_FIRST_LABEL}', found {len(first)}: {lead!r}")
-    # The sentence of the directory and the tag is the one of "0.9.0 first" or the next one.
+    # The sentence of the directory and the tag is the one of "start release first" or the next one.
     use = [line for line in lines[first[0]:first[0] + 2] if USE_START_TAG.search(line)]
     if len(use) != 1:
         fail(f"{where} lacks the sentence '{USE_START_LABEL}' at or after '{UPGRADE_FIRST_LABEL}': {lead!r}")
@@ -200,7 +200,7 @@ def route_steps(counts_section):
 
 
 def require_stop_rules(step, where):
-    """A step keeps each adapter stopped until app of 0.9.0 runs, else until the v2 route runs."""
+    """A step keeps each adapter stopped until app of ROLLBACK_090_RELEASE runs, else until the v2 route runs."""
     text = squash(step).lower()
     for label, rule in STOP_RULES:
         if not rule.search(text):
@@ -282,7 +282,7 @@ def require_premigrate_paragraph(section):
     if not started:
         fail(f"the section {PREMIGRATE_HEADING!r} has no command {ROLL_FORWARD_COMMAND!r}")
     text = squash("\n".join(paragraph))
-    for needed in (f"restore to {START_RELEASE}", KEEP_STOPPED_TEXT, LOAD_COUNT_LINK, ADAPTER_ADR):
+    for needed in (f"restore to {ROLLBACK_090_RELEASE}", KEEP_STOPPED_TEXT, LOAD_COUNT_LINK, ADAPTER_ADR):
         if needed not in text:
             fail(f"the paragraph after the start of app in {PREMIGRATE_HEADING!r} lacks {needed!r}: {text!r}")
     return text
@@ -303,7 +303,7 @@ def require_adapter_citations(adapter_text, roll_back_section):
         cited = by_number.get(int(number), [])
         if not cited:
             fail(f"no step {number} in {ADAPTER_GUIDE_HEADING!r} for the citation in {text!r}")
-        for needed in (START_RELEASE, V1_ROUTE):
+        for needed in (ROLLBACK_090_RELEASE, V1_ROUTE):
             if not any(needed in step for step in cited):
                 fail(f"step {number} of {ADAPTER_GUIDE_HEADING!r} lacks {needed!r}: {cited[0]!r}")
         for step in cited:
@@ -418,7 +418,7 @@ def edit_start_step(upgrade, *needles, change, marker=None):
     return swap_step(upgrade, step, "".join(parts))
 
 
-class UpgradePath090RunbookTests(unittest.TestCase):
+class UpgradePathRunbookTests(unittest.TestCase):
     def upgrade(self):
         return read_section(UPGRADE_HEADING, 3)
 
@@ -501,7 +501,7 @@ class UpgradePath090RunbookTests(unittest.TestCase):
     def test_negative_case_5_missing_adapter_paragraph_fails(self):
         text = rewrite_sentence(self.premigrate(), KEEP_STOPPED_TEXT, change=drop)
         text = rewrite_sentence(text, LOAD_COUNT_LINK, ADAPTER_ADR, change=drop)
-        with self.assertRaisesRegex(AssertionError, f"restore to {re.escape(START_RELEASE)}"):
+        with self.assertRaisesRegex(AssertionError, f"restore to {re.escape(ROLLBACK_090_RELEASE)}"):
             require_premigrate_paragraph(text)
 
     def test_negative_case_5_missing_command_fails(self):
@@ -519,7 +519,7 @@ class UpgradePath090RunbookTests(unittest.TestCase):
     def test_negative_case_15_condition_or_narrow_scope_in_the_route_step_fails(self):
         counts = self.counts()
         step = route_step(counts)
-        cases = (f"Start the image {START_RELEASE} only after each adapter is back on the {V1_ROUTE}.",
+        cases = (f"Start the image {ROLLBACK_090_RELEASE} only after each adapter is back on the {V1_ROUTE}.",
                  "After both counts at 0, skip this step.",
                  "If both counts are 0, skip the step.",
                  "Do this only when an adapter runs.")
@@ -552,7 +552,7 @@ class UpgradePath090RunbookTests(unittest.TestCase):
             require_adapter_citations(text, guide)
 
     def test_negative_case_8_step_is_found_by_its_number_not_its_index(self):
-        section = f"## {ADAPTER_GUIDE_HEADING}\n\n3. Stop.\n7. Set {START_RELEASE} to the {V1_ROUTE}. {STOP_TEXT}\n"
+        section = f"## {ADAPTER_GUIDE_HEADING}\n\n3. Stop.\n7. Set {ROLLBACK_090_RELEASE} to the {V1_ROUTE}. {STOP_TEXT}\n"
         link = f"[Roll back the code]({LOAD_COUNT_LINK})"
         require_adapter_citations(f"Do step 7 of {link}.", section)
         require_adapter_citations(f"Step 7 {link}.", section)
@@ -563,11 +563,11 @@ class UpgradePath090RunbookTests(unittest.TestCase):
 
     def test_negative_case_9_cited_step_without_the_route_or_release_fails(self):
         link = f"[Roll back the code]({LOAD_COUNT_LINK})"
-        no_route = f"## {ADAPTER_GUIDE_HEADING}\n\n1. Stop {START_RELEASE}.\n"
+        no_route = f"## {ADAPTER_GUIDE_HEADING}\n\n1. Stop {ROLLBACK_090_RELEASE}.\n"
         no_release = f"## {ADAPTER_GUIDE_HEADING}\n\n1. Set the {V1_ROUTE}.\n"
         with self.assertRaisesRegex(AssertionError, f"lacks '{V1_ROUTE}'"):
             require_adapter_citations(f"Do step 1 of {link}.", no_route)
-        with self.assertRaisesRegex(AssertionError, f"lacks '{re.escape(START_RELEASE)}'"):
+        with self.assertRaisesRegex(AssertionError, f"lacks '{re.escape(ROLLBACK_090_RELEASE)}'"):
             require_adapter_citations(f"Do step 1 of {link}.", no_release)
 
     def test_negative_case_12_route_step_without_a_stop_sentence_fails(self):
@@ -584,13 +584,13 @@ class UpgradePath090RunbookTests(unittest.TestCase):
 
     def test_negative_case_13_premigrate_paragraph_without_stopped_fails(self):
         text = rewrite_sentence(self.premigrate(), KEEP_STOPPED_TEXT,
-                                change=lambda _: f"After a restore to {START_RELEASE}, start each adapter at once.")
+                                change=lambda _: f"After a restore to {ROLLBACK_090_RELEASE}, start each adapter at once.")
         with self.assertRaisesRegex(AssertionError, re.escape(f"lacks {KEEP_STOPPED_TEXT!r}")):
             require_premigrate_paragraph(text)
 
     def test_negative_case_14_cited_step_without_a_stop_rule_fails(self):
         link = f"[Roll back the code]({LOAD_COUNT_LINK})"
-        base = f"## {ADAPTER_GUIDE_HEADING}\n\n1. Set {START_RELEASE} to the {V1_ROUTE}. "
+        base = f"## {ADAPTER_GUIDE_HEADING}\n\n1. Set {ROLLBACK_090_RELEASE} to the {V1_ROUTE}. "
         first, second = STOP_TEXT.split(". ")
         require_adapter_citations(f"Do step 1 of {link}.", base + STOP_TEXT + "\n")
         cases = ((f"{second}\n", STOP_RULES[0][0]),
@@ -612,7 +612,7 @@ class UpgradePath090RunbookTests(unittest.TestCase):
                     require_adapter_citations(f"Do step {number} of [Roll back the code]({LOAD_COUNT_LINK}).", changed)
 
     def test_negative_case_10_text_without_a_citation_fails(self):
-        section = f"## {ADAPTER_GUIDE_HEADING}\n\n1. Set {START_RELEASE} to the {V1_ROUTE}.\n"
+        section = f"## {ADAPTER_GUIDE_HEADING}\n\n1. Set {ROLLBACK_090_RELEASE} to the {V1_ROUTE}.\n"
         for text in ("Do the adapter step.", f"Read [Roll back the code]({LOAD_COUNT_LINK})."):
             with self.subTest(text=text):
                 with self.assertRaisesRegex(AssertionError, "cites no step"):
@@ -623,13 +623,13 @@ class UpgradePath090RunbookTests(unittest.TestCase):
         no_directory = "For that upgrade, " + USE_START_LABEL.replace("the directory `deploy/` and ", "") + "."
         cases = (
             ("obsolete tag", (UPGRADE_FIRST,), f"The runbook of tag `v{START_RELEASE}` is obsolete.", UPGRADE_FIRST_LABEL),
-            ("no 0.9.0 first", (UPGRADE_FIRST,), "Upgrade an older installation first.", UPGRADE_FIRST_LABEL),
+            ("no start release first", (UPGRADE_FIRST,), "Upgrade an older installation first.", UPGRADE_FIRST_LABEL),
             ("no directory", (USE_START_TAG,), no_directory, USE_START_LABEL),
-            ("0.8.0 first", (UPGRADE_FIRST,), f"Upgrade an older installation to {OLDER_TARGET} first.",
+            ("older target first", (UPGRADE_FIRST,), f"Upgrade an older installation to {OLDER_TARGET} first.",
              UPGRADE_FIRST_LABEL),
-            ("0.7.1 to 0.9.0", (OLDER_RELEASE, OLDER_TAG), older.replace(f"to {OLDER_TARGET}", f"to {START_RELEASE}"),
+            ("older release to the start release", (OLDER_RELEASE, OLDER_TAG), older.replace(f"to {OLDER_TARGET}", f"to {START_RELEASE}"),
              OLDER_UPGRADE_LABEL),
-            ("0.7.1 never uses the tag", (OLDER_RELEASE, OLDER_TAG),
+            ("older release never uses the tag", (OLDER_RELEASE, OLDER_TAG),
              older.replace(f"to {OLDER_TARGET} with", f"to {START_RELEASE} and never uses"), OLDER_UPGRADE_LABEL),
         )
         for name, needles, new, label in cases:
@@ -742,7 +742,7 @@ class UpgradePath090RunbookTests(unittest.TestCase):
             require_route_step_after_query(no_route)
 
     def test_negative_case_29_premigrate_paragraph_lacks_each_needed_text_fails(self):
-        for needed in (f"restore to {START_RELEASE}", KEEP_STOPPED_TEXT, LOAD_COUNT_LINK, ADAPTER_ADR):
+        for needed in (f"restore to {ROLLBACK_090_RELEASE}", KEEP_STOPPED_TEXT, LOAD_COUNT_LINK, ADAPTER_ADR):
             with self.subTest(needed=needed):
                 text = rewrite_sentence(self.premigrate(), needed, change=replacing(needed, "this"))
                 with self.assertRaisesRegex(AssertionError, re.escape(f"lacks {needed!r}")):

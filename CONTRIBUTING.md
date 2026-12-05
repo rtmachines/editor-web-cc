@@ -201,6 +201,8 @@ This section describes the release steps of the maintainer. Commit `7f102d1` (re
    - `Cargo.toml`: Set the workspace `version` to `X.Y.Z`.
    - `Cargo.lock`: Update the version of the workspace crates.
    - `README.md`: Update the release line and the list "Known gaps of X.Y.Z".
+   - `docs/ops/runbook.md`: Set the release examples to `X.Y.Z` and `vX.Y.Z`.
+   - `deploy/ci/`: Set the release constants of the upgrade path text tests, as the upgrade path ADR says.
    - `deploy/.env.example`: Set `RECIPE_VERSION` to `X.Y.Z`.
 2. Run the checks of section "Local checks".
    1. Dispatch `ci.yml` on the release branch with `upgrade_from=v<previous>`.

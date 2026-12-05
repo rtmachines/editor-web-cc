@@ -944,7 +944,7 @@ Volume switch (ADR-0103 (e) to (g)):
 
 - Each start of `db` or `app` on a data volume uses the `compose.yaml` and the tag that fit that volume (ADR-0105 (a)).
 - A `compose.yaml` fits when its `db` image has the PostgreSQL major version of the volume. A tag fits when ADR-0083 permits its `app` image on the schema of the volume.
-- A run can fail before the operator sets the new name. Before `app` and `backup` start again, the operator sets the tag of the old volume in `deploy/.env` (ADR-0105 (c)). After a failed upgrade, only `backup` starts again, by the rule of 7.10 step 6. `deploy/.env` keeps the previous tag and `COMPOSE_FILE` (ADR-0174 (aj)).
+- A run can fail before the operator sets the new name. Before `app` and `backup` start again, the operator sets the tag of the old volume in `deploy/.env` (ADR-0105 (c)). After a failed upgrade, only `backup` starts again, by the rule of 7.10 step 6. `deploy/.env` keeps the previous tag. It keeps `COMPOSE_FILE` only when the probe finds no tag check (ADR-0174 (aj), ADR-0238 (q)).
 
 - A new volume gets the name `recipe-editor_pgdata_<YYYYMMDD_HHMMSS>`. The time is UTC.
 - The switch stops and deletes the containers of `proxy`, `app`, `backup`, `walarchive`, and `db`. It never runs `docker compose down` and never `docker compose start`.
@@ -1043,7 +1043,7 @@ Disk space policy (Assumption A24):
 
 ### 7.10 Upgrade procedure
 
-Before step 1, create the key file of the secret `backup_manifest_key` (7.1, 7.7).
+Before step 1, check that the key file of the secret `backup_manifest_key` exists and is not empty (7.1, 7.7). A failed check stops the upgrade. Never replace an existing file, because a new key makes a restore refuse each set of the old key (ADR-0174 (x)). Only the upgrade from a release before 0.8.0 creates the file (ADR-0238 (m)).
 
 1. Read the release notes. Note whether the migration follows the expand pattern. Note the new release tag. Only command 1 of the `_premigrate` restore in step 6 uses it, as `<new tag>` (ADR-0174 (aj)).
 2. Load the new image files with `docker load`. Compare the SHA-256 of each file before the load and the image ID after it (ADR-0064 (j), (k)). Do not stop the running stack yet.
@@ -1083,16 +1083,16 @@ Before step 1, create the key file of the secret `backup_manifest_key` (7.1, 7.7
    - If the test names a `_premigrate` set of the same UTC minute, run commands 2 and 3 again in a later minute.
    - In the first release with the guard of 7.7, the new `walarchive` of command 1 needs the file of step 2. Without the file, it refuses to start (ADR-0104 (a)).
    - In the first upgrade to a release with ADR-0151, the alerts `restore_test` and `base_backup` can be active. This holds from step 4 until step 5 ends (ADR-0151 (n)).
-6. Rollback: `RECIPE_VERSION=<previous tag> docker compose up -d --no-deps app`. Without `--no-deps`, the previous `migrate` runs against the newer schema and fails, and `app` does not start (ADR-0082 (b)). `deploy/.env` keeps the new tag, because the schema stays newer (ADR-0083 (c)).
-   - If the migration did not follow the expand pattern, restore the `_premigrate` dump into a new volume. Use the order of 7.7, "Restore into production" (ADR-0103 (b), (q)). The previous image does not check the tag of that set. Three commands run first, in this order (ADR-0174 (aj)):
+6. Rollback: `RECIPE_VERSION=<previous tag> docker compose up -d --no-deps app`. Without `--no-deps`, the previous `migrate` runs against the newer schema and fails, and `app` does not start (ADR-0082 (b)). `deploy/.env` keeps the new tag, because the schema can be newer than the previous release (ADR-0083 (c)). A release without a migration leaves the schema equal (ADR-0238 (f)).
+   - If the migration did not follow the expand pattern, restore the `_premigrate` dump into a new volume. Use the order of 7.7, "Restore into production" (ADR-0103 (b), (q)). When the probe finds no tag check, the previous image does not check the tag of that set. Three commands run first, in this order (ADR-0174 (aj)):
       1. In the new `deploy/`, run `env -u COMPOSE_FILE RECIPE_VERSION=<new tag> docker compose -f compose.yaml run --rm restore-volume --check-only <stamp>`.
       2. Only on exit code 0, set the previous tag in `deploy/.env`. When the probe finds no tag check, also set `COMPOSE_FILE` there.
       3. Run `restore-volume <stamp>` with the previous image, in the order of 7.7.
    - Command 1 runs in two states of `deploy/.env`. In the plain rollback, `deploy/.env` still holds the new tag.
    - After command 3 of step 3, `deploy/.env` holds the previous tag, and command 2 is already done.
    - The option `-f compose.yaml` and `env -u COMPOSE_FILE` ignore each `COMPOSE_FILE`. The variable `RECIPE_VERSION` selects the new image in both states.
-   - Without these parts, the second state runs the check with the previous image. That image stops with `usage: restore-volume <stamp>` (the usage check of `restore-volume`).
-   - The order of the commands matters. The new image with `deploy/compose.previous.yaml` has no key, so its check stops. The previous image has no mode `--check-only`.
+   - Without these parts, the second state runs the check with the previous image. An image without the tag check stops with `usage: restore-volume <stamp>` (the usage check of `restore-volume`).
+   - The order of the commands matters. The new image with `deploy/compose.previous.yaml` has no key, so its check stops. An image without the tag check has no mode `--check-only`.
    - Delete the container of `backup` with `docker compose rm -s -f backup` before command 1 (ADR-0176). Only after a pass of command 1, delete the container of `app` with `docker compose rm -s -f app`. Both steps come before `restore-volume <stamp>` (7.7). This order applies to both states of `deploy/.env`.
    - A weekly `restore-test` of a running `backup` can hold the lock that `take_lock` of `restore-volume` takes. Command 1 then stops with a fault that the set does not cause. A failed check leaves the running `app` unchanged.
    - `app` has `restart: always` in `compose.yaml`. A stopped container starts again after a reboot or a restart of Docker.
@@ -1102,7 +1102,7 @@ Before step 1, create the key file of the secret `backup_manifest_key` (7.1, 7.7
    - This bullet and its exit apply only to the plain rollback. The runbook section "Leave the file compose.previous.yaml" gives the commands of the exit.
    - After the switch and the role passwords, `walarchive` starts with the previous tag of `deploy/.env`, and the new WAL line of 7.7 runs. Both happen before `app` starts (ADR-0103 (q), (s)).
    - Then the operator truncates `session` and `login_attempt`, re-applies the user changes, and records the values of ADR-0100 (c). Then run `docker compose up -d --no-deps app`, then `docker compose up -d --no-deps proxy backup` (ADR-0083 (d), ADR-0103 (b), (q)). `backup` and `walarchive` then run the image of the schema (7.7).
-   - After a failed upgrade, a failed check or a failed `restore-volume <stamp>` keeps the previous tag and `COMPOSE_FILE` in `deploy/.env`. No step then starts a container of the new image.
+   - After a failed upgrade, a failed check or a failed `restore-volume <stamp>` keeps the previous tag in `deploy/.env`. It keeps `COMPOSE_FILE` there only when the probe finds no tag check (ADR-0238 (q)). No step then starts a container of the new image.
    - In both cases, start only `backup` again with `docker compose up -d --no-deps backup`. After a failed check, `app` keeps running. After a failed `restore-volume <stamp>`, `app` stays stopped.
    - After a failed `restore-volume <stamp>`, first run `docker compose rm -s -f app` again. It changes nothing after the delete above. The runbook section of that state then needs no earlier step.
    - The reason: a stopped container of the previous `app` starts again after a reboot, on the schema of the failed `migrate`.

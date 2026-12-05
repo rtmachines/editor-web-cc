@@ -4,17 +4,79 @@ This file records the notable changes of the recipe editor. The format follows [
 
 ## [Unreleased]
 
-### Fixed
-
-- The connection form sends the hidden field `machine_id`. When a new machine reuses the code of an archived machine, a save of the old form gets `409 E-PLT-057` and changes nothing (`ADR-0235`).
-- A save of a new connection target with an empty password field gets `422 E-PLT-058` on the field `password`. This applies only when both conditions hold. The record holds a stored password. The domain decides that the mode and the login use a password. The person enters the password again (`ADR-0235`).
-- At a site with an adapter, the sections "Restore into production" and "Recover from the WAL archive" send the operator first to `docs/ops/adapter-account.md`. The operator follows the section "Restore the database" there (`ADR-0227`).
-- The upgrade stops before step 1 when the file `plc_credential_key` is missing or empty. Step 6 creates no key. The new runbook section "Create a new PLC credential key" covers a lost key (`ADR-0236`, `ADR-0237`). The list in that section holds only live machines (`ADR-0237`).
+## [0.10.1] - 2026-12-04
 
 ### Changed
 
+- A connection form that a person opened before the upgrade has no field `machine_id`. A save of that form gets `422 E-WEB-008` on the field `machine_id`. The person opens the form again (`ADR-0235` (c)).
+- The save of a connection record compares the `row_version` that it locks with the value of its first read. A difference gives `409 E-WEB-013` (`ADR-0235` (h)).
+- The hint of the field `password` says that the stored password stays only on the same mode, host, port, and address (`ADR-0235`).
+- `Cargo.lock` holds `pin-project-lite` 0.2.19 in place of the yanked version 0.2.17, so `cargo deny` passes again.
 - The release steps of `CONTRIBUTING.md` dispatch the upgrade check of `ci.yml` on the release branch before the merge, with `upgrade_from` set to the previous tag (`ADR-0234` (i)).
 - The midway-failure test of the machine link lease store asserts the injected fault `P0099` first, and then checks that no state changed.
+- **BREAKING** An upgrade to 0.10.1 starts only from 0.10.0. A site of 0.9.0 first upgrades to 0.10.0 with the directory `deploy/` and the runbook of the tag `v0.10.0`. A site of 0.8.0 first upgrades to 0.9.0 with the runbook of the tag `v0.9.0` (`ADR-0238` (a)).
+- Release 0.10.1 adds no migration. The service `migrate` runs in the upgrade and applies no file (`ADR-0238` (c)).
+- Manual superuser step: steps 13 to 17 of the section "Upgrade" run in every upgrade. The audit guard function does not change, so the expected hash equals the value of 0.10.0. The release adds no secret file, no Compose variable, no role, no role attribute, and no port (`reliability.md` 7.10, `ADR-0238` (d), (e)).
+- A rollback from 0.10.1 to 0.10.0 needs no count, no adapter step, and no restore, because both releases have the same schema. The runbook section "Rollback" gives the steps (`ADR-0238` (f), (g)).
+- Each upgrade needs `perl` on the Docker host for the form check of the text block "Key file of step 6". The operator runs `perl -v` before step 1 (`ADR-0238` (p)).
+
+### Fixed
+
+- At a site with an adapter, the sections "Restore into production" and "Recover from the WAL archive" send the operator first to `docs/ops/adapter-account.md`. The operator follows the section "Restore the database" there (`ADR-0227`).
+- The upgrade stops before step 1 when the file `plc_credential_key` is missing, is empty, or is a symbolic link. The same check runs before the runbook of the tag `v0.9.0` or `v0.10.0` (`ADR-0238` (a)). The runbook of the tag `v0.8.0` needs no check, because release 0.7.1 has no key file. Step 6 creates no key. The new runbook section "Create a new PLC credential key" covers a lost key (`ADR-0236`, `ADR-0237`). The list in that section holds only live machines (`ADR-0237`).
+
+### Security
+
+- A save whose field `machine_id` names another machine than the live machine of the code in the path cannot change the connection. That save gets `409 E-PLT-057` (`ADR-0235`).
+- A stored PLC password stays with the connection target that a person entered it for. A changed target of a mode with credentials needs the password again (`422 E-PLT-058`, `ADR-0235`).
+
+### Known gaps
+
+- The soak test of `reliability.md` section 6 is not implemented. No soak script and no nightly CI job exist. The 2 h local soak run with an RSS chart did not run, so no `docs/ops/soak-<date>.md` exists.
+- When a struct holds a `BOOL` array with three dimensions, the type page shows a guess for the offsets of the later members (ADR-0147, ADR-0187).
+- A write or an approval refuses a parameter with an address on an S7 platform whose type holds a `BOOL` array with three dimensions. It gives `E-RCP-058` until a TIA Portal measurement decides the layout. A stored parameter of this kind stays and gives `loadable` false (ADR-0187).
+- The row A03 of the S7 layout reference table stays `Unverified`. It is a `BOOL` array with three dimensions. Rule S-AR4 of the Siemens documentation has two readings, and only a TIA Portal measurement can decide (ADR-0017, ADR-0147, ADR-0187, Q10).
+- The migration check passes some statements, for example `REINDEX`, `ALTER TABLE ... ATTACH PARTITION`, and `EXECUTE format(...)`. ADR-0136 lists these residual risks. The review of a migration checks them.
+- Some low-severity review items stay open by decision. The project owner did not rename `parse_text` of `TimeStateKey`. Several files of `recipe-app` keep their own copies of the helpers `NEVER` and `epoch_seconds`.
+- The English success toasts use the passive voice, for example "Parameter SPEED is saved." The project owner keeps this one style for all toasts.
+- No test with a real transfer client over HTTPS ran. The tests of the export routes use the HTTP test suite and the Compose stack of CI.
+- No test with a real adapter over HTTPS ran. The e2e client of the adapter routes uses plain HTTP.
+- No test covers the v2 connection route over HTTPS. The HTTP test suite and the e2e suite cover it over plain HTTP (ADR-0232).
+- A client that times out after the commit of a user creation or of a password reset gets no one-time password (ADR-0172 (a)). The Administrator runs `ResetPassword` for that user to get a new one (ADR-0172 (b)).
+- The file `plc_credential_key` has no rotation (section "Create the secret files" of `docs/ops/runbook.md`). A lost key makes every stored PLC password unreadable, also the passwords of `RestApi` and of S7 `OpcUa` records. A user enters each password again (ADR-0154, ADR-0230 (f)).
+- The tag of the backup manifest does not stop an online writer of the backup disk. The runbook section "Known gaps" lists this limit (ADR-0174 (b)).
+- ADR-0195 leaves some sites with their old codes for a stored part that breaks the earlier rule set. `CreateVersion` and `ApproveVersion` keep `E-RCP-020`. Some commands and queries give `E-PLT-013` for two kept type rows with one identifier.
+- The GitHub releases up to `v0.7.1` hold no SHA-256 and no image ID. The step "Load the images" in `docs/ops/runbook.md` therefore stops before `docker load` for their image files. This blocks a reload of the 0.7.1 images, for example on the path of an older installation through 0.7.1 or for a rollback image. A later change adds a source for these values.
+- The `plant-model` requirement "Copy of the data block number in the connection record" keeps the scenario "The previous release saves a new data block number". No release shipped that client. A later OpenSpec change fixes it (ADR-0197).
+- A machine with the string encoding `Utf8` gets no load. The load check refuses it with `E-LNK-015` until a later change adds a whole-version v2 path (ADR-0227, decision 12).
+- Any `ExportClient` account can claim the load request of any machine. The owner put the binding of accounts to machines out of scope. A reused machine code can bind a late report to the new machine, because the new machine has no row yet. The configuration of each adapter binds each code to its PLC. A residual risk stays for a wrong adapter configuration (ADR-0227 Risks).
+- A client that closes the connection before the commit can suppress one `forbidden` or one `csrf_rejected` event. No log shows it. A lost `forbidden` on a permission other than `UserManage` never reaches the alert `security_events` (ADR-0216 (a) to (e)).
+- A render fault or a cookie fault after the commit of `ChangeOwnPassword` drops the new session cookie. The user gets `500 E-WEB-010` and logs in again with the new password (ADR-0216 (f) to (h)).
+- A complete backup set with a manifest time ahead of the clock stays untrusted in `backup-health`. The set stays untrusted until the clock passes its manifest time minus `alerts.interval`. A fix of the clock does not clear it sooner (ADR-0216 (i) to (l)).
+- The check of `pitr-volume` does not name a torn last record that crosses into an existing next segment. It refuses the end of the recovery with the `ERROR` line "the recovery ended before the end of the WAL archive". The operator cannot tell this refusal from a gap or a damaged record. The next step is a run with `--target-time` (ADR-0221 (d)).
+- No soak run of `mimalloc` exists, so no run measured its memory on a host that runs 24/7. No run measured `vm.overcommit_memory` and the transparent huge pages of the plant host, so `memory.peak` there can differ from CI (ADR-0224).
+- No CI job proves the unwind of the shipped binary of `recipe-server` with `mimalloc`. The tests of the unwind run in musl test binaries (ADR-0224).
+- The parallel `GET` pages of a large grid have no bound. No run measures them (ADR-0225).
+- The editor has no Generic platform yet. A later change can add it with its own driver choice (ADR-0230 (b)).
+- The address grammar of the mode `RestApi` is narrower than RFC 3986. It refuses an IPv6 literal, an upper-case scheme, and sub-delimiters. A later ADR can widen it (ADR-0230 (ia), Risks).
+- The editor accepts `RestApi` credentials with an `http://` address. The adapter decides the transport, so a password can travel in clear text (ADR-0230 (f), Risks).
+- The uniqueness rule of the PLC symbol ignores case, while OPC UA node texts are case-sensitive. A symbol may be a prefix of another symbol, for example `MAIN.r` and `MAIN.r.speed`. The editor checks only equal symbols (ADR-0231 Risks).
+- Release 0.10.1 cannot recover a lost PLC credential key from the running `app`. The design of that recovery is withdrawn (ADR-0238 (o)).
+- After a lost PLC credential key, the operator follows the runbook section "Create a new PLC credential key". Its step 1 restores the key file from a copy of the secret files. Without a valid copy, the section creates a new key, and a user enters each stored PLC password again (ADR-0236, ADR-0238 (r)).
+- The rename form, the data block form, and the STRING encoding form of a machine still identify the machine by its code only. A form in an old tab can change a new machine with the same code. A later change covers these forms (ADR-0235).
+- `migrate` drops the index `parameter_plc_symbol_ci_unique` when `_sqlx_migrations` records version 23 and the index is INVALID. It writes no log line and ends with exit code 0. Without the index, the database does not enforce I29. Step 11 of the runbook section "Upgrade" gives the manual steps that create the index again (ADR-0233).
+- The text test of "Installation of step 2" does not compare the text between the label and item 1.
+- The section "Rollback" has a paragraph that sends the operator to step 12 of "Upgrade". The rollback test does not compare the text between it and the paragraph of release 0.10.1.
+- The compare of parts 2 and 3 of step 12 of "Upgrade" ends at a nested list item.
+- The test of the table of contents counts its line in the whole runbook and not only in "Contents".
+- The allow-list of the key commands looks for the name `plc_credential_key`. A glob or a copy of a directory into `RECIPE_SECRETS_DIR` passes it.
+- In the section "Create a new PLC credential key", sub-step 3 of step 1 can give a command error and the outputs `valid` and `400 65532`. That result matches sub-steps 4 and 6.
+- When `mv` of step 3 of the section "Create a new PLC credential key" succeeds and `printf` fails, the next run prints `free`. No line then gives the owner the name of the kept directory.
+- Two scenarios of the requirement "New PLC credential key after a lost key" of the `operations` spec match the output `unreadable` of a restored copy. They give different next steps.
+- The key name check of `test_plc_key_commands_text.py` ignores an allowed code span also inside an indented code block.
+- Step 6 of the section "Create a new PLC credential key" starts its first item with a condition. That condition names only a failed check and not a failed step of the text block "Key file of step 6".
+- ADR-0238 (r) says that step 6 of the section "Create a new PLC credential key" names three return points. Step 6 has two items for these three places.
+- The section "Known gaps" of [docs/ops/runbook.md](docs/ops/runbook.md) has the full list of the operations gaps.
 
 ## [0.10.0] - 2026-12-02
 
@@ -945,7 +1007,8 @@ This file records the notable changes of the recipe editor. The format follows [
 - The type page does not show the S7 layout of a type.
 - The operations gaps are in the section "Known gaps" of [docs/ops/runbook.md](docs/ops/runbook.md). This file does not repeat them.
 
-[Unreleased]: https://github.com/rtmachines/editor-web-cc/compare/v0.10.0...HEAD
+[Unreleased]: https://github.com/rtmachines/editor-web-cc/compare/v0.10.1...HEAD
+[0.10.1]: https://github.com/rtmachines/editor-web-cc/releases/tag/v0.10.1
 [0.10.0]: https://github.com/rtmachines/editor-web-cc/releases/tag/v0.10.0
 [0.9.0]: https://github.com/rtmachines/editor-web-cc/releases/tag/v0.9.0
 [0.8.0]: https://github.com/rtmachines/editor-web-cc/releases/tag/v0.8.0

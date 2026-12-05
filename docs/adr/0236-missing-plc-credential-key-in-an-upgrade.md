@@ -1,6 +1,6 @@
 # ADR-0236: Missing PLC credential key in an upgrade
 
-Status: Accepted. Amends ADR-0154 (ha) (the upgrade stops on a missing key file, and only a separate path creates a new key on purpose). Amended by ADR-0237 (item (c) 2: the list holds only live machines).
+Status: Accepted. Amends ADR-0154 (ha) (the upgrade stops on a missing key file, and only a separate path creates a new key on purpose). Amended by ADR-0237 (item (c) 2: the list holds only live machines). Amended by ADR-0238 (item (a): the check also needs a regular file that is not a symbolic link and prints its exit status. Item (r): step 1 of item (c) writes the new key into a new private file and gives it the name `plc_credential_key` with `ln -T`. It never replaces a file. Item (r), review round 5: step 3 of item (c) goes back to the place where the check failed. After a stop in the block "Key file of step 6", that place is step 1 of the block. The operator then works in the directory `deploy/` of the new release. Item (e): item (c) then runs inside step 6 of the upgrade).
 Date: 2026-12-03
 Deciders: project owner
 

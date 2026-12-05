@@ -186,6 +186,62 @@ def runbook_deleted_service_starts(section, services=("app", "backup"),
     return forbidden
 
 
+KEY_HEX = b"0123456789abcdef" * 4
+KEY_FORM_SAMPLES = (
+    ("64 hex characters", KEY_HEX, "valid"),
+    ("64 hex characters and a line feed", KEY_HEX + b"\n", "valid"),
+    ("a line feed and 64 hex characters", b"\n" + KEY_HEX, "invalid"),
+    ("64 hex characters and two line feeds", KEY_HEX + b"\n\n", "invalid"),
+    ("64 hex characters, a carriage return, and a line feed", KEY_HEX + b"\r\n", "invalid"),
+    ("63 hex characters", KEY_HEX[:-1], "invalid"),
+    ("65 hex characters", KEY_HEX + b"a", "invalid"),
+    ("one upper-case hex character", KEY_HEX[:-1] + b"A", "invalid"),
+    ("an empty file", b"", "invalid"),
+    ("64 hex characters and a NUL byte", KEY_HEX + b"\0", "invalid"),
+    ("a directory in place of the file", None, "unreadable"),
+)
+KEY_FORM_PROGRAM = (r'my $d = ""; while (1) { my $n = sysread STDIN, $d, 4096, length $d; '
+                    r'defined $n or do { print "unreadable\n"; exit 1 }; $n or last } '
+                    r'print $d =~ /\A[0-9a-f]{64}\n?\z/ ? "valid\n" : "invalid\n"')
+KEY_FILE_TEXT = '"${RECIPE_SECRETS_DIR:?}/plc_credential_key"'
+KEY_BLOCK_STEPS = (
+    "1. Set the owner and the mode of the file:",
+    "```bash", f"chown 65532 {KEY_FILE_TEXT}", f"chmod 0400 {KEY_FILE_TEXT}", "```",
+    "2. Check the form of the file. Check that the output is `valid`. "
+    "The command prints `valid`, `invalid`, or `unreadable` and never the key:",
+    "```bash", f"perl -e '{KEY_FORM_PROGRAM}' < {KEY_FILE_TEXT}", "```",
+    "The check accepts 64 lower-case hex characters and one optional final line feed, as `app` does (ADR-0238 (p)).",
+    "The output `unreadable` means that the command could not read the file. It does not mean a bad key.",
+    "3. Read the owner and the mode. Check that the output is `400 65532`:", "```bash", f"stat -c '%a %u' {KEY_FILE_TEXT}", "```",
+    "4. Stop the upgrade when a check fails. Do not run `docker compose up` before the file passes.",
+    "   When step 2 prints `invalid`, see [Create a new PLC credential key](#create-a-new-plc-credential-key). Keep `app` running.",
+    "   For each other failed check, fix the cause. Then do steps 1 to 4 again.",
+)
+
+
+def key_form_check_wrong_samples(command, key_name):
+    """Compare the command with the approved text, then run its program on each sample without a shell (R3C-05).
+    Return the names of the wrong results. A command with another text gives one name and does not run."""
+    if command != f"perl -e '{KEY_FORM_PROGRAM}' < {KEY_FILE_TEXT.replace('plc_credential_key', key_name)}":
+        return ["the command differs from the approved text"]
+    if shutil.which("perl") is None:
+        raise AssertionError("Install perl: the form check of the key file needs it.")
+    wrong = []
+    for name, content, expected in KEY_FORM_SAMPLES:
+        with tempfile.TemporaryDirectory() as directory:
+            path = pathlib.Path(directory) / key_name
+            path.mkdir() if content is None else path.write_bytes(content)
+            descriptor = os.open(path, os.O_RDONLY)
+            try:
+                result = subprocess.run(["perl", "-e", KEY_FORM_PROGRAM], stdin=descriptor, capture_output=True,
+                                        timeout=30, env={"PATH": os.environ.get("PATH", "")})
+            finally:
+                os.close(descriptor)
+        if (result.stdout.decode(), result.returncode) != (expected + "\n", int(expected == "unreadable")):
+            wrong.append(name)
+    return wrong
+
+
 class UpgradeWorkflowTests(unittest.TestCase):
     def setUp(self):
         workflow = pathlib.Path(__file__).resolve().parents[2] / ".github" / "workflows" / "ci.yml"
@@ -433,9 +489,9 @@ def runbook_step(title, start, level=3):
 
 
 class RunbookStepTests(unittest.TestCase):
-    def test_upgrade_has_eighteen_bash_blocks(self):
+    def test_upgrade_has_seventeen_bash_blocks(self):
         section = runbook_heading_section("Upgrade", 3)
-        self.assertEqual(len(runbook_bash_blocks(section)), 18)
+        self.assertEqual(len(runbook_bash_blocks(section)), 17)
 
     def test_indented_example_code_cannot_open_a_list_or_fence(self):
         for prefix, indent in (("", ""), ("1. Example\n\n", "   ")):
@@ -682,6 +738,62 @@ class FailedRollbackRunbookTests(unittest.TestCase):
                         self.assertEqual(done.stdout.strip(), "./" + name)
                     else:
                         self.assertNotEqual(done.returncode, 0, f"glob accepted {name}")
+
+
+STEP_FOUR = ('4. Load the new images with steps 1 to 5 of the section "Load the images". '
+             "Do not stop the running stack.")
+
+
+def loads_images_with_steps_one_to_five(step):
+    """Return True when the whole step is the two sentences of design D8.4."""
+    return step.strip() == STEP_FOUR
+
+
+def previous_tag_comes_from_step_two(item):
+    """Return True when the item reads the previous tag that step 2 printed."""
+    return ("The previous tag is the value of `RECIPE_VERSION` that step 2 printed."
+            in item and "before step 5" not in item)
+
+
+class RunbookPreviousTagTests(unittest.TestCase):
+    OLD_STEP_FOUR = 'Load the new images as in the section "Load the images". Do not stop the running stack.'
+    OLD_ITEM = ("Write the previous tag and the new tag into the entry. "
+                "The previous tag is the value of `RECIPE_VERSION` before step 5.")
+
+    def test_step_four_names_steps_one_to_five_of_load_the_images(self):
+        step = runbook_step("Upgrade", "4. Load the new images")
+        self.assertTrue(loads_images_with_steps_one_to_five(step), step)
+
+    def test_old_step_four_text_is_rejected(self):
+        self.assertFalse(loads_images_with_steps_one_to_five("4. " + self.OLD_STEP_FOUR))
+        self.assertFalse(loads_images_with_steps_one_to_five(
+            '4. Load the new images with steps 1 to 7 of the section "Load the images". Do not stop.'))
+
+    def test_step_four_with_an_added_sentence_is_rejected(self):
+        first, second = STEP_FOUR.split(". Do not", 1)
+        added = "Then do step 6 of that section."
+        for text in (f"{first}. {added} Do not{second}",
+                     f"{STEP_FOUR} {added}",
+                     f"{STEP_FOUR}\n   {added}",
+                     STEP_FOUR.replace("Do not stop", "Stop")):
+            with self.subTest(text=text):
+                self.assertFalse(loads_images_with_steps_one_to_five(text))
+
+    def test_change_log_entry_takes_the_previous_tag_from_step_two(self):
+        step = runbook_step("Upgrade", "10. Write the change log")
+        item = re.search(r"^ +2\. Write the previous tag[^\n]*", step, re.M)
+        if item is None:
+            self.fail(step)
+        self.assertTrue(previous_tag_comes_from_step_two(item.group()), item.group())
+
+    def test_old_previous_tag_text_is_rejected(self):
+        self.assertFalse(previous_tag_comes_from_step_two(self.OLD_ITEM))
+        self.assertFalse(previous_tag_comes_from_step_two(
+            self.OLD_ITEM.replace("before step 5", "that step 2 printed before step 5")))
+
+    def test_step_two_prints_the_previous_tag(self):
+        step = runbook_step("Upgrade", "2. Check that the running release")
+        self.assertIn("grep '^RECIPE_VERSION=' .env", step)
 
 
 if __name__ == "__main__":
