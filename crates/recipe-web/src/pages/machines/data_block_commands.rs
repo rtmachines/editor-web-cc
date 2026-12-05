@@ -20,13 +20,13 @@ use recipe_app::plant::{
     SetMachineDataBlockOutput,
 };
 use recipe_app::ports::NonEmpty;
-use recipe_domain::plant::{DataBlockNumber, MachineCode, PlantError};
+use recipe_domain::plant::{DataBlockNumber, MachineCode, MachineId, PlantError};
 use serde::Deserialize;
 
 use super::data_block_form::DataBlockForm;
 use crate::error::{FieldError, FieldReason, FormErrors, WebError};
 use crate::pages::draft_reply::{refusal_lines, refused, with_form};
-use crate::pages::form_fields::FieldLines;
+use crate::pages::form_fields::{FieldLines, machine_id_field};
 use crate::pages::path_values::path_code;
 use crate::pages::render::{render, see_other_path};
 use crate::pages::request::PageRequest;
@@ -42,9 +42,23 @@ const DB_NUMBER_INPUT: &str = "db_number";
 pub(super) struct DataBlockFields {
     /// The data block number. An empty text is no value (design D5).
     db_number: String,
+    /// The id of the machine that the form showed (ADR-0239 (a)). The route parses it.
+    #[serde(default)]
+    machine_id: Option<String>,
     /// The session token. The CSRF layer checked it before the handler runs.
     #[serde(default, rename = "csrf_token")]
     _csrf_token: Option<String>,
+}
+
+impl DataBlockFields {
+    /// Read the id of the machine that the form showed (ADR-0239 (a)).
+    ///
+    /// # Errors
+    ///
+    /// Returns `WebError::BadRequest` (`E-WEB-008`) when the field is missing or malformed.
+    fn machine(&self) -> Result<MachineId, WebError> {
+        machine_id_field(self.machine_id.as_deref())
+    }
 }
 
 /// The block `data_block_form` of `machine.html` alone: the form that an answer swaps out of band.
@@ -171,9 +185,13 @@ async fn run(
     state: &WebState,
     request: &PageRequest,
     code: MachineCode,
-    (db_number, sent): (Option<DataBlockNumber>, String),
+    (machine, db_number, sent): (MachineId, Option<DataBlockNumber>, String),
 ) -> Result<SetMachineDataBlockOutput, WebError> {
-    let input = SetMachineDataBlockInput { code, db_number };
+    let input = SetMachineDataBlockInput {
+        code,
+        machine,
+        db_number,
+    };
     let error = match SetMachineDataBlock::new(state.identity().app().clone())
         .execute(request.auth()?.user(), &request.meta(), input)
         .await
@@ -205,6 +223,7 @@ pub(super) async fn set(
     )
     .await?;
     let Form(fields) = form?;
+    let machine = fields.machine()?;
     let db_number = match parse_number(&fields.db_number) {
         Ok(db_number) => db_number,
         Err(lines) => {
@@ -218,7 +237,13 @@ pub(super) async fn set(
             ));
         }
     };
-    let output = run(&state, &request, code, (db_number, fields.db_number)).await?;
+    let output = run(
+        &state,
+        &request,
+        code,
+        (machine, db_number, fields.db_number),
+    )
+    .await?;
     if !request.is_htmx() {
         return see_other_path(&format!("/machines/{code}"), request.request_id(), []);
     }

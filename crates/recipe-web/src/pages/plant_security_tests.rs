@@ -37,7 +37,10 @@ const COMMANDS: [(&str, &str); 15] = [
         "name=Renamed&machine_id=73570001-0000-0000-0000-000000000007",
     ),
     ("/machines/{code}/archive", ""),
-    ("/machines/{code}/data-block", "db_number=2"),
+    (
+        "/machines/{code}/data-block",
+        "db_number=2&machine_id=73570001-0000-0000-0000-000000000007",
+    ),
     ("/machines/{code}/string-encoding", "string_encoding=Latin1"),
     ("/machines/{code}/load-requests/{request_id}/cancel", ""),
     ("/machines/{code}/load-requests/{request_id}/release", ""),

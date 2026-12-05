@@ -47,7 +47,7 @@ The plan merges as its own docs pull request before the implementation. Each tas
 
 ## 5. Data block number
 
-- [ ] 5.1 (recipe-app, recipe-db, recipe-web) Write the failing tests first.
+- [x] 5.1 (recipe-app, recipe-db, recipe-web) Write the failing tests first.
   - `recipe-app` `src/plant/set_machine_data_block/tests.rs`: the id of another machine gives `E-PLT-059`, also with a number above the range of the platform. The number, the copy in the connection record, and the audit log do not change.
   - The same file: the hook of task 3.2 replaces the machine after the first read. The command locks the machine of that read and refuses it as archived. The new machine does not change.
   - `recipe-web` `src/pages/machines/data_block_commands_tests.rs`: a missing `machine_id` and `machine_id=abc` each get `422 E-WEB-008` for the field `machine_id`.

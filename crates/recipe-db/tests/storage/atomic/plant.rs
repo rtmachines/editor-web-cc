@@ -189,6 +189,7 @@ async fn s7_machine_with_record(app: &mut App) -> Seeded {
 fn set_data_block_input(seed: &Seeded) -> SetMachineDataBlockInput {
     SetMachineDataBlockInput {
         code: seed.code,
+        machine: MachineId::from(seed.id),
         db_number: Some(DataBlockNumber::parse("200").unwrap()),
     }
 }

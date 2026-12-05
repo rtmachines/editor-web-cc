@@ -2,7 +2,7 @@ use recipe_domain::audit::{AggregateType, AuditAction, SecurityEventKind};
 use recipe_domain::error_codes::ErrorCode;
 use recipe_domain::identity::Role;
 use recipe_domain::plant::{
-    DataBlockNumber, MachineCode, PlcConnection, PlcHost, PlcPlatform, Rack, Slot,
+    DataBlockNumber, MachineCode, PlantError, PlcConnection, PlcHost, PlcPlatform, Rack, Slot,
 };
 use serde_json::json;
 
@@ -10,13 +10,14 @@ use super::{SetMachineDataBlock, SetMachineDataBlockInput};
 use crate::auth::Operation;
 use crate::context::UseCase;
 use crate::error::{AppError, Missing};
-use crate::memory::fixtures::{Fixture, actor, lock_line, meta, mid, timestamp};
-use crate::memory::{Fault, JournalEntry, LockMode};
+use crate::memory::fixtures::{Fixture, actor, lock_line, machine_on, meta, mid, timestamp};
+use crate::memory::{Fault, JournalEntry, LockMode, ReplaceTrigger};
 use crate::ports::{Isolation, Transaction};
 
 fn input(code: &str, number: Option<&str>) -> SetMachineDataBlockInput {
     SetMachineDataBlockInput {
         code: MachineCode::parse(code).unwrap(),
+        machine: mid(1),
         db_number: number.map(|text| DataBlockNumber::parse(text).unwrap()),
     }
 }
@@ -286,4 +287,76 @@ async fn the_output_carries_the_platform_of_the_machine() {
         assert_eq!(output.platform, platform);
         assert_eq!(output.platform.max_data_block(), platform.max_data_block());
     }
+}
+
+#[tokio::test]
+async fn the_id_of_another_machine_gives_plt_059_also_for_a_number_out_of_range() {
+    let fixture = Fixture::new();
+    fixture.seed_machine_on(PlcPlatform::S7_300, 1, "M1");
+    fixture.store.seed_connection(mid(1), &s7_record(), None);
+    let mut sent = input("M1", Some("16001"));
+    sent.machine = mid(2);
+    let error = SetMachineDataBlock::new(fixture.context())
+        .execute(&actor(Role::ProcessEngineer), &meta(), sent)
+        .await
+        .unwrap_err();
+    assert_eq!(error.code(), ErrorCode::PLT_059);
+    assert!(matches!(
+        error,
+        AppError::Plant(PlantError::MachineFormMismatch { .. })
+    ));
+    assert_eq!(
+        fixture.store.journal(),
+        vec![JournalEntry::Begin(Isolation::ReadOnly)]
+    );
+    assert!(fixture.store.audit_entries().is_empty());
+    assert_eq!(stored_number(&fixture), Some(1));
+    let mut tx = fixture.store.begin_memory(Isolation::ReadOnly).unwrap();
+    let stored = tx
+        .plc_connections()
+        .connection_by_machine(mid(1))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(stored.row_version, 1);
+}
+
+#[tokio::test]
+async fn an_unknown_code_with_a_well_formed_id_still_gives_web_005() {
+    let fixture = Fixture::new();
+    fixture.seed_machine_on(PlcPlatform::S7_300, 1, "M1");
+    let error = SetMachineDataBlock::new(fixture.context())
+        .execute(
+            &actor(Role::ProcessEngineer),
+            &meta(),
+            input("M9", Some("7")),
+        )
+        .await
+        .unwrap_err();
+    assert_eq!(error.code(), ErrorCode::WEB_005);
+}
+
+#[tokio::test]
+async fn a_machine_replaced_after_the_read_gives_plt_010_and_the_new_machine_keeps_its_number() {
+    let fixture = Fixture::new();
+    fixture.seed_machine_on(PlcPlatform::S7_300, 1, "M1");
+    fixture.store.replace_machine_at(
+        ReplaceTrigger::MachineRead(1),
+        machine_on(PlcPlatform::S7_300, 2, "M1"),
+    );
+    let error = SetMachineDataBlock::new(fixture.context())
+        .execute(
+            &actor(Role::ProcessEngineer),
+            &meta(),
+            input("M1", Some("7")),
+        )
+        .await
+        .unwrap_err();
+    assert_eq!(error.code(), ErrorCode::PLT_010);
+    assert!(fixture.store.audit_entries().is_empty());
+    let state = fixture.store.state();
+    let replacement = state.machine(mid(2)).unwrap();
+    assert!(replacement.is_live());
+    assert_eq!(replacement.db_number().map(DataBlockNumber::value), Some(1));
+    assert!(!state.machine(mid(1)).unwrap().is_live());
 }

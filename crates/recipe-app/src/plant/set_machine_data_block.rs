@@ -5,6 +5,7 @@ use recipe_domain::plant::{
     DataBlockNumber, MachineCode, MachineId, PlantError, PlcPlatform, check_data_block,
 };
 
+use super::resolve::live_machine;
 use crate::auth::{CurrentUser, Operation, RequestMeta, authorize};
 use crate::context::{AppContext, UseCase, audit_context};
 use crate::error::{AppError, Missing};
@@ -15,6 +16,8 @@ use crate::ports::{Isolation, Locked, NonEmpty};
 pub struct SetMachineDataBlockInput {
     /// The code of the live machine in the URL.
     pub code: MachineCode,
+    /// The identifier of the machine that the form showed (ADR-0239 (b)).
+    pub machine: MachineId,
     /// The new data block number. An empty field is `None`.
     pub db_number: Option<DataBlockNumber>,
 }
@@ -57,6 +60,7 @@ impl SetMachineDataBlock {
     ///
     /// Returns `Forbidden` when the role lacks `MachineManage`.
     /// Returns `NotFound` (`E-WEB-005`) when no live machine has the code.
+    /// Returns `PlantError::MachineFormMismatch` (`E-PLT-059`) when the live machine has another id.
     /// Returns `PlantError::DataBlockMissing` (`E-PLT-050`), `DataBlockNotOnPlatform` (`E-PLT-051`),
     /// or `DataBlockOutOfRange` (`E-PLT-024`) before the transaction opens.
     /// Returns `PlantError::MachineArchived` (`E-PLT-010`) when the machine is archived under the lock.
@@ -102,7 +106,7 @@ impl SetMachineDataBlock {
         })
     }
 
-    /// Read the live machine without a lock and check the request against its platform.
+    /// Read the live machine without a lock, compare its id, and check the request against its platform.
     ///
     /// The method solves one problem: the port takes a number and not an option. After the
     /// check, an S7 machine always has a number. An IEC machine with no number has nothing to
@@ -111,14 +115,7 @@ impl SetMachineDataBlock {
         &self,
         input: SetMachineDataBlockInput,
     ) -> Result<(MachineId, PlcPlatform, DataBlockNumber), AppError> {
-        let mut tx = self.ctx.uow.begin(Isolation::ReadOnly).await?;
-        let machine = tx
-            .plant()
-            .machine_by_code(input.code)
-            .await?
-            .ok_or(AppError::NotFound {
-                entity: Missing::Machine(input.code),
-            })?;
+        let machine = live_machine(&self.ctx, input.code, Some(input.machine)).await?;
         check_data_block(input.code, machine.platform(), input.db_number)?;
         let Some(number) = input.db_number else {
             return Err(PlantError::DataBlockNotOnPlatform {

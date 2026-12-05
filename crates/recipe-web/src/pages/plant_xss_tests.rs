@@ -66,7 +66,11 @@ const REFUSED_POSTS: [(&str, &str, &str); 9] = [
         "name=Renamed&machine_id=73570001-0000-0000-0000-000000000007",
         "E-WEB-005",
     ),
-    ("/machines/{}/data-block", "db_number=5", "E-WEB-005"),
+    (
+        "/machines/{}/data-block",
+        "db_number=5&machine_id=73570001-0000-0000-0000-000000000007",
+        "E-WEB-005",
+    ),
     (
         "/machines/{}/string-encoding",
         "string_encoding=Utf8",
@@ -284,7 +288,13 @@ async fn plant_xss_data_block_number_payloads_give_their_error_code_and_show_esc
         let plant = plant();
         let before = plant.fixture.snapshot();
         let reply = plant
-            .post(action, &format!("db_number={}", encode(&payload)))
+            .post(
+                action,
+                &format!(
+                    "db_number={}&machine_id=73570001-0000-0000-0000-000000000007",
+                    encode(&payload)
+                ),
+            )
             .await;
         // An empty text is no value, so it reaches the domain check of an S7 machine.
         let code = if payload.is_empty() {

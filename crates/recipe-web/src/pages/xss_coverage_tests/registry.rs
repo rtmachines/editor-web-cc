@@ -236,6 +236,12 @@ pub(super) const TABLE: &[Entry] = &[
     (
         "pages/machines/data_block_commands.rs",
         "DataBlockFields",
+        "machine_id",
+        MACHINE_ID_FIELD,
+    ),
+    (
+        "pages/machines/data_block_commands.rs",
+        "DataBlockFields",
         "csrf_token",
         CSRF,
     ),

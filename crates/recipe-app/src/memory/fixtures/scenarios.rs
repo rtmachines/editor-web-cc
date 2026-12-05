@@ -193,6 +193,7 @@ pub(crate) fn rename_machine_input() -> RenameMachineInput {
 pub(crate) fn set_machine_data_block_input() -> SetMachineDataBlockInput {
     SetMachineDataBlockInput {
         code: MachineCode::parse("M1").unwrap(),
+        machine: mid(1),
         db_number: Some(recipe_domain::plant::DataBlockNumber::parse("7").unwrap()),
     }
 }
