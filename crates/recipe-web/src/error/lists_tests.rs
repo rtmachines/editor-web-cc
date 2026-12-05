@@ -312,3 +312,32 @@ fn lists_every_field_id_of_design_d6_has_an_input_and_a_label_in_both_bundles() 
         }
     }
 }
+
+#[test]
+fn lists_a_line_of_the_shared_machine_id_parser_has_its_label_and_no_link() {
+    use crate::pages::form_fields::machine_id_field;
+    for sent in [None, Some("abc")] {
+        let error = machine_id_field(sent).unwrap_err();
+        assert!(
+            matches!(
+                error,
+                WebError::BadRequest {
+                    field: "machine_id",
+                    reason: FieldReason::Reload
+                }
+            ),
+            "{sent:?}"
+        );
+        let (field, reason) = ("machine_id", FieldReason::Reload);
+        assert_eq!(field_key(field), "field-machine-id");
+        assert!(!has_input("machine_id"));
+        let line = FieldError::bad_request(field, reason);
+        assert_eq!(line.code(), ErrorCode::WEB_008);
+        assert_eq!(line.target(), None);
+        let english = message(&line, Lang::En);
+        assert!(
+            english.starts_with("Field Machine identifier is not valid"),
+            "{english}"
+        );
+    }
+}

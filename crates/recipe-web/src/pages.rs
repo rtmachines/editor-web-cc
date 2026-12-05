@@ -23,6 +23,8 @@ mod draft_reply;
 pub(crate) mod export;
 pub(crate) mod export_api;
 pub(crate) mod form_fields;
+#[cfg(test)]
+mod form_fields_tests;
 pub(crate) mod history;
 mod hrefs;
 #[cfg(test)]

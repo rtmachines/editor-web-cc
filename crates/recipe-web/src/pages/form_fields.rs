@@ -7,9 +7,11 @@
 //! keeps the other errors, so the handler reads every field before it answers.
 
 use recipe_app::ports::NonEmpty;
+use recipe_domain::plant::MachineId;
 use serde::Deserialize;
 
 use crate::error::{FieldError, FieldReason, WebError};
+use crate::pages::path_values::machine_id;
 
 /// The lines of the bad fields of one form, in the order of the form.
 #[derive(Default)]
@@ -145,4 +147,20 @@ pub(crate) struct TokenFields {
     /// The session token. The CSRF layer checked it before the handler runs.
     #[serde(default, rename = "csrf_token")]
     _csrf_token: Option<String>,
+}
+
+/// Read the id of the machine that a form showed (ADR-0239 (n)).
+///
+/// Every form that names a machine sends its `machine_id`, so one parser gives them one line. A
+/// missing field and a text that is no hyphenated UUID both give the same line.
+///
+/// # Errors
+///
+/// Returns `WebError::BadRequest` (`E-WEB-008`) for the field `machine_id` with the reason reload.
+pub(crate) fn machine_id_field(sent: Option<&str>) -> Result<MachineId, WebError> {
+    sent.and_then(|text| machine_id(text).ok())
+        .ok_or(WebError::BadRequest {
+            field: "machine_id",
+            reason: FieldReason::Reload,
+        })
 }

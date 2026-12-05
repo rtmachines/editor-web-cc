@@ -19,8 +19,7 @@ use zeroize::Zeroizing;
 
 use super::connection::InputTexts;
 use crate::error::{FieldError, FieldReason, WebError};
-use crate::pages::form_fields::FieldLines;
-use crate::pages::path_values::machine_id;
+use crate::pages::form_fields::{FieldLines, machine_id_field};
 
 /// The text of the password field of the connection form.
 ///
@@ -155,13 +154,7 @@ impl ConnectionRequest {
     /// A missing field and a text that is no hyphenated UUID both give the line `E-WEB-008` with
     /// the reason reload.
     pub(super) fn machine(&self) -> Result<MachineId, WebError> {
-        self.machine_id
-            .as_deref()
-            .and_then(|text| machine_id(text).ok())
-            .ok_or(WebError::BadRequest {
-                field: "machine_id",
-                reason: FieldReason::Reload,
-            })
+        machine_id_field(self.machine_id.as_deref())
     }
 
     /// Parse every present field into the fields of the use case.
