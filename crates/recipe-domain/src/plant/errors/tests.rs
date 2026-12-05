@@ -1,6 +1,6 @@
 use super::*;
 use crate::error_codes::ErrorCode;
-use crate::plant::{MachineCode, UnitPath};
+use crate::plant::UnitPath;
 
 fn missing(text: &str) -> PlantError {
     PlantError::UnitNotFound {
@@ -79,8 +79,6 @@ fn list_is_a_std_error() {
 #[test]
 fn plant_errors_code_is_code_of_first_entry() {
     let mut errors = PlantErrors::from(missing("U1"));
-    errors.push(PlantError::MachineNotFound {
-        code: MachineCode::parse("M1").unwrap(),
-    });
+    errors.push(PlantError::MachineNotFound);
     assert_eq!(errors.code(), ErrorCode::PLT_020);
 }

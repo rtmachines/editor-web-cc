@@ -59,6 +59,7 @@ fn kv<const N: usize>(
 /// The match has no wildcard, so a new variant of `PlantError` stops the build here.
 fn data_fields(error: &PlantError) -> Vec<(&'static str, String)> {
     match error {
+        E::MachineNotFound => Vec::new(),
         E::UnitDepthExceeded { path } => kv([("path", path)]),
         E::ParentNotFound { path }
         | E::DuplicateUnitPath { path }
@@ -66,7 +67,6 @@ fn data_fields(error: &PlantError) -> Vec<(&'static str, String)> {
         | E::UnitNotFound { path } => kv([("path", path)]),
         E::DuplicateMachineCode { code }
         | E::MachineArchived { code }
-        | E::MachineNotFound { code }
         | E::ConnectionNotConfigured { code }
         | E::DataBlockMissing { code, .. }
         | E::DataBlockNotOnPlatform { code, .. }

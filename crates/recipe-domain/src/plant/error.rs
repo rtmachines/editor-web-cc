@@ -244,12 +244,9 @@ pub enum PlantError {
         /// The rejected input text.
         text: String,
     },
-    /// A machine does not exist (`E-PLT-019`).
-    #[error("Machine {code} does not exist. Select an existing machine.")]
-    MachineNotFound {
-        /// The code that names no machine.
-        code: MachineCode,
-    },
+    /// A machine does not exist (`E-PLT-019`). An unknown identifier has no code to show.
+    #[error("The selected machine does not exist. Reload the page and select a machine again.")]
+    MachineNotFound,
     /// A unit does not exist on the machine (`E-PLT-020`).
     #[error("Unit {path} does not exist on this machine. Select an existing unit.")]
     UnitNotFound {
@@ -456,7 +453,7 @@ impl PlantError {
             Self::TypeTooLarge { .. } => ErrorCode::PLT_018,
             Self::DuplicateMemberName { .. } => ErrorCode::PLT_021,
             Self::InvalidUnitPath { .. } => ErrorCode::PLT_017,
-            Self::MachineNotFound { .. } => ErrorCode::PLT_019,
+            Self::MachineNotFound => ErrorCode::PLT_019,
             Self::UnitNotFound { .. } => ErrorCode::PLT_020,
             Self::ConnectionFieldNotOnPlatform { .. } => ErrorCode::PLT_022,
             Self::ConnectionFieldMissing { .. } => ErrorCode::PLT_023,

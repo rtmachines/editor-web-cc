@@ -84,7 +84,7 @@ Message templates are English, ASD-STE100. `{…}` marks a value from the varian
 | `E-PLT-016` | `PlantError::StructHasNoMembers { type_name }` | 422 | Type {type_name} has no members. Add at least one member. |
 | `E-PLT-017` | `PlantError::InvalidUnitPath { text }` | 422 | {text} is not a unit path. A unit path is U and 1 to 5 numbers from 1 to 64, with a dot between two numbers. Example: U1.2. |
 | `E-PLT-018` | `PlantError::TypeTooLarge { type_name, limit }` | 422 | Type {type_name} is larger than the limit {limit}. Use fewer elements, fewer members, fewer levels, or shorter member names. |
-| `E-PLT-019` | `PlantError::MachineNotFound { code }` | 404 | Machine {code} does not exist. Select an existing machine. |
+| `E-PLT-019` | `PlantError::MachineNotFound` | 404 | The selected machine does not exist. Reload the page and select a machine again. |
 | `E-PLT-020` | `PlantError::UnitNotFound { path }`, `SnapshotItem::UnknownUnit { tag, unit }` (ADR-0165 (k)) | 404 | Unit {path} does not exist on this machine. Select an existing unit. |
 | `E-PLT-021` | `PlantError::DuplicateMemberName { type_name, member }` | 422 | Type {type_name} has two members with the name {member}. Give each member a different name. |
 | `E-PLT-022` | `PlantError::ConnectionFieldNotOnPlatform { code, field, platform }` | 422 | The connection of machine {code} has no field {field} on platform {platform}. Delete the value of {field}. |
@@ -236,7 +236,7 @@ A trigger code (`E-PLT-030..038`, `E-RCP-030..037`, `E-LNK-030..037`, `E-AUD-003
 
 Codes after `E-RCP-029`: `E-RCP-050 TranslationNotFound` (`RemoveTranslation`), `E-RCP-051 ParameterNotFound` (every draft command with `{key}` in the URL), `E-RCP-052 RebindTargetInvalid` (`RebindTypeRevision`), `E-RCP-053 S7AddressNotAllowed` (`AddParameter`, `UpdateParameterDefinition`), and `E-RCP-054 S7AddressWidthMismatch` (`AddParameter`, `UpdateParameterDefinition`, ADR-0024). `E-RCP-001..029` has no free number, so the block `E-RCP-050..069` holds them. The `{lang}` and `{key}` values of `E-RCP-050` and `E-RCP-051` come from the URL, so their status is 404. `api.md` 1 gives the rule. `E-RCP-051` and `E-RCP-050` are for a well-formed `{key}` or `{lang}` that the existing draft does not hold. `E-WEB-005` is for every other missing resource in the URL.
 
-`E-PLT-019 MachineNotFound` and `E-PLT-020 UnitNotFound` are for a request field that names a machine or a unit that does not exist. Their status is 404 (`api.md` 1). `E-WEB-005` is for URL values only. `E-PLT-019` belongs to `CreateRecipe` (`machine_code`). `E-PLT-020` belongs to `AddParameter` and `UpdateParameterDefinition` (`unit_path`). The snapshot check also gives `E-PLT-020` through `SnapshotItem::UnknownUnit`, for a stored unit that the machine does not know (ADR-0165 (k)).
+`E-PLT-019 MachineNotFound` and `E-PLT-020 UnitNotFound` are for a request field that names a machine or a unit that does not exist. Their status is 404 (`api.md` 1). `E-WEB-005` is for URL values only. `E-PLT-019` belongs to `CreateRecipe` (`machine_id`). `E-PLT-020` belongs to `AddParameter` and `UpdateParameterDefinition` (`unit_path`). The snapshot check also gives `E-PLT-020` through `SnapshotItem::UnknownUnit`, for a stored unit that the machine does not know (ADR-0165 (k)).
 
 ### 1.3 Reference shape
 

@@ -157,9 +157,9 @@ struct NewRecipeFormBlock<'a> {
 /// Return the input that a refused `CreateRecipe` names: the machine list or the reference number.
 fn create_input(error: &AppError) -> Option<String> {
     let id = match error {
-        AppError::Plant(
-            PlantError::MachineNotFound { .. } | PlantError::MachineArchived { .. },
-        ) => "machine_code",
+        AppError::Plant(PlantError::MachineNotFound | PlantError::MachineArchived { .. }) => {
+            "machine_code"
+        }
         AppError::Recipe(RecipeError::DuplicateReference { .. }) => "reference_number",
         _other => return None,
     };

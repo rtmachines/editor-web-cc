@@ -29,7 +29,7 @@ fn name_of(error: &PlantError) -> &'static str {
         PlantError::DuplicateMemberName { .. } => "PlantError::DuplicateMemberName",
         PlantError::DerivedTypeInvalid { .. } => "PlantError::DerivedTypeInvalid",
         PlantError::InvalidUnitPath { .. } => "PlantError::InvalidUnitPath",
-        PlantError::MachineNotFound { .. } => "PlantError::MachineNotFound",
+        PlantError::MachineNotFound => "PlantError::MachineNotFound",
         PlantError::UnitNotFound { .. } => "PlantError::UnitNotFound",
         PlantError::ConnectionFieldNotOnPlatform { .. } => {
             "PlantError::ConnectionFieldNotOnPlatform"
@@ -104,7 +104,7 @@ fn unit_errors() -> Vec<PlantError> {
         PlantError::InvalidUnitPath {
             text: "X1".to_owned(),
         },
-        PlantError::MachineNotFound { code: code() },
+        PlantError::MachineNotFound,
         PlantError::UnitNotFound { path: path() },
     ]
 }

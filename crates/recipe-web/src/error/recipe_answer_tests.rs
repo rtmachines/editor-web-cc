@@ -10,7 +10,7 @@ use axum::http::Method;
 use axum::routing::get;
 use recipe_app::error::{AppError, StorageError};
 use recipe_domain::error_codes::ErrorCode;
-use recipe_domain::plant::{MachineCode, PlantError, UnitPath};
+use recipe_domain::plant::{PlantError, UnitPath};
 use recipe_domain::recipe::{RecipeError, ReferenceNumber, VersionStatus};
 
 use super::WebError;
@@ -131,9 +131,7 @@ fn error_for(case: &str) -> WebError {
             number: 3,
             status: VersionStatus::Retired,
         })),
-        "machine" => WebError::App(AppError::Plant(PlantError::MachineNotFound {
-            code: MachineCode::parse("M99").unwrap(),
-        })),
+        "machine" => WebError::App(AppError::Plant(PlantError::MachineNotFound)),
         "unit" => WebError::App(AppError::Plant(PlantError::UnitNotFound {
             path: UnitPath::parse("U9").unwrap(),
         })),
@@ -181,12 +179,12 @@ async fn recipe_answer_e_plt_019_and_e_plt_020_show_their_sentence_in_both_langu
         (
             "machine",
             Lang::Pl,
-            "Maszyna M99 nie istnieje. Wybierz istniej\u{105}c\u{105} maszyn\u{119}.",
+            "Wybrana maszyna nie istnieje. Za\u{142}aduj ponownie stron\u{119} i wybierz maszyn\u{119} jeszcze raz.",
         ),
         (
             "machine",
             Lang::En,
-            "Machine M99 does not exist. Select an existing machine.",
+            "The selected machine does not exist. Reload the page and select a machine again.",
         ),
         (
             "unit",

@@ -117,8 +117,7 @@ async fn an_unknown_machine_code_gives_plt_019() {
     assert_eq!(error.code(), ErrorCode::PLT_019);
     assert!(matches!(
         &error,
-        AppError::Plant(PlantError::MachineNotFound { code })
-            if *code == MachineCode::parse("M9").unwrap()
+        AppError::Plant(PlantError::MachineNotFound)
     ));
     assert!(fixture.store.audit_entries().is_empty());
 }

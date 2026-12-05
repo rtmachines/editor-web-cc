@@ -62,7 +62,7 @@ async fn live_machine_of_field(ctx: &AppContext, code: MachineCode) -> Result<Ma
     Err(if archived.is_some() {
         PlantError::MachineArchived { code }
     } else {
-        PlantError::MachineNotFound { code }
+        PlantError::MachineNotFound
     }
     .into())
 }
@@ -112,7 +112,7 @@ async fn lock_live_machine(
         .plant()
         .lock_machine_shared(machine_id)
         .await?
-        .ok_or(PlantError::MachineNotFound { code })?;
+        .ok_or(PlantError::MachineNotFound)?;
     if !machine.is_live() {
         return Err(PlantError::MachineArchived { code }.into());
     }

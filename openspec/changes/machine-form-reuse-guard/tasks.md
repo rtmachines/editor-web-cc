@@ -137,7 +137,7 @@ The plan merges as its own docs pull request before the implementation. Each tas
 
 ## 10. Form of a new recipe
 
-- [ ] 10.1 (recipe-domain, recipe-app, recipe-web, recipe-server) Write failing tests in `src/error_codes/tests.rs` and `src/plant/error/tests.rs` of `recipe-domain`. `PlantError::MachineNotFound` has no field and keeps `E-PLT-019` and status 404 (`design.md` D8).
+- [x] 10.1 (recipe-domain, recipe-app, recipe-web, recipe-server) Write failing tests in `src/error_codes/tests.rs` and `src/plant/error/tests.rs` of `recipe-domain`. `PlantError::MachineNotFound` has no field and keeps `E-PLT-019` and status 404 (`design.md` D8).
   - First change the cases of `E-PLT-019` in `recipe-web` `src/error/recipe_answer_tests.rs` to the new texts in `pl` and `en`, without `M99`. Show that they fail.
   - Then change the row of `E-PLT-019` in `reliability.md` §1.2 to the row below. In the paragraph about `E-PLT-019` there, change `machine_code` to `machine_id`.
   - Change the variant, its row in `src/error_codes.rs`, and the sample in `crates/recipe-server/tests/error_registry/plant.rs`.
