@@ -54,7 +54,7 @@ const COMMANDS: [(&str, &str, &str); 6] = [
     ),
     (
         "/machines/M7/units/U1.2/rename",
-        "name=Renamed",
+        "name=Renamed&machine_id=73570001-0000-0000-0000-000000000007",
         "unit-name",
     ),
     (
@@ -338,7 +338,10 @@ async fn plant_sweep_redirects_hold_no_token_and_send_the_csp() {
             "/machines/M7/units",
             "parent_path=U1.2&segment=5&name=Added&machine_id=73570001-0000-0000-0000-000000000007",
         ),
-        ("/machines/M7/units/U1.2/rename", "name=Renamed"),
+        (
+            "/machines/M7/units/U1.2/rename",
+            "name=Renamed&machine_id=73570001-0000-0000-0000-000000000007",
+        ),
         ("/machines/M7/units/U1.2/archive", ""),
         (
             "/machines/M7/types",

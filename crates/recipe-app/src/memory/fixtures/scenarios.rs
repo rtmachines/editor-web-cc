@@ -240,6 +240,7 @@ pub(crate) fn add_unit_input() -> AddUnitInput {
 pub(crate) fn rename_unit_input() -> RenameUnitInput {
     RenameUnitInput {
         code: MachineCode::parse("M1").unwrap(),
+        machine: mid(1),
         path: UnitPath::parse("U1.2").unwrap(),
         name: text("Two b"),
     }

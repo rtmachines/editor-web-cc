@@ -454,6 +454,7 @@ async fn add_unit_fails_in_the_audit_insert_and_leaves_no_unit() {
 fn rename_unit_input(seed: &Seeded) -> RenameUnitInput {
     RenameUnitInput {
         code: seed.code,
+        machine: MachineId::from(seed.id),
         path: UnitPath::parse("U1").unwrap(),
         name: text("Renamed unit"),
     }

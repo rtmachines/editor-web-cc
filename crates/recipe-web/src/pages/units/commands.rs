@@ -15,14 +15,14 @@ use axum::response::{IntoResponse, Response};
 use recipe_app::auth::UnitFormPurpose;
 use recipe_app::plant::{ArchiveUnit, ArchiveUnitInput, RenameUnit, RenameUnitInput};
 use recipe_app::ports::NonEmpty;
-use recipe_domain::plant::{MachineCode, UnitPath};
+use recipe_domain::plant::{MachineCode, MachineId, UnitPath};
 use recipe_domain::text::Text;
 use serde::Deserialize;
 
 use super::add::unit_form;
 use crate::error::{FieldError, FieldReason, FormErrors, WebError};
 use crate::pages::draft_reply::{refusal_lines, refused, with_form};
-use crate::pages::form_fields::{FieldLines, TokenFields};
+use crate::pages::form_fields::{FieldLines, TokenFields, machine_id_field};
 use crate::pages::path_values::path_code_unit;
 use crate::pages::render::{render, see_other_path};
 use crate::pages::request::PageRequest;
@@ -34,9 +34,23 @@ use crate::state::WebState;
 #[serde(deny_unknown_fields)]
 pub(super) struct NameFields {
     name: String,
+    /// The id of the machine that the form showed (ADR-0239 (a)). The route parses it.
+    #[serde(default)]
+    machine_id: Option<String>,
     /// The session token. The CSRF layer checked it before the handler runs.
     #[serde(default, rename = "csrf_token")]
     _csrf_token: Option<String>,
+}
+
+impl NameFields {
+    /// Read the id of the machine that the form showed (ADR-0239 (a)).
+    ///
+    /// # Errors
+    ///
+    /// Returns `WebError::BadRequest` (`E-WEB-008`) when the field is missing or malformed.
+    fn machine(&self) -> Result<MachineId, WebError> {
+        machine_id_field(self.machine_id.as_deref())
+    }
 }
 
 /// The data of the rename form. The unit page and each answer of the rename show it.
@@ -150,6 +164,7 @@ pub(super) async fn rename(
     // The form query checks the permission of `RenameUnit` before the field check (ADR-0046).
     unit_form(&state, &request, (code, UnitFormPurpose::RenameUnit)).await?;
     let Form(fields) = form?;
+    let machine = fields.machine()?;
     let mut lines = FieldLines::default();
     let parsed = lines.field(Text::parse(&fields.name), "unit_name", FieldReason::Name);
     let target = (code, &unit);
@@ -159,6 +174,7 @@ pub(super) async fn rename(
     };
     let input = RenameUnitInput {
         code,
+        machine,
         path: unit.clone(),
         name: name.clone(),
     };

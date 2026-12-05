@@ -12,17 +12,26 @@ use crate::test_support::{icon_tag, post_fields, text};
 
 /// The rename route of the unit `U1.2` of `M7`.
 const RENAME: &str = "/machines/M7/units/U1.2/rename";
+/// The field of the id of the seeded machine `M7` (ADR-0239 (a)).
+const M7_ID_FIELD: &str = "machine_id=73570001-0000-0000-0000-000000000007";
+/// The same field for the archived machine `M31` of the units test world.
+const M31_ID_FIELD: &str = "machine_id=73570020-0000-0000-0000-00000000001f";
 /// The archive route of the unit `U1.2` of `M7`.
 const ARCHIVE: &str = "/machines/M7/units/U1.2/archive";
 /// The opening tag of the rename form when an answer swaps it out of band (ADR-0041 (e)).
 const OOB_RENAME_TAG: &str = "<form id=\"unit-rename-form\" method=\"post\" action=\"/machines/M7/units/U1.2/rename\" hx-boost=\"true\" hx-target=\"#unit-name\" hx-swap=\"innerHTML\" hx-push-url=\"false\" hx-sync=\"closest form:drop\" hx-swap-oob=\"true\">";
+
+/// The body of a rename of a unit of `M7` with the sent `name` and the id of `M7`.
+fn rename_body(name: &str) -> String {
+    format!("name={name}&{M7_ID_FIELD}")
+}
 
 /// ADR-0041 (h): a success swaps the rename form out of band with the saved name and no line.
 #[tokio::test]
 async fn units_rename_by_htmx_swaps_the_clean_form_with_the_saved_name() {
     let world = world();
     let reply = world
-        .post(&world.engineer, RENAME, "name=Press+infeed", true)
+        .post(&world.engineer, RENAME, &rename_body("Press+infeed"), true)
         .await;
     assert_eq!(reply.status, StatusCode::OK, "{}", reply.body);
     let form = reply.body.split(OOB_RENAME_TAG).nth(1).unwrap();
@@ -39,7 +48,9 @@ async fn units_rename_by_htmx_swaps_the_clean_form_with_the_saved_name() {
 async fn units_rename_with_a_bad_name_swaps_the_form_with_the_sent_text_and_a_line() {
     let world = world();
     let before = world.audit_count();
-    let reply = world.post(&world.engineer, RENAME, "name=+", true).await;
+    let reply = world
+        .post(&world.engineer, RENAME, &rename_body("+"), true)
+        .await;
     assert_htmx_error(&reply, StatusCode::UNPROCESSABLE_ENTITY, "E-WEB-008");
     assert_eq!(reply.header("hx-push-url"), "false");
     assert!(reply.body.contains("Errors: 1."), "{}", reply.body);
@@ -65,7 +76,7 @@ async fn units_rename_with_htmx_answers_the_new_name_the_toast_and_the_empty_err
             RENAME,
             Some(&world.engineer),
             &headers,
-            "name=Press+infeed",
+            &rename_body("Press+infeed"),
         )
         .await;
         assert_eq!(reply.status, StatusCode::OK, "{}", reply.body);
@@ -98,8 +109,8 @@ async fn units_rename_with_htmx_answers_the_new_name_the_toast_and_the_empty_err
 #[tokio::test]
 async fn units_rename_escapes_the_new_name_in_the_fragment() {
     let world = world();
-    let body = "name=%3Cb%3Ex%3C%2Fb%3E";
-    let reply = world.post(&world.engineer, RENAME, body, true).await;
+    let body = rename_body("%3Cb%3Ex%3C%2Fb%3E");
+    let reply = world.post(&world.engineer, RENAME, &body, true).await;
     assert!(
         reply.body.starts_with("&#60;b&#62;x&#60;/b&#62;"),
         "{}",
@@ -113,7 +124,7 @@ async fn units_rename_without_htmx_redirects_to_the_unit_page_and_the_name_chang
     let world = world();
     let before = world.audit_count();
     let reply = world
-        .post(&world.admin, RENAME, "name=Renamed", false)
+        .post(&world.admin, RENAME, &rename_body("Renamed"), false)
         .await;
     assert_eq!(reply.status, StatusCode::SEE_OTHER, "{}", reply.body);
     assert_eq!(reply.header("location"), "/machines/M7/units/U1.2");
@@ -137,7 +148,7 @@ async fn units_rename_of_an_archived_unit_gives_409_e_plt_009() {
         .post(
             &world.engineer,
             "/machines/M31/units/U2/rename",
-            "name=A",
+            &format!("name=A&{M31_ID_FIELD}"),
             true,
         )
         .await;
@@ -152,7 +163,7 @@ async fn units_rename_refused_by_the_use_case_swaps_the_form_without_a_line() {
         .post(
             &world.engineer,
             "/machines/M31/units/U2/rename",
-            "name=Kept",
+            &format!("name=Kept&{M31_ID_FIELD}"),
             true,
         )
         .await;
@@ -174,8 +185,9 @@ async fn units_rename_refused_by_the_use_case_swaps_the_form_without_a_line() {
 #[tokio::test]
 async fn units_rename_of_an_operator_with_a_bad_field_gives_e_web_002_and_no_form() {
     let world = world();
-    for body in ["name=+", "name=A&extra=1"] {
-        assert_operator_refused(&world, RENAME, body).await;
+    for name_part in ["name=+", "name=A&extra=1"] {
+        let body = format!("{name_part}&{M7_ID_FIELD}");
+        assert_operator_refused(&world, RENAME, &body).await;
     }
 }
 
@@ -215,9 +227,46 @@ async fn units_rename_gives_the_code_of_each_bad_path_value() {
         ),
     ];
     for (path, status, code) in cases {
-        let reply = world.post(&world.engineer, path, "name=A", true).await;
+        let reply = world
+            .post(&world.engineer, path, &rename_body("A"), true)
+            .await;
         assert_htmx_error(&reply, status, code);
     }
+}
+
+/// ADR-0239 (n): a missing or malformed `machine_id` gives one line and no form, and changes nothing.
+#[tokio::test]
+async fn units_rename_refuses_a_missing_or_malformed_machine_id_and_changes_nothing() {
+    let world = world();
+    let before = world.audit_count();
+    let label = text(Lang::En, "field-machine-id");
+    let reason = text(Lang::En, "reason-reload");
+    for (what, body) in [
+        ("missing", "name=Renamed"),
+        ("malformed", "name=Renamed&machine_id=abc"),
+    ] {
+        let reply = world.post(&world.engineer, RENAME, body, true).await;
+        assert_htmx_error(&reply, StatusCode::UNPROCESSABLE_ENTITY, "E-WEB-008");
+        assert!(reply.body.contains(&label), "{what}: {}", reply.body);
+        assert!(reply.body.contains(&reason), "{what}: {}", reply.body);
+        assert!(
+            !reply.body.contains(OOB_RENAME_TAG),
+            "{what}: no form in the answer: {}",
+            reply.body
+        );
+    }
+    assert_eq!(world.audit_count(), before);
+}
+
+/// ADR-0239 (b): the id of another machine gives `409 E-PLT-059` and changes nothing.
+#[tokio::test]
+async fn units_rename_with_the_id_of_another_machine_changes_nothing() {
+    let world = world();
+    let before = world.audit_count();
+    let body = "name=Renamed&machine_id=73570001-0000-0000-0000-000000000008";
+    let reply = world.post(&world.engineer, RENAME, body, true).await;
+    assert_htmx_error(&reply, StatusCode::CONFLICT, "E-PLT-059");
+    assert_eq!(world.audit_count(), before);
 }
 
 #[tokio::test]
@@ -226,7 +275,7 @@ async fn units_rename_names_the_field_of_a_bad_name_and_changes_nothing() {
     let before = world.audit_count();
     for name in ["+", "%01"] {
         let reply = world
-            .post(&world.engineer, RENAME, &format!("name={name}"), true)
+            .post(&world.engineer, RENAME, &rename_body(name), true)
             .await;
         assert_htmx_error(&reply, StatusCode::UNPROCESSABLE_ENTITY, "E-WEB-008");
         assert!(
@@ -245,12 +294,15 @@ async fn units_rename_names_the_field_of_a_bad_name_and_changes_nothing() {
 #[tokio::test]
 async fn units_rename_rejects_a_missing_or_an_unknown_field_and_an_operator() {
     let world = world();
-    for body in ["", "name=A&extra=1", "other=A"] {
-        let reply = world.post(&world.engineer, RENAME, body, true).await;
+    for part in ["", "name=A&extra=1", "other=A"] {
+        let body = format!("{part}&{M7_ID_FIELD}");
+        let reply = world.post(&world.engineer, RENAME, &body, true).await;
         assert_htmx_error(&reply, StatusCode::UNPROCESSABLE_ENTITY, "E-WEB-008");
     }
     let before = world.audit_count();
-    let reply = world.post(&world.operator, RENAME, "name=A", true).await;
+    let reply = world
+        .post(&world.operator, RENAME, &rename_body("A"), true)
+        .await;
     assert_eq!(reply.status, StatusCode::FORBIDDEN, "{}", reply.body);
     assert!(reply.body.contains("E-WEB-002"));
     assert_eq!(world.audit_count(), before);

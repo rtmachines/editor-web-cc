@@ -86,7 +86,11 @@ const REFUSED_POSTS: [(&str, &str, &str); 9] = [
         "parent_path=&segment=5&name=A&machine_id=73570001-0000-0000-0000-000000000007",
         "E-WEB-005",
     ),
-    ("/machines/M7/units/{}/rename", "name=Renamed", "E-PLT-017"),
+    (
+        "/machines/M7/units/{}/rename",
+        "name=Renamed&machine_id=73570001-0000-0000-0000-000000000007",
+        "E-PLT-017",
+    ),
     ("/machines/M7/units/{}/archive", "", "E-PLT-017"),
     (
         "/machines/{}/types",
@@ -363,13 +367,10 @@ async fn plant_xss_rename_name_is_shown_escaped_in_the_answer_and_on_the_page() 
     for payload in payloads() {
         for (action, page) in targets {
             let plant = plant();
-            // Only the machine route sends the id of its machine until the unit routes follow.
-            let id = if action == "/machines/M7/rename" {
-                "&machine_id=73570001-0000-0000-0000-000000000007"
-            } else {
-                ""
-            };
-            let body = format!("name={}{id}", encode(&payload));
+            let body = format!(
+                "name={}&machine_id=73570001-0000-0000-0000-000000000007",
+                encode(&payload)
+            );
             let reply = plant.post(action, &body).await;
             if has_control(&payload) {
                 assert_refused(&reply, "E-WEB-008", &payload, action);

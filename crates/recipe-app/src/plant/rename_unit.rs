@@ -1,10 +1,10 @@
 //! The use case `RenameUnit` (`domain-model.md` section 5.1, `data-model.md` section 6).
 
 use recipe_domain::audit::{AuditEntry, AuditTarget, RowAction, RowChange};
-use recipe_domain::plant::{MachineCode, UnitId, UnitPath};
+use recipe_domain::plant::{MachineCode, MachineId, UnitId, UnitPath};
 use recipe_domain::text::Text;
 
-use super::resolve::{live_machine_id, require_live};
+use super::resolve::{live_machine, require_live};
 use crate::auth::{CurrentUser, Operation, RequestMeta, authorize};
 use crate::context::{AppContext, UseCase, audit_context};
 use crate::error::{AppError, Missing};
@@ -15,6 +15,8 @@ use crate::ports::{Isolation, Locked, NonEmpty};
 pub struct RenameUnitInput {
     /// The code of the live machine in the URL.
     pub code: MachineCode,
+    /// The identifier of the machine that the form showed (ADR-0239 (b)).
+    pub machine: MachineId,
     /// The path of the unit in the URL.
     pub path: UnitPath,
     /// The new name of the unit.
@@ -55,6 +57,7 @@ impl RenameUnit {
     ///
     /// Returns `Forbidden` when the role lacks `UnitManage`.
     /// Returns `NotFound` (`E-WEB-005`) when the machine is archived or gone, or the unit does not exist.
+    /// Returns `PlantError::MachineFormMismatch` (`E-PLT-059`) when the live machine has another id.
     /// Returns `PlantError::UnitArchived` (`E-PLT-009`) when the unit is archived under the lock.
     /// Returns `AppError::Storage` or `AppError::AuditWriteFailed` when the database fails.
     #[tracing::instrument(name = "use_case", skip_all, fields(operation = %Self::OPERATION))]
@@ -65,7 +68,9 @@ impl RenameUnit {
         input: RenameUnitInput,
     ) -> Result<RenameUnitOutput, AppError> {
         authorize(Self::OPERATION, user, meta, self.ctx.security.as_ref()).await?;
-        let machine_id = live_machine_id(&self.ctx, input.code).await?;
+        let machine_id = live_machine(&self.ctx, input.code, Some(input.machine))
+            .await?
+            .id();
         let mut tx = self.ctx.uow.begin(Isolation::ReadCommitted).await?;
         let locked = tx
             .plant()

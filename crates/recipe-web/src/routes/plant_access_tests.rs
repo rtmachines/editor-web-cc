@@ -82,8 +82,8 @@ const FORM_ROUTES: [(&str, &str, &str, &str); 6] = [
     ),
     (
         "/machines/{code}/units/{path}/rename",
-        "name=",
-        "name=A&extra=1",
+        "name=&machine_id=73570001-0000-0000-0000-000000000007",
+        "name=A&machine_id=73570001-0000-0000-0000-000000000007&extra=1",
         "RenameUnit",
     ),
     (

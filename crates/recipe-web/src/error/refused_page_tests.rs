@@ -226,7 +226,7 @@ async fn error_refused_page_of_each_plant_form_has_a_plain_form_and_no_missing_t
         ),
         (
             "/machines/M7/units/U1.2/rename",
-            "name=+",
+            "name=+&machine_id=73570001-0000-0000-0000-000000000007",
             "unit-rename-form",
         ),
         ("/machines/M7/types", udt, "udt-form"),

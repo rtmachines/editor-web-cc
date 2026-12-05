@@ -596,6 +596,12 @@ pub(super) const TABLE: &[Entry] = &[
         "name",
         PLANT_RENAME,
     ),
+    (
+        "pages/units/commands.rs",
+        "NameFields",
+        "machine_id",
+        MACHINE_ID_FIELD,
+    ),
     ("pages/units/commands.rs", "NameFields", "csrf_token", CSRF),
     ("pages/units/form.rs", "NewQuery", "parent_path", PLANT_GETS),
     (

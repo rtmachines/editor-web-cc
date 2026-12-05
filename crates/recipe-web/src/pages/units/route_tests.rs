@@ -40,7 +40,7 @@ pub(crate) fn route_rows() -> Vec<(Endpoint, [Want; 6])> {
             endpoint(
                 Method::POST,
                 "/machines/{code}/units/{path}/rename",
-                "name=Renamed",
+                "name=Renamed&machine_id=73570001-0000-0000-0000-000000000007",
             ),
             [Login, renamed, renamed, Forbidden, Password, Login],
         ),
