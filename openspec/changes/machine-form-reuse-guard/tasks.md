@@ -43,7 +43,7 @@ The plan merges as its own docs pull request before the implementation. Each tas
   - Update every caller of the input: `recipe-app/src/memory/fixtures/scenarios.rs` and the `recipe-db` tests (`tests/storage/atomic/plant.rs`, `tests/storage/race/order.rs`, `tests/storage/rollback_query.rs`).
   - Add `machine_id` with the id of the seeded machine to every `recipe-web` test body of `POST /machines/{code}/rename`. Find them with `grep -rlnE 'machines/[^/"]*/rename' crates/recipe-web/src`. The unit and recipe rename routes keep their bodies.
   - Check: `cargo test --workspace --all-features --locked`.
-- [ ] 4.3 (recipe-web) Write failing template tests. Three rename forms each hold the hidden field `machine_id` with the id of the machine. These are the form of `GET /machines/{code}`, the saved form of an HTMX rename, and the refused form of an empty name. Then give `RenameForm` the id. Render it in the block `rename_form` of `templates/machine.html`. `page.rs` passes the id of the shown machine, `renamed` passes `RenameMachineOutput.machine`, and the refused form passes the sent id. Check: `cargo test -p recipe-web machine`.
+- [x] 4.3 (recipe-web) Write failing template tests. Three rename forms each hold the hidden field `machine_id` with the id of the machine. These are the form of `GET /machines/{code}`, the saved form of an HTMX rename, and the refused form of an empty name. Then give `RenameForm` the id. Render it in the block `rename_form` of `templates/machine.html`. `page.rs` passes the id of the shown machine, `renamed` passes `RenameMachineOutput.machine`, and the refused form passes the sent id. Check: `cargo test -p recipe-web machine`.
 
 ## 5. Data block number
 

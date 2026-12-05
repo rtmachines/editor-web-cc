@@ -58,6 +58,9 @@ impl NameFields {
 pub(super) struct RenameForm {
     /// The address of the route, for example `/machines/M7/rename`.
     pub(super) action: String,
+    /// The id of the machine that the form renames. The hidden field `machine_id` holds it
+    /// (ADR-0239 (a)).
+    pub(super) machine_id: MachineId,
     /// The name in the input: the current name, the saved name, or the sent text.
     pub(super) name: String,
     /// The CSRF token of the session.
@@ -71,10 +74,16 @@ pub(super) struct RenameForm {
 }
 
 impl RenameForm {
-    /// Build the form of the machine `code` with `name`. The form is shown and has no line.
-    pub(super) fn new(code: MachineCode, name: String, csrf_token: String) -> Self {
+    /// Build the form of the machine `machine` with the code `code` and `name`. The form is shown
+    /// and has no line.
+    pub(super) fn new(
+        (code, machine): (MachineCode, MachineId),
+        name: String,
+        csrf_token: String,
+    ) -> Self {
         Self {
             action: format!("/machines/{code}/rename"),
+            machine_id: machine,
             name,
             csrf_token,
             shown: true,
@@ -119,13 +128,13 @@ struct MachineRenamedFragment {
 fn refused_name(
     state: &WebState,
     request: &PageRequest,
-    code: MachineCode,
+    target: (MachineCode, MachineId),
     (sent, lines): (String, NonEmpty<FieldError>),
 ) -> WebError {
     let t = Texts::new(state.bundles(), request.lang());
     refused(state, request, lines, |errors| RenameFormBlock {
         t,
-        form: RenameForm::new(code, sent, request.csrf_token()).out_of_band(errors),
+        form: RenameForm::new(target, sent, request.csrf_token()).out_of_band(errors),
     })
 }
 
@@ -133,9 +142,10 @@ fn refused_name(
 fn renamed(
     state: &WebState,
     request: &PageRequest,
-    code: MachineCode,
+    target: (MachineCode, MachineId),
     name: &Text,
 ) -> Result<Response, WebError> {
+    let (code, _) = target;
     let t = Texts::new(state.bundles(), request.lang());
     let fragment = MachineRenamedFragment {
         name: name.to_string(),
@@ -143,7 +153,7 @@ fn renamed(
     };
     let form = RenameFormBlock {
         t,
-        form: RenameForm::new(code, name.to_string(), request.csrf_token())
+        form: RenameForm::new(target, name.to_string(), request.csrf_token())
             .out_of_band(FormErrors::default()),
     };
     let body = render(&fragment, request.request_id())?;
@@ -166,7 +176,14 @@ pub(super) async fn rename(
     let parsed = lines.field(Text::parse(&fields.name), "machine_name", FieldReason::Name);
     let name = match lines.finish(parsed) {
         Ok(name) => name,
-        Err(lines) => return Err(refused_name(&state, &request, code, (fields.name, lines))),
+        Err(lines) => {
+            return Err(refused_name(
+                &state,
+                &request,
+                (code, machine),
+                (fields.name, lines),
+            ));
+        }
     };
     let input = RenameMachineInput {
         code,
@@ -176,17 +193,20 @@ pub(super) async fn rename(
     let result = RenameMachine::new(state.identity().app().clone())
         .execute(request.auth()?.user(), &request.meta(), input)
         .await;
-    if let Err(error) = result {
-        // No error of `RenameMachine` names the name input, so its line stands in the summary.
-        return Err(match refusal_lines(error, |_refusal| None) {
-            Ok(lines) => refused_name(&state, &request, code, (fields.name, lines)),
-            Err(other) => other,
-        });
-    }
+    let output = match result {
+        Ok(output) => output,
+        Err(error) => {
+            // No error of `RenameMachine` names the name input, so its line stands in the summary.
+            return Err(match refusal_lines(error, |_refusal| None) {
+                Ok(lines) => refused_name(&state, &request, (code, machine), (fields.name, lines)),
+                Err(other) => other,
+            });
+        }
+    };
     if !request.is_htmx() {
         return see_other_path(&format!("/machines/{code}"), request.request_id(), []);
     }
-    renamed(&state, &request, code, &name)
+    renamed(&state, &request, (code, output.machine), &name)
 }
 
 /// `POST /machines/{code}/archive`: archive the live machine.

@@ -45,6 +45,7 @@
 {% endif %}<div id="unit-form"></div>
 {% endif %}{% block rename_form %}{% if form.shown %}<form id="machine-rename-form" method="post" action="{{ form.action }}" hx-boost="true" hx-target="#machine-name" hx-swap="innerHTML" hx-push-url="false" hx-sync="closest form:drop"{% if form.oob %} hx-swap-oob="true"{% endif %}>
 <input type="hidden" name="csrf_token" value="{{ form.csrf_token }}">
+<input type="hidden" name="machine_id" value="{{ form.machine_id }}">
 {{ fields::named(t, "machine_name", "name", t.get("field-machine-name"), String::new(), "text", true, false, 200, "off", form.name, form.errors.lines("machine_name")) }}
 <p class="actions"><button type="submit" id="machine-rename-submit">{{ t.get("machine-rename-submit") }}</button></p>
 </form>

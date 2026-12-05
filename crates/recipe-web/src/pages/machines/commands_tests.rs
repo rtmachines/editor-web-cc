@@ -18,6 +18,14 @@ fn rename_body(name: &str) -> String {
     format!("name={name}&{M7_ID_FIELD}")
 }
 
+/// Assert that the rename form `after_tag` (the text after its opening tag) holds the hidden
+/// field with the id of `M7` once, inside the form (ADR-0239 (a)).
+fn assert_hidden_machine_id(after_tag: &str) {
+    let form = after_tag.split("</form>").next().unwrap();
+    let field = "<input type=\"hidden\" name=\"machine_id\" value=\"73570001-0000-0000-0000-000000000007\">";
+    assert_eq!(form.matches(field).count(), 1, "{form}");
+}
+
 /// The opening tag of the rename form when an answer swaps it out of band (ADR-0041 (e)).
 const OOB_RENAME_TAG: &str = "<form id=\"machine-rename-form\" method=\"post\" action=\"/machines/M7/rename\" hx-boost=\"true\" hx-target=\"#machine-name\" hx-swap=\"innerHTML\" hx-push-url=\"false\" hx-sync=\"closest form:drop\" hx-swap-oob=\"true\">";
 
@@ -120,6 +128,7 @@ async fn machines_rename_by_htmx_swaps_the_clean_form_with_the_saved_name() {
         .await;
     assert_eq!(reply.status, StatusCode::OK, "{}", reply.body);
     let form = reply.body.split(OOB_RENAME_TAG).nth(1).unwrap();
+    assert_hidden_machine_id(form);
     assert!(form.contains("value=\"Press line 2\""), "{form}");
     assert!(form.contains("id=\"machine-rename-submit\""), "{form}");
     for mark in ["aria-invalid", "field-error"] {
@@ -145,6 +154,7 @@ async fn machines_rename_with_a_bad_name_swaps_the_form_with_the_sent_text_and_a
     assert_eq!(reply.header("hx-push-url"), "false");
     assert!(reply.body.contains("Errors: 1."), "{}", reply.body);
     let form = reply.body.split(OOB_RENAME_TAG).nth(1).unwrap();
+    assert_hidden_machine_id(form);
     assert!(form.contains("value=\" \""), "{form}");
     assert!(form.contains("aria-invalid=\"true\""), "{form}");
     assert!(

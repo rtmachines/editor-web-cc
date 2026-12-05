@@ -149,6 +149,18 @@ async fn machines_page_of_an_engineer_has_the_rename_form_with_literal_hx_attrib
     assert!(!form.contains("method=\"get\""));
 }
 
+/// ADR-0239 (a): the rename form of the page holds the id of the shown machine in a hidden input.
+#[tokio::test]
+async fn machines_page_rename_form_holds_the_hidden_machine_id() {
+    let world = world();
+    let reply = world.get_en(&world.engineer, "/machines/M7").await;
+    let main = main_of(&reply.body);
+    let (_before, rest) = main.split_once(RENAME_TAG).unwrap();
+    let form = rest.split("</form>").next().unwrap();
+    let field = format!("<input type=\"hidden\" name=\"machine_id\" value=\"{M7_ID}\">");
+    assert_eq!(form.matches(&field).count(), 1, "{form}");
+}
+
 /// Spec "Rename and archive of a machine", scenario "Rename form with the current name" (D20, U9).
 #[tokio::test]
 async fn machines_page_rename_input_holds_the_current_name() {

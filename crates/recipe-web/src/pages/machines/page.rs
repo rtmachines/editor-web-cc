@@ -168,8 +168,12 @@ impl<'a> MachinePage<'a> {
             |operation: Operation| Ok::<bool, WebError>(live && request.may_run(operation)?);
         // The tree of an archived machine shows every unit and has no link (ADR-0037 d).
         let scope = if live { Scope::Live } else { Scope::All };
-        let form = RenameForm::new(code, machine.name().to_string(), request.csrf_token())
-            .shown(allows(Operation::RenameMachine)?);
+        let form = RenameForm::new(
+            (code, machine.id()),
+            machine.name().to_string(),
+            request.csrf_token(),
+        )
+        .shown(allows(Operation::RenameMachine)?);
         let number = machine.db_number().map(|number| number.value().to_string());
         let data_block_form = data_block_form(machine, request, number.as_deref(), live)?;
         let string_encoding_form = string_encoding_form(machine, request, view.has_version, live)?;
