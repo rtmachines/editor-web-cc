@@ -241,7 +241,7 @@ The plan merges as its own docs pull request before the implementation. Each tas
 
 ## 13. Clients outside the workspace
 
-- [ ] 13.1 (e2e) First show the red step: `cd e2e && npm test -- --grep udt` fails, because the seed requests get `422`.
+- [x] 13.1 (e2e) First show the red step: `cd e2e && npm test -- --grep udt` fails, because the seed requests get `422`.
   - Write a helper in `e2e/tests/support/` that reads `machine_id` from the page of a machine.
   - Add `machine_id` to each direct request to the routes of ADR-0239: `support/seed.ts`, `support/pages.ts`, `udt-form.spec.ts`, and the archive of `machine-link.spec.ts`. Find them with `grep -rnE "post[A-Za-z]*\([^)]*machines/" e2e/tests`.
   - Replace `machine_code` with `machine_id` in each `POST /recipes` of `support/seed.ts`, `support/pages.ts`, `version-pages.spec.ts`, and `machine-link.spec.ts`.

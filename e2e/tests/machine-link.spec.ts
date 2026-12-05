@@ -9,6 +9,7 @@ import {
   type Request,
 } from '@playwright/test';
 import { ADAPTER_LOGIN, AdapterClient } from './support/adapter-client';
+import { machineIdOf as machineIdOfRequest } from './support/machine-id';
 
 // ADR-0227 (bf), design D10, spec web-ui "End of the poll": the poll fault cases of the link panel.
 // - "Poll after an archive": another person archives the machine, the next poll of the old page
@@ -123,9 +124,10 @@ async function createMachine(context: BrowserContext, code: string, label: strin
   expect(created.status(), `the form of ${label} ${code} answers 303`).toBe(303);
 }
 
-/** Archives the live machine with the form route. */
+/** Archives the live machine with the form route. The form holds the `machine_id` of the page (ADR-0239 (a)). */
 async function archiveMachine(context: BrowserContext, code: string): Promise<void> {
-  const archived = await postForm(context, `/machines/${code}/archive`, {});
+  const machineId = await machineIdOfRequest(context.request, code);
+  const archived = await postForm(context, `/machines/${code}/archive`, { machine_id: machineId });
   expect(archived.status(), `the archive of ${code} answers 303`).toBe(303);
 }
 
@@ -294,7 +296,7 @@ async function seedApprovedRecipe(
 ): Promise<string> {
   const versions = `/recipes/${reference}/versions`;
   const created = await postForm(engineer, '/recipes', {
-    machine_code: LINKED_MACHINE,
+    machine_id: await machineIdOfRequest(administrator.request, LINKED_MACHINE),
     reference_number: reference,
     name: `Load ${reference}`,
     change_note: 'Load flow of the browser suite',

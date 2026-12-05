@@ -112,7 +112,11 @@ test('the Administrator creates a machine, a recipe, a parameter, and its limits
 
   // Step 2: the recipe. The answer opens the page of its first draft.
   await page.goto('/recipes/new');
-  await page.locator('#machine_code').selectOption(run.machineCode);
+  // The option value is the machine id. The option text starts with the machine code (ADR-0239 (i)).
+  const machineOption = page.locator('#machine_id option', { hasText: new RegExp(`^${run.machineCode} `) });
+  const machineId = await machineOption.getAttribute('value');
+  expect(machineId, `the select offers the machine ${run.machineCode}`).toBeTruthy();
+  await page.locator('#machine_id').selectOption(machineId ?? '');
   await page.locator('#reference_number').fill(run.reference);
   await page.locator('#recipe_name').fill(`Smoke recipe ${run.reference}`);
   await page.locator('#change_note').fill('Created by the smoke suite');

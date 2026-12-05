@@ -73,11 +73,22 @@ function createTwinCatMachine(context: BrowserContext): Promise<string> {
   return createMachine(context, { platform: 'TwinCat3' });
 }
 
+/**
+ * Waits for the page of the connection form. The link holds the `machine_id` of the machine page as a
+ * query value (ADR-0239 (l)), so the test checks the path and the key of the query.
+ */
+async function waitForConnectionForm(page: Page, code: string): Promise<void> {
+  await page.waitForURL((url) => url.pathname === `/machines/${code}/connection/edit`);
+  expect(new URL(page.url()).searchParams.get('machine_id'), 'the link sends the machine_id').toMatch(
+    /^[0-9a-f-]{36}$/,
+  );
+}
+
 /** Opens the connection form of a machine through the link of its page and returns the form. */
 async function openConnectionForm(page: Page, code: string): Promise<Locator> {
   await page.goto(`/machines/${code}`);
   await page.getByRole('link', { name: 'Edit connection' }).click();
-  await page.waitForURL(`**/machines/${code}/connection/edit`);
+  await waitForConnectionForm(page, code);
   return page.locator('form#connection-form');
 }
 
@@ -107,7 +118,7 @@ test('a Process engineer saves a TwinCat3 connection and the form shows a stored
   await page.goto(`/machines/${code}`);
   await expect(page.getByText('The machine has no stored connection.')).toBeVisible();
   await page.getByRole('link', { name: 'Edit connection' }).click();
-  await page.waitForURL(`**/machines/${code}/connection/edit`);
+  await waitForConnectionForm(page, code);
 
   const form = page.locator('form#connection-form');
   await form.locator('[name="host"]').fill(CONNECTION.host);

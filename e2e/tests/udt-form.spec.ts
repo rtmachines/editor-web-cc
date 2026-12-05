@@ -87,9 +87,10 @@ async function openFormWithRows(page: Page, typeName: string, rows: number): Pro
   await page.goto(formPath);
   if (rows > 1) {
     const csrfToken = await page.locator('#udt-form input[name="csrf_token"]').inputValue();
+    const machineId = await formMachineId(page);
     const answer = await page.request.post(`/machines/${MACHINE}/types`, {
       headers: { 'Sec-Fetch-Site': 'same-origin' },
-      form: { csrf_token: csrfToken, name: typeName, add: '1', ...filledRows(rows - 1) },
+      form: { csrf_token: csrfToken, machine_id: machineId, name: typeName, add: '1', ...filledRows(rows - 1) },
     });
     expect(answer.status()).toBe(200);
     const html = await answer.text();
@@ -179,6 +180,11 @@ test.describe('Enter in the form of a new type, language en', () => {
   }
 });
 
+/** Reads the hidden field `machine_id` of the form that the page shows, as the browser sends it (ADR-0239 (a)). */
+async function formMachineId(page: Page): Promise<string> {
+  return page.locator('#udt-form input[name="machine_id"]').inputValue();
+}
+
 /**
  * Defines the type `typeName` with `rows` filled rows. The type has the revision 1.
  *
@@ -188,9 +194,10 @@ test.describe('Enter in the form of a new type, language en', () => {
 async function createTypeWithRows(page: Page, typeName: string, rows: number): Promise<void> {
   await page.goto(`/machines/${MACHINE}/types/new`);
   const csrfToken = await page.locator('#udt-form input[name="csrf_token"]').inputValue();
+  const machineId = await formMachineId(page);
   const answer = await page.request.post(`/machines/${MACHINE}/types`, {
     headers: { 'Sec-Fetch-Site': 'same-origin' },
-    form: { csrf_token: csrfToken, name: typeName, ...filledRows(rows) },
+    form: { csrf_token: csrfToken, machine_id: machineId, name: typeName, ...filledRows(rows) },
     timeout: DEFINE_TIMEOUT_MS,
   });
   expect(answer.status()).toBe(200);
