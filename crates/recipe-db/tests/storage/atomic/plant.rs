@@ -10,8 +10,8 @@ use recipe_app::plant::{
     SetMachineStringEncoding, SetMachineStringEncodingInput,
 };
 use recipe_domain::plant::{
-    DataBlockNumber, MachineCode, MemberName, PlcPlatform, StringEncoding, TypeExpr, TypeName,
-    UnitPath,
+    DataBlockNumber, MachineCode, MachineId, MemberName, PlcPlatform, StringEncoding, TypeExpr,
+    TypeName, UnitPath,
 };
 use recipe_domain::text::Text;
 
@@ -120,6 +120,7 @@ async fn create_machine_fails_midway_and_leaves_no_row_and_the_same_chain_head()
 fn rename_machine_input(seed: &Seeded) -> RenameMachineInput {
     RenameMachineInput {
         code: seed.code,
+        machine: MachineId::from(seed.id),
         name: text("Renamed"),
     }
 }

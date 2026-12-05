@@ -194,6 +194,12 @@ pub(super) const TABLE: &[Entry] = &[
     (
         "pages/machines/commands.rs",
         "NameFields",
+        "machine_id",
+        MACHINE_ID_FIELD,
+    ),
+    (
+        "pages/machines/commands.rs",
+        "NameFields",
         "csrf_token",
         CSRF,
     ),

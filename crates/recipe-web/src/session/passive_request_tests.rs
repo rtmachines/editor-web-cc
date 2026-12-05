@@ -117,7 +117,12 @@ async fn passive_request_form_post_with_both_headers_renews_the_session() {
     let session = &world.engineer;
     pass(&world, 1000);
     let renewing = world
-        .post_with(session, "/machines/M7/rename", "name=Renamed", &PASSIVE)
+        .post_with(
+            session,
+            "/machines/M7/rename",
+            "name=Renamed&machine_id=73570001-0000-0000-0000-000000000007",
+            &PASSIVE,
+        )
         .await;
     assert_eq!(renewing.status, StatusCode::OK, "{}", renewing.body);
     pass(&world, 1500);

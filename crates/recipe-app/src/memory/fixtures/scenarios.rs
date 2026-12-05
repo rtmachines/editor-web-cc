@@ -184,6 +184,7 @@ pub(crate) fn create_machine_input() -> CreateMachineInput {
 pub(crate) fn rename_machine_input() -> RenameMachineInput {
     RenameMachineInput {
         code: MachineCode::parse("M1").unwrap(),
+        machine: mid(1),
         name: text("Press 2"),
     }
 }

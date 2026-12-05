@@ -32,7 +32,10 @@ const COMMANDS: [(&str, &str); 15] = [
         "/machines",
         "code=M99&name=C&plc_platform=S7_300&string_encoding=Latin1&db_number=1&main_unit_name=I",
     ),
-    ("/machines/{code}/rename", "name=Renamed"),
+    (
+        "/machines/{code}/rename",
+        "name=Renamed&machine_id=73570001-0000-0000-0000-000000000007",
+    ),
     ("/machines/{code}/archive", ""),
     ("/machines/{code}/data-block", "db_number=2"),
     ("/machines/{code}/string-encoding", "string_encoding=Latin1"),

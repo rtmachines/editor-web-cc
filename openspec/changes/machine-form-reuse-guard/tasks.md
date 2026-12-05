@@ -35,7 +35,7 @@ The plan merges as its own docs pull request before the implementation. Each tas
 ## 4. Rename of a machine
 
 - [x] 4.1 (recipe-app) Write failing unit tests in `src/plant/resolve.rs` for the function of `design.md` D3. With a sent id, the id of the live machine gives the machine. Another id gives `E-PLT-059`, and no live machine gives `NotFound`. Without a sent id, it gives the live machine. Then add the function. It takes `Option<MachineId>` until task 9.1, so `live_machine_id` calls it with `None` and the function has callers. Check: `cargo test -p recipe-app resolve`.
-- [ ] 4.2 (recipe-app, recipe-db, recipe-web) Write the failing tests first.
+- [x] 4.2 (recipe-app, recipe-db, recipe-web) Write the failing tests first.
   - `recipe-app` `src/plant/rename_machine/tests.rs`: the id of another machine gives `E-PLT-059`. The name does not change, and the audit log gets no entry. An unknown code still gives `E-WEB-005`.
   - `recipe-web` `src/pages/machines/commands_tests.rs`: a missing `machine_id` and `machine_id=abc` each get `422 E-WEB-008` for the field `machine_id`. The name does not change.
   - Then add `machine: MachineId` to `RenameMachineInput`, and call the function of task 4.1 with the sent id in place of `live_machine_id`.

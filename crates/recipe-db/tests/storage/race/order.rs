@@ -15,7 +15,7 @@ use recipe_app::recipe::{
     SetParameterValueInput,
 };
 use recipe_domain::error_codes::ErrorCode;
-use recipe_domain::plant::{MachineCode, TypeExpr, UnitPath};
+use recipe_domain::plant::{MachineCode, MachineId, TypeExpr, UnitPath};
 use recipe_domain::recipe::{
     LimitInput, LimitList, Ordinal, ParameterKey, ParameterTag, ValueInput,
 };
@@ -252,6 +252,7 @@ async fn two_concurrent_machine_renames_get_consecutive_chain_sequence_values() 
     let (ctx, user, meta) = who(&app);
     let first_input = RenameMachineInput {
         code: first_machine.code,
+        machine: MachineId::from(first_machine.id),
         name: text("First"),
     };
     let first = async move {
@@ -262,6 +263,7 @@ async fn two_concurrent_machine_renames_get_consecutive_chain_sequence_values() 
     let (ctx, user, meta) = who(&app);
     let second_input = RenameMachineInput {
         code: second_machine.code,
+        machine: MachineId::from(second_machine.id),
         name: text("Second"),
     };
     let second = async move {

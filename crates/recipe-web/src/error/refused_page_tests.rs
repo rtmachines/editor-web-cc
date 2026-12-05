@@ -219,7 +219,11 @@ async fn error_refused_page_of_each_plant_form_has_a_plain_form_and_no_missing_t
             "code=X1&name=Kept+line&plc_platform=S7_300&string_encoding=Latin1&main_unit_name=Infeed",
             "machine-new-form",
         ),
-        ("/machines/M7/rename", "name=+", "machine-rename-form"),
+        (
+            "/machines/M7/rename",
+            "name=+&machine_id=73570001-0000-0000-0000-000000000007",
+            "machine-rename-form",
+        ),
         (
             "/machines/M7/units/U1.2/rename",
             "name=+",

@@ -47,7 +47,11 @@ const HX_LITERALS: [(&str, &[&str]); 10] = [
 ];
 /// The commands of the success answers: path, body, and the target of the HTMX request.
 const COMMANDS: [(&str, &str, &str); 6] = [
-    ("/machines/M7/rename", "name=Renamed", "machine-name"),
+    (
+        "/machines/M7/rename",
+        "name=Renamed&machine_id=73570001-0000-0000-0000-000000000007",
+        "machine-name",
+    ),
     (
         "/machines/M7/units/U1.2/rename",
         "name=Renamed",
@@ -153,7 +157,13 @@ async fn command_answers(run: &Run<'_>) -> Vec<Answer> {
         answers.push(run.answer(format!("POST {path}"), reply, false));
     }
     let path = "/machines/M7/rename";
-    let refused = run.post(path, "name=%00", "machine-name").await;
+    let refused = run
+        .post(
+            path,
+            "name=%00&machine_id=73570001-0000-0000-0000-000000000007",
+            "machine-name",
+        )
+        .await;
     let mut answer = run.answer(format!("POST {path} refused"), refused, false);
     answer.want = StatusCode::UNPROCESSABLE_ENTITY;
     answers.push(answer);
@@ -320,7 +330,10 @@ async fn plant_sweep_redirects_hold_no_token_and_send_the_csp() {
             "/machines",
             "code=M99&name=C&plc_platform=S7_300&string_encoding=Latin1&db_number=1&main_unit_name=I",
         ),
-        ("/machines/M7/rename", "name=Renamed"),
+        (
+            "/machines/M7/rename",
+            "name=Renamed&machine_id=73570001-0000-0000-0000-000000000007",
+        ),
         (
             "/machines/M7/units",
             "parent_path=U1.2&segment=5&name=Added",

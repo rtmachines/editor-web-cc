@@ -6,9 +6,17 @@ use axum::http::StatusCode;
 use super::test_world::seed_machines;
 use crate::i18n::Lang;
 use crate::pages::draft_reply::refusal_tests::assert_operator_refused;
-use crate::pages::test_helpers::{assert_clean_html, assert_htmx_error};
+use crate::pages::test_helpers::{assert_clean_html, assert_htmx_error, summary_lines};
 use crate::test_support::plant::{HTMX, cookie_of, text_with, world};
 use crate::test_support::{icon_tag, post_fields, text};
+
+/// The field of the id of the seeded machine `M7` (ADR-0239 (a)).
+const M7_ID_FIELD: &str = "machine_id=73570001-0000-0000-0000-000000000007";
+
+/// The body of a rename of `M7` with the sent `name` and the id of `M7`.
+fn rename_body(name: &str) -> String {
+    format!("name={name}&{M7_ID_FIELD}")
+}
 
 /// The opening tag of the rename form when an answer swaps it out of band (ADR-0041 (e)).
 const OOB_RENAME_TAG: &str = "<form id=\"machine-rename-form\" method=\"post\" action=\"/machines/M7/rename\" hx-boost=\"true\" hx-target=\"#machine-name\" hx-swap=\"innerHTML\" hx-push-url=\"false\" hx-sync=\"closest form:drop\" hx-swap-oob=\"true\">";
@@ -25,7 +33,7 @@ async fn machines_rename_with_htmx_answers_the_new_name_the_toast_and_the_empty_
             "/machines/M7/rename",
             Some(&world.engineer),
             &headers,
-            "name=Press+line+2",
+            &rename_body("Press+line+2"),
         )
         .await;
         assert_eq!(reply.status, StatusCode::OK, "{}", reply.body);
@@ -62,7 +70,7 @@ async fn machines_rename_escapes_the_new_name_in_the_fragment() {
         .post(
             &world.engineer,
             "/machines/M7/rename",
-            "name=%3Cb%3Ex%3C%2Fb%3E",
+            &rename_body("%3Cb%3Ex%3C%2Fb%3E"),
             true,
         )
         .await;
@@ -79,7 +87,12 @@ async fn machines_rename_without_htmx_redirects_to_the_machine_page_and_the_name
     let world = world();
     let before = world.audit_count();
     let reply = world
-        .post(&world.admin, "/machines/M7/rename", "name=Renamed", false)
+        .post(
+            &world.admin,
+            "/machines/M7/rename",
+            &rename_body("Renamed"),
+            false,
+        )
         .await;
     assert_eq!(reply.status, StatusCode::SEE_OTHER, "{}", reply.body);
     assert_eq!(reply.header("location"), "/machines/M7");
@@ -101,7 +114,7 @@ async fn machines_rename_by_htmx_swaps_the_clean_form_with_the_saved_name() {
         .post(
             &world.engineer,
             "/machines/M7/rename",
-            "name=Press+line+2",
+            &rename_body("Press+line+2"),
             true,
         )
         .await;
@@ -121,7 +134,12 @@ async fn machines_rename_with_a_bad_name_swaps_the_form_with_the_sent_text_and_a
     let world = world();
     let before = world.audit_count();
     let reply = world
-        .post(&world.engineer, "/machines/M7/rename", "name=+", true)
+        .post(
+            &world.engineer,
+            "/machines/M7/rename",
+            &rename_body("+"),
+            true,
+        )
         .await;
     assert_htmx_error(&reply, StatusCode::UNPROCESSABLE_ENTITY, "E-WEB-008");
     assert_eq!(reply.header("hx-push-url"), "false");
@@ -138,12 +156,54 @@ async fn machines_rename_with_a_bad_name_swaps_the_form_with_the_sent_text_and_a
 
 // --- Rename: errors -----------------------------------------------------------------------------
 
+/// ADR-0239 (n): a missing or malformed `machine_id` gives one line and no form, and changes nothing.
+#[tokio::test]
+async fn machines_rename_refuses_a_missing_or_malformed_machine_id_and_changes_nothing() {
+    let world = world();
+    let before = world.fixture.snapshot();
+    let label = text(Lang::En, "field-machine-id");
+    let reason = text(Lang::En, "reason-reload");
+    for (what, body) in [
+        ("missing", "name=Renamed"),
+        ("malformed", "name=Renamed&machine_id=abc"),
+    ] {
+        let reply = world
+            .post(&world.engineer, "/machines/M7/rename", body, true)
+            .await;
+        assert_htmx_error(&reply, StatusCode::UNPROCESSABLE_ENTITY, "E-WEB-008");
+        assert_eq!(summary_lines(&reply.body), 1, "{what}: {}", reply.body);
+        assert!(reply.body.contains(&label), "{what}: {}", reply.body);
+        assert!(reply.body.contains(&reason), "{what}: {}", reply.body);
+        assert!(
+            !reply.body.contains(OOB_RENAME_TAG),
+            "{what}: {}",
+            reply.body
+        );
+    }
+    assert_eq!(world.fixture.snapshot(), before);
+}
+
+/// ADR-0239 (b): the id of another machine gives `409 E-PLT-059`, no form, and changes nothing.
+#[tokio::test]
+async fn machines_rename_with_the_id_of_another_machine_changes_nothing() {
+    let world = world();
+    let before = world.fixture.snapshot();
+    let body = "name=Renamed&machine_id=73570001-0000-0000-0000-000000000008";
+    let reply = world
+        .post(&world.engineer, "/machines/M7/rename", body, true)
+        .await;
+    assert_htmx_error(&reply, StatusCode::CONFLICT, "E-PLT-059");
+    assert!(!reply.body.contains(OOB_RENAME_TAG), "{}", reply.body);
+    assert_eq!(world.fixture.snapshot(), before);
+}
+
 #[tokio::test]
 async fn machines_rename_of_an_unknown_archived_or_malformed_code_gives_404_e_web_005() {
     let world = world();
     for code in ["M99", "M12", "X7"] {
         let path = format!("/machines/{code}/rename");
-        let reply = world.post(&world.engineer, &path, "name=A", true).await;
+        let body = rename_body("A");
+        let reply = world.post(&world.engineer, &path, &body, true).await;
         assert_htmx_error(&reply, StatusCode::NOT_FOUND, "E-WEB-005");
     }
 }
@@ -153,7 +213,7 @@ async fn machines_rename_names_the_field_of_a_bad_name_and_changes_nothing() {
     let world = world();
     let before = world.audit_count();
     for name in ["+", "%01"] {
-        let body = format!("name={name}");
+        let body = rename_body(name);
         let reply = world
             .post(&world.engineer, "/machines/M7/rename", &body, true)
             .await;
@@ -174,7 +234,8 @@ async fn machines_rename_names_the_field_of_a_bad_name_and_changes_nothing() {
 #[tokio::test]
 async fn machines_rename_rejects_a_missing_or_an_unknown_field_and_an_operator() {
     let world = world();
-    for body in ["", "name=A&extra=1", "other=A"] {
+    let extra = format!("{}&extra=1", rename_body("A"));
+    for body in ["", extra.as_str(), "other=A"] {
         let reply = world
             .post(&world.engineer, "/machines/M7/rename", body, true)
             .await;
@@ -182,7 +243,12 @@ async fn machines_rename_rejects_a_missing_or_an_unknown_field_and_an_operator()
     }
     let before = world.audit_count();
     let reply = world
-        .post(&world.operator, "/machines/M7/rename", "name=A", true)
+        .post(
+            &world.operator,
+            "/machines/M7/rename",
+            &rename_body("A"),
+            true,
+        )
         .await;
     assert_eq!(reply.status, StatusCode::FORBIDDEN, "{}", reply.body);
     assert!(reply.body.contains("E-WEB-002"));
@@ -194,8 +260,8 @@ async fn machines_rename_rejects_a_missing_or_an_unknown_field_and_an_operator()
 #[tokio::test]
 async fn machines_rename_of_an_operator_with_a_bad_field_gives_e_web_002_and_no_form() {
     let world = world();
-    for body in ["name=+", "name=A&extra=1"] {
-        assert_operator_refused(&world, "/machines/M7/rename", body).await;
+    for body in [rename_body("+"), format!("{}&extra=1", rename_body("A"))] {
+        assert_operator_refused(&world, "/machines/M7/rename", &body).await;
     }
 }
 
