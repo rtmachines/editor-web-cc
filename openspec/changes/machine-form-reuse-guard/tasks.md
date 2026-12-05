@@ -116,7 +116,7 @@ The plan merges as its own docs pull request before the implementation. Each tas
   - Update the callers in `scenarios.rs` and in the `recipe-db` tests.
   - Add `machine_id` to every `recipe-web` test body of `POST /machines/{code}/units/{path}/archive`. Find them with `grep -rlnE 'units/[^"]*/archive' crates/recipe-web/src`.
   - Check: `cargo test --workspace --all-features --locked`.
-- [ ] 8.6 (recipe-web) Write a failing template test. The archive form of the unit page holds the hidden field `machine_id` with the id of `view.machine` of `GetUnit` (task 8.4). Extend the hook test of task 8.4: the archive form also holds the id of the old machine. Then call the macro `danger_machine` of task 7.2 in `templates/unit.html` in place of `danger`. Check: `cargo test -p recipe-web units`.
+- [x] 8.6 (recipe-web) Write a failing template test. The archive form of the unit page holds the hidden field `machine_id` with the id of `view.machine` of `GetUnit` (task 8.4). Extend the hook test of task 8.4: the archive form also holds the id of the old machine. Then call the macro `danger_machine` of task 7.2 in `templates/unit.html` in place of `danger`. Check: `cargo test -p recipe-web units`.
 
 ## 9. UDT types
 

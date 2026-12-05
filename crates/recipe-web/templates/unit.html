@@ -30,6 +30,6 @@
 {{ fields::named(t, "unit_name", "name", t.get("field-unit-name"), String::new(), "text", true, false, 200, "off", form.name, form.errors.lines("unit_name")) }}
 <p class="actions"><button type="submit" id="unit-rename-submit">{{ t.get("unit-rename-submit") }}</button></p>
 </form>
-{% endif %}{% endblock %}{% if can_archive %}{{ dangers::danger(t, t.get("unit-archive-summary"), warning, archive_button, archive_action, layout.csrf_token) }}
+{% endif %}{% endblock %}{% if can_archive %}{{ dangers::danger_machine(t, t.get("unit-archive-summary"), warning, archive_button, archive_action, layout.csrf_token, archive_machine_id) }}
 {% endif %}<p><a class="target-link" href="{{ machine_href }}">{{ t.with_arg("machine-title", "code", code) }}</a></p>
 {% endblock %}

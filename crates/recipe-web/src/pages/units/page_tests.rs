@@ -5,7 +5,7 @@ use axum::http::StatusCode;
 
 use recipe_app::memory::ReplaceTrigger;
 
-use super::test_world::{replacement_of_m7, world};
+use super::test_world::{assert_hidden_machine_id, replacement_of_m7, world};
 use crate::i18n::Lang;
 use crate::pages::test_helpers::{
     assert_clean_html, assert_no_user_text_in_hx_attributes, hx_pairs,
@@ -261,6 +261,19 @@ async fn units_page_of_an_engineer_has_the_archive_form_with_the_warning_and_the
         );
         assert!(!main.contains(" open"));
     }
+}
+
+/// ADR-0239 (a): the archive form of the page holds the id of the shown machine in a hidden input.
+#[tokio::test]
+async fn units_page_archive_form_holds_the_hidden_machine_id() {
+    let world = world();
+    let reply = world
+        .get_en(&world.engineer, "/machines/M7/units/U1.2")
+        .await;
+    let main = main_of(&reply.body);
+    let (_before, rest) = main.split_once(ARCHIVE_TAG).unwrap();
+    let form = rest.split("</form>").next().unwrap();
+    assert_hidden_machine_id(form, &M7_ID.to_string());
 }
 
 #[tokio::test]
@@ -527,4 +540,8 @@ async fn units_page_rename_form_keeps_the_id_of_the_machine_that_the_page_read()
     let old = format!("<input type=\"hidden\" name=\"machine_id\" value=\"{M7_ID}\">");
     assert_eq!(form.matches(&old).count(), 1, "{form}");
     assert!(!form.contains(&new_id.to_string()), "{form}");
+    let (_before, rest) = main.split_once(ARCHIVE_TAG).unwrap();
+    let archive = rest.split("</form>").next().unwrap();
+    assert_eq!(archive.matches(&old).count(), 1, "{archive}");
+    assert!(!archive.contains(&new_id.to_string()), "{archive}");
 }

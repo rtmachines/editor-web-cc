@@ -58,6 +58,9 @@ struct UnitPage<'a> {
     children: Vec<UnitLink>,
     can_archive: bool,
     archive_action: String,
+    /// The id of the machine that `GetUnit` read. The hidden field `machine_id` of the archive form
+    /// holds it (ADR-0239 (a)).
+    archive_machine_id: String,
     warning: String,
     archive_button: String,
     /// The rename form. It is shown only for a live unit and a role with the permission.
@@ -101,6 +104,7 @@ impl<'a> UnitPage<'a> {
                 .collect(),
             can_archive: may(Operation::ArchiveUnit)?,
             archive_action: format!("/machines/{code}/units/{path}/archive"),
+            archive_machine_id: view.machine.id().to_string(),
             warning: format!("{} {count}", t.get("unit-archive-warning")),
             archive_button: t.with_arg("unit-archive-submit", "path", path),
             form,
