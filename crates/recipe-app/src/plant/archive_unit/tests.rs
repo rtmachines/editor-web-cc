@@ -1,7 +1,7 @@
 use recipe_domain::audit::{AggregateType, AuditAction, SecurityEventKind};
 use recipe_domain::error_codes::ErrorCode;
 use recipe_domain::identity::Role;
-use recipe_domain::plant::{MachineCode, PlcPlatform, UnitPath, UnitUsage};
+use recipe_domain::plant::{MachineCode, PlantError, PlcPlatform, UnitPath, UnitUsage};
 use serde_json::Value;
 
 use super::{ArchiveUnit, ArchiveUnitInput};
@@ -19,7 +19,32 @@ fn input(code: &str, path: &str) -> ArchiveUnitInput {
     ArchiveUnitInput {
         code: MachineCode::parse(code).unwrap(),
         path: UnitPath::parse(path).unwrap(),
+        machine: mid(1),
     }
+}
+
+#[tokio::test]
+async fn the_id_of_another_machine_gives_plt_059_and_writes_nothing() {
+    let fixture = Fixture::new();
+    fixture.seed_machine_on(PlcPlatform::TwinCat3, 1, "M1");
+    let before = fixture.store.state().machine(mid(1)).unwrap();
+    let mut sent = input("M1", "U1.2");
+    sent.machine = mid(2);
+    let error = ArchiveUnit::new(fixture.context())
+        .execute(&actor(Role::Administrator), &meta(), sent)
+        .await
+        .unwrap_err();
+    assert_eq!(error.code(), ErrorCode::PLT_059);
+    assert!(matches!(
+        error,
+        AppError::Plant(PlantError::MachineFormMismatch { .. })
+    ));
+    assert_eq!(
+        fixture.store.journal(),
+        vec![JournalEntry::Begin(Isolation::ReadOnly)]
+    );
+    assert!(fixture.store.audit_entries().is_empty());
+    assert_eq!(fixture.store.state().machine(mid(1)).unwrap(), before);
 }
 
 #[test]

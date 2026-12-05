@@ -62,7 +62,10 @@ const COMMANDS: [(&str, &str); 15] = [
         "/machines/{code}/units/{path}/rename",
         "name=Renamed&machine_id=73570001-0000-0000-0000-000000000007",
     ),
-    ("/machines/{code}/units/{path}/archive", ""),
+    (
+        "/machines/{code}/units/{path}/archive",
+        "machine_id=73570001-0000-0000-0000-000000000007",
+    ),
     ("/machines/{code}/types", NEW_BODY),
     ("/machines/{code}/types", NEW_ADD_BODY),
     ("/machines/{code}/types/{name}/revisions", REVISION_BODY),

@@ -3,7 +3,7 @@
 use recipe_domain::audit::{AuditContext, AuditEntry, AuditTarget, RowAction, RowChange};
 use recipe_domain::plant::{MachineCode, MachineId, PlantError, Unit, UnitId, UnitPath};
 
-use super::resolve::{live_machine_id, require_live};
+use super::resolve::{live_machine, require_live};
 use crate::auth::{CurrentUser, Operation, RequestMeta, authorize};
 use crate::context::{AppContext, UseCase, audit_context};
 use crate::error::{AppError, Missing, StorageError};
@@ -16,6 +16,8 @@ pub struct ArchiveUnitInput {
     pub code: MachineCode,
     /// The path of the unit in the URL.
     pub path: UnitPath,
+    /// The identifier of the machine that the form showed (ADR-0239 (b)).
+    pub machine: MachineId,
 }
 
 /// The result of `ArchiveUnit`.
@@ -128,6 +130,7 @@ impl ArchiveUnit {
     /// # Errors
     ///
     /// Returns `Forbidden` when the role lacks `UnitManage`.
+    /// Returns `PlantError::MachineFormMismatch` (`E-PLT-059`) when the live machine has another id.
     /// Returns `NotFound` (`E-WEB-005`) when the machine is archived or gone, or the unit does not exist.
     /// Returns `PlantError::UnitArchived` (`E-PLT-009`) when the unit is already archived.
     /// Returns `PlantError::LastMainUnit` (`E-PLT-008`) for the last live main unit.
@@ -141,7 +144,9 @@ impl ArchiveUnit {
         input: ArchiveUnitInput,
     ) -> Result<ArchiveUnitOutput, AppError> {
         authorize(Self::OPERATION, user, meta, self.ctx.security.as_ref()).await?;
-        let machine_id = live_machine_id(&self.ctx, input.code).await?;
+        let machine_id = live_machine(&self.ctx, input.code, Some(input.machine))
+            .await?
+            .id();
         let mut tx = self.ctx.uow.begin(Isolation::ReadCommitted).await?;
         let locked = tx
             .plant()

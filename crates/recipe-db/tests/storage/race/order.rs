@@ -79,6 +79,7 @@ async fn archive_unit_against_add_parameter_with_a_new_type_gives_no_deadlock_an
     let archive_input = ArchiveUnitInput {
         code,
         path: UnitPath::parse("U2").unwrap(),
+        machine: MachineId::from(world.machine),
     };
     let archive = async move {
         ArchiveUnit::new(ctx)
@@ -127,6 +128,7 @@ async fn add_parameter_with_a_new_type_against_archive_unit_gives_no_deadlock_an
     let archive_input = ArchiveUnitInput {
         code,
         path: UnitPath::parse("U2").unwrap(),
+        machine: MachineId::from(world.machine),
     };
     let archive = async move {
         ArchiveUnit::new(ctx)

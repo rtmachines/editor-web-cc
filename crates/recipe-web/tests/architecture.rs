@@ -136,7 +136,7 @@ fn shared_form_items_live_in_the_form_fields_module() {
     let pages = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/pages");
     let module = fs::read_to_string(pages.join("form_fields.rs"))
         .expect("pages/form_fields.rs holds the shared form items");
-    for name in ["FieldLines", "Choice", "TokenFields"] {
+    for name in ["FieldLines", "Choice", "TokenFields", "MachineTokenFields"] {
         assert!(
             defines_shared_struct(&module, name),
             "form_fields.rs does not define pub(crate) struct {name}"

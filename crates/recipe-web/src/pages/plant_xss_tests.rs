@@ -91,7 +91,11 @@ const REFUSED_POSTS: [(&str, &str, &str); 9] = [
         "name=Renamed&machine_id=73570001-0000-0000-0000-000000000007",
         "E-PLT-017",
     ),
-    ("/machines/M7/units/{}/archive", "", "E-PLT-017"),
+    (
+        "/machines/M7/units/{}/archive",
+        "machine_id=73570001-0000-0000-0000-000000000007",
+        "E-PLT-017",
+    ),
     (
         "/machines/{}/types",
         "name=ST_P&members[0].name=a&members[0].type=INT",

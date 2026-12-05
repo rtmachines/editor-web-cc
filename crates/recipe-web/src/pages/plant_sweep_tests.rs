@@ -342,7 +342,10 @@ async fn plant_sweep_redirects_hold_no_token_and_send_the_csp() {
             "/machines/M7/units/U1.2/rename",
             "name=Renamed&machine_id=73570001-0000-0000-0000-000000000007",
         ),
-        ("/machines/M7/units/U1.2/archive", ""),
+        (
+            "/machines/M7/units/U1.2/archive",
+            "machine_id=73570001-0000-0000-0000-000000000007",
+        ),
         (
             "/machines/M7/types",
             "name=ST_P&members[0].name=a&members[0].type=INT",

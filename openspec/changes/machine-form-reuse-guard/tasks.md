@@ -107,7 +107,7 @@ The plan merges as its own docs pull request before the implementation. Each tas
   - The saved form takes the id that the POST checked. The refused form takes the sent id.
   - A test lets the hook of task 3.2 replace the machine after the read of `GetUnit`. The rename form of the page still holds the id of the old machine.
   - Check: `cargo test -p recipe-web units`.
-- [ ] 8.5 (recipe-app, recipe-db, recipe-web) Write the failing tests first.
+- [x] 8.5 (recipe-app, recipe-db, recipe-web) Write the failing tests first.
   - `recipe-app` `src/plant/archive_unit/tests.rs`: the id of another machine gives `E-PLT-059`. The unit and its sub-units stay live, and the audit log gets no entry.
   - `recipe-web` `src/pages/units/commands_tests.rs`: a missing `machine_id` and `machine_id=abc` each get `422 E-WEB-008` for the field `machine_id` of the archive route.
   - `recipe-web`: a role without `UnitManage` and without `machine_id` gets `403 E-WEB-002`, not `422` (ADR-0239 (c)).

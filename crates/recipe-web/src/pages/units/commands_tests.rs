@@ -6,7 +6,7 @@ use axum::http::StatusCode;
 use super::test_world::{seed_approved_use, world};
 use crate::i18n::Lang;
 use crate::pages::draft_reply::refusal_tests::assert_operator_refused;
-use crate::pages::test_helpers::{assert_clean_html, assert_htmx_error};
+use crate::pages::test_helpers::{assert_clean_html, assert_htmx_error, summary_lines};
 use crate::test_support::plant::{ENGLISH, HTMX, cookie_of, main_of, text_with};
 use crate::test_support::{icon_tag, post_fields, text};
 
@@ -330,7 +330,9 @@ async fn units_rename_rejects_a_missing_or_an_unknown_field_and_an_operator() {
 async fn units_archive_redirects_to_the_machine_page_with_the_path_and_shows_the_message() {
     for htmx in [false, true] {
         let world = world();
-        let reply = world.post(&world.engineer, ARCHIVE, "", htmx).await;
+        let reply = world
+            .post(&world.engineer, ARCHIVE, M7_ID_FIELD, htmx)
+            .await;
         assert_eq!(
             reply.status,
             StatusCode::SEE_OTHER,
@@ -340,7 +342,9 @@ async fn units_archive_redirects_to_the_machine_page_with_the_path_and_shows_the
         assert_eq!(reply.header("location"), "/machines/M7?archived=U1.2");
     }
     let world = world();
-    let reply = world.post(&world.engineer, ARCHIVE, "", false).await;
+    let reply = world
+        .post(&world.engineer, ARCHIVE, M7_ID_FIELD, false)
+        .await;
     assert_eq!(reply.status, StatusCode::SEE_OTHER);
     let page = world
         .get_en(&world.engineer, "/machines/M7?archived=U1.2")
@@ -357,7 +361,7 @@ async fn units_archive_redirects_to_the_machine_page_with_the_path_and_shows_the
 async fn units_archive_archives_the_sub_units_and_the_audit_log_holds_one_entry_for_each() {
     let world = world();
     let before = world.audit_count();
-    let reply = world.post(&world.admin, ARCHIVE, "", false).await;
+    let reply = world.post(&world.admin, ARCHIVE, M7_ID_FIELD, false).await;
     assert_eq!(reply.status, StatusCode::SEE_OTHER, "{}", reply.body);
     assert_eq!(
         world.audit_count(),
@@ -382,7 +386,7 @@ async fn units_archive_archives_the_sub_units_and_the_audit_log_holds_one_entry_
 #[tokio::test]
 async fn units_archive_accepts_the_token_field() {
     let world = world();
-    let body = format!("csrf_token={}", world.engineer.csrf);
+    let body = format!("csrf_token={}&{M7_ID_FIELD}", world.engineer.csrf);
     let reply = world.post(&world.engineer, ARCHIVE, &body, false).await;
     assert_eq!(reply.status, StatusCode::SEE_OTHER, "{}", reply.body);
 }
@@ -393,7 +397,12 @@ async fn units_archive_accepts_the_token_field() {
 async fn units_archive_of_the_last_main_unit_gives_409_e_plt_008() {
     let world = world();
     let reply = world
-        .post(&world.engineer, "/machines/M31/units/U1/archive", "", true)
+        .post(
+            &world.engineer,
+            "/machines/M31/units/U1/archive",
+            M31_ID_FIELD,
+            true,
+        )
         .await;
     assert_htmx_error(&reply, StatusCode::CONFLICT, "E-PLT-008");
 }
@@ -402,7 +411,12 @@ async fn units_archive_of_the_last_main_unit_gives_409_e_plt_008() {
 async fn units_archive_of_an_archived_unit_gives_409_e_plt_009() {
     let world = world();
     let reply = world
-        .post(&world.engineer, "/machines/M31/units/U2/archive", "", true)
+        .post(
+            &world.engineer,
+            "/machines/M31/units/U2/archive",
+            M31_ID_FIELD,
+            true,
+        )
         .await;
     assert_htmx_error(&reply, StatusCode::CONFLICT, "E-PLT-009");
 }
@@ -412,7 +426,12 @@ async fn units_archive_of_a_unit_that_a_draft_uses_gives_409_e_plt_012() {
     let world = world();
     let before = world.audit_count();
     let reply = world
-        .post(&world.engineer, "/machines/M7/units/U1/archive", "", true)
+        .post(
+            &world.engineer,
+            "/machines/M7/units/U1/archive",
+            M7_ID_FIELD,
+            true,
+        )
         .await;
     assert_htmx_error(&reply, StatusCode::CONFLICT, "E-PLT-012");
     assert!(reply.body.contains("R-100"), "{}", reply.body);
@@ -424,7 +443,12 @@ async fn units_archive_of_a_unit_that_an_approved_version_uses_gives_409_e_plt_0
     let world = world();
     seed_approved_use(&world.fixture, "U1.3");
     let reply = world
-        .post(&world.engineer, "/machines/M7/units/U1.3/archive", "", true)
+        .post(
+            &world.engineer,
+            "/machines/M7/units/U1.3/archive",
+            M7_ID_FIELD,
+            true,
+        )
         .await;
     assert_htmx_error(&reply, StatusCode::CONFLICT, "E-PLT-014");
 }
@@ -460,7 +484,7 @@ async fn units_archive_gives_the_code_of_each_bad_path_value() {
         ),
     ];
     for (path, status, code) in cases {
-        let reply = world.post(&world.engineer, path, "", true).await;
+        let reply = world.post(&world.engineer, path, M7_ID_FIELD, true).await;
         assert_htmx_error(&reply, status, code);
     }
 }
@@ -468,11 +492,51 @@ async fn units_archive_gives_the_code_of_each_bad_path_value() {
 #[tokio::test]
 async fn units_archive_rejects_an_unknown_field_and_an_operator_and_archives_nothing() {
     let world = world();
-    let reply = world.post(&world.engineer, ARCHIVE, "extra=1", true).await;
+    let body = format!("{M7_ID_FIELD}&extra=1");
+    let reply = world.post(&world.engineer, ARCHIVE, &body, true).await;
     assert_htmx_error(&reply, StatusCode::UNPROCESSABLE_ENTITY, "E-WEB-008");
     let before = world.audit_count();
-    let reply = world.post(&world.operator, ARCHIVE, "", true).await;
+    let reply = world
+        .post(&world.operator, ARCHIVE, M7_ID_FIELD, true)
+        .await;
     assert_eq!(reply.status, StatusCode::FORBIDDEN, "{}", reply.body);
     assert!(reply.body.contains("E-WEB-002"));
     assert_eq!(world.audit_count(), before);
+}
+
+/// ADR-0239 (n): a missing or malformed `machine_id` gives one line and the unit stays live.
+#[tokio::test]
+async fn units_archive_refuses_a_missing_or_malformed_machine_id_and_archives_nothing() {
+    let world = world();
+    let before = world.audit_count();
+    let label = text(Lang::En, "field-machine-id");
+    let reason = text(Lang::En, "reason-reload");
+    for (what, body) in [("missing", ""), ("malformed", "machine_id=abc")] {
+        let reply = world.post(&world.engineer, ARCHIVE, body, true).await;
+        assert_htmx_error(&reply, StatusCode::UNPROCESSABLE_ENTITY, "E-WEB-008");
+        assert_eq!(summary_lines(&reply.body), 1, "{what}: {}", reply.body);
+        assert!(reply.body.contains(&label), "{what}: {}", reply.body);
+        assert!(reply.body.contains(&reason), "{what}: {}", reply.body);
+    }
+    assert_eq!(world.audit_count(), before);
+}
+
+/// ADR-0239 (b): the id of another machine gives `409 E-PLT-059` and the unit stays live.
+#[tokio::test]
+async fn units_archive_with_the_id_of_another_machine_archives_nothing() {
+    let world = world();
+    let before = world.audit_count();
+    let body = "machine_id=73570001-0000-0000-0000-000000000008";
+    let reply = world.post(&world.engineer, ARCHIVE, body, true).await;
+    assert_htmx_error(&reply, StatusCode::CONFLICT, "E-PLT-059");
+    assert_eq!(world.audit_count(), before);
+}
+
+/// ADR-0239 (c): a role without `UnitManage` gets `403 E-WEB-002` before the field check.
+#[tokio::test]
+async fn units_archive_of_an_operator_without_machine_id_gives_e_web_002_not_422() {
+    let world = world();
+    for body in ["", "machine_id=abc", "extra=1"] {
+        assert_operator_refused(&world, ARCHIVE, body).await;
+    }
 }

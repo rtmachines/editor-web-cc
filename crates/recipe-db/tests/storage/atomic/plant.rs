@@ -503,6 +503,7 @@ fn archive_unit_input(seed: &Seeded) -> ArchiveUnitInput {
     ArchiveUnitInput {
         code: seed.code,
         path: UnitPath::parse("U2").unwrap(),
+        machine: MachineId::from(seed.id),
     }
 }
 

@@ -251,6 +251,7 @@ pub(crate) fn archive_unit_input() -> ArchiveUnitInput {
     ArchiveUnitInput {
         code: MachineCode::parse("M1").unwrap(),
         path: UnitPath::parse("U1.2").unwrap(),
+        machine: mid(1),
     }
 }
 
