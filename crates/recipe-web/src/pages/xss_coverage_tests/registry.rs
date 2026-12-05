@@ -60,6 +60,7 @@ const PLANT_UNIT_REFUSED: Cover =
 
 const PLC_ROW_VERSION: Cover = Cover::NoText(Kind::Parsed("parse::<i64>"));
 const MACHINE_ID_FIELD: Cover = Cover::NoText(Kind::Parsed("machine_id_field"));
+const MACHINE_ID_QUERY: Cover = Cover::NoText(Kind::Parsed("machine_query"));
 const PLC_RACK: Cover = Cover::NoText(Kind::Parsed("Rack::parse"));
 const PLC_SLOT: Cover = Cover::NoText(Kind::Parsed("Slot::parse"));
 const PLC_PORT: Cover = Cover::NoText(Kind::Parsed("TcpPort::parse"));
@@ -562,6 +563,12 @@ pub(super) const TABLE: &[Entry] = &[
     ),
     ("pages/recipes/rename.rs", "NameFields", "csrf_token", CSRF),
     ("pages/types/form.rs", "FormQuery", "from", PLANT_GETS),
+    (
+        "pages/types/form.rs",
+        "FormQuery",
+        "machine_id",
+        MACHINE_ID_QUERY,
+    ),
     ("pages/types/tree.rs", "TypeQuery", "rev", PLANT_GETS),
     ("pages/types/usage.rs", "UsageQuery", "rev", PLANT_GETS),
     ("pages/types/usage.rs", "UsageQuery", "page", PLANT_GETS),
@@ -604,6 +611,18 @@ pub(super) const TABLE: &[Entry] = &[
     ),
     ("pages/units/commands.rs", "NameFields", "csrf_token", CSRF),
     ("pages/units/form.rs", "NewQuery", "parent_path", PLANT_GETS),
+    (
+        "pages/units/form.rs",
+        "NewQuery",
+        "machine_id",
+        MACHINE_ID_QUERY,
+    ),
+    (
+        "pages/machines/connection.rs",
+        "EditQuery",
+        "machine_id",
+        MACHINE_ID_QUERY,
+    ),
     (
         "pages/users/query.rs",
         "ListQuery",

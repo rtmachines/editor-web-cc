@@ -6,6 +6,7 @@
 //! field returns `WebError::BadRequest`. [`FieldLines`] turns each of these errors into a line and
 //! keeps the other errors, so the handler reads every field before it answers.
 
+use recipe_app::error::AppError;
 use recipe_app::ports::NonEmpty;
 use recipe_domain::plant::MachineId;
 use serde::Deserialize;
@@ -189,4 +190,49 @@ pub(crate) fn machine_id_field(sent: Option<&str>) -> Result<MachineId, WebError
             field: "machine_id",
             reason: FieldReason::Reload,
         })
+}
+
+/// Read the `machine_id` query value of a form request (ADR-0239 (l)).
+///
+/// The three form requests of the plant send the id of the machine that their page showed. A
+/// request without `HX-Request` can come from a bookmark, so it may omit the value. An HTMX
+/// request always comes from a page, so it never omits it. A bad value has no visible input, so
+/// its line has no link (ADR-0239 (n)).
+///
+/// # Errors
+///
+/// Returns `WebError::BadQuery` (`E-WEB-008`) for the field `machine_id` with the reason reload
+/// when the text is no hyphenated UUID, or when an HTMX request omits the value.
+pub(crate) fn machine_query(sent: Option<&str>, htmx: bool) -> Result<Option<MachineId>, WebError> {
+    let reload = || WebError::BadQuery {
+        field: "machine_id",
+        reason: FieldReason::Reload,
+    };
+    match sent {
+        Some(text) => machine_id(text).map(Some).map_err(|_malformed| reload()),
+        None if htmx => Err(reload()),
+        None => Ok(None),
+    }
+}
+
+/// Give the answer of a form request after its form query ran (ADR-0239 (l), design D1).
+///
+/// The function solves one problem: the form query checks the permission first, so a bad
+/// `machine_id` can answer only after it. A bad value gives `E-WEB-008` when the query succeeded and
+/// when it found no live machine. The refusal of the permission, a storage fault, and every other
+/// error of the query keep their own answer.
+///
+/// # Errors
+///
+/// Returns the bad `machine_id` when `read` succeeded or gave `E-WEB-005`. Returns the error of
+/// `read` in every other case.
+pub(crate) fn settle_form_query<T>(
+    sent: Result<Option<MachineId>, WebError>,
+    read: Result<T, WebError>,
+) -> Result<T, WebError> {
+    match (sent, read) {
+        (Err(bad), Ok(_form)) => Err(bad),
+        (Err(bad), Err(WebError::App(AppError::NotFound { .. }))) => Err(bad),
+        (_sent, read) => read,
+    }
 }

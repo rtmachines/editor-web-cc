@@ -11,11 +11,13 @@ use axum::extract::{Path, Query, State};
 use axum::response::{IntoResponse, Response};
 use recipe_app::auth::{Operation, UnitFormPurpose};
 use recipe_app::plant::{GetUnitForm, UnitForm, UnitFormInput};
+use recipe_domain::plant::MachineId;
 use serde::Deserialize;
 
 use super::query_values;
 use crate::error::{FormErrors, WebError};
 use crate::layout::{Layout, NavTarget};
+use crate::pages::form_fields::{machine_query, settle_form_query};
 use crate::pages::path_values::{path_code, unit_path};
 use crate::pages::render::render;
 use crate::pages::request::PageRequest;
@@ -27,13 +29,22 @@ const FORM_REGION: &str = "unit-form";
 
 /// The query string of `GET /machines/{code}/units/new`.
 ///
-/// A key other than `parent_path` gives `422 E-WEB-008`. So the query can never hold the CSRF
+/// A key other than `parent_path` and `machine_id` gives `422 E-WEB-008`. So the query can never hold the CSRF
 /// token (ADR-0037 h). The form query checks the permission first, so a role without
 /// `UnitManage` gets `403` (ADR-0046 (a)).
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct NewQuery {
     parent_path: Option<String>,
+    /// The id of the machine of the page that holds the link (ADR-0239 (l)).
+    machine_id: Option<String>,
+}
+
+impl NewQuery {
+    /// Read the id of the machine that the link named (ADR-0239 (l)).
+    fn machine(&self, htmx: bool) -> Result<Option<MachineId>, WebError> {
+        machine_query(self.machine_id.as_deref(), htmx)
+    }
 }
 
 /// Where a form stands, so one template serves the fragment, the page, and the renewed form.
@@ -157,23 +168,34 @@ pub(super) async fn new_form(
     request: PageRequest,
 ) -> Result<Response, WebError> {
     let code = path_code(path)?;
-    let wanted = query_values(query)
-        .and_then(|values| values.parent_path.as_deref().map(unit_path).transpose());
+    let values = query_values(query);
+    let machine = values
+        .as_ref()
+        .map_or(Ok(None), |query| query.machine(request.is_htmx()));
+    let wanted = values.and_then(|values| values.parent_path.as_deref().map(unit_path).transpose());
     // The form query checks the permission of `AddUnit` before a bad query value gives its answer
-    // (ADR-0046 (a)). A bad query value runs the query without a parent.
-    let parent = wanted.as_ref().ok().and_then(Option::as_ref).cloned();
-    let form = GetUnitForm::new(state.identity().app().clone())
+    // (ADR-0046 (a)). A bad `machine_id` runs the query without an id and without a parent. A bad
+    // `parent_path` runs it without a parent.
+    let parent = wanted
+        .as_ref()
+        .ok()
+        .and_then(Option::as_ref)
+        .filter(|_parent| machine.is_ok())
+        .cloned();
+    let sent = machine.as_ref().ok().copied().flatten();
+    let read = GetUnitForm::new(state.identity().app().clone())
         .execute(
             request.auth()?.user(),
             &request.meta(),
             UnitFormInput {
                 purpose: UnitFormPurpose::AddUnit,
                 code,
-                machine: None,
+                machine: sent,
                 parent,
             },
         )
-        .await?;
+        .await;
+    let form = settle_form_query(machine, read.map_err(WebError::from))?;
     wanted?;
     let t = Texts::new(state.bundles(), request.lang());
     let csrf = request.csrf_token();

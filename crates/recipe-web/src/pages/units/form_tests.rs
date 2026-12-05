@@ -3,7 +3,7 @@
 
 use axum::http::StatusCode;
 
-use super::test_world::{M7_ID_TEXT, assert_hidden_machine_id, world};
+use super::test_world::{M7_ID_TEXT, assert_hidden_machine_id, with_machine, world};
 use crate::i18n::Lang;
 use crate::pages::test_helpers::{
     assert_clean_html, assert_no_user_text_in_hx_attributes, hx_pairs,
@@ -51,7 +51,7 @@ async fn units_form_fragment_names_the_parent_in_an_h2_and_nothing_else_around_i
         let reply = world
             .get(
                 &world.engineer,
-                "/machines/M7/units/new?parent_path=U1.2",
+                &with_machine("/machines/M7/units/new?parent_path=U1.2"),
                 &headers,
             )
             .await;
@@ -170,7 +170,7 @@ async fn units_form_fragment_holds_the_hint_the_name_field_the_token_and_one_pri
         let reply = world
             .get(
                 &world.engineer,
-                "/machines/M7/units/new?parent_path=U1.2",
+                &with_machine("/machines/M7/units/new?parent_path=U1.2"),
                 &headers,
             )
             .await;
@@ -255,7 +255,7 @@ async fn units_form_without_a_free_number_shows_the_sentence_and_no_create_butto
         let reply = world
             .get(
                 &world.engineer,
-                "/machines/M30/units/new?parent_path=U1",
+                &with_machine("/machines/M30/units/new?parent_path=U1"),
                 &headers,
             )
             .await;
@@ -294,7 +294,7 @@ async fn units_form_of_a_machine_with_a_full_sub_tree_still_proposes_a_main_numb
 #[tokio::test]
 async fn units_form_with_a_parent_of_depth_5_gives_422_e_plt_002_in_the_error_panel() {
     let world = world();
-    let path = "/machines/M7/units/new?parent_path=U1.2.4.5.6";
+    let path = &with_machine("/machines/M7/units/new?parent_path=U1.2.4.5.6");
     let reply = world
         .get(
             &world.engineer,
@@ -428,7 +428,11 @@ async fn units_form_page_answers_an_htmx_request_for_another_target_with_the_pag
     for target in ["unit-tree", "error-panel", "other"] {
         let headers = [ENGLISH, HTMX, ("hx-target", target)];
         let reply = world
-            .get(&world.engineer, "/machines/M7/units/new", &headers)
+            .get(
+                &world.engineer,
+                &with_machine("/machines/M7/units/new"),
+                &headers,
+            )
             .await;
         assert_eq!(reply.status, StatusCode::OK, "{target}");
         assert!(reply.body.contains("<html"), "{target}: {}", reply.body);
@@ -443,7 +447,10 @@ async fn units_form_page_answers_an_htmx_request_for_another_target_with_the_pag
 async fn units_form_content_answer_has_the_title_the_heading_with_focus_and_the_field_next() {
     let world = world();
     let reply = world
-        .get_content(&world.engineer, "/machines/M7/units/new?parent_path=U1.2")
+        .get_content(
+            &world.engineer,
+            &with_machine("/machines/M7/units/new?parent_path=U1.2"),
+        )
         .await;
     assert_eq!(reply.status, StatusCode::OK, "{}", reply.body);
     assert!(
@@ -456,8 +463,10 @@ async fn units_form_content_answer_has_the_title_the_heading_with_focus_and_the_
             .body
             .contains("<h1 tabindex=\"-1\" autofocus>New unit of machine M7</h1>")
     );
-    let next = "<input type=\"hidden\" id=\"lang-next\" name=\"next\" value=\"/machines/M7/units/new?parent_path=U1.2\" hx-swap-oob=\"true\">";
-    assert!(reply.body.contains(next), "{}", reply.body);
+    let next = format!(
+        "<input type=\"hidden\" id=\"lang-next\" name=\"next\" value=\"/machines/M7/units/new?parent_path=U1.2&#38;machine_id={M7_ID_TEXT}\" hx-swap-oob=\"true\">"
+    );
+    assert!(reply.body.contains(&next), "{}", reply.body);
     for frame in ["class=\"topbar\"", "class=\"skip-link\"", "<main", "<html"] {
         assert!(!reply.body.contains(frame), "{frame}");
     }
@@ -480,7 +489,7 @@ async fn units_form_in_read_only_mode_shows_the_notice_in_place_of_the_form() {
     for lang in [Lang::En, Lang::Pl] {
         let notice = text(lang, "readonly-form-unavailable");
         let heading = text_with(lang, "unit-new-under", "path", "U1.2");
-        let path = "/machines/M7/units/new?parent_path=U1.2";
+        let path = &with_machine("/machines/M7/units/new?parent_path=U1.2");
         let fragment = world
             .get(
                 &world.engineer,

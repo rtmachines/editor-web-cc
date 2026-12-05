@@ -205,7 +205,7 @@ The plan merges as its own docs pull request before the implementation. Each tas
   - Each test fails when its own compare is removed.
   - Then let `tree_answer` compare the machine of `GetUnitTree` first, and pass the checked id to `GetUnitForm`.
   - Check: `cargo test -p recipe-web unit_form_reuse`.
-- [ ] 12.5 (recipe-web) Write failing route tests in a new file `src/pages/form_request_reuse_tests.rs`.
+- [x] 12.5 (recipe-web) Write failing route tests in a new file `src/pages/form_request_reuse_tests.rs`.
   - `GET .../units/new`, `GET .../types/new`, and `GET .../connection/edit` each send the `machine_id` of an archived machine whose code a new live machine has. Each gets `409 E-PLT-059` and no form, with and without HTMX.
   - The same requests with `machine_id=abc` get `422 E-WEB-008`. Its line has no link.
   - The same requests with `HX-Request: true` and without `machine_id` get `422 E-WEB-008` with one line for `machine_id` with the reason reload. The answer holds no form.

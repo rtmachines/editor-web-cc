@@ -7,8 +7,8 @@
 //! `GetPlcConnectionForm` holds no password (R31, A47).
 
 use askama::Template;
-use axum::extract::rejection::PathRejection;
-use axum::extract::{Path, State};
+use axum::extract::rejection::{PathRejection, QueryRejection};
+use axum::extract::{Path, Query, State};
 use axum::response::{IntoResponse, Response};
 use recipe_app::auth::Operation;
 use recipe_app::error::AppError;
@@ -17,11 +17,13 @@ use recipe_app::plant::{
 };
 use recipe_app::ports::NonEmpty;
 use recipe_domain::plant::{CommMode, MachineCode, MachineId, PlantError, PlcConnection};
+use serde::Deserialize;
 
 use crate::error::{FieldError, FormErrors, WebError};
 use crate::layout::{Layout, NavTarget};
 use crate::pages::draft_reply::refused;
-use crate::pages::path_values::path_code;
+use crate::pages::form_fields::{machine_query, settle_form_query};
+use crate::pages::path_values::{path_code, query_values};
 use crate::pages::render::render;
 use crate::pages::request::PageRequest;
 use crate::pages::texts::Texts;
@@ -348,17 +350,47 @@ pub(super) fn saved_form(
     })
 }
 
+/// The query string of `GET /machines/{code}/connection/edit`.
+///
+/// A key other than `machine_id` gives `422 E-WEB-008`, so the query can never hold the CSRF
+/// token (ADR-0037 h). The form query checks the permission first (ADR-0046 (a)).
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct EditQuery {
+    /// The id of the machine of the page that holds the link (ADR-0239 (l)).
+    machine_id: Option<String>,
+}
+
+impl EditQuery {
+    /// Read the id of the machine that the link named (ADR-0239 (l)).
+    fn machine(&self, htmx: bool) -> Result<Option<MachineId>, WebError> {
+        machine_query(self.machine_id.as_deref(), htmx)
+    }
+}
+
 /// `GET /machines/{code}/connection/edit`: show the connection form of the live machine.
 ///
 /// The query checks `MachineManage` first, so a role without the right gets `403 E-WEB-002` and
-/// no form (ADR-0046 (a)).
+/// no form (ADR-0046 (a)). The route compares the machine of the output with the sent
+/// `machine_id` and gives `409 E-PLT-059` for another machine (ADR-0239 (l)).
 pub(crate) async fn edit_form(
     State(state): State<WebState>,
     path: Result<Path<String>, PathRejection>,
+    query: Result<Query<EditQuery>, QueryRejection>,
     request: PageRequest,
 ) -> Result<Response, WebError> {
     let code = path_code(path)?;
-    let form = connection_form(&state, &request, code).await?;
+    let values = query_values(query);
+    let machine = values
+        .as_ref()
+        .map_or(Ok(None), |query| query.machine(request.is_htmx()));
+    let sent = machine.as_ref().ok().copied().flatten();
+    let read = connection_form(&state, &request, code).await;
+    let form = settle_form_query(machine, read)?;
+    if sent.is_some_and(|sent| sent != form.machine) {
+        return Err(AppError::Plant(PlantError::MachineFormMismatch { code }).into());
+    }
+    values?;
     let t = Texts::new(state.bundles(), request.lang());
     let title = t.with_arg("connection-title", "code", code);
     let layout = Layout::for_session(t, &request, title, Some(NavTarget::Machines))?;

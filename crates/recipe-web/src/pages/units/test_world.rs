@@ -60,10 +60,31 @@ pub(super) fn replacement_of_m7() -> Machine {
     machine(7, "Replacement line")
 }
 
+/// Return `path` with the `machine_id` of the machine that its code names (ADR-0239 (l)).
+///
+/// An HTMX form request always sends the id. A code that no live machine has gets the id of `M7`,
+/// because the read of the machine fails before the compare.
+pub(super) fn with_machine(path: &str) -> String {
+    let code = path
+        .strip_prefix("/machines/")
+        .and_then(|rest| rest.split(['/', '?']).next())
+        .unwrap_or_default();
+    let id = match code {
+        "M30" => machine(30, "Full line").id(),
+        "M31" => machine(31, "Spare line").id(),
+        _other => MachineId::from(M7_ID),
+    };
+    let separator = if path.contains('?') { '&' } else { '?' };
+    format!("{path}{separator}machine_id={id}")
+}
+
 impl World {
     /// Send `GET path` as an HTMX request that targets the region `#unit-form`, in English.
+    ///
+    /// The request carries the `machine_id` of the machine of `path`.
     pub(super) async fn get_form(&self, session: &TestSession, path: &str) -> Reply {
-        self.get(session, path, &[ENGLISH, HTMX, TARGET_FORM]).await
+        self.get(session, &with_machine(path), &[ENGLISH, HTMX, TARGET_FORM])
+            .await
     }
 }
 

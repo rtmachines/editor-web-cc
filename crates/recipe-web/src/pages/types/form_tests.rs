@@ -323,8 +323,10 @@ async fn types_form_never_echoes_a_payload_of_the_query() {
 #[tokio::test]
 async fn types_form_content_answer_holds_the_title_and_the_focused_heading() {
     let world = world();
-    let reply = get_as(&world, &world.engineer, NEW, &HTMX_CONTENT).await;
-    assert_content_answer(&reply, "New UDT type", NEW);
+    // An HTMX request names its machine (ADR-0239 (l)).
+    let sent = format!("{NEW}?machine_id={M7_ID_TEXT}");
+    let reply = get_as(&world, &world.engineer, &sent, &HTMX_CONTENT).await;
+    assert_content_answer(&reply, "New UDT type", &sent);
 }
 
 /// ADR-0113 (d): in read-only mode both form routes answer `200` with the notice and no form.
