@@ -257,7 +257,7 @@ The plan merges as its own docs pull request before the implementation. Each tas
 
 ## 14. Release notes
 
-- [ ] 14.1 (CHANGELOG.md) [mechanical] Add four entries under `## [Unreleased]`. Do not change the section `[0.10.1]`.
+- [x] 14.1 (CHANGELOG.md) [mechanical] Add four entries under `## [Unreleased]`. Do not change the section `[0.10.1]`.
   - Under `### Security`: a form under `/machines/{code}` whose `machine_id` names another machine gets `409 E-PLT-059` (`ADR-0239`). Name the rename, archive, data block, and STRING encoding forms, the unit forms, and the UDT form. The form of a new recipe names its machine by the id.
   - Under `### Changed`: these forms without `machine_id` get `422 E-WEB-008`, and the person reloads the page (`ADR-0239` (c)).
   - Under `### Changed`: an HTMX request for the form of a unit, a type, or a connection without `machine_id` gets `422 E-WEB-008`. The person reloads the page (`ADR-0239` (l)).
