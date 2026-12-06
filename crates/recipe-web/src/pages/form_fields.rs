@@ -12,7 +12,7 @@ use recipe_domain::plant::MachineId;
 use serde::Deserialize;
 
 use crate::error::{FieldError, FieldReason, WebError};
-use crate::pages::path_values::machine_id;
+use crate::pages::path_values::{bad_query, machine_id};
 
 /// The lines of the bad fields of one form, in the order of the form.
 #[derive(Default)]
@@ -212,6 +212,28 @@ pub(crate) fn machine_query(sent: Option<&str>, htmx: bool) -> Result<Option<Mac
         Some(text) => machine_id(text).map(Some).map_err(|_malformed| reload()),
         None if htmx => Err(reload()),
         None => Ok(None),
+    }
+}
+
+/// Read the `machine_id` of a form request from its query string (ADR-0239 (l)).
+///
+/// The function solves one problem: a bad query string leaves no `machine_id` to read. An HTMX
+/// request then gets the bad query error, so [`settle_form_query`] gives `422 E-WEB-008` for a code
+/// without a live machine. A plain request keeps its answer and sends no id.
+///
+/// # Errors
+///
+/// Returns the error of `machine` for a good query string. Returns the error of a bad query string
+/// for an HTMX request.
+pub(crate) fn form_machine<T>(
+    values: &Result<T, WebError>,
+    htmx: bool,
+    machine: impl FnOnce(&T) -> Result<Option<MachineId>, WebError>,
+) -> Result<Option<MachineId>, WebError> {
+    match values {
+        Ok(query) => machine(query),
+        Err(_bad) if htmx => Err(bad_query()),
+        Err(_bad) => Ok(None),
     }
 }
 

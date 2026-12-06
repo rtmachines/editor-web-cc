@@ -22,7 +22,7 @@ use serde::Deserialize;
 use crate::error::{FieldError, FormErrors, WebError};
 use crate::layout::{Layout, NavTarget};
 use crate::pages::draft_reply::refused;
-use crate::pages::form_fields::{machine_query, settle_form_query};
+use crate::pages::form_fields::{form_machine, machine_query, settle_form_query};
 use crate::pages::path_values::{path_code, query_values};
 use crate::pages::render::render;
 use crate::pages::request::PageRequest;
@@ -381,9 +381,9 @@ pub(crate) async fn edit_form(
 ) -> Result<Response, WebError> {
     let code = path_code(path)?;
     let values = query_values(query);
-    let machine = values
-        .as_ref()
-        .map_or(Ok(None), |query| query.machine(request.is_htmx()));
+    let machine = form_machine(&values, request.is_htmx(), |query| {
+        query.machine(request.is_htmx())
+    });
     let sent = machine.as_ref().ok().copied().flatten();
     let read = connection_form(&state, &request, code).await;
     let form = settle_form_query(machine, read)?;

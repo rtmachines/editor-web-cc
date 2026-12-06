@@ -269,3 +269,16 @@ async fn form_request_reuse_the_connection_query_refuses_an_unknown_key() {
         "extra key",
     );
 }
+
+#[tokio::test]
+async fn form_request_reuse_an_htmx_request_with_an_unknown_key_gives_422_for_a_code_without_a_machine()
+ {
+    for (path, form) in ROUTES {
+        let world = world();
+        archive_m7(&world);
+        let what = format!("{path}, extra key, archived code");
+        let reply = get(&world, &format!("{path}?extra=1"), true).await;
+        assert_htmx_error(&reply, StatusCode::UNPROCESSABLE_ENTITY, "E-WEB-008");
+        assert!(!reply.body.contains(form), "{what}: {}", reply.body);
+    }
+}

@@ -17,7 +17,7 @@ use super::{current_nav, query_values};
 use crate::error::{FieldError, FormErrors, RowField, WebError};
 use crate::layout::Layout;
 use crate::pages::draft_reply::refused;
-use crate::pages::form_fields::{machine_query, settle_form_query};
+use crate::pages::form_fields::{form_machine, machine_query, settle_form_query};
 use crate::pages::path_values::{path_code, type_name};
 use crate::pages::render::render;
 use crate::pages::{PageRequest, Texts};
@@ -244,9 +244,9 @@ pub(super) async fn new_form(
 ) -> Result<Response, WebError> {
     let code = path_code(path)?;
     let values = query_values(query);
-    let machine = values
-        .as_ref()
-        .map_or(Ok(None), |query| query.machine(request.is_htmx()));
+    let machine = form_machine(&values, request.is_htmx(), |query| {
+        query.machine(request.is_htmx())
+    });
     let wanted = values.and_then(|values| values.from.as_deref().map(type_name).transpose());
     // The form query checks the permission of `DefineUdt` before a bad query value gives its answer
     // (ADR-0046 (a)). A bad `machine_id` runs the query without an id and without an origin. A bad

@@ -17,7 +17,7 @@ use serde::Deserialize;
 use super::query_values;
 use crate::error::{FormErrors, WebError};
 use crate::layout::{Layout, NavTarget};
-use crate::pages::form_fields::{machine_query, settle_form_query};
+use crate::pages::form_fields::{form_machine, machine_query, settle_form_query};
 use crate::pages::path_values::{path_code, unit_path};
 use crate::pages::render::render;
 use crate::pages::request::PageRequest;
@@ -169,9 +169,9 @@ pub(super) async fn new_form(
 ) -> Result<Response, WebError> {
     let code = path_code(path)?;
     let values = query_values(query);
-    let machine = values
-        .as_ref()
-        .map_or(Ok(None), |query| query.machine(request.is_htmx()));
+    let machine = form_machine(&values, request.is_htmx(), |query| {
+        query.machine(request.is_htmx())
+    });
     let wanted = values.and_then(|values| values.parent_path.as_deref().map(unit_path).transpose());
     // The form query checks the permission of `AddUnit` before a bad query value gives its answer
     // (ADR-0046 (a)). A bad `machine_id` runs the query without an id and without a parent. A bad

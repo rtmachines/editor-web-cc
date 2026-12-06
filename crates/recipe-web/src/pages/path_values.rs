@@ -285,10 +285,18 @@ pub(crate) fn flag(field: &'static str, text: Option<&str>) -> Result<bool, WebE
 pub(crate) fn query_values<T>(query: Result<Query<T>, QueryRejection>) -> Result<T, WebError> {
     query
         .map(|Query(values)| values)
-        .map_err(|_rejection| WebError::BadRequest {
-            field: "query",
-            reason: FieldReason::Query,
-        })
+        .map_err(|_rejection| bad_query())
+}
+
+/// Give the error of a bad query string: `422 E-WEB-008` with the field `query`.
+///
+/// The function solves one problem: `query_values` and the form routes that carry the error into
+/// their `machine_id` check must build the same error (ADR-0239 (l)).
+pub(crate) fn bad_query() -> WebError {
+    WebError::BadRequest {
+        field: "query",
+        reason: FieldReason::Query,
+    }
 }
 
 /// Unwrap the path values of a route.
