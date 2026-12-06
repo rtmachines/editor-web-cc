@@ -1,13 +1,16 @@
 # Tasks
 
-The plan merges as its own docs pull request before the implementation. No task changes a crate.
+The plan merges as its own docs pull request before the implementation. No task changes a crate or a step of `.github/workflows/ci.yml` (`design.md` D6).
 
-- Tasks 2.1, 2.2, and 2.3 each change `deploy/ci/load_flood.py` and `deploy/ci/test_load_flood.py`. Run them one after the other.
+- Tasks 2.1 to 2.4 each change `deploy/ci/load_flood.py` and `deploy/ci/test_load_flood.py`. Task 2.4 also changes `deploy/ci/load.sh` and `deploy/ci/test_load_sh.py`. Run them one after the other.
 - `deploy/ci/check.sh` runs each `deploy/ci/test_*.py` from the root of the repository. A test can thus read a file of `crates/`.
 
 ## 1. Status of the decision
 
-- [ ] 1.1 (docs/adr) [mechanical] After the owner approves this file, set the Status of ADR-0240 to "Accepted". Keep its amend notes of ADR-0128 (t), (w), and Risks. Change its row in `docs/adr/README.md` the same way. Check: `openspec validate load-flood-check --strict` passes, and `ste-lint.py` reports 0 hard violations.
+- [ ] 1.1 (docs/adr) [mechanical] After the owner approves this file, accept ADR-0240.
+  - First run `rg -n '^Status: Accepted' docs/adr/0240-budget-path-of-the-login-flood-check.md` and `rg -n '^\| \[0240\].*\| Accepted\.' docs/adr/README.md`. Each command finds no line and exits with 1.
+  - Then set the Status of ADR-0240 to "Accepted". Keep its amend notes of ADR-0128 (t), (w), and Risks. Change its row in `docs/adr/README.md` the same way.
+  - Check: the two `rg` commands now find one line each and exit with 0. `openspec validate load-flood-check --strict` passes, and `ste-lint.py` reports 0 hard violations.
 
 ## 2. Flood check
 
@@ -21,33 +24,46 @@ The plan merges as its own docs pull request before the implementation. No task 
   - `401=101, 429=99, 503=0`, permit log count 0: passes, and the report has `path` equal to `budget`.
   - Change `test_no_503_fails` to `test_budget_path_at_the_lower_bound_passes`. Its fixture `401=100, 429=100`, permit log count 0, now passes.
   - `401=103, 429=97, 503=0`, permit log count 0: passes.
-  - `401=99, 429=101, 503=0`, permit log count 0: fails. The message holds "no 503 answer" and the range from 100 to 103.
+  - `401=99, 429=101, 503=0`, permit log count 0: fails. The message holds "no 503 answer" and the range from 100 to 103. `error.report["path"]` is `budget`.
   - `401=104, 429=96, 503=0`, permit log count 0: fails. The message names the upper bound 103.
-  - `401=104, 503=96`, permit log count 96: fails, also with `503` answers. The message names the upper bound 103.
+  - `401=104, 503=96`, permit log count 96: fails, also with `503` answers. The message names the upper bound 103. `error.report["path"]` is `semaphore`.
+  - `401=103, 503=97`, permit log count 97: passes, and the report has `path` equal to `semaphore`.
+  - `401=101, 429=99, 503=0`, permit log count 1: fails with "password hash permit count differs from 503 count" (ADR-0240 (b)).
   - The default fixture `401=80, 429=20, 503=100` passes, and the report has `path` equal to `semaphore`.
   - Then change `check_flood` of `deploy/ci/load_flood.py` as `design.md` D2 and D3 give. Add ADR-0240 to the module docstring.
   - Check: `python3 -I -B deploy/ci/test_load_flood.py` passes.
-- [ ] 2.3 (deploy/ci) Notice in the step summary (`design.md` D3). Write the failing test first in `deploy/ci/test_load_flood.py`.
+- [ ] 2.3 (deploy/ci) Path and notice in the step summary (`design.md` D3). Write the failing tests first in `deploy/ci/test_load_flood.py`.
   - A new CLI test writes the document `401=101, 429=99, 503=0` and an empty app log. It runs `check` with `GITHUB_STEP_SUMMARY`.
-  - The run exits with 0, and the summary holds "budget filled before the permit timeout".
-  - A second CLI test writes `401=101, 429=99, 503=0` with a slowest request of 6 s. The run exits with 1, and the summary does not hold the notice.
-  - In `test_check_cli_writes_metrics_and_fails_safely`, the summary of the default fixture does not hold that notice.
-  - Then change `publish` of `deploy/ci/load_flood.py`. It writes the notice line only when `path` is `budget` and the list `failures` is empty.
+  - The run exits with 0. The summary holds `path=budget` and "budget filled before the permit timeout".
+  - A second CLI test writes `401=101, 429=99, 503=0` with a slowest request of 6 s. The run exits with 1. The summary holds `path=budget` and not the notice.
+  - A third CLI test writes `401=101, 429=99, 503=0` with one matching permit log line. The run exits with 1, and the summary does not hold the notice.
+  - In `test_check_cli_writes_metrics_and_fails_safely`, the summary of the default fixture holds `path=semaphore` and not the notice.
+  - Then change `publish` of `deploy/ci/load_flood.py`. It adds `path=<path>` to the metrics line. It writes the notice line only when `path` is `budget` and the list `failures` is empty.
   - Check: `python3 -I -B deploy/ci/test_load_flood.py` passes.
+- [ ] 2.4 (deploy/ci) Unread app log (`design.md` D5). Write the failing tests first.
+  - `deploy/ci/test_load_flood.py`: a CLI test runs `check` with `--log-unread` on the document `401=101, 429=99, 503=0` and an empty app log.
+  - The run exits with 1, names the unread log, and the summary does not hold the notice.
+  - `deploy/ci/test_load_sh.py`: a new stub switch `STUB_LOGS_STATUS` lets `docker logs` exit with 1. With it, `load.sh flood` exits with a status other than 0. The list `failures` of `load-flood.json` names the unread log.
+  - `test_only_the_flood_log_window_reaches_the_checker` still passes. Its `load-flood.json` has an empty list `failures`.
+  - Then add the flag to `deploy/ci/load_flood.py` and keep the status of `docker logs` in its own variable in the function `flood` of `deploy/ci/load.sh`.
+  - Check: `python3 -I -B deploy/ci/test_load_flood.py` and `python3 -I -B deploy/ci/test_load_sh.py` pass.
 
 ## 3. Changelog
 
-- [ ] 3.1 (CHANGELOG.md) [mechanical] Add this entry under `[Unreleased]`, `### Changed`. Do not change `[0.10.1]`. Check: `ste-lint.py` reports 0 hard violations on `CHANGELOG.md`.
-  Entry: "The flood check of the job `load` passes without a `503` answer when 100 to 103 logins get `401`. It then writes a notice into the step summary. More than 103 answers `401` always fail the job (`ADR-0240`)."
+- [ ] 3.1 (CHANGELOG.md) [mechanical] Add the entry below under `[Unreleased]`, `### Changed`. Do not change `[0.10.1]`.
+  - First run `rg -n 'ADR-0240' CHANGELOG.md`. The command finds no line and exits with 1.
+  - Then add the entry. Check: the same command finds one line in `[Unreleased]` and exits with 0. `ste-lint.py` reports 0 hard violations on `CHANGELOG.md`.
+  Entry: "The flood check of the job `load` passes without a `503` answer when 100 to 103 logins get `401`. It then writes a notice into the step summary. More than 103 answers `401` always fail the check (`ADR-0240`)."
 
 ## 4. Final gate
 
 - [ ] 4.1 (deploy/ci, docs, openspec) Run each command below and show its output. Each command passes, and `ste-lint.py` reports 0 hard violations.
   - `python3 -I -B deploy/ci/test_load_flood.py`
+  - `python3 -I -B deploy/ci/test_load_sh.py`
   - `bash deploy/ci/check.sh`
   - The `ste-lint.py` command of `CLAUDE.md` (scope of ADR-0023 and ADR-0135)
   - `openspec validate --all --strict`
-  - `git diff --name-only origin/main` lists only `deploy/ci/load_flood.py`, `deploy/ci/test_load_flood.py`, `CHANGELOG.md`, `docs/adr/`, and this change.
+  - `git diff --name-only origin/main` lists only the four files of task 2, `CHANGELOG.md`, `docs/adr/`, and this change.
 
 ## Workflow follow-up
 
