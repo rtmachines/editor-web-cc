@@ -1,6 +1,6 @@
 # ADR-0240: Budget path of the login flood check
 
-Status: Accepted. Amends ADR-0128 (w) (a pass without a `503` answer when the `401` count is in the budget range). Amends ADR-0128 (w) (a fail above the upper bound of the `401` count, also with `503` answers). Amends ADR-0128 (w) (a fail on an unread app log or on an exit status of `oha` other than 0). Amends ADR-0128 (t) and its Risks (on a fast runner, the `429` path can replace the semaphore path).
+Status: Accepted. Amends ADR-0128 (w) (a pass without a `503` answer when the `401` count is in the budget range). Amends ADR-0128 (w) (a fail above the upper bound of the `401` count, also with `503` answers). Amends ADR-0128 (w) (a fail on an unread app log or on an exit status of `oha` other than 0). Amends ADR-0128 (t) and its Risks (on a fast runner, the `429` path can replace the semaphore path). Amended by ADR-0241 (item (k) and its Risks: a negative time, also `-0`, or a rate that is not finite makes the output invalid).
 Date: 2026-12-06
 Deciders: project owner
 
