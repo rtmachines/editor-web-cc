@@ -71,9 +71,11 @@ The project uses **Option 1**. The owner selected it on 2026-12-06. On the same 
   - The flood step of the leg `cc-debian13` keeps `continue-on-error`. Its job therefore stays green after a failed check.
   - A missing measurement still fails the job of either leg in the step that requires the values of each leg.
 - (k) Status of `oha`. `load.sh` gives the exit status of `oha` to the check. A status other than 0 adds a failure to the report of the check.
-  - The output of `oha` is valid when it passes the schema, has a total time above 0, and has no negative time.
+  - The output of `oha` is valid when it passes the schema and has a total time above 0. It also has no negative time and a finite login rate.
+  - The check compares each raw time in milliseconds with 0 before it converts that time to seconds.
+  - The login rate is the count of answers `401` and `429` divided by the total time. The report holds it as `logins_per_second`.
   - For a valid output, the report keeps the metrics of `oha` and the path. The step summary then gets no notice.
-  - Else the check writes no report, as now. A finite total time of 0 thus gives no report. The step that requires the values then fails the job of either leg.
+  - Else the check writes no report. A finite total time of 0 thus gives no report. The step that requires the values then fails the job of either leg.
 
 ## Consequences
 

@@ -53,6 +53,7 @@ CI SHALL run the Load level of `reliability.md` §6 against the Compose stack on
 
 #### Scenario: Unread app log on the budget path
 - **GIVEN** a flood result with 101 answers `401`, 99 answers `429`, and no `503` answer
+- **AND** the output of `oha` is valid by ADR-0240 (k)
 - **AND** the job cannot read the log of `app` for the time window of the flood
 - **WHEN** the job checks the result
 - **THEN** the check fails and names the unread log
@@ -67,6 +68,7 @@ CI SHALL run the Load level of `reliability.md` §6 against the Compose stack on
 
 #### Scenario: Failed oha run with budget counts
 - **GIVEN** a flood result with 101 answers `401`, 99 answers `429`, and no `503` answer
+- **AND** the output of `oha` is valid by ADR-0240 (k)
 - **AND** `oha` exits with the status 7
 - **WHEN** the job checks the result
 - **THEN** the check fails, and the report keeps the metrics and the path `budget`

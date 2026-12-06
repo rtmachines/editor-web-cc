@@ -46,21 +46,26 @@ The plan merges as its own docs pull request before the implementation. No task 
   - The run exits with 1. The report names the unread log and keeps `logins_per_second` and `path=budget`. The summary does not hold the notice.
   - The report has the key `permit_log_count`, and its value is `null`. The fixture is otherwise valid.
   - Its list `failures` holds exactly one entry: the unread-log failure. Thus it holds no permit count mismatch.
-  - An in-process test calls `main` with `--log-unread` and a spy. The spy wraps `builtins.open`, `io.open`, `pathlib.Path.open`, and `pathlib.Path.read_text`.
-  - The spy records each open of the app log path. With the flag, it records no open.
+  - An in-process test calls `main` with `--log-unread` and a spy. The spy is a Python audit hook (`sys.addaudithook`) on the event `open`.
+  - The event `open` also comes from `os.open`. Python cannot remove an audit hook, so the hook records only while the test arms it.
+  - The hook records each event `open` whose path equals the app log path. The test creates that app log file before the first call.
+  - With the flag, the hook records no open of the app log.
   - The same test asserts that the `FloodError` or the written report names the unread log. This assertion fails today.
-  - Positive control: the same spy and a `main` call without the flag on an existing app log record at least one open.
+  - Positive control: the same hook and a `main` call without the flag on the same existing app log file record at least one open.
   - A second CLI test runs `check` without the flag on the same document and a missing app log file. It gives the same failure and the same report.
   - A third CLI test runs `check` without the flag on an app log file that is not UTF-8. It gives the same failure and the same report.
   - Each of the three CLI tests asserts the key `permit_log_count` with the value `null`. It also asserts exactly one entry in `failures`.
   - `deploy/ci/test_load_sh.py`: add the stub switches `STUB_LOGS_STATUS` (exit status of `docker logs`) and `STUB_LOGS_EMPTY` (no log output). Use `STUB_OHA_JSON` with `401=101, 429=99, 503=0`.
-  - With `STUB_LOGS_EMPTY=1` and `STUB_LOGS_STATUS=0`: `load.sh flood` exits with 0. `load-flood.json` has an empty list `failures` and `path` equal to `budget`. The summary holds the notice.
+  - With `STUB_LOGS_EMPTY=1` and `STUB_LOGS_STATUS=0`: `load.sh flood` exits with 0. `load-flood.json` has an empty list `failures` and `path` equal to `budget`. The summary holds the notice. This control passes when the task starts.
   - With `STUB_LOGS_EMPTY=1` and `STUB_LOGS_STATUS=1`: `load.sh flood` exits with a status other than 0. The list `failures` of `load-flood.json` holds exactly one entry, the unread log. The key `permit_log_count` holds `null`. The summary does not hold the notice.
+  - With `STUB_OHA_STATUS=0`, `STUB_LOGS_EMPTY=1`, and `STUB_LOGS_STATUS=23`: `load.sh flood` exits with 1, the status of the check, and not with 23.
+  - The list `failures` names the unread log. This test fails when the task starts, because the check passes and the step returns 23.
   - `test_only_the_flood_log_window_reaches_the_checker` still passes. Its `load-flood.json` has an empty list `failures`.
   - Then add the flag to `deploy/ci/load_flood.py`. With the flag, `main` does not open the log file. Map an `OSError` or a `UnicodeError` of the log read to the same failure.
   - Keep the status of `docker logs` in its own variable in the function `flood` of `deploy/ci/load.sh`, and pass the flag when it is not 0.
+  - Keep the order of exit statuses of `design.md` D6 for the new variable.
   - Check: `python3 -I -B deploy/ci/test_load_flood.py` and `python3 -I -B deploy/ci/test_load_sh.py` pass.
-- [ ] 2.5 (deploy/ci) Status of `oha` (`design.md` D6). Write the failing tests first.
+- [ ] 2.5 (deploy/ci) Status and valid output of `oha` (`design.md` D6, ADR-0240 (k)). Write the failing tests first.
   - `deploy/ci/test_load_flood.py`: a CLI test runs `check` with `--oha-status 7` on the document `401=101, 429=99, 503=0` and an empty app log.
   - The run exits with 1. The report names the status 7 and keeps `logins_per_second` and `path=budget`. The summary does not hold the notice.
   - `deploy/ci/test_load_sh.py`: with `STUB_OHA_STATUS=7`, `STUB_OHA_JSON` with `401=101, 429=99, 503=0`, and `STUB_LOGS_EMPTY=1`, `load.sh flood` exits with 7.
@@ -68,12 +73,16 @@ The plan merges as its own docs pull request before the implementation. No task 
   - Extend the existing test with `STUB_OHA_STATUS=7` and the default `STUB_OHA_JSON` (`503=100`). The shell exits with 7. `load-flood.json` names the status 7 in `failures` and has `path` equal to `semaphore`.
   - Add a shell test with `STUB_OHA_STATUS=0`, `STUB_LOGS_EMPTY=1`, `STUB_LOGS_STATUS=0`, and `STUB_OHA_JSON` with `401=104, 429=96, 503=0`.
   - `load.sh flood` exits with a status other than 0. The list `failures` holds exactly one entry, the upper bound 103.
-  - Add a shell test with `STUB_OHA_STATUS=0`, `STUB_LOGS_STATUS=23`, `STUB_LOGS_EMPTY=1`, and `STUB_OHA_JSON` with `401=101, 429=99, 503=0`.
-  - `load.sh flood` exits with 1, the status of the check, and not with 23. The list `failures` names the unread log.
+  - This case guards `design.md` D6 and passes when the task starts. Task 2.2 supplies its result, and task 2.4 supplies the stub switches.
   - Add a shell test with `STUB_OHA_STATUS=7` and a `STUB_OHA_JSON` that passes the schema with `summary.total` equal to 0.
   - `load.sh flood` exits with 7 and writes no `load-flood.json`. The summary holds no `Flood:` line. This case guards ADR-0240 (k) and passes today.
-  - Keep the order of exit statuses of `load.sh` (`design.md` D6). A status of `oha` other than 0 comes first. Else a status of the check other than 0 comes next. Else the step returns the status of the log read.
+  - `deploy/ci/test_load_flood.py`: an in-process test calls `check_flood` on the default fixture with `summary.total` equal to `1e-307`.
+  - It expects a `FloodError` without a report that names the login rate. This test fails today, because `check_flood` returns a report.
+  - An in-process test calls `check_flood` on the default fixture with `metrics.latency_ms.min` equal to `-1e-321`.
+  - It expects a `FloodError` without a report that holds "times must be nonnegative". This test fails today, because the conversion gives `-0.0`.
+  - Keep the order of exit statuses of `load.sh` that `design.md` D6 gives. The shell tests above give the expected exits.
   - Then add the option `--oha-status` to `deploy/ci/load_flood.py`. Pass `--oha-status "$oha_status"` in the function `flood` of `deploy/ci/load.sh`.
+  - Change `check_flood` by ADR-0240 (k). It compares each raw time in milliseconds with 0, and it fails when the login rate is not finite.
   - Check: `python3 -I -B deploy/ci/test_load_flood.py` and `python3 -I -B deploy/ci/test_load_sh.py` pass.
 
 ## 3. Changelog
