@@ -139,7 +139,7 @@ Each wrong implementation below fails at least one row.
   - The rows S1 to S8 fail today, because `-0.0 < 0` is false. In S8 the division of the report then raises `OverflowError`.
   - Then change the test in `check_flood` (`load_flood.py:125` at `c86cafd6`) to the sign test of ADR-0241 (a).
   - Check: `python3 -I -B deploy/ci/test_load_flood.py` fails before the change and passes after it.
-- [ ] 2.2 (deploy/ci) Login rate (ADR-0241 (c), `design.md` D1, D2 step 5). Write the failing tests first in `deploy/ci/test_load_flood.py`.
+- [x] 2.2 (deploy/ci) Login rate (ADR-0241 (c), `design.md` D1, D2 step 5). Write the failing tests first in `deploy/ci/test_load_flood.py`.
   - Add the rows R1 to R9 of the case matrix.
   - `test_login_rate_that_is_not_finite_has_no_report` holds R1 to R3. `test_rate_at_the_smallest_total_time_passes` holds R4.
   - `test_large_503_count_keeps_its_report` holds R5. `test_check_cli_keeps_the_generic_failure_of_a_rate_overflow` holds R6.

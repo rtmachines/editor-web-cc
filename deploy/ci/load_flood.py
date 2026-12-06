@@ -117,6 +117,18 @@ def time_fields(document):
         yield f"metrics.latency_ms.{key}", value / 1000
 
 
+def flood_report(document, counts, rate, permit_count):
+    summary = document["summary"]
+    return {
+        "path": "semaphore" if counts["503"] > 0 else "budget",
+        "status_counts": counts,
+        "logins_per_second": rate,
+        "total_seconds": summary["total"], "slowest_seconds": summary["slowest"],
+        "p99_seconds": document["latencyPercentiles"]["p99"],
+        "permit_log_count": permit_count,
+    }
+
+
 def check_flood(document, permit_count, *, oha_status=0):
     validate_schema(document, SCHEMA)
     summary = document["summary"]
@@ -127,14 +139,10 @@ def check_flood(document, permit_count, *, oha_status=0):
     counts = {"401": 0, "429": 0, "503": 0, **document["statusCodeDistribution"]}
     count_401 = counts["401"]
     count_503 = counts["503"]
-    report = {
-        "path": "semaphore" if count_503 > 0 else "budget",
-        "status_counts": counts,
-        "logins_per_second": (count_401 + counts["429"]) / summary["total"],
-        "total_seconds": summary["total"], "slowest_seconds": summary["slowest"],
-        "p99_seconds": document["latencyPercentiles"]["p99"],
-        "permit_log_count": permit_count,
-    }
+    rate = (count_401 + counts["429"]) / summary["total"]
+    if not math.isfinite(rate):
+        raise FloodError("oha schema: the login rate must be finite")
+    report = flood_report(document, counts, rate, permit_count)
     failures = []
     upper_bound = IP_BUDGET + PERMITS - 1
     if count_401 > upper_bound:
