@@ -46,12 +46,19 @@ OHA_JSON = r'''{
 }'''
 
 BUDGET_NOTICE = "budget filled before the permit timeout"
+UNREAD_LOG = "app log of the flood window was not read"
 
 
 def fixture(section=None, **changes):
     document = json.loads(OHA_JSON)
     if section:
         document[section].update(changes)
+    return document
+
+
+def budget_fixture(slowest=3.0):
+    document = fixture("summary", slowest=slowest)
+    document["statusCodeDistribution"] = {"401": 101, "429": 99, "503": 0}
     return document
 
 
@@ -358,20 +365,24 @@ class FloodTests(unittest.TestCase):
             self.assertNotIn(password.read_text().strip(), output)
             self.assertNotIn(token.read_text().strip(), output)
 
-    def run_check_cli(self, document, app_log):
+    def run_check_cli(self, document, app_log, *flags):
         with tempfile.TemporaryDirectory() as directory:
             root = pathlib.Path(directory)
             source, logs, report, summary = [root / name for name in ("oha.json", "app.log", "report.json", "summary")]
             source.write_text(json.dumps(document), encoding="ascii")
-            logs.write_text(app_log, encoding="ascii")
+            if isinstance(app_log, str):
+                logs.write_text(app_log, encoding="ascii")
+            elif app_log is not None:
+                logs.write_bytes(app_log)
             summary.touch()
             result = subprocess.run(
                 [sys.executable, "-I", "-B", self.flood.__file__, "check", str(source),
-                 str(logs), "--output", str(report)],
+                 str(logs), "--output", str(report), *flags],
                 env={**os.environ, "GITHUB_STEP_SUMMARY": str(summary)},
                 capture_output=True, text=True, check=False,
             )
-            return result, report.read_text(encoding="utf-8"), summary.read_text(encoding="utf-8")
+            report_text = report.read_text(encoding="utf-8") if report.exists() else None
+            return result, report_text, summary.read_text(encoding="utf-8")
 
     def assert_flood_path(self, summary, path):
         lines = [line for line in summary.splitlines() if line.startswith("Flood:")]
@@ -380,9 +391,7 @@ class FloodTests(unittest.TestCase):
         return lines[0]
 
     def budget_check_cli(self, *, slowest=3.0, app_log=""):
-        document = fixture("summary", slowest=slowest)
-        document["statusCodeDistribution"] = {"401": 101, "429": 99, "503": 0}
-        result, _, summary = self.run_check_cli(document, app_log)
+        result, _, summary = self.run_check_cli(budget_fixture(slowest), app_log)
         return result, summary
 
     def test_check_cli_budget_pass_writes_notice(self):
@@ -405,6 +414,56 @@ class FloodTests(unittest.TestCase):
         self.assertIn("password hash permit count differs from 503 count", result.stderr)
         self.assert_flood_path(summary, "budget")
         self.assertNotIn(BUDGET_NOTICE, summary)
+
+    def assert_cli_unread_log(self, app_log, *flags):
+        result, report_text, summary = self.run_check_cli(budget_fixture(), app_log, *flags)
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn(UNREAD_LOG, result.stderr)
+        self.assertIsNotNone(report_text)
+        report = json.loads(report_text)
+        self.assertEqual(report["failures"], [UNREAD_LOG])
+        self.assertIsNone(report["permit_log_count"])
+        self.assertEqual(report["logins_per_second"], 50.0)
+        self.assertEqual(report["path"], "budget")
+        self.assert_flood_path(summary, "budget")
+        self.assertNotIn(BUDGET_NOTICE, summary)
+
+    def test_check_cli_log_unread_flag(self):
+        self.assert_cli_unread_log(None, "--log-unread")
+
+    def test_check_cli_missing_log(self):
+        self.assert_cli_unread_log(None)
+
+    def test_check_cli_invalid_utf8_log(self):
+        self.assert_cli_unread_log(b"\xff\n")
+
+    def test_log_unread_flag_skips_opening_the_log(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory)
+            source, log = root / "oha.json", root / "app.log"
+            source.write_text(json.dumps(budget_fixture()), encoding="ascii")
+            log.touch()
+            log_paths = (str(log), os.fsencode(log))
+            opens = []
+            armed = False
+
+            def record_open(event, args):
+                if armed and event == "open" and args[0] in log_paths:
+                    opens.append(args[0])
+
+            sys.addaudithook(record_open)
+            args = ("check", str(source), str(log))
+            with patch.dict(os.environ, GITHUB_STEP_SUMMARY=str(root / "summary")):
+                armed = True
+                try:
+                    with self.assertRaises(self.flood.FloodError) as failure:
+                        self.invoke(*args, "--log-unread")
+                    self.assertEqual(opens, [])
+                    self.invoke(*args)
+                    self.assertTrue(opens, "The control must open the app log.")
+                finally:
+                    armed = False
+            self.assertIn(UNREAD_LOG, str(failure.exception))
 
     def test_check_cli_writes_metrics_and_fails_safely(self):
         line = json.dumps({

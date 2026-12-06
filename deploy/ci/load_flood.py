@@ -140,6 +140,8 @@ def check_flood(document, permit_count):
     if count_503 == 0 and count_401 < IP_BUDGET:
         failures.append(f"flood has no 503 answer and its 401 count {count_401} "
                         f"is below the range {IP_BUDGET} to {upper_bound}")
+    if permit_count is None:
+        failures.append("app log of the flood window was not read")
     if sum(counts.values()) != REQUESTS:
         failures.append("flood must have exactly 200 answers")
     if summary["slowest"] > MAX_SECONDS:
@@ -149,7 +151,7 @@ def check_flood(document, permit_count):
     for code, count in counts.items():
         if code not in ("401", "429", "503") and count > 0:
             failures.append(f"unexpected HTTP status: {code}")
-    if type(permit_count) is not int or permit_count != count_503:
+    if permit_count is not None and (type(permit_count) is not int or permit_count != count_503):
         failures.append("password hash permit count differs from 503 count")
     report["failures"] = failures
     if failures:
@@ -174,6 +176,14 @@ def permit_log_count(log_window):
                 and fields.get("stage") == "password hash permit"):
             count += 1
     return count
+
+
+def read_permit_log_count(path):
+    try:
+        log_window = path.read_text(encoding="utf-8")
+    except (OSError, UnicodeError):
+        return None
+    return permit_log_count(log_window)
 
 
 def runner(meminfo, cgroup_root):
@@ -268,6 +278,7 @@ def arguments(argv):
     check.add_argument("oha_json", type=pathlib.Path)
     check.add_argument("app_log", type=pathlib.Path)
     check.add_argument("--output", type=pathlib.Path)
+    check.add_argument("--log-unread", action="store_true")
     return parser.parse_args(argv)
 
 
@@ -281,7 +292,7 @@ def main(argv=None):
         write_body(args.csrf_pre, args.password_file, args.output)
     else:
         document = json.loads(args.oha_json.read_text(encoding="utf-8"))
-        count = permit_log_count(args.app_log.read_text(encoding="utf-8"))
+        count = None if args.log_unread else read_permit_log_count(args.app_log)
         try:
             report = check_flood(document, count)
         except FloodError as error:

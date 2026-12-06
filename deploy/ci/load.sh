@@ -107,7 +107,8 @@ PY
 }
 
 flood() {
-  local started ended cookie status=0 oha_status=0
+  local started ended cookie oha_status=0 log_status=0 check_status=0
+  local -a check_flags=()
   install_oha
   recreate_app
   flood_preflight
@@ -119,15 +120,22 @@ flood() {
     -H 'Content-Type: application/x-www-form-urlencoded' --no-tui --output-format json \
     https://localhost:8443/login >"$CI_STATE/load-oha.json" 2>"$CI_STATE/load-oha.stderr" || oha_status=$?
   ended=$(date -u +%Y-%m-%dT%H:%M:%S.%NZ)
-  docker logs --since "$started" --until "$ended" "$APP_ID" >"$CI_STATE/load-app.log" 2>&1 || status=$?
+  docker logs --since "$started" --until "$ended" "$APP_ID" >"$CI_STATE/load-app.log" 2>&1 || log_status=$?
+  if (( log_status != 0 )); then
+    check_flags+=(--log-unread)
+  fi
   read_memory flood
   python3 -I -B "$GITHUB_WORKSPACE/deploy/ci/load_flood.py" check \
-    "$CI_STATE/load-oha.json" "$CI_STATE/load-app.log" --output "$CI_STATE/load-flood.json" || status=$?
+    "$CI_STATE/load-oha.json" "$CI_STATE/load-app.log" --output "$CI_STATE/load-flood.json" \
+    "${check_flags[@]}" || check_status=$?
   if (( oha_status != 0 )); then
     printf 'CI: oha failed with exit status %s\n' "$oha_status" >&2
     return "$oha_status"
   fi
-  return "$status"
+  if (( check_status != 0 )); then
+    return "$check_status"
+  fi
+  return "$log_status"
 }
 
 check_memory() {

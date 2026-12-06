@@ -41,7 +41,7 @@ The plan merges as its own docs pull request before the implementation. No task 
   - Change `test_check_cli_writes_metrics_and_fails_safely` to use a new summary file for each of its two runs. The `Flood:` line of each run holds `path=semaphore`, and no summary holds the notice.
   - Then change `publish` of `deploy/ci/load_flood.py`. It adds `path=<path>` to the `Flood:` line. It writes the notice line only when `path` is `budget` and the list `failures` is empty.
   - Check: `python3 -I -B deploy/ci/test_load_flood.py` passes.
-- [ ] 2.4 (deploy/ci) Unread app log (`design.md` D5). Write the failing tests first.
+- [x] 2.4 (deploy/ci) Unread app log (`design.md` D5). Write the failing tests first.
   - `deploy/ci/test_load_flood.py`: a CLI test runs `check` with `--log-unread` on the document `401=101, 429=99, 503=0` and an app log path that does not exist.
   - The run exits with 1. The report names the unread log and keeps `logins_per_second` and `path=budget`. The summary does not hold the notice.
   - The report has the key `permit_log_count`, and its value is `null`. The fixture is otherwise valid.

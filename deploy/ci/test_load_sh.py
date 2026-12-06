@@ -152,6 +152,9 @@ elif name == "docker":
         print(values[template])
     elif args[0] == "logs":
         assert args[-1] == "b" * 64
+        status = int(os.environ["STUB_LOGS_STATUS"])
+        if os.environ["STUB_LOGS_EMPTY"] == "1":
+            sys.exit(status)
         count = 100 if "--since" in args and "--until" in args else 101
         line = json.dumps({
             "timestamp": "2026-11-05T13:50:01.123Z", "level": "ERROR",
@@ -163,6 +166,7 @@ elif name == "docker":
             "span": {"route": "/login", "name": "request"},
         })
         print((line + "\n") * count, end="")
+        sys.exit(status)
     else:
         raise AssertionError("unexpected Docker command")
 else:
@@ -245,7 +249,8 @@ class LoadScriptTests(unittest.TestCase):
             "STUB_PROGRAM": self.program.as_posix(), "STUB_EVENTS": self.events_path.as_posix(),
             "STUB_PYTHON": sys.executable,
             "STUB_CGROUP": self.cgroup.as_posix(), "STUB_OHA_JSON": self.oha_json.as_posix(),
-            "STUB_OHA_STATUS": "0", "LOAD_SCRIPT": SCRIPT.as_posix(), **overrides,
+            "STUB_OHA_STATUS": "0", "STUB_LOGS_STATUS": "0", "STUB_LOGS_EMPTY": "0",
+            "LOAD_SCRIPT": SCRIPT.as_posix(), **overrides,
         })
         command = 'export PATH="$STUB_BIN:$PATH"\nexec bash "$LOAD_SCRIPT" "$@"'
         return subprocess.run([self.bash, "-c", command, "load-test", *arguments],
@@ -254,6 +259,13 @@ class LoadScriptTests(unittest.TestCase):
     def events(self, name):
         return [args for program, args in map(json.loads, self.events_path.read_text().splitlines())
                 if program == name]
+
+    def run_budget_flood(self, logs_status):
+        fixture = json.loads(self.oha_json.read_text())
+        fixture["statusCodeDistribution"] = {"401": 101, "429": 99, "503": 0}
+        self.oha_json.write_text(json.dumps(fixture))
+        return self.run_load("flood", STUB_OHA_STATUS="0", STUB_LOGS_EMPTY="1",
+                             STUB_LOGS_STATUS=logs_status)
 
     def test_bad_sha256_stops_before_running_the_download(self):
         result = self.run_load(STUB_BAD_SHA="1")
@@ -324,7 +336,31 @@ class LoadScriptTests(unittest.TestCase):
         names = [json.loads(line)[0] for line in self.events_path.read_text().splitlines()]
         first, second = [index for index, name in enumerate(names) if name == "date"]
         self.assertEqual(names[first + 1:second], ["oha"])
-        self.assertEqual(json.loads((self.state / "load-flood.json").read_text())["permit_log_count"], 100)
+        report = json.loads((self.state / "load-flood.json").read_text())
+        self.assertEqual(report["permit_log_count"], 100)
+        self.assertEqual(report["failures"], [])
+
+    def test_flood_passes_with_a_read_empty_log(self):
+        result = self.run_budget_flood("0")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        report = json.loads((self.state / "load-flood.json").read_text())
+        self.assertEqual(report["failures"], [])
+        self.assertEqual(report["path"], "budget")
+        self.assertIn("budget filled before the permit timeout", self.summary.read_text())
+
+    def test_flood_fails_with_an_unread_log(self):
+        result = self.run_budget_flood("1")
+        self.assertNotEqual(result.returncode, 0, result.stderr)
+        report = json.loads((self.state / "load-flood.json").read_text())
+        self.assertEqual(report["failures"], ["app log of the flood window was not read"])
+        self.assertIsNone(report["permit_log_count"])
+        self.assertNotIn("budget filled before the permit timeout", self.summary.read_text())
+
+    def test_flood_check_status_precedes_the_log_status(self):
+        result = self.run_budget_flood("23")
+        self.assertEqual(result.returncode, 1, result.stderr)
+        report = json.loads((self.state / "load-flood.json").read_text())
+        self.assertEqual(report["failures"], ["app log of the flood window was not read"])
 
     def test_nonempty_failure_count_blocks_oha(self):
         result = self.run_load(STUB_FAILED_LOGINS="1")
