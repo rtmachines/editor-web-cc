@@ -190,10 +190,11 @@ fn remove_containers(identifiers: &[String]) -> bool {
 /// Remove the containers that earlier runs with the label value `label_value` left behind.
 ///
 /// A container without an owner label is a leftover from before the owner lock, so it goes.
-/// A container whose owner lock is free has a dead owner, so it goes with its lock file. A
-/// container whose lock file is missing goes only when it is `exited` or `dead`. A `created`
-/// container can belong to a live owner on another host, because `testcontainers` copies files
-/// into it before the start. Any other container has a live owner and stays.
+/// A container whose owner lock is free has a dead owner, so it goes. Its lock file goes too,
+/// unless a container of another label value still names it under the owner key or the process
+/// key. A container whose lock file is missing goes only when it is `exited` or `dead`. A
+/// `created` container can belong to a live owner on another host, because `testcontainers`
+/// copies files into it before the start. Any other container has a live owner and stays.
 ///
 /// The removal is best effort: a failed `docker` command leaves the containers. A `docker` command
 /// that does not exit within `CHILD_LIMIT` fails the test, as in every other bounded run.
@@ -233,7 +234,12 @@ fn remove_old_containers(label_value: &str) {
                 let all: Vec<String> = containers.into_iter().map(|(id, _)| id).collect();
                 let removed = remove_containers(&all);
                 drop(file);
-                if removed && is_owner_lock_file(&owner) {
+                // A container of another label value can still name the file. The purge needs
+                // the file to tell a missing lock from a free lock, so the file stays then.
+                if removed
+                    && is_owner_lock_file(&owner)
+                    && referenced_lock_files().is_some_and(|names| !names.contains(&owner))
+                {
                     let _ = std::fs::remove_file(&owner);
                 }
             }
@@ -415,6 +421,11 @@ pub async fn query(container: &Postgres, sql: &str) -> String {
 mod tests {
     use super::*;
 
+    /// The label that names the lock file of the process that created a fixture.
+    ///
+    /// The tests set the process label to odd values, so no cleanup finds a fixture by that
+    /// label. This label always holds the lock file of the creating process.
+    const FIXTURE_LABEL_KEY: &str = "org.recipe-editor.server-test-fixture";
     /// The number of cleanup runs after the owner lock drops.
     const RELEASE_ATTEMPTS: u32 = 50;
     /// The pause between two cleanup runs after the owner lock drops.
@@ -425,42 +436,57 @@ mod tests {
 
     /// Tell whether a process label value is the absolute path of an owner lock file.
     ///
-    /// The `recipe-db` tests use the same label key with other values. The purge acts only on a
-    /// value that passes this check, so it never removes a container of another harness.
+    /// The `recipe-db` tests use the same label key and the same value format. The purge acts
+    /// only on a value that passes this check. It leaves a container with any other value.
+    /// A container with a path value and a free lock goes, whichever crate created it.
     fn is_process_lock_path(value: &str) -> bool {
         Path::new(value).is_absolute() && is_owner_lock_file(value)
+    }
+
+    /// Serializes the purge of this process with the test that needs a free lock and a live
+    /// container at the same time. Another test thread must not purge that container.
+    static PURGE_GUARD: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+    /// List the containers that carry the label `key`, grouped by the lock file that it names.
+    ///
+    /// Each entry holds the container id and whether the container is `exited` or `dead`. The
+    /// list skips every label value that is not the absolute path of an owner lock file.
+    fn containers_by_lock(key: &str) -> BTreeMap<String, Vec<(String, bool)>> {
+        let filter = format!("label={key}");
+        let format = format!("{{{{.ID}}}}\t{{{{.State}}}}\t{{{{.Label \"{key}\"}}}}");
+        let listing = docker(&["ps", "-a", "--filter", &filter, "--format", &format]);
+        let mut by_lock: BTreeMap<String, Vec<(String, bool)>> = BTreeMap::new();
+        for line in String::from_utf8_lossy(&listing.stdout).lines() {
+            let mut fields = line.splitn(3, '\t');
+            let (Some(id), Some(state), Some(lock)) = (fields.next(), fields.next(), fields.next())
+            else {
+                continue;
+            };
+            if !is_process_lock_path(lock) {
+                continue;
+            }
+            by_lock
+                .entry(lock.to_owned())
+                .or_default()
+                .push((id.to_owned(), matches!(state, "exited" | "dead")));
+        }
+        by_lock
     }
 
     /// Remove the test containers of test processes that ended.
     ///
     /// Problem: a killed test process cannot run the `Drop` of `Created`, so it leaves its
-    /// `created` and `exited` containers. The PID in the label value hides them from every
-    /// later run. The process label names a lock file, and the OS frees that lock at the end of
-    /// the process. A missing lock file means that the sweep removed it, so the purge removes
-    /// only the `exited` and `dead` containers of it, as `remove_old_containers` does. The purge
-    /// skips every label value that is not the absolute path of an owner lock file.
+    /// `created` and `exited` containers. The label value of each test holds the PID, so no later
+    /// run finds them by that value. The process label names a lock file, and the OS frees that
+    /// lock at the end of the process. A missing lock file means that the sweep removed it, so
+    /// the purge removes only the `exited` and `dead` containers of it, as `remove_old_containers`
+    /// does. The purge skips every label value that is not the absolute path of an owner lock
+    /// file.
     fn remove_containers_of_ended_tests() {
-        let filter = format!("label={TEST_PROCESS_LABEL_KEY}");
-        let format =
-            format!("{{{{.ID}}}}\t{{{{.State}}}}\t{{{{.Label \"{TEST_PROCESS_LABEL_KEY}\"}}}}");
-        let listing = docker(&["ps", "-a", "--filter", &filter, "--format", &format]);
-        let mut by_process: BTreeMap<String, Vec<(String, bool)>> = BTreeMap::new();
-        for line in String::from_utf8_lossy(&listing.stdout).lines() {
-            let mut fields = line.splitn(3, '\t');
-            let (Some(id), Some(state), Some(process)) =
-                (fields.next(), fields.next(), fields.next())
-            else {
-                continue;
-            };
-            if !is_process_lock_path(process) {
-                continue;
-            }
-            by_process
-                .entry(process.to_owned())
-                .or_default()
-                .push((id.to_owned(), matches!(state, "exited" | "dead")));
-        }
-        for (process, containers) in by_process {
+        let _guard = PURGE_GUARD
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        for (process, containers) in containers_by_lock(TEST_PROCESS_LABEL_KEY) {
             // The lock file stays, because a PostgreSQL container of the process can name it.
             match probe_owner(&process) {
                 Probe::Missing => {
@@ -478,6 +504,22 @@ mod tests {
                 }
                 Probe::Alive => {}
             }
+        }
+    }
+
+    /// Remove the fixtures of test processes that ended.
+    ///
+    /// Problem: the fixtures of the purge tests carry process labels that no purge removes, and
+    /// a killed test process leaves them. The fixture label names the lock file of the creating
+    /// process, so a free or missing lock shows that the fixtures are leftovers.
+    fn remove_leftover_fixtures() {
+        for (fixture, containers) in containers_by_lock(FIXTURE_LABEL_KEY) {
+            let probe = probe_owner(&fixture);
+            if matches!(probe, Probe::Alive) {
+                continue;
+            }
+            let all: Vec<String> = containers.into_iter().map(|(id, _)| id).collect();
+            let _ = remove_containers(&all);
         }
     }
 
@@ -511,12 +553,28 @@ mod tests {
 
     /// Create a container like `create_container` for the test process with the lock file `process`.
     fn create_container_of(process: &str, label_value: &str, owner: &str, start: Start) -> Created {
-        ENDED_TESTS.call_once(remove_containers_of_ended_tests);
+        let fixture = owner_lock().path.display().to_string();
+        create_fixture(&fixture, process, label_value, owner, start)
+    }
+
+    /// Create a container like `create_container_of` for the fixture label `fixture`.
+    fn create_fixture(
+        fixture: &str,
+        process: &str,
+        label_value: &str,
+        owner: &str,
+        start: Start,
+    ) -> Created {
+        ENDED_TESTS.call_once(|| {
+            remove_containers_of_ended_tests();
+            remove_leftover_fixtures();
+        });
         let image = format!("{IMAGE}:{IMAGE_TAG}");
         let labels = [
             format!("{LABEL_KEY}={label_value}"),
             format!("{OWNER_LABEL_KEY}={owner}"),
             format!("{TEST_PROCESS_LABEL_KEY}={process}"),
+            format!("{FIXTURE_LABEL_KEY}={fixture}"),
         ];
         let entrypoint = if matches!(start, Start::Running) {
             "sleep"
@@ -542,17 +600,24 @@ mod tests {
         );
         let id = String::from_utf8_lossy(&output.stdout).trim().to_owned();
         let created = Created(id);
-        if !matches!(start, Start::Created) {
-            assert!(
+        match start {
+            Start::Created => {}
+            Start::Running => assert!(
                 docker(&["start", &created.0]).status.success(),
                 "docker cannot start the container"
-            );
-        }
-        if matches!(start, Start::Exited) {
-            assert!(
-                docker(&["wait", &created.0]).status.success(),
-                "the container does not exit"
-            );
+            ),
+            Start::Exited => {
+                // Race: a purge of another test process can remove an `exited` container of a
+                // missing or free lock between `start` and `wait`. Then `docker` fails and the
+                // container is gone. A failure is a real error only while the container exists.
+                // `start --attach` is no fix: its stream ends before the state is `exited`.
+                let ran = docker(&["start", &created.0]).status.success()
+                    && docker(&["wait", &created.0]).status.success();
+                assert!(
+                    ran || !exists(&created),
+                    "the container does not run to its end"
+                );
+            }
         }
         created
     }
@@ -803,6 +868,69 @@ mod tests {
             std::thread::sleep(RELEASE_PAUSE);
         }
         assert!(!exists(&container), "the cleanup kept a dead container");
+    }
+
+    #[test]
+    fn keeps_the_lock_file_that_a_process_label_names() {
+        let owned = label_value("lock-owned");
+        let process_only = label_value("lock-process-only");
+        let lock = create_owner_lock(&std::env::temp_dir()).unwrap();
+        let path = lock.path.display().to_string();
+        let _file = TempFile(lock.path.clone());
+        // The first container names the lock file under the owner key. It is `exited`, so the
+        // cleanup removes it. The second container names the file under the process key only.
+        let owned_container = create_container(&owned, &path, Start::Exited);
+        let created = create_container_of(&path, &process_only, "", Start::Created);
+        let _guard = PURGE_GUARD
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        drop(lock);
+
+        // A child that another test thread spawns can hold the lock until its `exec`. Retry.
+        for _ in 0..RELEASE_ATTEMPTS {
+            remove_old_containers(&owned);
+            if !exists(&owned_container) {
+                break;
+            }
+            std::thread::sleep(RELEASE_PAUSE);
+        }
+        assert!(
+            !exists(&owned_container),
+            "the cleanup kept a dead container"
+        );
+        assert!(
+            Path::new(&path).exists(),
+            "the cleanup removed a lock file that a process label names"
+        );
+        drop(created);
+    }
+
+    #[test]
+    fn removes_the_fixtures_of_a_dead_test_process() {
+        let value = label_value("leftover");
+        let lock = create_owner_lock(&std::env::temp_dir()).unwrap();
+        let path = lock.path.display().to_string();
+        let _file = TempFile(lock.path.clone());
+        // The values of the other labels match no cleanup, as in the fixtures of the purge tests.
+        let created = create_fixture(&path, "7", &value, "", Start::Created);
+        let exited = create_fixture(&path, "relative.lock", &value, "", Start::Exited);
+
+        remove_leftover_fixtures();
+        assert!(
+            exists(&created) && exists(&exited),
+            "the cleanup removed a fixture of a live process"
+        );
+
+        drop(lock);
+        for _ in 0..RELEASE_ATTEMPTS {
+            remove_leftover_fixtures();
+            if !exists(&created) && !exists(&exited) {
+                break;
+            }
+            std::thread::sleep(RELEASE_PAUSE);
+        }
+        assert!(!exists(&created), "the cleanup kept a created fixture");
+        assert!(!exists(&exited), "the cleanup kept an exited fixture");
     }
 
     #[test]

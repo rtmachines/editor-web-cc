@@ -37,7 +37,7 @@ const OWNER_LABEL_KEY: &str = "org.recipe-editor.test-owner";
 
 /// The label key that the test containers of all crates share. The value is the absolute path of
 /// the owner lock file of the test process. A value of another form is foreign and stays.
-const TEST_PID_LABEL_KEY: &str = "org.recipe-editor.test-process";
+const TEST_PROCESS_LABEL_KEY: &str = "org.recipe-editor.test-process";
 /// The label value of the container of the init log test. The harness cleanup never removes it.
 pub(super) const LOG_LABEL_VALUE: &str = "recipe-db-init-log";
 /// The server options that make PostgreSQL log the text and the duration of every statement.
@@ -484,8 +484,9 @@ fn remove_if_orphaned(id: &str, is_stopped: bool, owner: &str) {
             if probe.try_lock().is_ok() {
                 force_remove(id);
                 if is_owner_lock(owner) && !has_containers_of(owner) {
-                    // A failed removal or a failed listing keeps the file. The next run then
-                    // finds the lock free and tries again.
+                    // A container with the file in its owner label or process label keeps the
+                    // file, so its later purge still finds the lock. A failed removal or a failed
+                    // listing keeps the file too. The next run finds the lock free and tries again.
                     let _ = std::fs::remove_file(owner);
                 }
             }
@@ -521,8 +522,8 @@ pub(super) fn sweep_stale_owner_locks() {
 
 /// Remove the lock files in `dir` that no process holds and no container names.
 ///
-/// `referenced` lists the paths that the owner labels of all containers name. The sweep skips a
-/// file younger than `SWEEP_MIN_AGE`, so it never races with a new owner.
+/// `referenced` lists the paths that the owner labels and the process labels of all containers
+/// name. The sweep skips a file younger than `SWEEP_MIN_AGE`, so it never races with a new owner.
 fn sweep_owner_lock_files(dir: &std::path::Path, referenced: &[String]) {
     let Ok(entries) = std::fs::read_dir(dir) else {
         return;
@@ -554,7 +555,7 @@ fn sweep_owner_lock_files(dir: &std::path::Path, referenced: &[String]) {
 /// Return `None` when `docker ps` fails, so the sweep does not run on a partial list.
 fn referenced_lock_files() -> Option<Vec<String>> {
     let mut paths = label_values(OWNER_LABEL_KEY)?;
-    paths.extend(label_values(TEST_PID_LABEL_KEY)?);
+    paths.extend(label_values(TEST_PROCESS_LABEL_KEY)?);
     Some(paths)
 }
 
@@ -577,13 +578,18 @@ fn label_values(key: &str) -> Option<Vec<String>> {
     )
 }
 
-/// Return whether any container still names this owner lock file.
+/// Return whether any container still names this owner lock file in its owner label or in its
+/// process label.
 fn has_containers_of(owner: &str) -> bool {
-    let filter = format!("label={OWNER_LABEL_KEY}={owner}");
-    let output = Command::new("docker")
-        .args(["ps", "-aq", "--filter", &filter])
-        .output();
-    lists_containers(output)
+    [OWNER_LABEL_KEY, TEST_PROCESS_LABEL_KEY]
+        .into_iter()
+        .any(|key| {
+            let filter = format!("label={key}={owner}");
+            let output = Command::new("docker")
+                .args(["ps", "-aq", "--filter", &filter])
+                .output();
+            lists_containers(output)
+        })
 }
 
 /// Return whether the output of `docker ps -aq` lists a container. A failed command returns
@@ -642,7 +648,7 @@ mod tests {
                 docker.args(["--detach", "--rm"]);
             }
             docker.args(["--label", &format!("{LABEL_KEY}={label_value}")]);
-            docker.args(["--label", &format!("{TEST_PID_LABEL_KEY}={process}")]);
+            docker.args(["--label", &format!("{TEST_PROCESS_LABEL_KEY}={process}")]);
             if let Some(owner) = owner {
                 docker.args(["--label", &format!("{OWNER_LABEL_KEY}={owner}")]);
             }
@@ -689,17 +695,20 @@ mod tests {
     }
 
     /// Start a container and wait until it ends, so that it stays `exited`.
+    ///
+    /// A parallel purge may remove the exited container between the start and the wait. A failed
+    /// command is an error only when the container still exists.
     fn start_and_wait(container: &TestContainer) {
-        let output = Command::new("docker")
-            .args(["start", &container.0])
-            .output()
-            .expect("docker runs");
-        assert!(output.status.success(), "docker start failed");
-        let output = Command::new("docker")
-            .args(["wait", &container.0])
-            .output()
-            .expect("docker runs");
-        assert!(output.status.success(), "docker wait failed");
+        for step in ["start", "wait"] {
+            let output = Command::new("docker")
+                .args([step, &container.0])
+                .output()
+                .expect("docker runs");
+            if !output.status.success() {
+                assert!(!container.exists(), "docker {step} failed");
+                return;
+            }
+        }
     }
 
     impl Drop for TestContainer {
@@ -719,9 +728,9 @@ mod tests {
     /// container. The label value names the owner lock file of the process. A value that is not
     /// an absolute owner lock path is foreign, and the cleanup keeps its container.
     fn remove_orphans() {
-        let filter = format!("label={TEST_PID_LABEL_KEY}");
+        let filter = format!("label={TEST_PROCESS_LABEL_KEY}");
         let format =
-            format!("{{{{.ID}}}}\t{{{{.State}}}}\t{{{{.Label \"{TEST_PID_LABEL_KEY}\"}}}}");
+            format!("{{{{.ID}}}}\t{{{{.State}}}}\t{{{{.Label \"{TEST_PROCESS_LABEL_KEY}\"}}}}");
         let Ok(listing) = Command::new("docker")
             .args(["ps", "-a", "--filter", &filter, "--format", &format])
             .output()
@@ -918,10 +927,11 @@ mod tests {
             &free.0,
         );
         let missing = missing_lock_path("orphan-missing");
-        let missing_created = TestContainer::build(
-            &unique_label("orphan-missing-created"),
+        // A running container with `--rm` ends by itself after 300 s, also after a killed run.
+        let missing_running = TestContainer::build(
+            &unique_label("orphan-missing-running"),
             None,
-            false,
+            true,
             "sleep",
             &["300"],
             &missing,
@@ -944,8 +954,8 @@ mod tests {
             "the cleanup kept a container of a free lock"
         );
         assert!(
-            missing_created.exists(),
-            "the cleanup removed a created container whose lock file is missing"
+            missing_running.exists(),
+            "the cleanup removed a running container whose lock file is missing"
         );
         assert!(
             !missing_exited.exists(),
@@ -965,11 +975,12 @@ mod tests {
         child.wait().expect("wait for the child");
         let own = std::process::id().to_string();
         let relative = "recipe-test-owner-relative.lock";
+        // A running container with `--rm` ends by itself after 300 s, also after a killed run.
         let containers = [dead.as_str(), own.as_str(), relative].map(|value| {
             TestContainer::build(
                 &unique_label("foreign-value"),
                 None,
-                false,
+                true,
                 "sleep",
                 &["300"],
                 value,
@@ -1010,22 +1021,62 @@ mod tests {
     #[test]
     fn the_sweep_list_names_the_file_of_a_process_label() {
         remove_orphans_once();
-        let free = FreeLock::new("listed");
+        // A held lock keeps the container from a parallel purge until the list is read.
+        let (lock, path) = create_owner_lock().expect("the owner lock");
         let _container = TestContainer::build(
             &unique_label("listed"),
             None,
             false,
             "sleep",
             &["300"],
-            &free.0,
+            &path,
         );
 
         let referenced = referenced_lock_files().expect("docker ps works");
 
+        drop(lock);
+        let _ = std::fs::remove_file(&path);
         assert!(
-            referenced.contains(&free.0),
+            referenced.contains(&path),
             "the list omits the file of a process label"
         );
+    }
+
+    #[test]
+    fn a_file_that_only_a_process_label_names_counts_as_named() {
+        remove_orphans_once();
+        let (lock, path) = create_owner_lock().expect("the owner lock");
+        let _container = TestContainer::build(
+            &unique_label("named-by-process"),
+            None,
+            true,
+            "sleep",
+            &["300"],
+            &path,
+        );
+
+        let named = has_containers_of(&path);
+
+        drop(lock);
+        let _ = std::fs::remove_file(&path);
+        assert!(named, "a process label does not name the lock file");
+    }
+
+    #[test]
+    fn the_start_of_a_fixture_accepts_a_container_that_a_purge_removed() {
+        let container = TestContainer::build(
+            &unique_label("purged-before-start"),
+            None,
+            false,
+            "true",
+            &[],
+            owner_path().expect("the owner lock of this process"),
+        );
+        force_remove(&container.0);
+
+        start_and_wait(&container);
+
+        assert!(!container.exists(), "the purged container is back");
     }
 
     #[cfg(unix)]
