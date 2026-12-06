@@ -251,8 +251,9 @@ fn remove_old_containers(label_value: &str) {
 /// Remove the lock files in `dir` that no process holds and no container names.
 ///
 /// A process that ends normally leaves its lock file, because its containers go with the
-/// `testcontainers` drop. `referenced` lists the paths that the owner labels of all containers
-/// name. The sweep skips a file younger than `SWEEP_MIN_AGE`, so it never races with a new owner.
+/// `testcontainers` drop. `referenced` lists the paths that the owner labels and the process
+/// labels of all containers name. The sweep skips a file younger than `SWEEP_MIN_AGE`, so it
+/// never races with a new owner.
 fn sweep_owner_lock_files(dir: &Path, referenced: &[String]) {
     let Ok(entries) = std::fs::read_dir(dir) else {
         return;
@@ -445,7 +446,7 @@ mod tests {
 
     /// Serializes the purge of this process with the test that needs a free lock and a live
     /// container at the same time. Another test thread must not purge that container.
-    static PURGE_GUARD: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    static PURGE_GUARD: parking_lot::Mutex<()> = parking_lot::Mutex::new(());
 
     /// List the containers that carry the label `key`, grouped by the lock file that it names.
     ///
@@ -483,9 +484,7 @@ mod tests {
     /// does. The purge skips every label value that is not the absolute path of an owner lock
     /// file.
     fn remove_containers_of_ended_tests() {
-        let _guard = PURGE_GUARD
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let _guard = PURGE_GUARD.lock();
         for (process, containers) in containers_by_lock(TEST_PROCESS_LABEL_KEY) {
             // The lock file stays, because a PostgreSQL container of the process can name it.
             match probe_owner(&process) {
@@ -511,15 +510,21 @@ mod tests {
     ///
     /// Problem: the fixtures of the purge tests carry process labels that no purge removes, and
     /// a killed test process leaves them. The fixture label names the lock file of the creating
-    /// process, so a free or missing lock shows that the fixtures are leftovers.
+    /// process, so a free lock shows that the fixtures are leftovers. A missing lock file can
+    /// also belong to a live process in another mount namespace, so then the cleanup removes only
+    /// the `exited` and `dead` fixtures, as the other cleanups do.
     fn remove_leftover_fixtures() {
         for (fixture, containers) in containers_by_lock(FIXTURE_LABEL_KEY) {
-            let probe = probe_owner(&fixture);
-            if matches!(probe, Probe::Alive) {
-                continue;
-            }
-            let all: Vec<String> = containers.into_iter().map(|(id, _)| id).collect();
-            let _ = remove_containers(&all);
+            let ids: Vec<String> = match probe_owner(&fixture) {
+                Probe::Alive => continue,
+                Probe::Missing => containers
+                    .into_iter()
+                    .filter(|(_, is_stopped)| *is_stopped)
+                    .map(|(id, _)| id)
+                    .collect(),
+                Probe::Dead(_) => containers.into_iter().map(|(id, _)| id).collect(),
+            };
+            let _ = remove_containers(&ids);
         }
     }
 
@@ -881,9 +886,7 @@ mod tests {
         // cleanup removes it. The second container names the file under the process key only.
         let owned_container = create_container(&owned, &path, Start::Exited);
         let created = create_container_of(&path, &process_only, "", Start::Created);
-        let _guard = PURGE_GUARD
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let _guard = PURGE_GUARD.lock();
         drop(lock);
 
         // A child that another test thread spawns can hold the lock until its `exec`. Retry.
@@ -898,11 +901,13 @@ mod tests {
             !exists(&owned_container),
             "the cleanup kept a dead container"
         );
+        // Race: a purge of the `recipe-db` tests runs in another process. It can remove `created`
+        // after the lock drops, and then no container names the file. So the file may go only
+        // when `created` is gone.
         assert!(
-            Path::new(&path).exists(),
+            Path::new(&path).exists() || !exists(&created),
             "the cleanup removed a lock file that a process label names"
         );
-        drop(created);
     }
 
     #[test]
@@ -930,6 +935,19 @@ mod tests {
             std::thread::sleep(RELEASE_PAUSE);
         }
         assert!(!exists(&created), "the cleanup kept a created fixture");
+        assert!(!exists(&exited), "the cleanup kept an exited fixture");
+    }
+
+    #[test]
+    fn the_fixture_cleanup_keeps_a_created_fixture_of_a_missing_lock_file() {
+        let value = label_value("fixture-missing");
+        let missing = missing_lock_path(&value);
+        // The values of the other labels match no cleanup, as in the fixtures of the purge tests.
+        let created = create_fixture(&missing, "7", &value, "", Start::Created);
+        let exited = create_fixture(&missing, "relative.lock", &value, "", Start::Exited);
+
+        remove_leftover_fixtures();
+        assert!(exists(&created), "the cleanup removed a created fixture");
         assert!(!exists(&exited), "the cleanup kept an exited fixture");
     }
 
