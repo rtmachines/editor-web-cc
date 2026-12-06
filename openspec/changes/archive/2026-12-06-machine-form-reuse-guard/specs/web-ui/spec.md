@@ -163,7 +163,7 @@ A request for the form of a unit, of a type, or of a connection SHALL carry `mac
 ## MODIFIED Requirements
 
 ### Requirement: Unit tree with the disclosure pattern
-The unit tree SHALL be nested lists inside `.tree` with no `role="tree"` and no `role="treeitem"`. Each node with children SHALL be a `button` with `aria-expanded` and `aria-controls`, next to a link to the unit page. Each link to the unit form SHALL hold `machine_id` of the page (ADR-0239 (l)). The server SHALL render the whole tree, and the nodes of depth 1 and 2 SHALL be expanded. The targets of a row SHALL keep a gap of 8 CSS px. Two rows SHALL keep a gap of 16 CSS px (R06, R07, R39, A30, A44).
+The unit tree SHALL be nested lists inside `.tree` with no `role="tree"` and no `role="treeitem"`. Each node with children SHALL be a `button` with `aria-expanded` and `aria-controls`, next to a link to the unit page. Each link to the unit form SHALL hold `machine_id` of the page (ADR-0239 (l)). The server SHALL render the whole tree with the nodes of depth 1 and 2 expanded. The targets of a row SHALL keep a gap of 8 CSS px. Two rows SHALL keep a gap of 16 CSS px (R06, R07, R39, A30, A44).
 
 #### Scenario: Tree of five levels and 64 units
 - **GIVEN** the Operator `mhoffman` with an open session and the machine `M7` with 64 live units down to `U1.2.4.5.6`
@@ -189,7 +189,7 @@ The unit tree SHALL be nested lists inside `.tree` with no `role="tree"` and no 
 - **THEN** the rule sets `display` to `flex` and `gap` to `var(--target-gap)`
 
 ### Requirement: Addition of a unit
-The link "Add a sub-unit" SHALL send `machine_id` of the page. It SHALL load the unit form into `#unit-form` with an `h2` that names the parent and `autofocus` on its first input. A valid HTMX `POST /machines/{code}/units` SHALL answer `200` with the whole tree, the ancestors of the new unit expanded, and `autofocus` on its link. A reuse of the code after the commit SHALL give the notice of ADR-0239 (m) instead. The answer SHALL put a success message into `#toast` and SHALL empty `#error-panel` (R06, R07, R39, A30).
+The link "Add a sub-unit" SHALL send `machine_id` of the page. It SHALL load the unit form into `#unit-form` with an `h2` that names the parent and `autofocus` on its first input. A valid HTMX `POST /machines/{code}/units` SHALL answer `200` with the whole tree, the new unit's ancestors expanded, and `autofocus` on its link. A reuse of the code after the commit SHALL give the ADR-0239 (m) notice. The answer SHALL show a success message in `#toast` and empty `#error-panel` (R06, R07, R39, A30).
 
 #### Scenario: Unit form in the machine page
 - **GIVEN** the ProcessEngineer `anowak` with an open session and the machine `M7` with the unit `U1.2`
