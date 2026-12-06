@@ -4,8 +4,94 @@ The plan merges as its own docs pull request before the implementation. No task 
 
 - Tasks 2.1 to 2.3 each change `deploy/ci/load_flood.py` and `deploy/ci/test_load_flood.py`. Run them one after the other.
 - No task changes the fixture `OHA_JSON`. `deploy/ci/test_load_sh.py` reads it (`design.md` D3).
-- "Both values of `slowest`" means one run with `summary.slowest` of 3.0 and one run with 6.0 (`design.md` D3).
-- "No report" means that `check_flood` raises `FloodError` and `error.report is None`.
+- The case matrix below is the one list of test cases. ADR-0241 and `design.md` D3 link to it.
+
+## Case matrix
+
+### Terms of the matrix
+
+- "Text case": the case replaces one exact substring of a JSON text and first asserts that the text holds that substring once. Then it decodes the text with `decode_oha`.
+- "Budget text": `OHA_JSON` with `"401": 80, "429": 20, "503": 100` replaced by `"401": 101, "429": 99, "503": 0`. Its permit count is 0. Decoded, it passes the check.
+- "3 and 6": one run with `summary.slowest` of 3.0 and one run with 6.0. A text case replaces `"slowest": 3.0,` with `"slowest": 6.0,`.
+- "No report": `check_flood` raises `FloodError`, `str(error)` equals the message of the row, and `error.report is None`.
+- "Report": the check returns a report, or it raises `FloodError` with `error.report` that is not `None`. `str(error)` equals the message of the row.
+- "Fails today": the case fails on `main` at `c86cafd6`. "Guard": the case passes at `c86cafd6` and stops a wrong implementation.
+- The probe is an object whose `__ne__` raises `AssertionError("bound rule ran")`. A row with the probe gives it as `oha_status`.
+
+### Messages
+
+| Name | Exact text of `str(error)` |
+|---|---|
+| S | `oha schema: times must be nonnegative` |
+| R | `oha schema: the login rate must be finite` |
+| I | `oha schema: expected a nonnegative integer` |
+| D | `oha schema: duplicate field names` |
+| T | `flood total time must be positive` |
+| G | `CI flood input could not be read.` (the handler of `__main__`) |
+
+### Single bound failures
+
+Each row changes the dict of `OHA_JSON` and gives exactly one bound failure on a valid output.
+
+| Id | Change | Failure |
+|---|---|---|
+| B1 | Statuses `401` 104, `429` 0, `503` 96. Permit count 96 | `flood 401 count 104 exceeds the upper bound 103` |
+| B2 | Statuses `401` 99, `429` 101, `503` 0. Permit count 0 | `flood has no 503 answer and its 401 count 99 is below the range 100 to 103` |
+| B3 | Permit count `None` | `the flood check could not read the app log of the flood window` |
+| B4 | `oha_status=7`. Permit count 100 | `oha exited with status 7` |
+| B5 | Statuses `401` 80, `429` 20, `503` 99. Permit count 99 | `flood must have exactly 200 answers` |
+| B6 | `errorDistribution` of `{"connection closed": 1}`. Permit count 100 | `oha reported errors` |
+| B7 | Statuses `401` 80, `429` 20, `503` 99, `500` 1. Permit count 99 | `unexpected HTTP status: 500` |
+| B8 | Permit count 99 | `password hash permit count differs from 503 count` |
+
+### Cases
+
+| Id | Task | Input | `slowest` | Message | Report | Today |
+|---|---|---|---|---|---|---|
+| S1 | 2.1 | Each path of `test_each_time_field_has_a_finite_value` except `summary.total` and `summary.slowest`, one at a time. The value is `-0.0`, then `-1.0` | 3 and 6 | S | No | Fails (`-0.0`). Guard (`-1.0`) |
+| S2 | 2.1 | `summary.slowest` of `-0.0`, then `-1.0` | the value of the case | S | No | Fails (`-0.0`). Guard (`-1.0`) |
+| S3 | 2.1 | Each field of `metrics.latency_ms` of `-1e-321`, one at a time. The other five fields stay positive | 3 and 6 | S | No | Fails |
+| S4 | 2.1 | Each histogram, with the key `"-0"`, `"-1e-400"`, or `"-0.25"` in place of its first key. The key keeps its count | 3 and 6 | S | No | Fails (`"-0"`, `"-1e-400"`). Guard (`"-0.25"`) |
+| S5 | 2.1 | `latencyPercentiles.p99` of `-0.0` with each row B1 to B8, one at a time | 3.0 | S | No | Fails |
+| S6 | 2.1 | `latencyPercentiles.p99` of `-0.0` and the probe | 3.0 | S, the probe stays unused | No | Fails |
+| B0 | 2.1 | Each row B1 to B8 alone | 3.0 | The failure of the row | Yes, one failure | Guard |
+| G1 | 2.1 | `summary.total` of `-0.0` | 3.0 | T | No | Guard |
+| G2 | 2.1 | `summary.fastest`, `latencyPercentiles.p10`, and `metrics.latency_ms.min` of `0`. Each histogram has the key `"0"` in place of its first key | 3.0 | None | Yes, `failures` empty | Guard |
+| R1 | 2.2 | `summary.total` of `1e-307`. Statuses `401` 80, `429` 20, `503` 100. Permit count 100 | 3 and 6 | R | No | Fails |
+| R2 | 2.2 | R1 with each row B1 to B8, one at a time | 3.0 | R | No | Fails |
+| R3 | 2.2 | R1 and the probe | 3.0 | R, the probe stays unused | No | Fails |
+| R4 | 2.2 | `summary.total` of `1e-307`. Statuses `401` 17, `429` 0, `503` 183. Permit count 183 | 3.0 | None | Yes, `failures` empty, `logins_per_second` equals `17 / 1e-307` | Guard |
+| R5 | 2.2 | `503` count of `10**400`. Permit count `10**400` | 3.0 | `flood must have exactly 200 answers` | Yes, `logins_per_second` equals 25.0 | Guard |
+| R6 | 2.2 | CLI: `401` count of `10**400` in the dict. App log with 100 permit lines | 3.0 | `stderr` equals G and a newline | No `report.json`, no `Flood:` line, empty `stdout`, exit 1 | Guard |
+| R7 | 2.2 | Source of `check_flood` from `inspect.getsource` | None | The messages S and R each occur once before the line `report = {` | Not used | Fails |
+| T1 | 2.3 | Text cases of `OHA_JSON`: `"p99": -0` and `"p99": -1e-400` for `"p99": 2.75`. `"min": -1e-400` for `"min": 500.0`. `"-1e-400": 10` for `"0.5": 10` | 3 and 6 | S | No | Fails |
+| T2 | 2.3 | Text cases of the budget text. The values of `"503": 0`, `"totalData": 20000`, `"sizePerRequest": 100`, `"0.5": 10`, and `"0.25": 10` become `-0`, `-0.0`, and `-0e0`, one at a time | 3.0 | I | No | Fails |
+| T3 | 2.3 | Text cases of the budget text. `"errorDistribution": {}` becomes `"errorDistribution": {"x": <token>}` for each token `-0`, `-0.0`, and `-0e0` | 3.0 | I | No | Fails |
+| T4 | 2.3 | Text cases of the budget text. `"min": 20.0` of `rps` and `"stddev": null` become `-0`, `-0.0`, and `-0e0`, one at a time | 3.0 | None | Yes, `failures` empty | Fails |
+| T5 | 2.3 | Text cases of `OHA_JSON`: `"p99": -0, "p99": 2.75` for `"p99": 2.75`. `"p99": 2.75, "p99": 2.75` for `"p99": 2.75`. `"statusCodeDistribution": {"401": 80, "401": 80,` for `"statusCodeDistribution": {"401": 80,`. At the top level, `"errorDistribution": {}, "errorDistribution": {}` for `"errorDistribution": {}` | Not used | D, raised by `decode_oha` | No | Fails |
+| T6 | 2.3 | Text case of the budget text: `"fastest": 0,` for `"fastest": 0.5,` and `"totalData": 9007199254740993` for `"totalData": 20000`. Also `OHA_JSON` without a change | 3.0 | None | Yes, `failures` empty. See task 2.3 | Fails |
+| T7 | 2.3 | CLI: text case `"p99": -0` for `"p99": 2.75`. App log with 100 permit lines | 3 and 6 | `stderr` equals S and a newline | No `report.json`, no `Flood:` line, empty `stdout`, exit 1 | Fails |
+
+"Fails" for T1 to T6 means that `decode_oha` does not exist at the start of task 2.3. After task 2.1, T1 also guards rule (a) on decoded text.
+
+### Kill check
+
+Each wrong implementation below fails at least one row.
+
+| Wrong implementation | Row that fails |
+|---|---|
+| The sign test rejects only a negative zero (C1-04) | S1 and S4 with `-1.0` and `"-0.25"` |
+| The validity runs only inside `if failures`, or only when no bound fails | S1 with 3.0, S5, R1 with 3.0, R2 |
+| The check computes the bound rules before the validity (C1-05) | S6 and R3, because a bound rule calls the probe |
+| The check builds the report before the validity (C1-05) | R7 |
+| The check tests the count of 200 answers before the validity (C1-05) | S5 and R2 with B5 |
+| The check rejects a small total time in place of a rate that is not finite (C1-01) | R4 |
+| The check wraps `OverflowError` in `FloodError` or drops the report of a large `503` count | R6 and R5 |
+| `parse_int` uses `int(float(token))` (C1-06) | T6, because `totalData` becomes 9007199254740992 |
+| `parse_int` gives `-0.0` for the token `0` (O1-01) | T6, because `json.dumps` shows `-0.0` and the check fails |
+| The decoder keeps the last duplicate member (C1-08) | T5 |
+| The signed-zero rule also covers a field of the schema type `number` | T4 |
+| The message appends a value of the input, or the CLI writes a report to `stdout` (C1-10) | Each row, because it compares the exact message. T7 and R6 require an empty `stdout` |
 
 ## 1. Status of the decision
 
@@ -18,48 +104,47 @@ The plan merges as its own docs pull request before the implementation. No task 
 
 ## 2. Flood check
 
-- [ ] 2.1 (deploy/ci) Sign of each time (ADR-0241 (a), `design.md` D2 step 3). Write the failing tests first in `deploy/ci/test_load_flood.py`.
-  - `test_time_with_a_negative_sign_has_no_report`: use the paths of `test_each_time_field_has_a_finite_value` except `summary.total`. Set one path at a time to `-0.0`.
-  - For the path `summary.slowest`, the case sets only that value. Every other path runs with both values of `slowest`.
-  - Add each field of `metrics.latency_ms` with the value `-1e-321`, one field at a time. The other five fields stay positive (R5-02).
-  - Add each histogram with the key `"-0"` and then with the key `"-1e-400"`. The key replaces the key `"0.5"` or `"0.25"` and keeps its count (R7-03).
-  - Each run expects "times must be nonnegative" and no report. The tests fail today, because `-0.0 < 0` is false.
-  - Guard `test_negative_zero_total_time_has_no_report`: `summary.total` of `-0.0` expects "total time must be positive" and no report (`design.md` D2). It passes today.
-  - Guard `test_zero_time_and_zero_boundary_pass` (R7-03): `summary.fastest`, `latencyPercentiles.p10`, and `metrics.latency_ms.min` get `0`. Each histogram gets the key `"0"` in place of its first key.
-  - The guard expects a report with an empty list `failures`. It passes today.
+- [ ] 2.1 (deploy/ci) Sign of each time (ADR-0241 (a), `design.md` D2 step 4). Write the failing tests first in `deploy/ci/test_load_flood.py`.
+  - Add the rows S1 to S6, B0, G1, and G2 of the case matrix. Add a helper for the rows B1 to B8 and for the probe. Task 2.2 uses them again.
+  - `test_time_with_a_negative_sign_has_no_report` holds S1 to S4. `test_negative_time_with_a_bound_failure_has_no_report` holds S5 and S6.
+  - `test_each_single_bound_failure_has_a_report` holds B0. `test_negative_zero_total_time_has_no_report` holds G1. `test_zero_time_and_zero_boundary_pass` holds G2.
+  - The rows S1 to S6 fail today, because `-0.0 < 0` is false.
   - Then change the test in `check_flood` (`load_flood.py:125` at `c86cafd6`) to the sign test of ADR-0241 (a).
   - Check: `python3 -I -B deploy/ci/test_load_flood.py` fails before the change and passes after it.
-- [ ] 2.2 (deploy/ci) Login rate (ADR-0241 (c), `design.md` D1, D2 step 4). Write the failing test first in `deploy/ci/test_load_flood.py`.
-  - `test_login_rate_that_is_not_finite_has_no_report`: `summary.total` of `1e-307`, with both values of `slowest`.
-  - Each run expects the pattern "login rate" and no report (`design.md` D3). It fails today, because the check returns or attaches a report with an infinite rate.
-  - Then compute the rate before the report in `check_flood` (`load_flood.py:130` to `:133` at `c86cafd6`). Keep the key `logins_per_second`.
+- [ ] 2.2 (deploy/ci) Login rate (ADR-0241 (c), `design.md` D1, D2 step 5). Write the failing tests first in `deploy/ci/test_load_flood.py`.
+  - Add the rows R1 to R7 of the case matrix.
+  - `test_login_rate_that_is_not_finite_has_no_report` holds R1 to R3. `test_rate_at_the_smallest_total_time_passes` holds R4.
+  - `test_large_503_count_keeps_its_report` holds R5. `test_check_cli_keeps_the_generic_failure_of_a_rate_overflow` holds R6.
+  - `test_validity_rules_precede_the_report` holds R7.
+  - The rows R1, R2, R3, and R7 fail today, because the check returns or attaches a report with an infinite rate.
+  - Then compute the rate before the report in `check_flood` (`load_flood.py:130` to `:133` at `c86cafd6`). Keep the key `logins_per_second`. Do not catch `OverflowError`.
   - Check: `python3 -I -B deploy/ci/test_load_flood.py` fails before the change and passes after it.
-- [ ] 2.3 (deploy/ci) Token `-0` and JSON text (ADR-0241 (b), `design.md` D1, D3). Write the failing tests first in `deploy/ci/test_load_flood.py`.
-  - Each case below replaces one substring of `OHA_JSON`. It first asserts that `OHA_JSON` holds that substring once.
-  - `test_decoded_negative_time_has_no_report`: decode the text with `decode_oha`, then run `check_flood` with both values of `slowest`. Each run expects "times must be nonnegative" and no report.
-  - The cases are `"p99": -0` for `"p99": 2.75` (R7-04), `"p99": -1e-400` for `"p99": 2.75`, `"min": -1e-400` for `"min": 500.0`, and `"-1e-400": 10` for `"0.5": 10` (N6-02).
-  - `test_negative_zero_count_fails_the_schema`: `"503": -0` for `"503": 100` expects "expected a nonnegative integer" and no report (ADR-0241 (b)).
-  - Guard `test_decode_oha_keeps_the_other_integers`: `decode_oha(OHA_JSON)` equals `json.loads(OHA_JSON)`. `statusCodeDistribution["401"]` has the type `int`.
-  - `run_check_cli` accepts a `str` and writes it unchanged (`design.md` D3).
-  - `test_check_cli_rejects_a_negative_zero_token` (R7-04): use the text `"p99": -0` for `"p99": 2.75`, with both values of `slowest`. For 6.0, replace `"slowest": 3.0,` with `"slowest": 6.0,`.
-  - Use the app log of `test_check_cli_writes_metrics_and_fails_safely` with 100 permit lines.
-  - Each run expects exit 1, "times must be nonnegative" in `stderr`, no file `report.json`, and no `Flood:` line in the summary.
-  - The unit tests fail at the start of the task, because `decode_oha` does not exist. After task 2.1, the cases with `-1e-400` guard rule (a) on decoded text.
-  - The CLI test fails at the start of the task, because `json.loads` reads `-0` as `0`. With 3.0, the CLI then exits with 0.
-  - Then add `decode_oha` and call it in `main` (`load_flood.py:313` at `c86cafd6`).
+- [ ] 2.3 (deploy/ci) Decoder (ADR-0241 (b), `design.md` D1, D3). Write the failing tests first in `deploy/ci/test_load_flood.py`.
+  - Add the rows T1 to T7 of the case matrix. `run_check_cli` accepts a `str` and writes it unchanged (`design.md` D3).
+  - `test_decoded_negative_time_has_no_report` holds T1. `test_signed_zero_integer_fails_the_schema` holds T2 and T3.
+  - `test_signed_zero_number_passes` holds T4. `test_decode_oha_rejects_a_duplicate_member` holds T5.
+  - `test_decode_oha_keeps_the_other_integers` holds T6 with three assertions:
+    - For both texts, `json.dumps(decode_oha(text))` equals `json.dumps(json.loads(text))`.
+    - `summary.totalData` of the changed text is the `int` 9007199254740993.
+    - `check_flood` of the changed text with the permit count 0 returns a report with an empty list `failures`.
+  - `test_check_cli_rejects_a_negative_zero_token` holds T7. It expects `stderr` equal to the message S and a newline. It uses the app log of `test_check_cli_writes_metrics_and_fails_safely`.
+  - The CLI test fails today, because `json.loads` reads `-0` as `0`. With 3.0, the CLI then exits with 0.
+  - Then add `decode_oha` with the two hooks of `design.md` D1. Call it in `main` (`load_flood.py:313` at `c86cafd6`).
   - Check: `python3 -I -B deploy/ci/test_load_flood.py` fails before the change and passes after it.
 
 ## 3. Changelog
 
 - [ ] 3.1 (CHANGELOG.md) [mechanical] Add one entry under `[Unreleased]`, `### Changed`, after the entry of `ADR-0240`.
-  - Text: "The flood check of the job `load` fails without a report when a time of the `oha` output has a negative sign, also `-0`. It also fails when the login rate is not finite (`ADR-0241`)."
-  - Check: `rg -n 'ADR-0241' CHANGELOG.md` finds one line, and `ste-lint.py` reports 0 hard violations.
+  - First run `rg -n 'ADR-0241' CHANGELOG.md`. It finds no line and exits with 1.
+  - Text: "The flood check of the job `load` fails without a report when a time of the `oha` output has a negative sign, also `-0`. It also fails when the login rate is not finite or an object repeats a member name (`ADR-0241`)."
+  - Check: `rg -n 'ADR-0241' CHANGELOG.md` finds one line and exits with 0. `ste-lint.py` reports 0 hard violations.
 
-## 4. Gate
+## Final acceptance checks
 
-- [ ] 4.1 (deploy/ci) Run every command below from the root of the repository. Each command exits with 0.
-  - `python3 -I -B deploy/ci/test_load_flood.py` and `python3 -I -B deploy/ci/test_load_sh.py`.
-  - `bash deploy/ci/check.sh`.
-  - The STE lint command of `CLAUDE.md`, and `python -I tools/ste-lint/ste-lint.py openspec/changes/oha-output-numeric-check/*.md openspec/changes/oha-output-numeric-check/specs/operations/spec.md`. Each reports 0 hard violations.
-  - `openspec validate --all --strict`.
-  - `git diff --name-only origin/main` lists only `deploy/ci/load_flood.py`, `deploy/ci/test_load_flood.py`, `CHANGELOG.md`, and files under `docs/` and `openspec/`.
+The orchestrator runs these commands from the root of the repository after task 3.1. Each command exits with 0. They are not a task.
+
+- `python3 -I -B deploy/ci/test_load_flood.py` and `python3 -I -B deploy/ci/test_load_sh.py`.
+- `bash deploy/ci/check.sh`.
+- The STE lint command of `CLAUDE.md`, and `python -I tools/ste-lint/ste-lint.py openspec/changes/oha-output-numeric-check/*.md openspec/changes/oha-output-numeric-check/specs/operations/spec.md`. Each reports 0 hard violations.
+- `openspec validate --all --strict`.
+- `git diff --name-only origin/main` lists only `deploy/ci/load_flood.py`, `deploy/ci/test_load_flood.py`, `CHANGELOG.md`, and files under `docs/` and `openspec/`.

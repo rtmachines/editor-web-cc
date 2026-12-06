@@ -7,6 +7,7 @@ The flood check of the job `load` accepts some outputs of `oha` with a negative 
 - A time with a negative sign below the smallest float becomes `-0.0`. The check tests `value < 0` and accepts it. A passed report can then show `"p99_seconds": -0.0`.
 - `json.loads` reads the integer token `-0` as `0`. The sign is lost before any rule runs.
 - A total time of `1e-307` gives an infinite login rate. The check then cannot write its JSON report.
+- `json.loads` keeps the last value of a duplicate member name. A token in an earlier occurrence then gets no rule.
 
 ADR-0240 (Risks) gives these defects to a later change. `oha` does not write such an output, so the severity is low.
 
@@ -14,10 +15,12 @@ ADR-0240 (Risks) gives these defects to a later change. `oha` does not write suc
 
 - A time with a negative sign, also `-0`, makes the output not valid (ADR-0241 (a)).
 - The decoder of the check keeps the sign of the integer token `-0` (ADR-0241 (b)).
+- The decoder rejects an object with a duplicate member name (ADR-0241 (b)).
 - A login rate that is not finite makes the output not valid (ADR-0241 (c)).
 - The check tests the validity before each bound rule and before it builds the report (ADR-0241 (d)).
 - ADR-0241 amends ADR-0240 (k) and its Risks.
-- The scenario "Slow request in the flood" gets the precondition of a valid output of `oha`.
+- Each scenario that promises a bound message or a pass gets the precondition of a valid output of `oha` (ADR-0241 (d)).
+- A failed check fails only the job of the leg `musl` when it writes a report. A failed check without a report fails the job of either leg.
 - `CHANGELOG.md` gets an entry under `[Unreleased]`.
 
 ## Capabilities
@@ -28,13 +31,16 @@ None.
 
 ### Modified Capabilities
 
-- `operations`: "Load test in CI" requires a valid output of `oha` in the scenario of the slow request. It adds two scenarios for an output that is not valid.
+- `operations`: "Load test in CI" adds three scenarios for an output that is not valid. Its scenarios of a slow request and of 199 answers require a valid output.
+- `operations`: "Pass rule of the login flood" and "Cause of each 503 answer of the flood" change their rule for a failed check. After a failed check with a report, only the job of the leg `musl` fails.
+- `operations`: three requirements add the precondition of a valid output to each scenario of a bound message or a pass.
+  - They are "Pass rule of the login flood", "Report and notice of the login flood", and "Cause of each 503 answer of the flood".
 
 ## Out of scope
 
 - A change of the server, of a setting, of `deploy/ci/load.sh`, or of the steps of `.github/workflows/ci.yml`.
 - A sign rule for a field of the schema type `number`, for example `rps.min`.
-- A status count above the range of a float. It still fails with the generic message (ADR-0241, Consequences).
+- A sum of the `401` and `429` counts above the range of a float. The rate division then raises `OverflowError`. The check still fails with the generic message and writes no report (ADR-0241, Negative consequences).
 - A change of the fixture `OHA_JSON`. `deploy/ci/test_load_sh.py` reads it.
 
 ## Impact
