@@ -723,11 +723,14 @@ class FloodTests(unittest.TestCase):
     def test_check_cli_accepts_a_zero_login_rate(self):
         document = fixture()
         document["statusCodeDistribution"] = {"503": 200}
-        result, report_text, _ = self.run_check_cli(document, permit_app_log(200))
+        result, report_text, summary = self.run_check_cli(document, permit_app_log(200))
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIsNotNone(report_text)
         report = json.loads(report_text)
         self.assertEqual(report["failures"], [])
+        self.assertEqual(report["path"], "semaphore")
+        self.assert_flood_path(summary, "semaphore")
+        self.assertNotIn(BUDGET_NOTICE, summary)
         rate = report["logins_per_second"]
         self.assertIn(type(rate), (int, float))
         self.assertEqual(rate, 0.0)
