@@ -295,6 +295,9 @@ class FloodTests(unittest.TestCase):
         for value in (-0.0, -1.0):
             with self.subTest(row="S2", value=value):
                 self.assert_no_report(fixture("summary", slowest=value), NEGATIVE_TIME)
+        text = self.replace_text(OHA_JSON, '"fastest": 0.5,', '"fastest": 0,')
+        text = self.replace_text(text, '"p99": 2.75', '"p99": -0')
+        self.assert_no_report(self.flood.decode_oha(text), NEGATIVE_TIME)
 
     def test_negative_time_with_a_bound_failure_has_no_report(self):
         for bound, (document, count, status, _) in bound_failure_cases().items():
