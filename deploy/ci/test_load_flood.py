@@ -832,7 +832,7 @@ class FloodTests(unittest.TestCase):
                     armed = False
             self.assertIn(UNREAD_LOG, str(failure.exception))
 
-    def permit_app_log(self):
+    def permit_app_log(self, count=100):
         line = json.dumps({
             "timestamp": "2026-11-05T13:50:01.123Z", "level": "ERROR",
             "fields": {"message": "request failed", "error_code": "E-WEB-009",
@@ -842,7 +842,17 @@ class FloodTests(unittest.TestCase):
             "target": "recipe_web::error::log",
             "span": {"route": "/login", "name": "request"},
         })
-        return (line + "\n") * 100
+        return (line + "\n") * count
+
+    def test_check_cli_accepts_a_zero_login_rate(self):
+        document = fixture()
+        document["statusCodeDistribution"] = {"503": 200}
+        result, report_text, _ = self.run_check_cli(document, self.permit_app_log(200))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIsNotNone(report_text)
+        report = json.loads(report_text)
+        self.assertEqual(report["failures"], [])
+        self.assertEqual(report["logins_per_second"], 0.0)
 
     def test_check_cli_writes_metrics_and_fails_safely(self):
         for document, status, message in (
