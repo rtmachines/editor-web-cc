@@ -1,4 +1,4 @@
-"""Check the login flood gates of ADR-0128 (c) and (t) to (x).
+"""Check the login flood gates of ADR-0128 (c) and (t) to (x) and ADR-0240.
 
 The runner command reads the host CPU count, meminfo, and cgroup controllers.
 The preflight command reads cpu.max, memory.max, and a failed-login count file.
@@ -123,26 +123,33 @@ def check_flood(document, permit_count):
     if any(value < 0 for _, value in time_fields(document)):
         raise FloodError("oha schema: times must be nonnegative")
     counts = {"401": 0, "429": 0, "503": 0, **document["statusCodeDistribution"]}
+    count_401 = counts["401"]
+    count_503 = counts["503"]
     report = {
+        "path": "semaphore" if count_503 > 0 else "budget",
         "status_counts": counts,
-        "logins_per_second": (counts["401"] + counts["429"]) / summary["total"],
+        "logins_per_second": (count_401 + counts["429"]) / summary["total"],
         "total_seconds": summary["total"], "slowest_seconds": summary["slowest"],
         "p99_seconds": document["latencyPercentiles"]["p99"],
         "permit_log_count": permit_count,
     }
     failures = []
+    upper_bound = IP_BUDGET + PERMITS - 1
+    if count_401 > upper_bound:
+        failures.append(f"flood 401 count {count_401} exceeds the upper bound {upper_bound}")
+    if count_503 == 0 and count_401 < IP_BUDGET:
+        failures.append(f"flood has no 503 answer and its 401 count {count_401} "
+                        f"is below the range {IP_BUDGET} to {upper_bound}")
     if sum(counts.values()) != REQUESTS:
         failures.append("flood must have exactly 200 answers")
     if summary["slowest"] > MAX_SECONDS:
         failures.append("slowest request exceeds 5 s")
     if document["errorDistribution"]:
         failures.append("oha reported errors")
-    if counts["503"] == 0:
-        failures.append("flood has no 503 answer")
     for code, count in counts.items():
         if code not in ("401", "429", "503") and count > 0:
             failures.append(f"unexpected HTTP status: {code}")
-    if type(permit_count) is not int or permit_count != counts["503"]:
+    if type(permit_count) is not int or permit_count != count_503:
         failures.append("password hash permit count differs from 503 count")
     report["failures"] = failures
     if failures:

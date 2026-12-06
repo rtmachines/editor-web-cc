@@ -20,7 +20,7 @@ The plan merges as its own docs pull request before the implementation. No task 
   - It requires exactly one match in each file and compares `<n>` with `IP_BUDGET` and `PERMITS` of `load_flood.py`.
   - Then add `IP_BUDGET = 100` and `PERMITS = 4` to `deploy/ci/load_flood.py`. Their comment cites `login.ip_budget` and `argon2.permits` of `reliability.md` section 7.11 and ADR-0240 (f).
   - Check: `python3 -I -B deploy/ci/test_load_flood.py` fails before the constants and passes after them.
-- [ ] 2.2 (deploy/ci) Pass range and path (`design.md` D2, D3). Write the failing tests first in `deploy/ci/test_load_flood.py`.
+- [x] 2.2 (deploy/ci) Pass range and path (`design.md` D2, D3). Write the failing tests first in `deploy/ci/test_load_flood.py`.
   - `401=101, 429=99, 503=0`, permit log count 0: passes, and the report has `path` equal to `budget`.
   - Change `test_no_503_fails` to `test_budget_path_at_the_lower_bound_passes`. Its fixture `401=100, 429=100`, permit log count 0, now passes.
   - `401=103, 429=97, 503=0`, permit log count 0: passes.

@@ -85,6 +85,7 @@ class FloodTests(unittest.TestCase):
 
     def test_reports_statuses_and_completed_logins_per_second(self):
         report = self.flood.check_flood(fixture(), 100)
+        self.assertEqual(report["path"], "semaphore")
         self.assertEqual(report["status_counts"], {"401": 80, "429": 20, "503": 100})
         self.assertEqual(report["logins_per_second"], 25.0)
         self.assertEqual(report["total_seconds"], 4.0)
@@ -113,10 +114,48 @@ class FloodTests(unittest.TestCase):
     def test_error_distribution_fails_without_printing_its_text(self):
         self.reject(fixture("errorDistribution", **{"private-value": 1}), "^oha reported errors$")
 
-    def test_no_503_fails(self):
+    def test_budget_path_passes(self):
+        document = fixture("statusCodeDistribution", **{"401": 101, "429": 99, "503": 0})
+        report = self.flood.check_flood(document, 0)
+        self.assertEqual(report["path"], "budget")
+
+    def test_budget_path_at_the_lower_bound_passes(self):
         document = fixture()
         document["statusCodeDistribution"] = {"401": 100, "429": 100}
-        self.reject(document, "no 503 answer", 0)
+        report = self.flood.check_flood(document, 0)
+        self.assertEqual(report["path"], "budget")
+
+    def test_budget_path_at_the_upper_bound_passes(self):
+        document = fixture("statusCodeDistribution", **{"401": 103, "429": 97, "503": 0})
+        report = self.flood.check_flood(document, 0)
+        self.assertEqual(report["path"], "budget")
+
+    def test_budget_path_below_the_lower_bound_fails(self):
+        document = fixture("statusCodeDistribution", **{"401": 99, "429": 101, "503": 0})
+        with self.assertRaisesRegex(self.flood.FloodError, "no 503 answer.*100 to 103") as error:
+            self.flood.check_flood(document, 0)
+        self.assertEqual(error.exception.report["path"], "budget")
+
+    def test_budget_path_above_the_upper_bound_fails(self):
+        document = fixture("statusCodeDistribution", **{"401": 104, "429": 96, "503": 0})
+        self.reject(document, r"^[^.]*upper bound 103$", 0)
+
+    def test_semaphore_path_above_the_upper_bound_fails(self):
+        document = fixture()
+        document["statusCodeDistribution"] = {"401": 104, "503": 96}
+        with self.assertRaisesRegex(self.flood.FloodError, "upper bound 103") as error:
+            self.flood.check_flood(document, 96)
+        self.assertEqual(error.exception.report["path"], "semaphore")
+
+    def test_semaphore_path_at_the_upper_bound_passes(self):
+        document = fixture()
+        document["statusCodeDistribution"] = {"401": 103, "503": 97}
+        report = self.flood.check_flood(document, 97)
+        self.assertEqual(report["path"], "semaphore")
+
+    def test_budget_path_with_a_permit_log_fails(self):
+        document = fixture("statusCodeDistribution", **{"401": 101, "429": 99, "503": 0})
+        self.reject(document, "^password hash permit count differs from 503 count$", 1)
 
     def test_unexpected_status_fails(self):
         document = fixture()
