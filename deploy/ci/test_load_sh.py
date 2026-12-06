@@ -286,6 +286,19 @@ class LoadScriptTests(unittest.TestCase):
         self.assertEqual(report["failures"], ["oha exited with status 7"])
         self.assertEqual(report["path"], "semaphore")
 
+    def test_oha_failure_with_an_unread_log_preserves_both_failures(self):
+        result = self.run_load("flood", STUB_OHA_STATUS="7", STUB_LOGS_STATUS="23",
+                               STUB_LOGS_EMPTY="1")
+        self.assertEqual(result.returncode, 7, result.stderr)
+        report = json.loads((self.state / "load-flood.json").read_text())
+        self.assertEqual(report["path"], "semaphore")
+        self.assertIsNone(report["permit_log_count"])
+        self.assertEqual(report["failures"], [
+            "app log of the flood window was not read",
+            "oha exited with status 7",
+        ])
+        self.assertNotIn("budget filled before the permit timeout", self.summary.read_text())
+
     def test_oha_failure_keeps_budget_metrics_and_omits_notice(self):
         result = self.run_budget_flood("0", oha_status="7")
         self.assertEqual(result.returncode, 7, result.stderr)
