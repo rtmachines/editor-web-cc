@@ -15,13 +15,14 @@ ADR-0240 (k) defines a valid output of `oha`. Only a valid output gets a report 
 - The conversion `/ 1000` of `metrics.latency_ms` gives `-0.0` for `-1e-321`. The check then publishes a passed report.
 - `json.loads` gives the integer `0` for the integer token `-0`. The sign of the token is lost before any rule runs.
 - `json.loads` keeps the last value of a duplicate member name. A token in an earlier occurrence then gets no rule.
-- The login rate of ADR-0128 (x) divides by the total time. A total time of `1e-307` passes the schema and gives an infinite rate. The JSON report then cannot be written.
+- The login rate of ADR-0128 (x) divides by the total time. A total time of `1e-307` passes the schema. With 100 completed logins, the rate is then infinite.
+- The JSON report with an infinite rate cannot be written.
 - `publish` writes the report with `allow_nan=False`. The process then fails with the generic message "CI flood input could not be read."
 - ADR-0240 (Risks) names the defects of the sign and of the rate and gives them to a later change. `oha` does not write such an output.
 
 ## Decision drivers
 
-- A rule of ADR-0240 (k) holds for each occurrence of a member in each JSON text that `json.loads` accepts (R30). The Negative consequences name the one exception, a rate division that raises `OverflowError`.
+- A rule of ADR-0240 (k) holds for each occurrence of a member in each JSON text that `json.loads` accepts (R30). The Negative consequences name the exceptions, an integer above the range of a float that raises `OverflowError`.
 - An output that is not valid never gets a report, also when a bound rule fails (R31).
 - A valid time of 0 and a histogram boundary of 0 still pass.
 - No new number. The check takes its bounds from `reliability.md` §7.11 (ADR-0240 drivers).
@@ -45,12 +46,16 @@ This ADR proposes **Option 1**. The owner accepts or refuses it with the plan of
   - Thus rule (a) rejects the token `-0` in a time.
   - A signed zero (`-0`, `-0.0`, or `-0e0`) in a field of the schema type `integer` fails the schema rule "expected a nonnegative integer".
   - These fields are the status counts, the integer fields of `summary`, the error counts, and the histogram counts.
-  - The same tokens pass in a field of the schema type `number`, for example `rps.min` and `rps.stddev`.
+  - The same tokens pass in a field of the schema type `number` or `nullable`, for example `rps.min` and `rps.stddev`.
   - The rule covers each occurrence of a member. The decoder rejects an object with a duplicate member name before any rule of the check runs.
 - (c) Login rate. The check computes the login rate of ADR-0128 (x) before it builds the report. A rate that is not finite makes the output invalid.
 - (d) Validity. This item replaces the definition of ADR-0240 (k).
-  - The output of `oha` is valid when three conditions hold. The decoder of (b) accepts it. It passes the schema. It has a total time above 0.
-  - It also has no time with a negative sign by (a) and (b), and a finite login rate by (c).
+  - The output of `oha` is valid when all five conditions below hold.
+    1. The decoder of (b) accepts it.
+    2. It passes the schema.
+    3. It has a total time above 0.
+    4. It has no time with a negative sign by (a) and (b).
+    5. It has a finite login rate by (c).
   - The check tests the validity before each bound rule of ADR-0240 (a) to (d) and ADR-0128 (w). It tests it also before it builds the report.
   - The other rules of ADR-0240 (k) stay. An output that is not valid gets no report. The step that requires the values then fails the job of either leg.
 - (e) Messages. Rule (a) keeps the message "oha schema: times must be nonnegative". Rule (c) gives the message "oha schema: the login rate must be finite".
@@ -70,13 +75,16 @@ This ADR proposes **Option 1**. The owner accepts or refuses it with the plan of
 
 - The check holds one more rule and two decoder hooks.
 - A signed zero in a field of the schema type `integer` fails the check. Before, the check read the token `-0` as 0. `oha` does not write a signed zero in such a field.
-- A sum of the `401` and `429` counts above the range of a float stops the rate division of (c) with `OverflowError`. The check then fails with the generic message and writes no report, as before.
+- An integer above the range of a float can raise `OverflowError`. The check then fails with the generic message and writes no report, as before. Two places raise it:
+  - `finite` raises it for such an integer in a field of the schema type `time`, `number`, or `nullable`.
+  - The rate division of (c) raises it when the total time is a float. With an integer total time, the division raises it only for a quotient above the range of a float.
+- With an integer total time and a quotient in the range of a float, the rate is finite. A `401` or `429` count above the range of a float then gives a report with the count failure.
 - The `503` count does not go into the rate. A `503` count above the range of a float still gives a report with the count failure.
 
 ### Risks and mitigations
 
-- Risk: a later edit moves a validity rule after a bound rule or after the report. Mitigation: the case matrix in `tasks.md` of the change `oha-output-numeric-check` pairs each invalid output with each bound failure.
-- Risk: a later edit rejects a valid time of 0 or a signed zero in a field of the schema type `number`. Mitigation: the guard rows of the same case matrix expect a passed check.
+- Risk: a later edit moves a validity rule after a bound rule or after the report. Mitigation: the rows S5, S6, S7, R2, R3, and R7 of the case matrix in `tasks.md` of the change `oha-output-numeric-check` fail on such an edit.
+- Risk: a later edit rejects a valid time of 0 or a signed zero in a field of the schema type `number` or `nullable`. Mitigation: the rows G2, R4, and T4 of the same case matrix expect a passed check.
 
 ## Related
 

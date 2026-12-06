@@ -6,7 +6,7 @@ The flood check of the job `load` accepts some outputs of `oha` with a negative 
 
 - A time with a negative sign below the smallest float becomes `-0.0`. The check tests `value < 0` and accepts it. A passed report can then show `"p99_seconds": -0.0`.
 - `json.loads` reads the integer token `-0` as `0`. The sign is lost before any rule runs.
-- A total time of `1e-307` gives an infinite login rate. The check then cannot write its JSON report.
+- A total time of `1e-307` with 100 completed logins gives an infinite login rate. The check then cannot write its JSON report.
 - `json.loads` keeps the last value of a duplicate member name. A token in an earlier occurrence then gets no rule.
 
 ADR-0240 (Risks) gives these defects to a later change. `oha` does not write such an output, so the severity is low.
@@ -31,16 +31,19 @@ None.
 
 ### Modified Capabilities
 
-- `operations`: "Load test in CI" adds three scenarios for an output that is not valid. Its scenarios of a slow request and of 199 answers require a valid output.
+- `operations`: the new requirement "Numeric validity of the flood result" holds three scenarios for an output that is not valid.
+- `operations`: the scenarios of "Load test in CI" for a slow request and for 199 answers require a valid output.
 - `operations`: "Pass rule of the login flood" and "Cause of each 503 answer of the flood" change their rule for a failed check. After a failed check with a report, only the job of the leg `musl` fails.
+- `operations`: "Cause of each 503 answer of the flood" adds a scenario with a matching cause and a slow request.
+- `operations`: the scenario "Budget filled before the permit timeout" requires exactly 200 answers.
 - `operations`: three requirements add the precondition of a valid output to each scenario of a bound message or a pass.
   - They are "Pass rule of the login flood", "Report and notice of the login flood", and "Cause of each 503 answer of the flood".
 
 ## Out of scope
 
 - A change of the server, of a setting, of `deploy/ci/load.sh`, or of the steps of `.github/workflows/ci.yml`.
-- A sign rule for a field of the schema type `number`, for example `rps.min`.
-- A sum of the `401` and `429` counts above the range of a float. The rate division then raises `OverflowError`. The check still fails with the generic message and writes no report (ADR-0241, Negative consequences).
+- A sign rule for a field of the schema type `number` or `nullable`, for example `rps.min` or `rps.stddev`.
+- An integer above the range of a float that raises `OverflowError` in `finite` or in the rate division. The check still fails with the generic message and writes no report (ADR-0241, Negative consequences).
 - A change of the fixture `OHA_JSON`. `deploy/ci/test_load_sh.py` reads it.
 
 ## Impact

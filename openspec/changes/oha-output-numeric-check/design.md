@@ -15,15 +15,15 @@ The check lives in `check_flood` of `deploy/ci/load_flood.py`. `validate_schema`
 
 **Goals:**
 
-- The check applies ADR-0241 (a) to (d) to each occurrence of a member in each JSON text that `json.loads` accepts. ADR-0241 (Negative consequences) names the one exception.
+- The check applies ADR-0241 (a) to (d) to each occurrence of a member in each JSON text that `json.loads` accepts. ADR-0241 (Negative consequences) names the exceptions.
 - Each rule of ADR-0241 has a test that fails on `main` at `c86cafd6`. A test also fails when a later edit moves the rule after a bound rule or after the report.
 - A valid time of 0 and a histogram boundary of 0 still pass.
 
 **Non-Goals:**
 
 - A change of `load.sh`, of `test_load_sh.py`, of the server, or of the steps of `ci.yml`.
-- A sign rule for a field of the schema type `number`.
-- A specific message for a rate division that raises `OverflowError` (ADR-0241, Negative consequences).
+- A sign rule for a field of the schema type `number` or `nullable`.
+- A specific message for an `OverflowError` of `finite` or of the rate division (ADR-0241, Negative consequences).
 
 ## Decisions
 
@@ -36,7 +36,7 @@ The check lives in `check_flood` of `deploy/ci/load_flood.py`. `validate_schema`
 | ADR-0241 (c) | `load_flood.py:133` | The rate moves out of the `report` literal to a local value. The finite test follows the sign test. |
 | ADR-0241 (d) | `load_flood.py:121` to `:130` | Each validity rule runs before the line `report = {`. |
 
-A named decoder lets a unit test call rule (b) without a subprocess. The CLI test of task 2.3 still covers the call in `main`.
+A named decoder lets a unit test call rule (b) without a subprocess. The CLI tests T7 and T8 of task 2.3 still cover the call in `main`.
 
 `decode_oha` calls `json.loads` with two hooks:
 
@@ -64,10 +64,11 @@ The case matrix in `tasks.md` gives each case, its runs, its exact message, and 
 
 - A run with `summary.slowest` of 6 s adds the failure of the bound of 5 s. A check that tests the validity only inside `if failures` then attaches a report.
 - A run with 3 s has no bound failure. A check that skips the validity then returns a report.
-- Each invalid output also runs with each single bound failure of the matrix. A check that tests one bound rule before the validity then attaches a report.
-- A probe object as `oha_status` raises `AssertionError` when a bound rule compares it. Thus a test sees a bound rule that runs before the validity, also without a report.
-- A source test reads `check_flood` with `inspect.getsource`. It requires each validity message before the line `report = {`.
-- Each test compares the exact message with `str(error)`. The CLI test also requires an empty `stdout`.
+- Rows S5 and R2 run one invalid output of rule (a) and one of rule (c) with each single bound failure B1 to B9. A check that tests the validity only when no bound fails then attaches a report.
+- Rows S6 and R3 give probes as `oha_status` and as the bound constants of `load_flood`. A probe raises `AssertionError` when a bound rule uses it. Thus a test sees a bound rule that runs before the validity, also without a report.
+- Row R7 parses `check_flood` with `ast`. Each `raise` of the message S or R comes before `report = ...` and before each name of a bound rule. Thus a test sees an error that the check stores early and raises late.
+- Row S7 gives an output with a negative sign and an infinite rate. It requires the message of rule (a), in the order of D2.
+- Each test compares the exact message with `str(error)`. The CLI tests also require an empty `stdout`.
 - The tests do not change `OHA_JSON`. A JSON text case replaces one exact substring of `OHA_JSON` and asserts that the substring occurs once.
 - `run_check_cli` accepts a `str` as the document and writes it unchanged. A `dict` still goes through `json.dumps`.
 

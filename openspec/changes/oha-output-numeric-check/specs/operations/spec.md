@@ -29,7 +29,7 @@ CI SHALL run the Load level of `reliability.md` §6 against the Compose stack on
 - **AND** only the job of the leg `musl` fails
 
 ### Requirement: Pass rule of the login flood
-At least one request SHALL get `503 E-WEB-009` from the Argon2 semaphore. Otherwise the count of `401` answers SHALL be from `login.ip_budget` to `login.ip_budget` + `argon2.permits` - 1. A `401` count above that range SHALL fail the check, also with `503` answers. For a failed check that writes a report, only the leg `musl` SHALL fail its job and block a release. A failed check without a report SHALL fail the job of either leg (ADR-0128 (i), ADR-0240 (j), ADR-0241 (d), R30, R31).
+At least one request SHALL get `503 E-WEB-009` from the Argon2 semaphore, or the `401` count SHALL be in the budget range. This range is from `login.ip_budget` to `login.ip_budget` + `argon2.permits` - 1. A `401` count above that range SHALL fail the check, also with `503` answers. For a failed check with a report, only the leg `musl` SHALL fail its job and block a release. A failed check without a report SHALL fail the job of either leg (ADR-0128 (i), ADR-0240 (j), ADR-0241 (d), R30, R31).
 
 #### Scenario: Login flood within its bounds
 - **GIVEN** the Compose stack of the job `load` with the Argon2 semaphore of 4 permits
@@ -75,7 +75,8 @@ A failed read of the app log or an exit status of `oha` other than 0 SHALL fail 
 
 #### Scenario: Budget filled before the permit timeout
 - **GIVEN** `login.ip_budget` of 100 and `argon2.permits` of 4
-- **AND** a flood result with 101 answers `401`, 99 answers `429`, no `503` answer, and no permit log line
+- **AND** a flood result with exactly 200 answers: 101 answers `401` and 99 answers `429`
+- **AND** no permit log line
 - **AND** the output of `oha` is valid by ADR-0241 (d)
 - **AND** no request waits more than 5 seconds, and `oha` reports no error and exits with the status 0
 - **AND** the job reads the log of `app` for the time window of the flood
@@ -101,7 +102,7 @@ A failed read of the app log or an exit status of `oha` other than 0 SHALL fail 
 - **AND** the step summary holds no notice
 
 ### Requirement: Cause of each 503 answer of the flood
-The count of `503` answers of the flood SHALL equal the count of `E-WEB-009` log lines with the cause "password hash permit". The job SHALL read only the log lines of `app` in the time window of the flood. A different count SHALL fail the check on both images. For a failed check that writes a report, only the leg `musl` SHALL fail its job. A failed check without a report SHALL fail the job of either leg (ADR-0241 (d), R30).
+The count of `503` answers of the flood SHALL equal the count of `E-WEB-009` log lines with the cause "password hash permit". The job SHALL read only the log lines of `app` in the time window of the flood. A different count SHALL fail the check on both images. For a failed check with a report, only the leg `musl` SHALL fail its job. A failed check without a report SHALL fail the job of either leg (ADR-0241 (d), R30).
 
 #### Scenario: Each 503 answer comes from the semaphore
 - **GIVEN** a flood result with three `503` answers
@@ -110,6 +111,16 @@ The count of `503` answers of the flood SHALL equal the count of `E-WEB-009` log
 - **AND** each other bound of the check passes
 - **WHEN** the job checks the result
 - **THEN** the check of the cause passes, and the check passes
+
+#### Scenario: Matching cause with a slow request
+- **GIVEN** a flood result with three `503` answers and one request that waits 6 seconds
+- **AND** three log lines of `E-WEB-009` with the cause "password hash permit" in the time window of the flood
+- **AND** the output of `oha` is valid by ADR-0241 (d)
+- **AND** each bound other than the bound of 5 seconds passes
+- **WHEN** the job checks the result
+- **THEN** the check of the cause passes
+- **AND** the check fails on both images and names only the bound of 5 seconds
+- **AND** only the job of the leg `musl` fails
 
 #### Scenario: A 503 answer without the semaphore cause
 - **GIVEN** a flood result with three `503` answers and two log lines of `E-WEB-009` with the cause "password hash permit"
@@ -125,21 +136,24 @@ The count of `503` answers of the flood SHALL equal the count of `E-WEB-009` log
 The check SHALL write no report for an output of `oha` that is not valid by ADR-0241 (d) (R30, R31).
 
 #### Scenario: Time with a negative sign in the flood result
-- **GIVEN** an output of `oha` that passes the schema and has a total time above 0
+- **GIVEN** an output of `oha` that the decoder of ADR-0241 (b) accepts
+- **AND** the output passes the schema and has a total time above 0
 - **AND** the output has the integer token `-0` as the time `latencyPercentiles.p99`
 - **WHEN** the job checks the result
 - **THEN** the check fails on both images, names the negative time, and writes no report
 - **AND** the job of either leg fails
 
 #### Scenario: Login rate that is not finite
-- **GIVEN** an output of `oha` that passes the schema and has no time with a negative sign
+- **GIVEN** an output of `oha` that the decoder of ADR-0241 (b) accepts
+- **AND** the output passes the schema and has no time with a negative sign
 - **AND** the output has a total time of `1e-307` seconds, 80 answers `401`, 20 answers `429`, and 100 answers `503`
 - **WHEN** the job checks the result
 - **THEN** the check fails on both images, names the login rate, and writes no report
 - **AND** the job of either leg fails
 
 #### Scenario: Duplicate member name in the flood result
-- **GIVEN** an output of `oha` in which one object holds the member name `p99` two times
+- **GIVEN** an output of `oha` that `json.loads` decodes
+- **AND** one object of the output holds the member name `p99` two times
 - **WHEN** the job checks the result
 - **THEN** the check fails on both images, names the duplicate field names, and writes no report
 - **AND** the job of either leg fails
