@@ -1861,7 +1861,7 @@ The rewrite check SHALL count a form inside the body of a function or a procedur
 - **THEN** the job fails
 
 ### Requirement: Load test in CI
-CI SHALL run the Load level of `reliability.md` §6 against the Compose stack on `workflow_dispatch` and on a push to `main`. A login flood SHALL send 200 concurrent `POST /login` requests with random logins. The result SHALL hold exactly 200 answers with finite times, and no request SHALL wait more than 5 seconds. At least one request SHALL get `503 E-WEB-009` from the Argon2 semaphore. A failed bound SHALL fail the job (R30, R31).
+CI SHALL run the Load level of `reliability.md` §6 against the Compose stack on `workflow_dispatch` and on a push to `main`. A login flood SHALL send 200 concurrent `POST /login` requests with random logins. The result SHALL hold exactly 200 answers with finite times, and no request SHALL wait more than 5 seconds. A failed bound SHALL fail the check on both images. A missing measurement SHALL fail the job of either leg (R30, R31).
 
 #### Scenario: Trigger of the load test
 - **GIVEN** the workflow `ci.yml` and a pull request
@@ -1869,30 +1869,90 @@ CI SHALL run the Load level of `reliability.md` §6 against the Compose stack on
 - **THEN** the job `load` does not start
 - **AND** the job `load` starts on a push to `main` and on `workflow_dispatch`
 
+#### Scenario: Slow request in the flood
+- **GIVEN** a flood result in which one request waits 6 seconds
+- **WHEN** the job checks the result
+- **THEN** the check fails on both images and names the bound of 5 seconds
+- **AND** only the job of the leg `musl` fails
+
+#### Scenario: Missing measurement on the leg cc-debian13
+- **GIVEN** the leg `cc-debian13` without the flood report `load-flood.json`
+- **WHEN** the job requires the values of each leg
+- **THEN** the job of the leg `cc-debian13` fails
+
+#### Scenario: Incomplete flood result
+- **GIVEN** a flood result with 199 answers
+- **WHEN** the job checks the result
+- **THEN** the check fails on both images and names the count of 200 answers
+- **AND** only the job of the leg `musl` fails
+
+### Requirement: Pass rule of the login flood
+At least one request SHALL get `503 E-WEB-009` from the Argon2 semaphore, or the count of `401` answers SHALL be from `login.ip_budget` to `login.ip_budget` + `argon2.permits` - 1. A `401` count above that range SHALL fail the check, also with `503` answers. For a failed check, only the leg `musl` SHALL fail its job and block a release (ADR-0128 (i), ADR-0240 (j), R30, R31).
+
 #### Scenario: Login flood within its bounds
 - **GIVEN** the Compose stack of the job `load` with the Argon2 semaphore of 4 permits
 - **AND** a new container `app` with 1 CPU and no failed login in `login_attempt`
 - **WHEN** the job sends 200 concurrent `POST /login` requests with random logins through Caddy
 - **THEN** the result holds 200 answers, and no request waits more than 5 seconds
-- **AND** at least one request gets `503 E-WEB-009`
-
-#### Scenario: Slow request in the flood
-- **GIVEN** a flood result in which one request waits 6 seconds
-- **WHEN** the job checks the result
-- **THEN** the job fails and names the bound of 5 seconds
+- **AND** at most 103 requests get `401`
+- **AND** at least one request gets `503 E-WEB-009`, or from 100 to 103 requests get `401` and the others get `429`
 
 #### Scenario: Flood without a semaphore answer
-- **GIVEN** a flood result without a `503` answer
+- **GIVEN** `login.ip_budget` of 100 and `argon2.permits` of 4
+- **AND** a flood result with 99 answers `401`, 101 answers `429`, and no `503` answer
 - **WHEN** the job checks the result
-- **THEN** the job fails and names the missing `503`
+- **THEN** the check fails on both images and names the missing `503` and the range from 100 to 103
+- **AND** only the job of the leg `musl` fails
 
-#### Scenario: Incomplete flood result
-- **GIVEN** a flood result with 199 answers
+#### Scenario: Flood without a semaphore answer above the budget range
+- **GIVEN** `login.ip_budget` of 100 and `argon2.permits` of 4
+- **AND** a flood result of the leg `musl` with 104 answers `401`, 96 answers `429`, and no `503` answer
 - **WHEN** the job checks the result
-- **THEN** the job fails and names the count of 200 answers
+- **THEN** the check fails and names the upper bound of 103
+- **AND** the job of the leg `musl` fails
+
+#### Scenario: Too many failed logins with a semaphore answer
+- **GIVEN** `login.ip_budget` of 100 and `argon2.permits` of 4
+- **AND** a flood result with 104 answers `401`, 96 answers `503`, and 96 permit log lines
+- **WHEN** the job checks the result
+- **THEN** the check fails on both images and names the upper bound of 103
+- **AND** only the job of the leg `musl` fails
+
+#### Scenario: Failed check on the leg cc-debian13
+- **GIVEN** a flood result of the leg `cc-debian13` with 104 answers `401` and 96 answers `429`
+- **WHEN** the job checks the result
+- **THEN** the step of the flood fails and names the upper bound of 103
+- **AND** the job of the leg `cc-debian13` does not block a release
+
+### Requirement: Report and notice of the login flood
+A failed read of the app log or an exit status of `oha` other than 0 SHALL fail the check. When the check writes a report, the report and the step summary SHALL name the path of the flood. Only a passed check without a `503` answer SHALL write a notice (ADR-0240, R30, R31).
+
+#### Scenario: Budget filled before the permit timeout
+- **GIVEN** `login.ip_budget` of 100 and `argon2.permits` of 4
+- **AND** a flood result with 101 answers `401`, 99 answers `429`, no `503` answer, and no permit log line
+- **WHEN** the job checks the result
+- **THEN** the check passes
+- **AND** the step summary names the path `budget` and holds the notice "budget filled before the permit timeout"
+
+#### Scenario: Unread app log on the budget path
+- **GIVEN** a flood result with 101 answers `401`, 99 answers `429`, and no `503` answer
+- **AND** the output of `oha` is valid by ADR-0240 (k)
+- **AND** the job cannot read the log of `app` for the time window of the flood
+- **WHEN** the job checks the result
+- **THEN** the check fails and names the unread log
+- **AND** the report holds `"permit_log_count": null` and no mismatch of that count
+- **AND** the step summary holds no notice
+
+#### Scenario: Failed oha run with budget counts
+- **GIVEN** a flood result with 101 answers `401`, 99 answers `429`, and no `503` answer
+- **AND** the output of `oha` is valid by ADR-0240 (k)
+- **AND** `oha` exits with the status 7
+- **WHEN** the job checks the result
+- **THEN** the check fails, and the report keeps the metrics and the path `budget`
+- **AND** the step summary holds no notice
 
 ### Requirement: Cause of each 503 answer of the flood
-The count of `503` answers of the flood SHALL equal the count of `E-WEB-009` log lines with the cause "password hash permit". The job SHALL read only the log lines of `app` in the time window of the flood. A different count SHALL fail the job (R30).
+The count of `503` answers of the flood SHALL equal the count of `E-WEB-009` log lines with the cause "password hash permit". The job SHALL read only the log lines of `app` in the time window of the flood. A different count SHALL fail the check on both images. For a failed check, only the leg `musl` SHALL fail its job (R30).
 
 #### Scenario: Each 503 answer comes from the semaphore
 - **GIVEN** a flood result with three `503` answers
@@ -1903,7 +1963,8 @@ The count of `503` answers of the flood SHALL equal the count of `E-WEB-009` log
 #### Scenario: A 503 answer without the semaphore cause
 - **GIVEN** a flood result with three `503` answers and two log lines of `E-WEB-009` with the cause "password hash permit"
 - **WHEN** the job checks the result
-- **THEN** the job fails and names both counts
+- **THEN** the check fails on both images and names both counts
+- **AND** only the job of the leg `musl` fails
 
 ### Requirement: Memory of the container app under load
 The load job SHALL read the memory of the container `app` after the timings, after the flood, and six times in the value leg. The container SHALL stay under its memory limit of 512 MiB, with no OOM kill and no restart. On the musl leg, a failed bound SHALL fail the job, except in the `value-round-1` reading. The `cc-debian13` leg SHALL report the bounds of every reading. A missing memory value SHALL fail both legs (R30, R31, A26).
