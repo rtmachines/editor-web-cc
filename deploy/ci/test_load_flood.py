@@ -728,7 +728,9 @@ class FloodTests(unittest.TestCase):
         self.assertIsNotNone(report_text)
         report = json.loads(report_text)
         self.assertEqual(report["failures"], [])
-        self.assertEqual(report["logins_per_second"], 0.0)
+        rate = report["logins_per_second"]
+        self.assertIn(type(rate), (int, float))
+        self.assertEqual(rate, 0.0)
 
     def test_check_cli_writes_metrics_and_fails_safely(self):
         for document, status, message in (
