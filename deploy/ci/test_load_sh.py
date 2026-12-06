@@ -307,7 +307,10 @@ class LoadScriptTests(unittest.TestCase):
         self.assertEqual(report["logins_per_second"], 50.0)
         self.assertEqual(report["path"], "budget")
         summary = self.summary.read_text()
-        self.assertRegex(summary, r"(?m)^Flood: .*\bpath=budget$")
+        lines = [line for line in summary.splitlines() if line.startswith("Flood:")]
+        self.assertEqual(len(lines), 1, summary)
+        fields = lines[0].removeprefix("Flood: ").split(", ")
+        self.assertIn("path=budget", fields)
         self.assertNotIn("budget filled before the permit timeout", summary)
 
     def test_oha_failure_with_zero_total_writes_no_flood_report(self):
