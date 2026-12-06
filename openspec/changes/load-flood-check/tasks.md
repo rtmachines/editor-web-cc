@@ -7,20 +7,20 @@ The plan merges as its own docs pull request before the implementation. No task 
 
 ## 1. Status of the decision
 
-- [ ] 1.1 (docs/adr) [mechanical] After the owner approves this file, accept ADR-0240.
+- [x] 1.1 (docs/adr) [mechanical] After the owner approves this file, accept ADR-0240.
   - First run `rg -n '^Status: Accepted' docs/adr/0240-budget-path-of-the-login-flood-check.md` and `rg -n '^\| \[0240\].*\| Accepted\.' docs/adr/README.md`. Each command finds no line and exits with 1.
   - Then set the Status of ADR-0240 to "Accepted". Keep its amend notes of ADR-0128 (t), (w), and Risks. Change its row in `docs/adr/README.md` the same way.
   - Check: the two `rg` commands now find one line each and exit with 0. `openspec validate load-flood-check --strict` passes, and `ste-lint.py` reports 0 hard violations.
 
 ## 2. Flood check
 
-- [ ] 2.1 (deploy/ci) Constants (`design.md` D4). Write the failing test first in `deploy/ci/test_load_flood.py`.
+- [x] 2.1 (deploy/ci) Constants (`design.md` D4). Write the failing test first in `deploy/ci/test_load_flood.py`.
   - The test `test_budget_constants_equal_the_defaults_in_the_code` finds the root as `pathlib.Path(__file__).resolve().parents[2]`.
   - It reads `const ADDRESS_BUDGET: u32 = <n>;` of `crates/recipe-domain/src/identity/throttle.rs` and `const DEFAULT_ARGON2_PERMITS: usize = <n>;` of `crates/recipe-app/src/identity/settings.rs`.
   - It requires exactly one match in each file and compares `<n>` with `IP_BUDGET` and `PERMITS` of `load_flood.py`.
   - Then add `IP_BUDGET = 100` and `PERMITS = 4` to `deploy/ci/load_flood.py`. Their comment cites `login.ip_budget` and `argon2.permits` of `reliability.md` section 7.11 and ADR-0240 (f).
   - Check: `python3 -I -B deploy/ci/test_load_flood.py` fails before the constants and passes after them.
-- [ ] 2.2 (deploy/ci) Pass range and path (`design.md` D2, D3). Write the failing tests first in `deploy/ci/test_load_flood.py`.
+- [x] 2.2 (deploy/ci) Pass range and path (`design.md` D2, D3). Write the failing tests first in `deploy/ci/test_load_flood.py`.
   - `401=101, 429=99, 503=0`, permit log count 0: passes, and the report has `path` equal to `budget`.
   - Change `test_no_503_fails` to `test_budget_path_at_the_lower_bound_passes`. Its fixture `401=100, 429=100`, permit log count 0, now passes.
   - `401=103, 429=97, 503=0`, permit log count 0: passes.
@@ -32,7 +32,7 @@ The plan merges as its own docs pull request before the implementation. No task 
   - The default fixture `401=80, 429=20, 503=100` passes, and the report has `path` equal to `semaphore`.
   - Then change `check_flood` of `deploy/ci/load_flood.py` as `design.md` D2 and D3 give. Add ADR-0240 to the module docstring.
   - Check: `python3 -I -B deploy/ci/test_load_flood.py` passes.
-- [ ] 2.3 (deploy/ci) Path and notice in the step summary (`design.md` D3). Write the failing tests first in `deploy/ci/test_load_flood.py`.
+- [x] 2.3 (deploy/ci) Path and notice in the step summary (`design.md` D3). Write the failing tests first in `deploy/ci/test_load_flood.py`.
   - Each CLI run of this task and of tasks 2.4 and 2.5 gets a new empty summary file. The test checks the `Flood:` line of that run only.
   - A new CLI test writes the document `401=101, 429=99, 503=0` and an empty app log. It runs `check` with `GITHUB_STEP_SUMMARY`.
   - The run exits with 0. Its `Flood:` line holds `path=budget`, and its summary holds "budget filled before the permit timeout".
@@ -41,7 +41,7 @@ The plan merges as its own docs pull request before the implementation. No task 
   - Change `test_check_cli_writes_metrics_and_fails_safely` to use a new summary file for each of its two runs. The `Flood:` line of each run holds `path=semaphore`, and no summary holds the notice.
   - Then change `publish` of `deploy/ci/load_flood.py`. It adds `path=<path>` to the `Flood:` line. It writes the notice line only when `path` is `budget` and the list `failures` is empty.
   - Check: `python3 -I -B deploy/ci/test_load_flood.py` passes.
-- [ ] 2.4 (deploy/ci) Unread app log (`design.md` D5). Write the failing tests first.
+- [x] 2.4 (deploy/ci) Unread app log (`design.md` D5). Write the failing tests first.
   - `deploy/ci/test_load_flood.py`: a CLI test runs `check` with `--log-unread` on the document `401=101, 429=99, 503=0` and an app log path that does not exist.
   - The run exits with 1. The report names the unread log and keeps `logins_per_second` and `path=budget`. The summary does not hold the notice.
   - The report has the key `permit_log_count`, and its value is `null`. The fixture is otherwise valid.
@@ -65,7 +65,7 @@ The plan merges as its own docs pull request before the implementation. No task 
   - Keep the status of `docker logs` in its own variable in the function `flood` of `deploy/ci/load.sh`, and pass the flag when it is not 0.
   - Keep the order of exit statuses of `design.md` D6 for the new variable.
   - Check: `python3 -I -B deploy/ci/test_load_flood.py` and `python3 -I -B deploy/ci/test_load_sh.py` pass.
-- [ ] 2.5 (deploy/ci) Status of `oha` (`design.md` D6). Write the failing tests first.
+- [x] 2.5 (deploy/ci) Status of `oha` (`design.md` D6). Write the failing tests first.
   - `deploy/ci/test_load_flood.py`: a CLI test runs `check` with `--oha-status 7` on the document `401=101, 429=99, 503=0` and an empty app log.
   - The run exits with 1. The report names the status 7 and keeps `logins_per_second` and `path=budget`. The summary does not hold the notice.
   - `deploy/ci/test_load_sh.py`: with `STUB_OHA_STATUS=7`, `STUB_OHA_JSON` with `401=101, 429=99, 503=0`, and `STUB_LOGS_EMPTY=1`, `load.sh flood` exits with 7.
@@ -82,7 +82,7 @@ The plan merges as its own docs pull request before the implementation. No task 
 
 ## 3. Changelog
 
-- [ ] 3.1 (CHANGELOG.md) [mechanical] Add the entry below under `[Unreleased]`, `### Changed`. Do not change `[0.10.1]`.
+- [x] 3.1 (CHANGELOG.md) [mechanical] Add the entry below under `[Unreleased]`, `### Changed`. Do not change `[0.10.1]`.
   - The check command reads only the block `### Changed` of `[Unreleased]`. It requires one line equal to the complete entry, with the notice and the upper bound:
 
     ```bash

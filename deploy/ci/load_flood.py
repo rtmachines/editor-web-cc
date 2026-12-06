@@ -1,9 +1,11 @@
-"""Check the login flood gates of ADR-0128 (c) and (t) to (x).
+"""Check the login flood gates of ADR-0128 (c) and (t) to (x) and ADR-0240.
 
 The runner command reads the host CPU count, meminfo, and cgroup controllers.
 The preflight command reads cpu.max, memory.max, and a failed-login count file.
 The body command reads token and password files, then writes the oha body file.
-The check command reads oha JSON and the app log window from load.sh.
+The check command reads oha JSON and, without --log-unread, the app log window from load.sh.
+It takes --log-unread when the step could not read the app log. Then it does not open the log file.
+It takes --oha-status with the exit status of oha (ADR-0240).
 It writes JSON metrics to stdout and optionally to --output, also on bound failures.
 It appends metrics to GITHUB_STEP_SUMMARY when that variable exists.
 """
@@ -25,6 +27,11 @@ BODY_LINES = 2000
 MAX_SECONDS = 5
 APP_MEMORY = 512 * 1024 * 1024
 HOST_MEMORY = 8 * 1024 * 1024 * 1024
+
+# These defaults follow login.ip_budget and argon2.permits in reliability.md
+# section 7.11 and ADR-0240 (f).
+IP_BUDGET = 100
+PERMITS = 4
 
 # Match the default output of oha v1.16.0 without --stats-success-breakdown.
 # https://github.com/hatoo/oha/blob/v1.16.0/src/printer.rs
@@ -110,7 +117,7 @@ def time_fields(document):
         yield f"metrics.latency_ms.{key}", value / 1000
 
 
-def check_flood(document, permit_count):
+def check_flood(document, permit_count, *, oha_status=0):
     validate_schema(document, SCHEMA)
     summary = document["summary"]
     if summary["total"] <= 0:
@@ -118,26 +125,37 @@ def check_flood(document, permit_count):
     if any(value < 0 for _, value in time_fields(document)):
         raise FloodError("oha schema: times must be nonnegative")
     counts = {"401": 0, "429": 0, "503": 0, **document["statusCodeDistribution"]}
+    count_401 = counts["401"]
+    count_503 = counts["503"]
     report = {
+        "path": "semaphore" if count_503 > 0 else "budget",
         "status_counts": counts,
-        "logins_per_second": (counts["401"] + counts["429"]) / summary["total"],
+        "logins_per_second": (count_401 + counts["429"]) / summary["total"],
         "total_seconds": summary["total"], "slowest_seconds": summary["slowest"],
         "p99_seconds": document["latencyPercentiles"]["p99"],
         "permit_log_count": permit_count,
     }
     failures = []
+    upper_bound = IP_BUDGET + PERMITS - 1
+    if count_401 > upper_bound:
+        failures.append(f"flood 401 count {count_401} exceeds the upper bound {upper_bound}")
+    if count_503 == 0 and count_401 < IP_BUDGET:
+        failures.append(f"flood has no 503 answer and its 401 count {count_401} "
+                        f"is below the range {IP_BUDGET} to {upper_bound}")
+    if permit_count is None:
+        failures.append("the flood check could not read the app log of the flood window")
+    if oha_status != 0:
+        failures.append(f"oha exited with status {oha_status}")
     if sum(counts.values()) != REQUESTS:
         failures.append("flood must have exactly 200 answers")
     if summary["slowest"] > MAX_SECONDS:
         failures.append("slowest request exceeds 5 s")
     if document["errorDistribution"]:
         failures.append("oha reported errors")
-    if counts["503"] == 0:
-        failures.append("flood has no 503 answer")
     for code, count in counts.items():
         if code not in ("401", "429", "503") and count > 0:
             failures.append(f"unexpected HTTP status: {code}")
-    if type(permit_count) is not int or permit_count != counts["503"]:
+    if permit_count is not None and (type(permit_count) is not int or permit_count != count_503):
         failures.append("password hash permit count differs from 503 count")
     report["failures"] = failures
     if failures:
@@ -162,6 +180,14 @@ def permit_log_count(log_window):
                 and fields.get("stage") == "password hash permit"):
             count += 1
     return count
+
+
+def read_permit_log_count(path):
+    try:
+        log_window = path.read_text(encoding="utf-8")
+    except (OSError, UnicodeError):
+        return None
+    return permit_log_count(log_window)
 
 
 def runner(meminfo, cgroup_root):
@@ -223,18 +249,29 @@ def publish(report, output_path):
     print(text, end="")
     summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
     if summary_path:
+        path = report["path"]
         statuses = " ".join(f"{code}={count}" for code, count in sorted(report["status_counts"].items()))
         with pathlib.Path(summary_path).open("a", encoding="utf-8") as summary:
             summary.write(f"Flood: {statuses}, logins/s={report['logins_per_second']:.6f}, "
                           f"p99={report['p99_seconds']:.6f} s, "
                           f"slowest={report['slowest_seconds']:.6f} s, "
-                          f"total={report['total_seconds']:.6f} s\n")
+                          f"total={report['total_seconds']:.6f} s, path={path}\n")
+            if path == "budget" and not report["failures"]:
+                summary.write("budget filled before the permit timeout\n")
 
 
 class SafeParser(argparse.ArgumentParser):
     def error(self, message):
         # argparse can echo an accidental secret in an unknown argument.
         raise FloodError("invalid flood command arguments")
+
+
+def parse_oha_status(value):
+    if re.fullmatch(r"0|[1-9][0-9]{0,2}", value):
+        status = int(value)
+        if status <= 255:
+            return status
+    raise argparse.ArgumentTypeError("Use a decimal exit status from 0 to 255.")
 
 
 def arguments(argv):
@@ -253,7 +290,15 @@ def arguments(argv):
     check.add_argument("oha_json", type=pathlib.Path)
     check.add_argument("app_log", type=pathlib.Path)
     check.add_argument("--output", type=pathlib.Path)
-    return parser.parse_args(argv)
+    check.add_argument("--log-unread", action="store_true")
+    check.add_argument("--oha-status", type=parse_oha_status, action="append")
+    args = parser.parse_args(argv)
+    if args.command == "check":
+        statuses = args.oha_status or [0]
+        if len(statuses) > 1:
+            check.error("Give --oha-status only once.")
+        args.oha_status = statuses[0]
+    return args
 
 
 def main(argv=None):
@@ -266,9 +311,9 @@ def main(argv=None):
         write_body(args.csrf_pre, args.password_file, args.output)
     else:
         document = json.loads(args.oha_json.read_text(encoding="utf-8"))
-        count = permit_log_count(args.app_log.read_text(encoding="utf-8"))
+        count = None if args.log_unread else read_permit_log_count(args.app_log)
         try:
-            report = check_flood(document, count)
+            report = check_flood(document, count, oha_status=args.oha_status)
         except FloodError as error:
             if error.report is not None:
                 publish(error.report, args.output)
