@@ -1,6 +1,6 @@
 # ADR-0241: Numeric validity of the oha output
 
-Status: Proposed. Amends ADR-0240 (k) and its Risks (a negative time, a rate that is not finite, or a duplicate member makes the output invalid).
+Status: Accepted. Amends ADR-0240 (k) and its Risks (a negative time, a rate that is not finite, or a duplicate member makes the output invalid).
 Date: 2026-12-06
 Deciders: project owner
 
@@ -37,7 +37,7 @@ ADR-0240 (k) defines a valid output of `oha`. Only a valid output gets a report 
 
 ## Decision
 
-This ADR proposes **Option 1**. The owner accepts or refuses it with the plan of the change `oha-output-numeric-check`.
+The project uses **Option 1**. The owner selected it on 2026-12-06.
 
 - (a) Sign. A time with a negative sign is negative, also `-0`. The check tests `math.copysign(1.0, value) < 0` on each value of `time_fields`.
   - This rule covers the decoded values, the histogram keys, and the times in seconds after the conversion `/ 1000`.

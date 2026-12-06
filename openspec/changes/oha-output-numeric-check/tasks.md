@@ -121,7 +121,7 @@ Each wrong implementation below fails at least one row.
 
 ## 1. Status of the decision
 
-- [ ] 1.1 (docs/adr) [mechanical] After the owner approves this file, accept ADR-0241.
+- [x] 1.1 (docs/adr) [mechanical] After the owner approves this file, accept ADR-0241.
   - First run `rg -n '^Status: Accepted' docs/adr/0241-numeric-validity-of-the-oha-output.md` and `rg -n '^\| \[0241\].*\| Accepted\.' docs/adr/README.md`. Each command finds no line and exits with 1.
   - Then change "Proposed." to "Accepted." in the Status of ADR-0241. Keep its amend notes. Change its row in `docs/adr/README.md` the same way.
   - In the Decision of ADR-0241, replace "This ADR proposes **Option 1**. The owner accepts or refuses it with the plan of the change `oha-output-numeric-check`."
@@ -166,7 +166,7 @@ Each wrong implementation below fails at least one row.
 
 ## 3. Changelog
 
-- [ ] 3.1 (CHANGELOG.md) [mechanical] Add one entry under `[Unreleased]`, `### Changed`, after the entry of `ADR-0240`.
+- [x] 3.1 (CHANGELOG.md) [mechanical] Add one entry under `[Unreleased]`, `### Changed`, after the entry of `ADR-0240`.
   - First run `rg -n 'ADR-0241' CHANGELOG.md`. It finds no line and exits with 1.
   - Text: "The flood check of the job `load` fails without a report when a time of the `oha` output has a negative sign, also `-0`. It also fails when the login rate is not finite or an object repeats a member name (`ADR-0241`)."
   - Check: `rg -n 'ADR-0241' CHANGELOG.md` finds one line and exits with 0. `ste-lint.py` reports 0 hard violations.
