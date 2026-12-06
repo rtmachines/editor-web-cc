@@ -5,10 +5,13 @@
 //! The tests get only plain connection data: a host, a port, and the test passwords.
 
 use std::collections::HashMap;
+use std::fs::{File, OpenOptions};
+use std::io::ErrorKind;
+use std::path::PathBuf;
 use std::process::Command;
 use std::sync::mpsc::{Sender, channel};
 use std::sync::{LazyLock, OnceLock};
-use std::time::Duration;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use recipe_db::settings::{Connection, MigrateSettings, Password};
 use sqlx::ConnectOptions as _;
@@ -28,6 +31,9 @@ pub const TEMPLATE_DATABASE: &str = "recipe";
 /// The label that marks the containers of this test binary. The next run removes them.
 const LABEL_KEY: &str = "org.recipe-editor.storage-tests";
 const LABEL_VALUE: &str = "recipe-db";
+/// The label that names the lock file of the process that owns a container. The cleanup removes
+/// a container only when it can take this lock, because then the owner is dead.
+const OWNER_LABEL_KEY: &str = "org.recipe-editor.test-owner";
 /// The label value of the container of the init log test. The harness cleanup never removes it.
 pub(super) const LOG_LABEL_VALUE: &str = "recipe-db-init-log";
 /// The server options that make PostgreSQL log the text and the duration of every statement.
@@ -150,6 +156,44 @@ impl Server {
             password: Password::from(role.password().to_owned()),
         }
     }
+}
+
+/// The lock file of this process and its absolute path. A static holds the file until the process
+/// ends, so the OS frees the lock when the process dies, also after `SIGKILL`.
+static OWNER: OnceLock<Result<(File, String), String>> = OnceLock::new();
+
+/// Return the path of the owner lock file of this process. The first call creates and locks it.
+fn owner_path() -> Result<&'static str, String> {
+    OWNER
+        .get_or_init(create_owner_lock)
+        .as_ref()
+        .map(|(_, path)| path.as_str())
+        .map_err(Clone::clone)
+}
+
+/// Create a new lock file in the temporary directory and lock it.
+///
+/// The name holds the process identifier and the time, so no other process reuses it. The caller
+/// keeps the returned file open for as long as it owns containers.
+fn create_owner_lock() -> Result<(File, String), String> {
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |elapsed| elapsed.as_nanos());
+    let name = format!("recipe-test-owner-{}-{nanos}.lock", std::process::id());
+    let path: PathBuf = std::path::absolute(std::env::temp_dir().join(name))
+        .map_err(|error| format!("Cannot resolve the owner lock path: {error}"))?;
+    let file = OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&path)
+        .map_err(|error| format!("Cannot create the lock file {}: {error}", path.display()))?;
+    file.try_lock()
+        .map_err(|error| format!("Cannot lock the file {}: {error}", path.display()))?;
+    let text = path
+        .to_str()
+        .ok_or_else(|| format!("The lock path {} is not UTF-8.", path.display()))?
+        .to_owned();
+    Ok((file, text))
 }
 
 type Outcome = Result<Server, String>;
@@ -301,10 +345,12 @@ fn container_request(
     let script = read_script(INIT_SCRIPT_SOURCE)?;
     let test_hosts = read_script(TEST_HOSTS_SOURCE)?;
     let cluster_access = read_script(CLUSTER_ACCESS_SOURCE)?;
+    let owner = owner_path()?;
     let mut request = GenericImage::new(IMAGE, IMAGE_TAG)
         .with_exposed_port(POSTGRES_PORT.tcp())
         .with_wait_for(WaitFor::millis(START_GRACE_MILLIS))
         .with_label(LABEL_KEY, label_value)
+        .with_label(OWNER_LABEL_KEY, owner)
         .with_env_var("POSTGRES_PASSWORD", Role::Superuser.password())
         .with_env_var("POSTGRES_INITDB_ARGS", INITDB_ARGS)
         .with_env_var("COMPOSE_SUBNET", COMPOSE_SUBNET)
@@ -384,27 +430,70 @@ pub(super) async fn wait_for_login(
     ))
 }
 
-/// Remove the containers with this label value that earlier runs of this binary left behind.
+/// Remove the containers with this label value whose owner process is dead.
 ///
+/// A container names its owner by the lock file in its owner label. The owner holds the lock
+/// until it dies, so a lock that this call can take proves a dead owner. A container without an
+/// owner label comes from a binary before the lock and goes. A container whose lock file is
+/// missing goes only when it is not running, because another host or mount namespace may own it.
 /// A failure here is not an error. The start of the new container reports a missing Docker.
 pub(super) fn remove_old_containers(label_value: &str) {
     let filter = format!("label={LABEL_KEY}={label_value}");
+    let format = format!("{{{{.ID}}}}\t{{{{.State}}}}\t{{{{.Label \"{OWNER_LABEL_KEY}\"}}}}");
     let Ok(listing) = Command::new("docker")
-        .args(["ps", "-aq", "--filter", &filter])
+        .args(["ps", "-a", "--filter", &filter, "--format", &format])
         .output()
     else {
         return;
     };
-    let identifiers: Vec<String> = String::from_utf8_lossy(&listing.stdout)
-        .split_whitespace()
-        .map(str::to_owned)
-        .collect();
-    if identifiers.is_empty() {
+    for line in String::from_utf8_lossy(&listing.stdout).lines() {
+        let mut fields = line.splitn(3, '\t');
+        if let (Some(id), Some(state), Some(owner)) = (fields.next(), fields.next(), fields.next())
+        {
+            remove_if_orphaned(id, state == "running", owner.trim());
+        }
+    }
+}
+
+/// Remove one container when its owner is dead. The call holds the owner lock while it removes,
+/// so two cleaners never act on the same container.
+fn remove_if_orphaned(id: &str, is_running: bool, owner: &str) {
+    if owner.is_empty() {
+        force_remove(id);
         return;
     }
+    match File::open(owner) {
+        Err(error) if error.kind() == ErrorKind::NotFound => {
+            if !is_running {
+                force_remove(id);
+            }
+        }
+        Err(_) => {}
+        Ok(probe) => {
+            if probe.try_lock().is_ok() {
+                force_remove(id);
+                if !has_containers_of(owner) {
+                    // The next run finds a missing file and a stopped container. It stays safe.
+                    let _ = std::fs::remove_file(owner);
+                }
+            }
+        }
+    }
+}
+
+/// Return whether any container still names this owner lock file.
+fn has_containers_of(owner: &str) -> bool {
+    let filter = format!("label={OWNER_LABEL_KEY}={owner}");
+    Command::new("docker")
+        .args(["ps", "-aq", "--filter", &filter])
+        .output()
+        .is_ok_and(|output| !output.stdout.iter().all(u8::is_ascii_whitespace))
+}
+
+/// Remove one container with its volumes.
+fn force_remove(id: &str) {
     let _ = Command::new("docker")
-        .args(["rm", "--force", "--volumes"])
-        .args(&identifiers)
+        .args(["rm", "--force", "--volumes", id])
         .output();
 }
 
@@ -412,4 +501,140 @@ pub(super) fn remove_old_containers(label_value: &str) {
 fn tail(log: &[u8]) -> String {
     let start = log.len().saturating_sub(LOG_TAIL_BYTES);
     String::from_utf8_lossy(log.get(start..).unwrap_or_default()).into_owned()
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs::TryLockError;
+
+    use super::*;
+
+    const RETRIES: u32 = 50;
+    const RETRY_PAUSE: Duration = Duration::from_millis(100);
+
+    /// A container that the test removes when it ends, also when an assertion fails.
+    struct TestContainer(String);
+
+    impl TestContainer {
+        /// Create a container with the given labels. The container may also run.
+        fn new(label_value: &str, owner: Option<&str>, run: bool) -> Self {
+            let command = if run { "run" } else { "create" };
+            let mut docker = Command::new("docker");
+            docker.arg(command);
+            if run {
+                docker.arg("--detach");
+            }
+            docker.args(["--label", &format!("{LABEL_KEY}={label_value}")]);
+            if let Some(owner) = owner {
+                docker.args(["--label", &format!("{OWNER_LABEL_KEY}={owner}")]);
+            }
+            let output = docker
+                .args([
+                    "--entrypoint",
+                    "sleep",
+                    &format!("{IMAGE}:{IMAGE_TAG}"),
+                    "300",
+                ])
+                .output()
+                .expect("docker runs");
+            assert!(
+                output.status.success(),
+                "{}",
+                String::from_utf8_lossy(&output.stderr)
+            );
+            Self(String::from_utf8_lossy(&output.stdout).trim().to_owned())
+        }
+
+        fn exists(&self) -> bool {
+            Command::new("docker")
+                .args(["inspect", "--format", "{{.Id}}", &self.0])
+                .output()
+                .expect("docker runs")
+                .status
+                .success()
+        }
+    }
+
+    impl Drop for TestContainer {
+        fn drop(&mut self) {
+            force_remove(&self.0);
+        }
+    }
+
+    fn unique_label(name: &str) -> String {
+        format!("recipe-db-cleanup-test-{name}-{}", std::process::id())
+    }
+
+    #[test]
+    fn cleanup_keeps_a_container_of_a_live_owner_and_removes_it_after_the_owner_ends() {
+        let (lock, path) = create_owner_lock().expect("the owner lock");
+        let label = unique_label("live");
+        let container = TestContainer::new(&label, Some(&path), false);
+
+        remove_old_containers(&label);
+        assert!(
+            container.exists(),
+            "the cleanup removed a live owner's container"
+        );
+
+        drop(lock);
+        // A parallel test may hold a forked child with the descriptor until its `exec`.
+        for _ in 0..RETRIES {
+            remove_old_containers(&label);
+            if !container.exists() {
+                break;
+            }
+            std::thread::sleep(RETRY_PAUSE);
+        }
+        assert!(
+            !container.exists(),
+            "the cleanup kept a dead owner's container"
+        );
+        assert!(!std::path::Path::new(&path).exists(), "the lock file stays");
+    }
+
+    #[test]
+    fn a_held_owner_lock_refuses_a_second_lock() {
+        let (lock, path) = create_owner_lock().expect("the owner lock");
+        let other = File::open(&path).expect("the lock file exists");
+        assert!(matches!(other.try_lock(), Err(TryLockError::WouldBlock)));
+        drop(lock);
+        // A parallel test may hold a forked child with the descriptor until its `exec`.
+        let freed = (0..RETRIES).any(|_| {
+            other.try_lock().is_ok() || {
+                std::thread::sleep(RETRY_PAUSE);
+                false
+            }
+        });
+        assert!(freed, "the lock stays held after the owner ends");
+        drop(other);
+        std::fs::remove_file(&path).expect("remove the lock file");
+    }
+
+    #[test]
+    fn cleanup_keeps_a_running_container_whose_lock_file_is_missing() {
+        let label = unique_label("missing");
+        let missing = std::env::temp_dir().join("recipe-test-owner-missing-file.lock");
+        let container = TestContainer::new(&label, missing.to_str(), true);
+
+        remove_old_containers(&label);
+
+        assert!(
+            container.exists(),
+            "the cleanup removed a running container"
+        );
+    }
+
+    #[test]
+    fn cleanup_removes_a_container_without_an_owner_label() {
+        let label = unique_label("unlabeled");
+        let container = TestContainer::new(&label, None, false);
+
+        remove_old_containers(&label);
+
+        assert!(
+            !container.exists(),
+            "the cleanup kept a container without an owner"
+        );
+    }
 }

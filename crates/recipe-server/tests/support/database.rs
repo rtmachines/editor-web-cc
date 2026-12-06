@@ -5,10 +5,12 @@
 //! start it. No shared test crate exists, so the tests of `recipe-server` include this file.
 //! The tests cannot use `sqlx`, so they read the database with the `psql` of the container.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
+use std::fs::{File, OpenOptions};
+use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::sync::Once;
-use std::time::Duration;
+use std::sync::{Once, OnceLock};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use testcontainers::bollard::models::{HostConfig, PortBinding};
 use testcontainers::core::{ExecCommand, IntoContainerPort};
@@ -22,6 +24,8 @@ const IMAGE: &str = "postgres";
 const IMAGE_TAG: &str = "16.15-bookworm";
 const POSTGRES_PORT: u16 = 5432;
 const LABEL_KEY: &str = "org.recipe-editor.server-tests";
+/// The label that names the lock file of the process that owns a container.
+const OWNER_LABEL_KEY: &str = "org.recipe-editor.test-owner";
 const COMPOSE_SUBNET: &str = "172.28.0.0/16";
 const INITDB_ARGS: &str = "--data-checksums --lc-collate=C --lc-ctype=C.UTF-8";
 const INIT_SCRIPT_SOURCE: &str = concat!(
@@ -65,36 +69,144 @@ const SECRETS: [(&str, &str); 4] = [
 /// The container type that `start_container` returns.
 pub type Postgres = ContainerAsync<GenericImage>;
 
+/// The OS lock that marks this process as the owner of its containers.
+///
+/// Problem: the cleanup of one test process must not remove the live container of another
+/// process. The lock file names the owner. The OS frees the lock when the process ends, also
+/// after a kill, so the next cleanup finds a free lock and removes the leftover container.
+#[derive(Debug)]
+struct OwnerLock {
+    path: PathBuf,
+    _file: File,
+}
+
+/// Create a new lock file in `dir` and lock it. The file name holds the PID and the time.
+fn create_owner_lock(dir: &Path) -> Result<OwnerLock, String> {
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_err(|error| format!("The clock is before the epoch: {error}"))?
+        .as_nanos();
+    let path = dir.join(format!(
+        "recipe-test-owner-{}-{nanos}.lock",
+        std::process::id()
+    ));
+    let file = OpenOptions::new()
+        .create_new(true)
+        .write(true)
+        .open(&path)
+        .map_err(|error| format!("Cannot create the lock file {}: {error}", path.display()))?;
+    file.try_lock()
+        .map_err(|error| format!("Cannot lock the file {}: {error}", path.display()))?;
+    Ok(OwnerLock { path, _file: file })
+}
+
+/// The owner lock of this process. The process holds it until it ends.
+static OWNER: OnceLock<OwnerLock> = OnceLock::new();
+
+/// Return the owner lock of this process. The first call creates it.
+fn owner_lock() -> &'static OwnerLock {
+    OWNER.get_or_init(|| {
+        create_owner_lock(&std::env::temp_dir()).expect("the owner lock file is available")
+    })
+}
+
 /// The containers of earlier runs are removed once for each process.
 ///
 /// Several tests of one process start containers at the same time. A second removal would stop
-/// the container of a test that already runs.
-///
-/// The `Once` works for one process per test binary. A runner that starts several processes of
-/// one binary, such as `cargo nextest`, can remove the containers of a concurrent run.
+/// the container of a test that already runs. The owner label keeps the containers of other live
+/// processes safe, also when several processes run one test binary.
 static OLD_CONTAINERS: Once = Once::new();
 
+/// What the probe of an owner lock found.
+enum Probe {
+    /// The lock file is missing.
+    Missing,
+    /// The owner is dead. The probe holds the lock.
+    Dead(File),
+    /// The owner is alive, or the probe cannot tell.
+    Alive,
+}
+
+/// Try to lock the file of an owner. A held lock shows a live owner.
+fn probe_owner(path: &str) -> Probe {
+    let file = match OpenOptions::new().write(true).open(path) {
+        Ok(file) => file,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Probe::Missing,
+        Err(_) => return Probe::Alive,
+    };
+    match file.try_lock() {
+        Ok(()) => Probe::Dead(file),
+        Err(_) => Probe::Alive,
+    }
+}
+
+/// Run one bounded `docker` command and return its output.
+fn docker(args: &[&str]) -> std::process::Output {
+    let mut command = Command::new("docker");
+    command.args(args);
+    run_bounded(command, CHILD_LIMIT, OUTPUT_LIMIT)
+}
+
+/// Remove the containers with the ids in `identifiers`. A failed removal leaves them.
+fn remove_containers(identifiers: &[String]) {
+    if identifiers.is_empty() {
+        return;
+    }
+    let mut args = vec!["rm", "--force", "--volumes"];
+    args.extend(identifiers.iter().map(String::as_str));
+    let _ = docker(&args);
+}
+
 /// Remove the containers that earlier runs with the label value `label_value` left behind.
+///
+/// A container without an owner label is a leftover from before the owner lock, so it goes.
+/// A container whose owner lock is free has a dead owner, so it goes with its lock file. A
+/// container whose lock file is missing goes only when it is not `running`. Any other container
+/// has a live owner and stays.
 ///
 /// The removal is best effort: a failed `docker` command leaves the containers. A `docker` command
 /// that does not exit within `CHILD_LIMIT` fails the test, as in every other bounded run.
 fn remove_old_containers(label_value: &str) {
     let filter = format!("label={LABEL_KEY}={label_value}");
-    let mut list = Command::new("docker");
-    list.args(["ps", "-aq", "--filter", &filter]);
-    let listing = run_bounded(list, CHILD_LIMIT, OUTPUT_LIMIT);
-    let identifiers: Vec<String> = String::from_utf8_lossy(&listing.stdout)
-        .split_whitespace()
-        .map(str::to_owned)
-        .collect();
-    if identifiers.is_empty() {
-        return;
+    let format = format!("{{{{.ID}}}}\t{{{{.State}}}}\t{{{{.Label \"{OWNER_LABEL_KEY}\"}}}}");
+    let listing = docker(&["ps", "-a", "--filter", &filter, "--format", &format]);
+    let mut without_owner = Vec::new();
+    let mut by_owner: BTreeMap<String, Vec<(String, bool)>> = BTreeMap::new();
+    for line in String::from_utf8_lossy(&listing.stdout).lines() {
+        let mut fields = line.splitn(3, '\t');
+        let (Some(id), Some(state), Some(owner)) = (fields.next(), fields.next(), fields.next())
+        else {
+            continue;
+        };
+        if owner.is_empty() {
+            without_owner.push(id.to_owned());
+        } else {
+            by_owner
+                .entry(owner.to_owned())
+                .or_default()
+                .push((id.to_owned(), state == "running"));
+        }
     }
-    let mut remove = Command::new("docker");
-    remove
-        .args(["rm", "--force", "--volumes"])
-        .args(&identifiers);
-    let _ = run_bounded(remove, CHILD_LIMIT, OUTPUT_LIMIT);
+    remove_containers(&without_owner);
+    for (owner, containers) in by_owner {
+        match probe_owner(&owner) {
+            Probe::Missing => {
+                let stopped: Vec<String> = containers
+                    .into_iter()
+                    .filter(|(_, running)| !running)
+                    .map(|(id, _)| id)
+                    .collect();
+                remove_containers(&stopped);
+            }
+            Probe::Dead(file) => {
+                let all: Vec<String> = containers.into_iter().map(|(id, _)| id).collect();
+                remove_containers(&all);
+                drop(file);
+                let _ = std::fs::remove_file(&owner);
+            }
+            Probe::Alive => {}
+        }
+    }
 }
 
 /// Publish the PostgreSQL port on 127.0.0.1 only, on a free host port.
@@ -112,9 +224,11 @@ fn bind_to_loopback(host_config: &mut HostConfig) {
 /// Start the container. The call fails with a clear message when Docker is not available.
 ///
 /// `label_value` marks the container, so the next run of the same test file can remove a
-/// container that a killed run left behind. The removal runs once per process. See
-/// `OLD_CONTAINERS` for the limit with several processes of one test binary.
+/// container that a killed run left behind. The owner label names the lock file of this process,
+/// so no other process removes the container while this process lives. The removal of old
+/// containers runs once per process.
 pub async fn start_container(label_value: &'static str) -> Postgres {
+    let owner = owner_lock();
     OLD_CONTAINERS.call_once(|| remove_old_containers(label_value));
     // A checkout with CRLF line endings must not break the shell script.
     let script = std::fs::read_to_string(INIT_SCRIPT_SOURCE)
@@ -129,6 +243,7 @@ pub async fn start_container(label_value: &'static str) -> Postgres {
     let mut request = GenericImage::new(IMAGE, IMAGE_TAG)
         .with_exposed_port(POSTGRES_PORT.tcp())
         .with_label(LABEL_KEY, label_value)
+        .with_label(OWNER_LABEL_KEY, owner.path.display().to_string())
         .with_env_var("POSTGRES_PASSWORD", random_secret())
         .with_env_var("POSTGRES_INITDB_ARGS", INITDB_ARGS)
         .with_env_var("COMPOSE_SUBNET", COMPOSE_SUBNET)
@@ -203,4 +318,105 @@ pub async fn query(container: &Postgres, sql: &str) -> String {
     .await;
     assert_eq!(code, 0, "psql failed: {text}");
     text
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A container that the test removes when it ends, also when an assertion fails.
+    struct Created(String);
+
+    impl Drop for Created {
+        fn drop(&mut self) {
+            remove_containers(std::slice::from_ref(&self.0));
+        }
+    }
+
+    /// The label value of one test. The PID keeps the three test binaries apart.
+    fn label_value(name: &str) -> String {
+        format!("server-cleanup-{name}-{}", std::process::id())
+    }
+
+    /// Create a container with the labels of `start_container`. It runs only when `running` is set.
+    fn create_container(label_value: &str, owner: &str, running: bool) -> Created {
+        let image = format!("{IMAGE}:{IMAGE_TAG}");
+        let labels = [
+            format!("{LABEL_KEY}={label_value}"),
+            format!("{OWNER_LABEL_KEY}={owner}"),
+        ];
+        let mut args = vec![if running { "run" } else { "create" }];
+        if running {
+            args.extend(["-d", "--entrypoint", "sleep"]);
+        }
+        for label in &labels {
+            args.extend(["--label", label]);
+        }
+        args.push(&image);
+        if running {
+            args.push("300");
+        }
+        let output = docker(&args);
+        assert!(
+            output.status.success(),
+            "docker cannot create the container"
+        );
+        let id = String::from_utf8_lossy(&output.stdout).trim().to_owned();
+        Created(id)
+    }
+
+    /// Tell whether the container still exists.
+    fn exists(container: &Created) -> bool {
+        docker(&["inspect", "--format", "{{.Id}}", &container.0])
+            .status
+            .success()
+    }
+
+    #[test]
+    fn keeps_the_container_of_a_live_owner_and_removes_it_after_the_owner_ends() {
+        let value = label_value("live");
+        let lock = create_owner_lock(&std::env::temp_dir()).unwrap();
+        let path = lock.path.display().to_string();
+        let container = create_container(&value, &path, false);
+
+        remove_old_containers(&value);
+        assert!(exists(&container), "the cleanup removed a live container");
+
+        drop(lock);
+        remove_old_containers(&value);
+        assert!(!exists(&container), "the cleanup kept a dead container");
+        assert!(!Path::new(&path).exists(), "the lock file stays");
+    }
+
+    #[test]
+    fn a_held_owner_lock_refuses_a_second_lock() {
+        let lock = create_owner_lock(&std::env::temp_dir()).unwrap();
+        let second = OpenOptions::new().write(true).open(&lock.path).unwrap();
+        assert!(second.try_lock().is_err());
+        let path = lock.path.clone();
+        drop(lock);
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn keeps_a_running_container_whose_lock_file_is_missing() {
+        let value = label_value("missing");
+        let missing = std::env::temp_dir().join(format!("recipe-test-owner-none-{value}.lock"));
+        let container = create_container(&value, &missing.display().to_string(), true);
+
+        remove_old_containers(&value);
+        assert!(
+            exists(&container),
+            "the cleanup removed a running container"
+        );
+    }
+
+    #[test]
+    fn removes_a_container_without_an_owner_label() {
+        let value = label_value("legacy");
+        let container = create_container(&value, "", false);
+
+        remove_old_containers(&value);
+        assert!(!exists(&container), "the cleanup kept a container");
+    }
 }
