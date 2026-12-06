@@ -141,7 +141,7 @@ def check_flood(document, permit_count, *, oha_status=0):
         failures.append(f"flood has no 503 answer and its 401 count {count_401} "
                         f"is below the range {IP_BUDGET} to {upper_bound}")
     if permit_count is None:
-        failures.append("app log of the flood window was not read")
+        failures.append("the flood check could not read the app log of the flood window")
     if oha_status != 0:
         failures.append(f"oha exited with status {oha_status}")
     if sum(counts.values()) != REQUESTS:

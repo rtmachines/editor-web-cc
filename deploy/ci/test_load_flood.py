@@ -46,7 +46,7 @@ OHA_JSON = r'''{
 }'''
 
 BUDGET_NOTICE = "budget filled before the permit timeout"
-UNREAD_LOG = "app log of the flood window was not read"
+UNREAD_LOG = "the flood check could not read the app log of the flood window"
 
 
 def fixture(section=None, **changes):

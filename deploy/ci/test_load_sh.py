@@ -294,7 +294,7 @@ class LoadScriptTests(unittest.TestCase):
         self.assertEqual(report["path"], "semaphore")
         self.assertIsNone(report["permit_log_count"])
         self.assertEqual(report["failures"], [
-            "app log of the flood window was not read",
+            "the flood check could not read the app log of the flood window",
             "oha exited with status 7",
         ])
         self.assertNotIn("budget filled before the permit timeout", self.summary.read_text())
@@ -390,7 +390,9 @@ class LoadScriptTests(unittest.TestCase):
         result = self.run_budget_flood("1")
         self.assertNotEqual(result.returncode, 0, result.stderr)
         report = json.loads((self.state / "load-flood.json").read_text())
-        self.assertEqual(report["failures"], ["app log of the flood window was not read"])
+        self.assertEqual(report["failures"], [
+            "the flood check could not read the app log of the flood window",
+        ])
         self.assertIsNone(report["permit_log_count"])
         self.assertNotIn("budget filled before the permit timeout", self.summary.read_text())
 
@@ -398,7 +400,9 @@ class LoadScriptTests(unittest.TestCase):
         result = self.run_budget_flood("23")
         self.assertEqual(result.returncode, 1, result.stderr)
         report = json.loads((self.state / "load-flood.json").read_text())
-        self.assertEqual(report["failures"], ["app log of the flood window was not read"])
+        self.assertEqual(report["failures"], [
+            "the flood check could not read the app log of the flood window",
+        ])
 
     def test_flood_fails_above_the_budget_upper_bound(self):
         result = self.run_budget_flood("0", count_401=104)

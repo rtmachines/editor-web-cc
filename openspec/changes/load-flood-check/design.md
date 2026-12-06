@@ -35,7 +35,7 @@ Alternative: the one value 100. Refused, because earlier runs gave up to 102 ans
 1. Count the statuses as now. Add the zero default for `401`, `429`, and `503` as now.
 2. Fail when the `401` count is above `IP_BUDGET + PERMITS - 1`, also with `503` answers. The message names the upper bound.
 3. When the `503` count is 0, fail only when the `401` count is below `IP_BUDGET`. The message names the missing `503` and the range.
-4. Fail when the app log was not read (D5), or when the status of `oha` is not 0 (D6).
+4. Fail when the check could not read the app log (D5), or when the status of `oha` is not 0 (D6).
 5. Keep every other rule of ADR-0128 (w): 200 answers, 5 s, the error list of `oha`, an unexpected status, and the permit log count.
 
 Each failure goes into the list `failures`, as now. A run can thus report two failures at once. The message of step 3 keeps the text "no 503 answer", so the log of the job stays easy to read.
@@ -62,7 +62,7 @@ The function `flood` of `load.sh` keeps the exit status of `docker logs` in its 
 
 With the flag, `main` of `load_flood.py` does not open the log file. It passes "log not read" to `check_flood`. Without the flag, `main` reads the file. An `OSError` or a `UnicodeError` of that read also counts as "log not read".
 
-`check_flood` then adds the failure "app log of the flood window was not read". The check fails, and `publish` writes no notice (D3).
+`check_flood` then adds the failure "the flood check could not read the app log of the flood window". The check fails, and `publish` writes no notice (D3).
 
 When the output of `oha` is valid by ADR-0240 (k), the report keeps the metrics of `oha`. A report with status counts keeps the path. Else the check writes no report (ADR-0240 (i), (k)).
 
