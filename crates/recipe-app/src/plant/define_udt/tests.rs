@@ -44,32 +44,8 @@ pub(super) fn input(mode: DefineUdtMode, name: &str, members: &[(&str, &str)]) -
     }
 }
 
-fn zone_input(mode: DefineUdtMode) -> DefineUdtInput {
+pub(super) fn zone_input(mode: DefineUdtMode) -> DefineUdtInput {
     input(mode, "ST_Zone", &[("setpoint", "REAL")])
-}
-
-#[tokio::test]
-async fn the_id_of_another_machine_gives_plt_059_and_writes_nothing() {
-    for mode in [DefineUdtMode::New, DefineUdtMode::Revision] {
-        let fixture = fixture(PlcPlatform::TwinCat3);
-        let mut sent = zone_input(mode);
-        sent.machine = mid(2);
-        let error = DefineUdt::new(fixture.context())
-            .execute(&actor(Role::Administrator), &meta(), sent)
-            .await
-            .unwrap_err();
-        assert_eq!(error.code(), ErrorCode::PLT_059);
-        assert!(matches!(
-            error,
-            AppError::Plant(PlantError::MachineFormMismatch { .. })
-        ));
-        assert_eq!(
-            fixture.store.journal(),
-            vec![JournalEntry::Begin(Isolation::ReadOnly)]
-        );
-        assert!(fixture.store.audit_entries().is_empty());
-        assert!(own_rows(&fixture).is_empty());
-    }
 }
 
 pub(super) fn fixture(platform: PlcPlatform) -> Fixture {

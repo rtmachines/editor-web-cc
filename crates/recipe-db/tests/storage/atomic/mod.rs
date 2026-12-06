@@ -9,6 +9,7 @@ mod draft;
 mod export;
 mod identity;
 mod plant;
+mod plant_reuse;
 mod plc_connection;
 mod recipe;
 mod text_nul;

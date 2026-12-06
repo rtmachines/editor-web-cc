@@ -57,6 +57,8 @@ pub(crate) fn rows() -> Vec<RouteEntry> {
 }
 
 #[cfg(test)]
+mod add_reuse_tests;
+#[cfg(test)]
 mod add_tests;
 #[cfg(test)]
 mod commands_tests;

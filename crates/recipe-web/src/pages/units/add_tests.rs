@@ -4,7 +4,7 @@
 use axum::http::StatusCode;
 use recipe_app::memory::Fault;
 
-use super::test_world::{M7_ID_TEXT, assert_hidden_machine_id, world};
+use super::test_world::world;
 use crate::i18n::Lang;
 use crate::pages::test_helpers::{
     assert_clean_html, assert_htmx_error, assert_no_user_text_in_hx_attributes, hx_pairs,
@@ -13,18 +13,18 @@ use crate::test_support::plant::{HTMX, World, cookie_of, text_with};
 use crate::test_support::{capture_logs, icon_tag, text};
 
 /// The path of the route.
-const ROUTE: &str = "/machines/M7/units";
+pub(super) const ROUTE: &str = "/machines/M7/units";
 /// The hidden field `machine_id` of the machine `M7` in a form body (ADR-0239 (a)).
-const M7_ID_FIELD: &str = "machine_id=73570001-0000-0000-0000-000000000007";
+pub(super) const M7_ID_FIELD: &str = "machine_id=73570001-0000-0000-0000-000000000007";
 /// The same field for the machine `M31` of the units test world.
-const M31_ID_FIELD: &str = "machine_id=73570020-0000-0000-0000-00000000001f";
+pub(super) const M31_ID_FIELD: &str = "machine_id=73570020-0000-0000-0000-00000000001f";
 /// The opening tag of the form of a new unit on the machine page (design D6).
 const FORM_TAG: &str = "<form id=\"unit-add-form\" method=\"post\" action=\"/machines/M7/units\" hx-boost=\"true\" hx-target=\"#unit-tree\" hx-swap=\"innerHTML\" hx-push-url=\"false\" hx-sync=\"closest form:drop\">";
 /// The opening tag of the same form when an error answer swaps it out of band (ADR-0041 (e)).
-const OOB_FORM_TAG: &str = "<form id=\"unit-add-form\" method=\"post\" action=\"/machines/M7/units\" hx-boost=\"true\" hx-target=\"#unit-tree\" hx-swap=\"innerHTML\" hx-push-url=\"false\" hx-sync=\"closest form:drop\" hx-swap-oob=\"true\">";
+pub(super) const OOB_FORM_TAG: &str = "<form id=\"unit-add-form\" method=\"post\" action=\"/machines/M7/units\" hx-boost=\"true\" hx-target=\"#unit-tree\" hx-swap=\"innerHTML\" hx-push-url=\"false\" hx-sync=\"closest form:drop\" hx-swap-oob=\"true\">";
 
 /// Send an HTMX `POST` as the engineer and return the status and the body.
-async fn htmx_post(world: &World, path: &str, body: &str) -> crate::test_support::Reply {
+pub(super) async fn htmx_post(world: &World, path: &str, body: &str) -> crate::test_support::Reply {
     world.post(&world.engineer, path, body, true).await
 }
 
@@ -500,33 +500,6 @@ async fn units_add_rejects_a_missing_or_an_unknown_field() {
     }
 }
 
-/// ADR-0239 (n): a missing or malformed `machine_id` gives one `E-WEB-008` line and adds nothing.
-#[tokio::test]
-async fn units_add_refuses_a_missing_or_malformed_machine_id_and_adds_nothing() {
-    let world = world();
-    let before = world.audit_count();
-    let label = text(Lang::En, "field-machine-id");
-    let reason = text(Lang::En, "reason-reload");
-    for (what, body) in [
-        ("missing", "parent_path=U1.2&segment=5&name=Added"),
-        (
-            "malformed",
-            "parent_path=U1.2&segment=5&name=Added&machine_id=abc",
-        ),
-    ] {
-        let reply = htmx_post(&world, ROUTE, body).await;
-        assert_htmx_error(&reply, StatusCode::UNPROCESSABLE_ENTITY, "E-WEB-008");
-        assert!(reply.body.contains(&label), "{what}: {}", reply.body);
-        assert!(reply.body.contains(&reason), "{what}: {}", reply.body);
-        assert!(
-            !reply.body.contains("id=\"unit-add-form\""),
-            "{what}: no form in the answer: {}",
-            reply.body
-        );
-    }
-    assert_eq!(world.audit_count(), before);
-}
-
 #[tokio::test]
 async fn units_add_is_forbidden_for_an_operator_and_creates_nothing() {
     let world = world();
@@ -748,59 +721,4 @@ async fn units_add_without_htmx_keeps_the_parent_in_the_form_of_the_error_page()
     assert!(form.contains("name=\"segment\""), "{form}");
     assert!(form.contains("value=\"2\""), "{form}");
     assert_eq!(world.audit_count(), before);
-}
-
-// --- The hidden field machine_id (ADR-0239 (a), task 8.2) ----------------------------------------
-
-#[tokio::test]
-async fn units_add_refused_form_holds_the_sent_machine_id() {
-    let world = world();
-    let reply = htmx_post(
-        &world,
-        ROUTE,
-        &format!("{M7_ID_FIELD}&parent_path=&segment=%3Cb%3E&name=A"),
-    )
-    .await;
-    assert_htmx_error(&reply, StatusCode::UNPROCESSABLE_ENTITY, "E-PLT-017");
-    let form = reply.body.split(OOB_FORM_TAG).nth(1).unwrap();
-    assert_hidden_machine_id(form.split("</form>").next().unwrap(), M7_ID_TEXT);
-}
-
-/// ADR-0239 (d): a form with bad fields and the id of another machine gets `409 E-PLT-059` and no
-/// form. The first form query compares the id before the route reads a field.
-#[tokio::test]
-async fn units_add_refused_form_with_bad_fields_and_another_machine_id_gives_409_and_no_form() {
-    let world = world();
-    let before = world.audit_count();
-    let reply = htmx_post(
-        &world,
-        ROUTE,
-        &format!("{M31_ID_FIELD}&parent_path=&segment=%3Cb%3E&name=A"),
-    )
-    .await;
-    assert_htmx_error(&reply, StatusCode::CONFLICT, "E-PLT-059");
-    assert!(!reply.body.contains(OOB_FORM_TAG), "{}", reply.body);
-    assert!(
-        !reply.body.contains("id=\"unit-add-form\""),
-        "{}",
-        reply.body
-    );
-    assert_eq!(world.audit_count(), before);
-}
-
-#[tokio::test]
-async fn units_add_renewed_form_holds_the_machine_id_that_the_post_checked() {
-    let world = world();
-    let reply = htmx_post(
-        &world,
-        ROUTE,
-        &format!("{M7_ID_FIELD}&parent_path=U1.2&segment=5&name=Added"),
-    )
-    .await;
-    assert_eq!(reply.status, StatusCode::OK, "{}", reply.body);
-    let (_before, rest) = reply
-        .body
-        .split_once("<div id=\"unit-form\" hx-swap-oob=\"innerHTML\">")
-        .unwrap();
-    assert_hidden_machine_id(rest.split("</form>").next().unwrap(), M7_ID_TEXT);
 }

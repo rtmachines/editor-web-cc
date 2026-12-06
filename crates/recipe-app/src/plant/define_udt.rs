@@ -449,6 +449,8 @@ fn check_tree(
 #[cfg(test)]
 mod name_tests;
 #[cfg(test)]
+mod reuse_tests;
+#[cfg(test)]
 mod tests;
 #[cfg(test)]
 mod unchanged_tests;
