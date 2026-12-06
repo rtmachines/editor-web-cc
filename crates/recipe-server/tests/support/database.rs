@@ -26,6 +26,10 @@ const POSTGRES_PORT: u16 = 5432;
 const LABEL_KEY: &str = "org.recipe-editor.server-tests";
 /// The label that names the lock file of the process that owns a container.
 const OWNER_LABEL_KEY: &str = "org.recipe-editor.test-owner";
+/// The label that names the lock file of the test process that created a test container.
+///
+/// The `recipe-db` tests use the same key. The value is the absolute path of the lock file.
+const TEST_PROCESS_LABEL_KEY: &str = "org.recipe-editor.test-process";
 /// The start of the name of an owner lock file.
 const LOCK_PREFIX: &str = "recipe-test-owner-";
 /// The end of the name of an owner lock file.
@@ -270,22 +274,25 @@ fn sweep_owner_lock_files(dir: &Path, referenced: &[String]) {
     }
 }
 
-/// List the lock files that the owner labels of all test containers name.
+/// List the lock files that the owner labels and the process labels of all test containers name.
 ///
 /// Return `None` when `docker` fails, so the sweep does not run on a partial list.
 fn referenced_lock_files() -> Option<Vec<String>> {
-    let filter = format!("label={OWNER_LABEL_KEY}");
-    let format = format!("{{{{.Label \"{OWNER_LABEL_KEY}\"}}}}");
-    let listing = docker(&["ps", "-a", "--filter", &filter, "--format", &format]);
-    if !listing.status.success() {
-        return None;
+    let mut referenced = Vec::new();
+    for key in [OWNER_LABEL_KEY, TEST_PROCESS_LABEL_KEY] {
+        let filter = format!("label={key}");
+        let format = format!("{{{{.Label \"{key}\"}}}}");
+        let listing = docker(&["ps", "-a", "--filter", &filter, "--format", &format]);
+        if !listing.status.success() {
+            return None;
+        }
+        referenced.extend(
+            String::from_utf8_lossy(&listing.stdout)
+                .lines()
+                .map(str::to_owned),
+        );
     }
-    Some(
-        String::from_utf8_lossy(&listing.stdout)
-            .lines()
-            .map(str::to_owned)
-            .collect(),
-    )
+    Some(referenced)
 }
 
 /// Publish the PostgreSQL port on 127.0.0.1 only, on a free host port.
@@ -413,39 +420,60 @@ mod tests {
     /// The pause between two cleanup runs after the owner lock drops.
     const RELEASE_PAUSE: Duration = Duration::from_millis(100);
 
-    /// The label that names the lock file of the test process that created a test container.
-    const TEST_PROCESS_LABEL_KEY: &str = "org.recipe-editor.test-process";
-
     /// The containers of earlier test processes are removed once for each process.
     static ENDED_TESTS: Once = Once::new();
+
+    /// Tell whether a process label value is the absolute path of an owner lock file.
+    ///
+    /// The `recipe-db` tests use the same label key with other values. The purge acts only on a
+    /// value that passes this check, so it never removes a container of another harness.
+    fn is_process_lock_path(value: &str) -> bool {
+        Path::new(value).is_absolute() && is_owner_lock_file(value)
+    }
 
     /// Remove the test containers of test processes that ended.
     ///
     /// Problem: a killed test process cannot run the `Drop` of `Created`, so it leaves its
     /// `created` and `exited` containers. The PID in the label value hides them from every
     /// later run. The process label names a lock file, and the OS frees that lock at the end of
-    /// the process. A missing lock file means that the process ended and the sweep removed it.
+    /// the process. A missing lock file means that the sweep removed it, so the purge removes
+    /// only the `exited` and `dead` containers of it, as `remove_old_containers` does. The purge
+    /// skips every label value that is not the absolute path of an owner lock file.
     fn remove_containers_of_ended_tests() {
         let filter = format!("label={TEST_PROCESS_LABEL_KEY}");
-        let format = format!("{{{{.ID}}}}\t{{{{.Label \"{TEST_PROCESS_LABEL_KEY}\"}}}}");
+        let format =
+            format!("{{{{.ID}}}}\t{{{{.State}}}}\t{{{{.Label \"{TEST_PROCESS_LABEL_KEY}\"}}}}");
         let listing = docker(&["ps", "-a", "--filter", &filter, "--format", &format]);
-        let mut by_process: BTreeMap<String, Vec<String>> = BTreeMap::new();
+        let mut by_process: BTreeMap<String, Vec<(String, bool)>> = BTreeMap::new();
         for line in String::from_utf8_lossy(&listing.stdout).lines() {
-            if let Some((id, process)) = line.split_once('\t') {
-                by_process
-                    .entry(process.to_owned())
-                    .or_default()
-                    .push(id.to_owned());
+            let mut fields = line.splitn(3, '\t');
+            let (Some(id), Some(state), Some(process)) =
+                (fields.next(), fields.next(), fields.next())
+            else {
+                continue;
+            };
+            if !is_process_lock_path(process) {
+                continue;
             }
+            by_process
+                .entry(process.to_owned())
+                .or_default()
+                .push((id.to_owned(), matches!(state, "exited" | "dead")));
         }
-        for (process, identifiers) in by_process {
+        for (process, containers) in by_process {
             // The lock file stays, because a PostgreSQL container of the process can name it.
             match probe_owner(&process) {
                 Probe::Missing => {
-                    let _ = remove_containers(&identifiers);
+                    let stopped: Vec<String> = containers
+                        .into_iter()
+                        .filter(|(_, is_stopped)| *is_stopped)
+                        .map(|(id, _)| id)
+                        .collect();
+                    let _ = remove_containers(&stopped);
                 }
                 Probe::Dead(file) => {
-                    let _ = remove_containers(&identifiers);
+                    let all: Vec<String> = containers.into_iter().map(|(id, _)| id).collect();
+                    let _ = remove_containers(&all);
                     drop(file);
                 }
                 Probe::Alive => {}
@@ -645,6 +673,93 @@ mod tests {
         assert!(!exists(&container), "the cleanup kept an exited container");
     }
 
+    /// The path of an owner lock file that does not exist.
+    fn missing_lock_path(value: &str) -> String {
+        std::env::temp_dir()
+            .join(format!("{LOCK_PREFIX}none-{value}{LOCK_SUFFIX}"))
+            .display()
+            .to_string()
+    }
+
+    #[test]
+    fn the_purge_keeps_a_container_whose_process_label_is_a_pid() {
+        let value = label_value("purge-pid");
+        let pid = std::process::id().to_string();
+        let container = create_container_of(&pid, &value, "", Start::Exited);
+
+        remove_containers_of_ended_tests();
+        assert!(
+            exists(&container),
+            "the purge removed a container with a PID label"
+        );
+    }
+
+    #[test]
+    fn the_purge_keeps_a_container_whose_process_label_is_a_relative_path() {
+        let value = label_value("purge-relative");
+        let relative = format!("{LOCK_PREFIX}relative-{value}{LOCK_SUFFIX}");
+        let container = create_container_of(&relative, &value, "", Start::Exited);
+
+        remove_containers_of_ended_tests();
+        assert!(
+            exists(&container),
+            "the purge removed a container with a relative path label"
+        );
+    }
+
+    #[test]
+    fn the_purge_keeps_a_container_whose_process_label_is_not_an_owner_lock_file() {
+        let value = label_value("purge-foreign");
+        let path = std::env::temp_dir().join(format!("recipe-notes-{value}.txt"));
+        std::fs::write(&path, "notes").unwrap();
+        let _file = TempFile(path.clone());
+        let container = create_container_of(&path.display().to_string(), &value, "", Start::Exited);
+
+        remove_containers_of_ended_tests();
+        assert!(
+            exists(&container),
+            "the purge removed a container of a file that is not a lock file"
+        );
+        assert!(path.exists(), "the purge removed a foreign file");
+    }
+
+    #[test]
+    fn the_purge_keeps_created_and_running_containers_of_a_missing_lock_file() {
+        let value = label_value("purge-missing-live");
+        let missing = missing_lock_path(&value);
+        let created = create_container_of(&missing, &value, "", Start::Created);
+        let running = create_container_of(&missing, &value, "", Start::Running);
+
+        remove_containers_of_ended_tests();
+        assert!(exists(&created), "the purge removed a created container");
+        assert!(exists(&running), "the purge removed a running container");
+    }
+
+    #[test]
+    fn the_purge_removes_an_exited_container_of_a_missing_lock_file() {
+        let value = label_value("purge-missing-exited");
+        let missing = missing_lock_path(&value);
+        let exited = create_container_of(&missing, &value, "", Start::Exited);
+
+        remove_containers_of_ended_tests();
+        assert!(!exists(&exited), "the purge kept an exited container");
+    }
+
+    #[test]
+    fn the_sweep_list_holds_the_process_labels() {
+        let value = label_value("referenced-process");
+        let lock = create_owner_lock(&std::env::temp_dir()).unwrap();
+        let process = lock.path.display().to_string();
+        let _file = TempFile(lock.path.clone());
+        let _container = create_container_of(&process, &value, "", Start::Created);
+
+        let referenced = referenced_lock_files().expect("docker lists the containers");
+        assert!(
+            referenced.contains(&process),
+            "the list lacks the lock file of a test process"
+        );
+    }
+
     #[test]
     fn reports_whether_the_removal_succeeded() {
         let value = label_value("removal-status");
@@ -679,7 +794,14 @@ mod tests {
         std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o400)).unwrap();
         let container = create_container(&value, &path.display().to_string(), Start::Exited);
 
-        remove_old_containers(&value);
+        // A child that another test thread spawns can hold the lock until its `exec`. Retry.
+        for _ in 0..RELEASE_ATTEMPTS {
+            remove_old_containers(&value);
+            if !exists(&container) {
+                break;
+            }
+            std::thread::sleep(RELEASE_PAUSE);
+        }
         assert!(!exists(&container), "the cleanup kept a dead container");
     }
 

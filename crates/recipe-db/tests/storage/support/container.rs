@@ -34,6 +34,10 @@ const LABEL_VALUE: &str = "recipe-db";
 /// The label that names the lock file of the process that owns a container. The cleanup removes
 /// a container only when it can take this lock, because then the owner is dead.
 const OWNER_LABEL_KEY: &str = "org.recipe-editor.test-owner";
+
+/// The label key that the test containers of all crates share. The value is the absolute path of
+/// the owner lock file of the test process. A value of another form is foreign and stays.
+const TEST_PID_LABEL_KEY: &str = "org.recipe-editor.test-process";
 /// The label value of the container of the init log test. The harness cleanup never removes it.
 pub(super) const LOG_LABEL_VALUE: &str = "recipe-db-init-log";
 /// The server options that make PostgreSQL log the text and the duration of every statement.
@@ -546,11 +550,18 @@ fn sweep_owner_lock_files(dir: &std::path::Path, referenced: &[String]) {
     }
 }
 
-/// List the paths that the owner labels of all test containers name. Return `None` when
-/// `docker ps` fails, so the sweep does not run on a partial list.
+/// List the paths that the owner labels and the process labels of all test containers name.
+/// Return `None` when `docker ps` fails, so the sweep does not run on a partial list.
 fn referenced_lock_files() -> Option<Vec<String>> {
-    let filter = format!("label={OWNER_LABEL_KEY}");
-    let format = format!("{{{{.Label \"{OWNER_LABEL_KEY}\"}}}}");
+    let mut paths = label_values(OWNER_LABEL_KEY)?;
+    paths.extend(label_values(TEST_PID_LABEL_KEY)?);
+    Some(paths)
+}
+
+/// List the values of one label key over all containers. Return `None` when `docker ps` fails.
+fn label_values(key: &str) -> Option<Vec<String>> {
+    let filter = format!("label={key}");
+    let format = format!("{{{{.Label \"{key}\"}}}}");
     let listing = Command::new("docker")
         .args(["ps", "-a", "--filter", &filter, "--format", &format])
         .output()
@@ -602,10 +613,6 @@ mod tests {
 
     use super::*;
 
-    /// The label that names the process of a test container. A later run removes the container
-    /// when that process is dead.
-    const TEST_PID_LABEL_KEY: &str = "org.recipe-editor.test-process";
-
     const RETRIES: u32 = 50;
     const RETRY_PAUSE: Duration = Duration::from_millis(100);
 
@@ -616,14 +623,8 @@ mod tests {
         /// Create a container with the given labels. The container may also run.
         fn new(label_value: &str, owner: Option<&str>, run: bool) -> Self {
             remove_orphans_once();
-            Self::build(
-                label_value,
-                owner,
-                run,
-                "sleep",
-                &["300"],
-                std::process::id(),
-            )
+            let process = owner_path().expect("the owner lock of this process");
+            Self::build(label_value, owner, run, "sleep", &["300"], process)
         }
 
         fn build(
@@ -632,7 +633,7 @@ mod tests {
             run: bool,
             entrypoint: &str,
             arguments: &[&str],
-            process: u32,
+            process: &str,
         ) -> Self {
             let command = if run { "run" } else { "create" };
             let mut docker = Command::new("docker");
@@ -663,17 +664,9 @@ mod tests {
         /// so Docker keeps it until the cleanup removes it.
         fn exited(label_value: &str, owner: Option<&str>) -> Self {
             remove_orphans_once();
-            let container = Self::build(label_value, owner, false, "true", &[], std::process::id());
-            let output = Command::new("docker")
-                .args(["start", &container.0])
-                .output()
-                .expect("docker runs");
-            assert!(output.status.success(), "docker start failed");
-            let output = Command::new("docker")
-                .args(["wait", &container.0])
-                .output()
-                .expect("docker runs");
-            assert!(output.status.success(), "docker wait failed");
+            let process = owner_path().expect("the owner lock of this process");
+            let container = Self::build(label_value, owner, false, "true", &[], process);
+            start_and_wait(&container);
             container
         }
 
@@ -695,6 +688,20 @@ mod tests {
         }
     }
 
+    /// Start a container and wait until it ends, so that it stays `exited`.
+    fn start_and_wait(container: &TestContainer) {
+        let output = Command::new("docker")
+            .args(["start", &container.0])
+            .output()
+            .expect("docker runs");
+        assert!(output.status.success(), "docker start failed");
+        let output = Command::new("docker")
+            .args(["wait", &container.0])
+            .output()
+            .expect("docker runs");
+        assert!(output.status.success(), "docker wait failed");
+    }
+
     impl Drop for TestContainer {
         fn drop(&mut self) {
             force_remove(&self.0);
@@ -708,12 +715,13 @@ mod tests {
         ORPHANS.call_once(remove_orphans);
     }
 
-    /// Remove every test container whose process is dead. A killed test leaves such a container,
-    /// because the label value of the container holds a process identifier that no later run
-    /// repeats.
+    /// Remove every test container whose owner process is dead. A killed test leaves such a
+    /// container. The label value names the owner lock file of the process. A value that is not
+    /// an absolute owner lock path is foreign, and the cleanup keeps its container.
     fn remove_orphans() {
         let filter = format!("label={TEST_PID_LABEL_KEY}");
-        let format = format!("{{{{.ID}}}}\t{{{{.Label \"{TEST_PID_LABEL_KEY}\"}}}}");
+        let format =
+            format!("{{{{.ID}}}}\t{{{{.State}}}}\t{{{{.Label \"{TEST_PID_LABEL_KEY}\"}}}}");
         let Ok(listing) = Command::new("docker")
             .args(["ps", "-a", "--filter", &filter, "--format", &format])
             .output()
@@ -721,26 +729,33 @@ mod tests {
             return;
         };
         for line in String::from_utf8_lossy(&listing.stdout).lines() {
-            let mut fields = line.splitn(2, '\t');
-            if let (Some(id), Some(process)) = (fields.next(), fields.next())
-                && let Ok(process) = process.trim().parse::<u32>()
-                && !is_alive(process)
+            let mut fields = line.splitn(3, '\t');
+            if let (Some(id), Some(state), Some(owner)) =
+                (fields.next(), fields.next(), fields.next())
             {
-                force_remove(id);
+                remove_if_owner_dead(id, is_stopped(state), owner.trim());
             }
         }
     }
 
-    /// Return whether the process exists. Without a way to ask, the answer is `true`, so the
-    /// cleanup keeps the container.
-    fn is_alive(process: u32) -> bool {
-        if cfg!(unix) {
-            Command::new("kill")
-                .args(["-0", &process.to_string()])
-                .output()
-                .map_or(true, |output| output.status.success())
-        } else {
-            true
+    /// Remove one container when the lock of its owner is free. A missing lock file removes only
+    /// a stopped container, because another mount namespace may own a running one.
+    fn remove_if_owner_dead(id: &str, is_stopped: bool, owner: &str) {
+        if !std::path::Path::new(owner).is_absolute() || !is_owner_lock(owner) {
+            return;
+        }
+        match File::open(owner) {
+            Err(error) if error.kind() == ErrorKind::NotFound => {
+                if is_stopped {
+                    force_remove(id);
+                }
+            }
+            Err(_) => {}
+            Ok(probe) => {
+                if probe.try_lock().is_ok() {
+                    force_remove(id);
+                }
+            }
         }
     }
 
@@ -873,39 +888,143 @@ mod tests {
         );
     }
 
-    #[cfg(unix)]
+    /// A lock file that no process holds. The test removes it when it ends.
+    struct FreeLock(String);
+
+    impl FreeLock {
+        fn new(name: &str) -> Self {
+            let path = missing_lock_path(name);
+            File::create(&path).expect("create the lock file");
+            Self(path)
+        }
+    }
+
+    impl Drop for FreeLock {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_file(&self.0);
+        }
+    }
+
     #[test]
-    fn a_later_run_removes_the_test_containers_of_a_dead_process() {
+    fn a_later_run_removes_the_test_containers_of_a_free_lock() {
         remove_orphans_once();
-        let mut child = Command::new("true").spawn().expect("start a child");
-        let dead = child.id();
-        child.wait().expect("wait for the child");
+        let free = FreeLock::new("orphan-free");
         let created = TestContainer::build(
             &unique_label("orphan-created"),
             None,
             false,
             "sleep",
             &["300"],
-            dead,
+            &free.0,
         );
-        let exited = TestContainer::build(
-            &unique_label("orphan-exited"),
-            Some(&missing_lock_path("orphan")),
+        let missing = missing_lock_path("orphan-missing");
+        let missing_created = TestContainer::build(
+            &unique_label("orphan-missing-created"),
+            None,
+            false,
+            "sleep",
+            &["300"],
+            &missing,
+        );
+        let missing_exited = TestContainer::build(
+            &unique_label("orphan-missing-exited"),
+            None,
             false,
             "true",
             &[],
-            dead,
+            &missing,
         );
+        start_and_wait(&missing_exited);
         let live = TestContainer::new(&unique_label("orphan-live"), None, false);
-        assert!(created.exists() && exited.exists(), "the setup failed");
 
         remove_orphans();
 
-        assert!(!created.exists(), "the cleanup kept a created orphan");
-        assert!(!exited.exists(), "the cleanup kept an exited orphan");
+        assert!(
+            !created.exists(),
+            "the cleanup kept a container of a free lock"
+        );
+        assert!(
+            missing_created.exists(),
+            "the cleanup removed a created container whose lock file is missing"
+        );
+        assert!(
+            !missing_exited.exists(),
+            "the cleanup kept an exited container whose lock file is missing"
+        );
         assert!(
             live.exists(),
-            "the cleanup removed a container of a live process"
+            "the cleanup removed a container of a held lock"
+        );
+    }
+
+    #[test]
+    fn the_cleanup_keeps_a_container_that_a_process_id_or_a_relative_path_labels() {
+        remove_orphans_once();
+        let mut child = Command::new("true").spawn().expect("start a child");
+        let dead = child.id().to_string();
+        child.wait().expect("wait for the child");
+        let own = std::process::id().to_string();
+        let relative = "recipe-test-owner-relative.lock";
+        let containers = [dead.as_str(), own.as_str(), relative].map(|value| {
+            TestContainer::build(
+                &unique_label("foreign-value"),
+                None,
+                false,
+                "sleep",
+                &["300"],
+                value,
+            )
+        });
+
+        remove_orphans();
+
+        for container in &containers {
+            assert!(
+                container.exists(),
+                "the cleanup removed a container with a value that is not an owner lock path"
+            );
+        }
+    }
+
+    #[test]
+    fn the_cleanup_keeps_a_container_of_a_held_lock_without_a_matching_process() {
+        remove_orphans_once();
+        let (lock, path) = create_owner_lock().expect("the owner lock");
+        let container = TestContainer::build(
+            &unique_label("held-other"),
+            None,
+            false,
+            "sleep",
+            &["300"],
+            &path,
+        );
+
+        remove_orphans();
+
+        let kept = container.exists();
+        drop(lock);
+        let _ = std::fs::remove_file(&path);
+        assert!(kept, "the cleanup removed a container of a held lock");
+    }
+
+    #[test]
+    fn the_sweep_list_names_the_file_of_a_process_label() {
+        remove_orphans_once();
+        let free = FreeLock::new("listed");
+        let _container = TestContainer::build(
+            &unique_label("listed"),
+            None,
+            false,
+            "sleep",
+            &["300"],
+            &free.0,
+        );
+
+        let referenced = referenced_lock_files().expect("docker ps works");
+
+        assert!(
+            referenced.contains(&free.0),
+            "the list omits the file of a process label"
         );
     }
 

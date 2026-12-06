@@ -132,6 +132,9 @@ mod tests {
 
     use super::*;
 
+    const RETRIES: u32 = 50;
+    const RETRY_PAUSE: std::time::Duration = std::time::Duration::from_millis(100);
+
     #[tokio::test]
     async fn a_second_holder_of_the_init_log_guard_is_refused_until_the_first_drops() {
         let path = std::env::temp_dir().join(format!(
@@ -149,9 +152,17 @@ mod tests {
         );
 
         drop(guard);
-        other
-            .try_lock()
-            .expect("the lock is free after the guard drops");
+        // A parallel test may hold a forked child with the descriptor until its `exec`, so the
+        // lock stays held for a moment after the drop. The test tries the lock again.
+        let mut freed = false;
+        for _ in 0..RETRIES {
+            if other.try_lock().is_ok() {
+                freed = true;
+                break;
+            }
+            tokio::time::sleep(RETRY_PAUSE).await;
+        }
+        assert!(freed, "the lock stays held after the guard drops");
         drop(other);
         let _ = std::fs::remove_file(&path);
     }
