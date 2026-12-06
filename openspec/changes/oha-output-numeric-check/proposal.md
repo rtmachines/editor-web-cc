@@ -43,7 +43,7 @@ None.
 
 - A change of the server, of a setting, of `deploy/ci/load.sh`, or of the steps of `.github/workflows/ci.yml`.
 - A sign rule for a field of the schema type `number` or `nullable`, for example `rps.min` or `rps.stddev`.
-- An integer that `float` cannot convert. It raises `OverflowError` in `finite` or in the rate division. The check still fails with the generic message and writes no report (ADR-0241, Negative consequences).
+- An integer that `float` cannot convert in `finite` or in the rate division. That conversion raises `OverflowError`, and the check fails with the generic message and writes no report (ADR-0241, Negative consequences). The check does not convert other fields, for example `summary.totalData`.
 - A change of the fixture `OHA_JSON`. `deploy/ci/test_load_sh.py` reads it.
 
 ## Impact

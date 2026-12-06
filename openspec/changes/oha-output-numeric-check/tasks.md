@@ -62,7 +62,7 @@ Each row changes the dict of `OHA_JSON` and gives exactly one bound failure on a
 | S7 | 2.1 | R1 with `latencyPercentiles.p99` of `-0.0` | 3.0 | S | No | Fails |
 | S8 | 2.1 | `latencyPercentiles.p99` of `-0.0` and the `401` count of `10**400`. `summary.total` stays 4.0. Permit count 100 | 3.0 | S | No | Fails (`OverflowError`) |
 | B0 | 2.1 | Each row B1 to B9 alone | 3.0 (B9: 6.0) | The failure of the row | Yes, one failure | Guard |
-| P1 | 2.1 | B9 with the permit count 2 | 6.0 | `slowest request exceeds 5 s. password hash permit count differs from 503 count` | Yes, two failures | Guard |
+| P1 | 2.1 | B9 with the permit count 2 | 6.0 | `slowest request exceeds 5 s. password hash permit count differs from 503 count` | Yes, two failures. The report has `status_counts["503"]` 3 and `permit_log_count` 2 | Guard |
 | G1 | 2.1 | `summary.total` of `-0.0` | 3.0 | T | No | Guard |
 | G2 | 2.1 | `summary.fastest`, `latencyPercentiles.p10`, and `metrics.latency_ms.min` of `0`. Each histogram has the key `"0"` in place of its first key | 3.0 | None | Yes, `failures` empty | Guard |
 | R1 | 2.2 | `summary.total` of `1e-307`. Statuses `401` 80, `429` 20, `503` 100. Permit count 100 | 3 and 6 | R | No | Fails |
