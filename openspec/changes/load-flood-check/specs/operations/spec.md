@@ -56,7 +56,7 @@ CI SHALL run the Load level of `reliability.md` §6 against the Compose stack on
 - **AND** the job cannot read the log of `app` for the time window of the flood
 - **WHEN** the job checks the result
 - **THEN** the check fails and names the unread log
-- **AND** the check reports no permit log count and no mismatch of that count
+- **AND** the report holds `"permit_log_count": null` and no mismatch of that count
 - **AND** the step summary holds no notice
 
 #### Scenario: Failed check on the leg cc-debian13

@@ -44,13 +44,18 @@ The plan merges as its own docs pull request before the implementation. No task 
 - [ ] 2.4 (deploy/ci) Unread app log (`design.md` D5). Write the failing tests first.
   - `deploy/ci/test_load_flood.py`: a CLI test runs `check` with `--log-unread` on the document `401=101, 429=99, 503=0` and an app log path that does not exist.
   - The run exits with 1. The report names the unread log and keeps `logins_per_second` and `path=budget`. The summary does not hold the notice.
-  - The report has `permit_log_count` equal to `null`. Its list `failures` holds the unread-log failure and no permit count mismatch.
-  - An in-process test calls `main` with `--log-unread` and a spy on `pathlib.Path.read_text` and `pathlib.Path.open`. The spy records no call for the app log path.
-  - A second CLI test runs `check` without the flag on the same document and a missing app log file. It gives the same failure and the same report, also `permit_log_count` equal to `null`.
+  - The report has the key `permit_log_count`, and its value is `null`. The fixture is otherwise valid.
+  - Its list `failures` holds exactly one entry: the unread-log failure. Thus it holds no permit count mismatch.
+  - An in-process test calls `main` with `--log-unread` and a spy. The spy wraps `builtins.open`, `io.open`, `pathlib.Path.open`, and `pathlib.Path.read_text`.
+  - The spy records each open of the app log path. With the flag, it records no open.
+  - The same test asserts that the `FloodError` or the written report names the unread log. This assertion fails today.
+  - Positive control: the same spy and a `main` call without the flag on an existing app log record at least one open.
+  - A second CLI test runs `check` without the flag on the same document and a missing app log file. It gives the same failure and the same report.
   - A third CLI test runs `check` without the flag on an app log file that is not UTF-8. It gives the same failure and the same report.
+  - Each of the three CLI tests asserts the key `permit_log_count` with the value `null`. It also asserts exactly one entry in `failures`.
   - `deploy/ci/test_load_sh.py`: add the stub switches `STUB_LOGS_STATUS` (exit status of `docker logs`) and `STUB_LOGS_EMPTY` (no log output). Use `STUB_OHA_JSON` with `401=101, 429=99, 503=0`.
   - With `STUB_LOGS_EMPTY=1` and `STUB_LOGS_STATUS=0`: `load.sh flood` exits with 0. `load-flood.json` has an empty list `failures` and `path` equal to `budget`. The summary holds the notice.
-  - With `STUB_LOGS_EMPTY=1` and `STUB_LOGS_STATUS=1`: `load.sh flood` exits with a status other than 0. The list `failures` of `load-flood.json` names the unread log. The summary does not hold the notice.
+  - With `STUB_LOGS_EMPTY=1` and `STUB_LOGS_STATUS=1`: `load.sh flood` exits with a status other than 0. The list `failures` of `load-flood.json` holds exactly one entry, the unread log. The key `permit_log_count` holds `null`. The summary does not hold the notice.
   - `test_only_the_flood_log_window_reaches_the_checker` still passes. Its `load-flood.json` has an empty list `failures`.
   - Then add the flag to `deploy/ci/load_flood.py`. With the flag, `main` does not open the log file. Map an `OSError` or a `UnicodeError` of the log read to the same failure.
   - Keep the status of `docker logs` in its own variable in the function `flood` of `deploy/ci/load.sh`, and pass the flag when it is not 0.
@@ -61,19 +66,33 @@ The plan merges as its own docs pull request before the implementation. No task 
   - `deploy/ci/test_load_sh.py`: with `STUB_OHA_STATUS=7`, `STUB_OHA_JSON` with `401=101, 429=99, 503=0`, and `STUB_LOGS_EMPTY=1`, `load.sh flood` exits with 7.
   - `load-flood.json` keeps the metrics and names the status 7 in its list `failures`. The summary does not hold the notice.
   - Extend the existing test with `STUB_OHA_STATUS=7` and the default `STUB_OHA_JSON` (`503=100`). The shell exits with 7. `load-flood.json` names the status 7 in `failures` and has `path` equal to `semaphore`.
-  - Add a shell test with `STUB_OHA_STATUS=0`, a read log, and `STUB_OHA_JSON` with `401=104, 429=96, 503=0`. `load.sh flood` exits with a status other than 0, and `failures` names the upper bound 103.
-  - Keep the order of exit statuses of `load.sh` (`design.md` D6). A status of `oha` other than 0 comes first. Else the step returns the status of the log read or of the check.
+  - Add a shell test with `STUB_OHA_STATUS=0`, `STUB_LOGS_EMPTY=1`, `STUB_LOGS_STATUS=0`, and `STUB_OHA_JSON` with `401=104, 429=96, 503=0`.
+  - `load.sh flood` exits with a status other than 0. The list `failures` holds exactly one entry, the upper bound 103.
+  - Add a shell test with `STUB_OHA_STATUS=0`, `STUB_LOGS_STATUS=23`, `STUB_LOGS_EMPTY=1`, and `STUB_OHA_JSON` with `401=101, 429=99, 503=0`.
+  - `load.sh flood` exits with 1, the status of the check, and not with 23. The list `failures` names the unread log.
+  - Add a shell test with `STUB_OHA_STATUS=7` and a `STUB_OHA_JSON` that passes the schema with `summary.total` equal to 0.
+  - `load.sh flood` exits with 7 and writes no `load-flood.json`. The summary holds no `Flood:` line. This case guards ADR-0240 (k) and passes today.
+  - Keep the order of exit statuses of `load.sh` (`design.md` D6). A status of `oha` other than 0 comes first. Else a status of the check other than 0 comes next. Else the step returns the status of the log read.
   - Then add the option `--oha-status` to `deploy/ci/load_flood.py`. Pass `--oha-status "$oha_status"` in the function `flood` of `deploy/ci/load.sh`.
   - Check: `python3 -I -B deploy/ci/test_load_flood.py` and `python3 -I -B deploy/ci/test_load_sh.py` pass.
 
 ## 3. Changelog
 
 - [ ] 3.1 (CHANGELOG.md) [mechanical] Add the entry below under `[Unreleased]`, `### Changed`. Do not change `[0.10.1]`.
-  - The check command reads only the block `### Changed` of `[Unreleased]`. It needs the text of the entry, not only the name ADR-0240:
-    `awk '/^## \[Unreleased\]/{u=1;next} /^## \[/{u=0} u&&/^### /{c=($0=="### Changed");next} u&&c&&/100 to 103 logins get/&&/other flood checks pass/&&/ADR-0240/{f=1} END{exit !f}' CHANGELOG.md`
+  - The check command reads only the block `### Changed` of `[Unreleased]`. It requires one line equal to the complete entry, with the notice and the upper bound:
+
+    ```bash
+    awk -v e='- The flood check of the job `load` passes without a `503` answer when 100 to 103 logins get `401` and the other flood checks pass. It then writes a notice into the step summary. More than 103 answers `401` always fail the check (`ADR-0240`).' '/^## \[Unreleased\]/{u=1;next} /^## \[/{u=0} u&&/^### /{c=($0=="### Changed");next} u&&c&&$0==e{f=1} END{exit !f}' CHANGELOG.md
+    ```
+
   - First run the check command. It exits with 1.
   - Then add the entry. Check: the check command exits with 0, and `ste-lint.py` reports 0 hard violations on `CHANGELOG.md`.
-  Entry: "The flood check of the job `load` passes without a `503` answer when 100 to 103 logins get `401` and the other flood checks pass. It then writes a notice into the step summary. More than 103 answers `401` always fail the check (`ADR-0240`)."
+  - Negative control: run the check command on a temporary copy of `CHANGELOG.md` with "always fail" changed to "always pass". It exits with 1.
+  - Entry, one line, equal to the value `e` of the check command:
+
+    ```markdown
+    - The flood check of the job `load` passes without a `503` answer when 100 to 103 logins get `401` and the other flood checks pass. It then writes a notice into the step summary. More than 103 answers `401` always fail the check (`ADR-0240`).
+    ```
 
 ## Final verification
 

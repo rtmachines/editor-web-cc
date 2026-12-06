@@ -64,14 +64,16 @@ The project uses **Option 1**. The owner selected it on 2026-12-06. On the same 
 - (h) Amendment of ADR-0128. The sentence of item (t) on the `429` path no longer holds. On a fast runner, the `429` path can replace the path of the semaphore. Item (b) then applies.
   - The risk of ADR-0128 "no `503` on a fast runner" is no failure of the job any more. Item (b) accepts that outcome, and the step summary names it.
 - (i) Log read. `load.sh` tells the check when `docker logs` of the flood window fails. The check then does not open the log file. It fails and writes no notice.
-  - A local read error of the log file gives the same failure. The report keeps the metrics of `oha` and the path.
+  - A local read error of the log file gives the same failure.
+  - For a valid output of `oha` (item (k)), the report keeps the metrics of `oha` and the path. Else the check writes no report.
   - Without this rule, an empty log gives a permit log count of 0. A budget path could then pass on a log that nobody read.
 - (j) Legs. The check fails on both images when a rule of (a) to (d), (i), or (k) fails. Only the leg `musl` fails its job for these rules and blocks a release (ADR-0128 (i)).
   - The flood step of the leg `cc-debian13` keeps `continue-on-error`. Its job therefore stays green after a failed check.
   - A missing measurement still fails the job of either leg in the step that requires the values of each leg.
 - (k) Status of `oha`. `load.sh` gives the exit status of `oha` to the check. A status other than 0 adds a failure to the report of the check.
-  - When the output of `oha` passes the schema, the report keeps the metrics of `oha` and the path. The step summary then gets no notice.
-  - Else the check writes no report, as now. The step that requires the values then fails the job of either leg.
+  - The output of `oha` is valid when it passes the schema, has a total time above 0, and has no negative time.
+  - For a valid output, the report keeps the metrics of `oha` and the path. The step summary then gets no notice.
+  - Else the check writes no report, as now. A finite total time of 0 thus gives no report. The step that requires the values then fails the job of either leg.
 
 ## Consequences
 

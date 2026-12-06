@@ -11,7 +11,7 @@ The check lives in `check_flood` of `deploy/ci/load_flood.py`. `publish` of the 
 **Goals:**
 
 - Nearly every outcome of a correct server passes the check. The pair delay case of ADR-0240 (Risks) is the exception (ADR-0240 (b), (d)).
-- A `401` count above `login.ip_budget` + `argon2.permits` - 1 fails, on both paths (ADR-0240 (c)).
+- A `401` count above the upper bound of ADR-0240 (c) fails the check on both paths.
 - The `Flood:` line of the step summary and the JSON report name the path of each run with status counts (ADR-0240 (e)).
 - An unread app log or a failed `oha` never lets the budget path pass (ADR-0240 (i), (k)).
 
@@ -42,7 +42,7 @@ Each failure goes into the list `failures`, as now. A run can thus report two fa
 
 ### D3. Path in the report, the `Flood:` line, and the notice
 
-`check_flood` adds the field `path` to each report that holds status counts. Its value is `semaphore` when the `503` count is above 0, else `budget`. The report of a failed check also holds the field. A schema fault and a bad time come before the counts. Their errors have no report, as now.
+`check_flood` adds the field `path` to each report that holds status counts. Its value is `semaphore` when the `503` count is above 0, else `budget`. The report of a failed check also holds the field. A schema fault and a bad time come before the counts. Their errors have no report, as now. The time rules of ADR-0240 (k) define a bad time.
 
 `publish` adds `path=semaphore` or `path=budget` to the `Flood:` line of the step summary. It writes one more line only for a passed check with `path` equal to `budget`. That line holds the notice "budget filled before the permit timeout". `publish` reads the list `failures` of the report for this rule.
 
@@ -62,7 +62,9 @@ The function `flood` of `load.sh` keeps the exit status of `docker logs` in its 
 
 With the flag, `main` of `load_flood.py` does not open the log file. It passes "log not read" to `check_flood`. Without the flag, `main` reads the file. An `OSError` or a `UnicodeError` of that read also counts as "log not read".
 
-`check_flood` then adds the failure "app log of the flood window was not read". The report keeps the metrics of `oha`, and a report with status counts keeps the path. The check fails, and `publish` writes no notice (D3).
+`check_flood` then adds the failure "app log of the flood window was not read". The check fails, and `publish` writes no notice (D3).
+
+When the output of `oha` passes the schema and the time rules of D3, the report keeps the metrics of `oha`. A report with status counts keeps the path. Else the check writes no report (ADR-0240 (i), (k)).
 
 An unread log gives no permit log count. The report sets `permit_log_count` to `null`, and the check skips the rule of the permit log count. A count of 0 would claim a measurement that did not occur.
 
@@ -72,9 +74,15 @@ Alternative: `load.sh` skips the check after a failed log read. Refused, because
 
 The function `flood` of `load.sh` passes the exit status of `oha` to `check` with the new option `--oha-status <n>`. A value other than 0 adds the failure "oha exited with status <n>" before `publish` runs.
 
-When the output of `oha` passes the schema, the report keeps the metrics of `oha`, and a report with status counts keeps the path. The step summary then gets no notice. Else the check writes no report, as now.
+When the output of `oha` passes the schema and the time rules of D3, the report keeps the metrics of `oha`. A report with status counts keeps the path. The step summary then gets no notice. Else the check writes no report, as now (ADR-0240 (k)). Thus a document with a total time of 0 gives no report.
 
-`load.sh` keeps its order of exit statuses after the check, as now. A status of `oha` other than 0 comes first. Else the step returns the status of the log read or of the check. Thus a run with `oha` status 0, a read log, and 104 answers `401` fails the step.
+`load.sh` keeps its order of exit statuses after the check, as now:
+
+1. A status of `oha` other than 0 comes first.
+2. Else a status of the check other than 0 comes next. It replaces the status of the log read, as the shared variable `status` does now.
+3. Else the step returns the status of the log read.
+
+Thus a run with `oha` status 0, a read log, and 104 answers `401` fails the step. A run with `oha` status 0, log read status 23, and check status 1 returns 1.
 
 ### D7. Legs
 
@@ -82,7 +90,7 @@ The check fails on both images (ADR-0240 (j)). The flood step of the leg `cc-deb
 
 ## Risks / Trade-offs
 
-- [A correct server can give 99 answers `401` without a `503`] → ADR-0240 (Risks) gives a rate of at most 0.75 % per run. The mitigation is a re-run. The message names the counts and the range.
+- [A correct server can give 99 answers `401` without a `503`] → ADR-0240 (Risks) gives the upper limit of its rate per run. The mitigation is a re-run. The message names the counts and the range.
 - [A server without the semaphore can pass on the budget path] → ADR-0240 (Risks) names the unit tests. They check the permit and its timeout.
 - [A changed default in the code] → the test of D4 fails in the job `ci-scripts`.
 - [The fixture of `test_no_503_fails` now passes] → task 2.2 moves that test to the lower bound of the range. It adds the failing case below it.
