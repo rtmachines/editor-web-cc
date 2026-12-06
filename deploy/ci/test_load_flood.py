@@ -471,6 +471,15 @@ class FloodTests(unittest.TestCase):
                 report = self.flood.check_flood(document, count)
                 self.assertEqual(report["failures"], [])
 
+    def test_decoded_negative_count_has_no_report(self):
+        text = self.replace_text(OHA_JSON, '"401": 80', '"401": -80')
+        with self.subTest(stage="decode"):
+            count = self.flood.decode_oha(text)["statusCodeDistribution"]["401"]
+            self.assertEqual(count, -80)
+            self.assertIs(type(count), int)
+        with self.subTest(stage="cli"):
+            self.assert_check_cli_has_no_report(text, NONNEGATIVE_INTEGER)
+
     def test_invalid_output_never_builds_a_report(self):
         original_report = self.flood.flood_report
         original_check = self.flood.check_flood
