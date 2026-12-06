@@ -327,6 +327,8 @@ class FloodTests(unittest.TestCase):
                 report = error.exception.report
                 self.assertIsNotNone(report)
                 self.assertEqual(report["failures"], [message])
+                if bound == "B7":
+                    self.assertEqual(report["status_counts"], {"401": 80, "429": 20, "503": 99, "500": 1})
 
     def test_cause_mismatch_with_a_slow_request_names_both_failures(self):
         document, _, status, _ = bound_failure_cases()["B9"]
