@@ -10,6 +10,7 @@ This file records the notable changes of the recipe editor. The format follows [
 - An HTMX request for the form of a unit, a type, or a connection without `machine_id` gets `422 E-WEB-008`. The person reloads the page (`ADR-0239` (l)).
 - `GET /machines/{code}/connection/edit` with an unknown query key gets `422 E-WEB-008`. Before this release, it showed the form.
 - `POST /recipes` takes `machine_id` in place of `machine_code`. A body with `machine_code` gets `422 E-WEB-008` (`ADR-0239` (i), (j)).
+- The text of `E-PLT-019` changes to "The selected machine does not exist. Reload the page and select a machine again." `POST /recipes` with the `machine_id` of an archived machine gets `409 E-PLT-010` (`ADR-0239` (k)).
 
 ### Security
 
