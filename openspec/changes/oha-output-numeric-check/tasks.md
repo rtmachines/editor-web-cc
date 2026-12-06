@@ -18,6 +18,9 @@ The plan merges as its own docs pull request before the implementation. No task 
 - "Fails today": the case fails on `main` at `c86cafd6`. "Guard": the case passes at `c86cafd6` and stops a wrong implementation.
 - A probe is an object whose comparison, arithmetic, and truth methods raise `AssertionError("bound rule ran")`.
 - "The probes": the row gives a probe as `oha_status`. `unittest.mock.patch.multiple` also replaces `IP_BUDGET`, `PERMITS`, `REQUESTS`, and `MAX_SECONDS` of `load_flood` with a probe for the run.
+  - The row also adds the probe key with the count 1 to `statusCodeDistribution`.
+  - The probe key is a subclass of `str` with the value `"500"`. Its `__eq__` and `__ne__` raise `AssertionError("bound rule ran")`. Its `__hash__` is `str.__hash__`.
+- "The counter": `unittest.mock.patch.object` replaces `flood_report` of `load_flood` with a wrapper for the run. The wrapper counts its calls, calls the original function, and keeps the returned object.
 
 ### Messages
 
@@ -57,7 +60,9 @@ Each row changes the dict of `OHA_JSON` and gives exactly one bound failure on a
 | S5 | 2.1 | `latencyPercentiles.p99` of `-0.0` with each row B1 to B9, one at a time | 3.0 (B9: 6.0) | S | No | Fails |
 | S6 | 2.1 | `latencyPercentiles.p99` of `-0.0` and the probes | 3.0 | S, each probe stays unused | No | Fails |
 | S7 | 2.1 | R1 with `latencyPercentiles.p99` of `-0.0` | 3.0 | S | No | Fails |
+| S8 | 2.1 | `latencyPercentiles.p99` of `-0.0` and the `401` count of `10**400`. `summary.total` stays 4.0. Permit count 100 | 3.0 | S | No | Fails (`OverflowError`) |
 | B0 | 2.1 | Each row B1 to B9 alone | 3.0 (B9: 6.0) | The failure of the row | Yes, one failure | Guard |
+| P1 | 2.1 | B9 with the permit count 2 | 6.0 | `slowest request exceeds 5 s. password hash permit count differs from 503 count` | Yes, two failures | Guard |
 | G1 | 2.1 | `summary.total` of `-0.0` | 3.0 | T | No | Guard |
 | G2 | 2.1 | `summary.fastest`, `latencyPercentiles.p10`, and `metrics.latency_ms.min` of `0`. Each histogram has the key `"0"` in place of its first key | 3.0 | None | Yes, `failures` empty | Guard |
 | R1 | 2.2 | `summary.total` of `1e-307`. Statuses `401` 80, `429` 20, `503` 100. Permit count 100 | 3 and 6 | R | No | Fails |
@@ -66,7 +71,8 @@ Each row changes the dict of `OHA_JSON` and gives exactly one bound failure on a
 | R4 | 2.2 | `summary.total` of `1e-307`. Statuses `401` 17, `429` 0, `503` 183. Permit count 183 | 3.0 | None | Yes, `failures` empty, `logins_per_second` equals `17 / 1e-307` | Guard |
 | R5 | 2.2 | `503` count of `10**400`. Permit count `10**400` | 3.0 | `flood must have exactly 200 answers` | Yes, `logins_per_second` equals 25.0 | Guard |
 | R6 | 2.2 | CLI: `401` count of `10**400` in the dict. App log with 100 permit lines | 3.0 | `stderr` equals G and a newline | No `report.json`, no `Flood:` line, empty `stdout`, exit 1 | Guard |
-| R7 | 2.2 | `ast.parse` of the source of `check_flood` from `inspect.getsource` | None | See the note on R7 | Not used | Fails |
+| R7 | 2.2 | The counter, with the inputs of S1 to S8, G1, and R1 to R3. Then the counter with the inputs of B0, P1, G2, R4, R5, and R9 | As in each row | As in each row | See the note on R7 | Fails |
+| R8 | 2.2 | CLI, two runs: `summary.total` of the `int` `10**400`. Then the `429` count of `10**400` with `summary.total` of the `int` 1. App log with 100 permit lines | 3.0 | `stderr` equals G and a newline | No `report.json`, no `Flood:` line, empty `stdout`, exit 1 | Guard |
 | R9 | 2.2 | `429` count of `10**400`. `summary.total` of the `int` `10**300`. Permit count 100 | 3.0 | `flood must have exactly 200 answers` | Yes, `logins_per_second` equals `(80 + 10**400) / 10**300` | Guard |
 | T1 | 2.3 | Text cases of `OHA_JSON`: `"p99": -0` and `"p99": -1e-400` for `"p99": 2.75`. `"min": -1e-400` for `"min": 500.0`. `"-1e-400": 10` for `"0.5": 10` | 3 and 6 | S | No | Fails |
 | T2 | 2.3 | Text cases of the budget text. The values of `"503": 0`, `"totalData": 20000`, `"sizePerRequest": 100`, `"0.5": 10`, and `"0.25": 10` become `-0`, `-0.0`, and `-0e0`, one at a time | 3.0 | I | No | Fails |
@@ -78,11 +84,10 @@ Each row changes the dict of `OHA_JSON` and gives exactly one bound failure on a
 | T8 | 2.3 | CLI: text case `"p99": -0, "p99": 2.75` for `"p99": 2.75`. App log with 100 permit lines | 3.0 | `stderr` equals D and a newline | No `report.json`, no `Flood:` line, empty `stdout`, exit 1 | Fails |
 
 "Fails" for T1 to T6 means that `decode_oha` does not exist at the start of task 2.3. After task 2.1, T1 also guards rule (a) on decoded text.
-After task 2.1, S7 guards the order of `design.md` D2 steps 4 and 5 in task 2.2.
+After task 2.1, S7 and S8 guard the order of `design.md` D2 steps 4 and 5 in task 2.2.
 
-Note on R7: the test finds each `raise` statement whose `FloodError` call has the literal message S or R as its argument. It requires exactly one such statement for each message.
-Each of the two statements comes before the assignment `report = ...`. It also comes before each `ast.Name` node of `IP_BUDGET`, `PERMITS`, `REQUESTS`, `MAX_SECONDS`, `oha_status`, `permit_count`, and `failures`.
-It also comes before the string constant `"errorDistribution"`. The test compares the line numbers of the `ast` nodes.
+Note on R7: task 2.3 adds the inputs of T1 to T4 and T6 to the listed inputs. Each listed input with "No" in the column Report gives zero calls of the counter. Each other listed input gives exactly one call.
+The report of that input, returned or in `error.report`, is the object that the call returned. The test reads no source line.
 
 ### Kill check
 
@@ -92,16 +97,21 @@ Each wrong implementation below fails at least one row.
 |---|---|
 | The sign test rejects only a negative zero (C1-04) | S1 and S4 with `-1.0` and `"-0.25"` |
 | The validity runs only inside `if failures`, or only when no bound fails | S1 with 3.0, S5, R1 with 3.0, R2 |
-| The check computes the bound rules before the validity (C1-05) | S6 and R3, because a bound rule uses a probe. R7 |
-| The check evaluates the count of 200 answers early and adds its failure later (C2-05) | R3, because `REQUESTS` is a probe. R7 |
-| The check builds the report before the validity (C1-05) | R7 |
-| The check stores a validity error and raises it after the report (C2-05) | R7, because no `raise` with the literal message precedes `report = ...` |
+| The check computes the bound rules before the validity (C1-05) | S6 and R3, because a bound rule uses a probe |
+| The check evaluates the count of 200 answers early and adds its failure later (C2-05) | R3, because `REQUESTS` is a probe |
+| The check keeps a list of unexpected statuses from before the validity and adds its failures later. The list compares each status key with `==` or `in` on a tuple (C3-03) | S6 and R3, because the comparison with the probe key raises |
+| The check builds the report before the validity (C1-05) | R7, because an invalid input gives one call |
+| The check stores a validity error, or calls a validator, after it builds the report (C2-05, C3-02) | R7, because an invalid input gives one call |
+| The check builds the report without `flood_report` (C3-02) | R7, because a valid input gives zero calls |
 | The check tests the rate before the sign (C2-06) | S7 |
+| The check divides for the rate before the sign test and tests the rate after it (C3-01) | S8, because the division raises `OverflowError` |
 | The check tests the count of 200 answers before the validity (C1-05) | S5 and R2 with B5 |
 | The check rejects a small total time in place of a rate that is not finite (C1-01) | R4 |
-| The check wraps `OverflowError` in `FloodError` or drops the report of a large `503` count | R6 and R5 |
+| The check wraps an `OverflowError` of `finite` or of the rate division in `FloodError` (C3-05) | R6 and R8 |
+| The check drops the report of a large `503` count | R5 |
 | The check converts the total time to `float` before the division (C2-07) | R9, because the division then raises `OverflowError` |
 | The cause check adds a failure when another bound fails (C2-08) | B0 with B9 |
+| The cause check runs only when no other bound fails (C3-04) | P1 |
 | `parse_int` uses `int(float(token))` (C1-06) | T6, because `totalData` becomes 9007199254740992 |
 | `parse_int` gives `-0.0` for the token `0` (O1-01) | T6, because `json.dumps` shows `-0.0` and the check fails |
 | The decoder keeps the last duplicate member (C1-08) | T5 |
@@ -121,24 +131,27 @@ Each wrong implementation below fails at least one row.
 ## 2. Flood check
 
 - [ ] 2.1 (deploy/ci) Sign of each time (ADR-0241 (a), `design.md` D2 step 4). Write the failing tests first in `deploy/ci/test_load_flood.py`.
-  - Add the rows S1 to S7, B0, G1, and G2 of the case matrix. Add a helper for the rows B1 to B9 and for the probes. Task 2.2 uses them again.
+  - Add the rows S1 to S8, B0, P1, G1, and G2 of the case matrix. Add a helper for the rows B1 to B9 and for the probes. Task 2.2 uses them again.
   - `test_time_with_a_negative_sign_has_no_report` holds S1 to S4. `test_negative_time_with_a_bound_failure_has_no_report` holds S5 and S6.
-  - `test_sign_rule_precedes_the_rate_rule` holds S7.
-  - `test_each_single_bound_failure_has_a_report` holds B0. `test_negative_zero_total_time_has_no_report` holds G1. `test_zero_time_and_zero_boundary_pass` holds G2.
-  - The rows S1 to S7 fail today, because `-0.0 < 0` is false.
+  - `test_sign_rule_precedes_the_rate_rule` holds S7 and S8.
+  - `test_each_single_bound_failure_has_a_report` holds B0. `test_cause_mismatch_with_a_slow_request_names_both_failures` holds P1.
+  - `test_negative_zero_total_time_has_no_report` holds G1. `test_zero_time_and_zero_boundary_pass` holds G2.
+  - The rows S1 to S8 fail today, because `-0.0 < 0` is false. In S8 the division of the report then raises `OverflowError`.
   - Then change the test in `check_flood` (`load_flood.py:125` at `c86cafd6`) to the sign test of ADR-0241 (a).
   - Check: `python3 -I -B deploy/ci/test_load_flood.py` fails before the change and passes after it.
 - [ ] 2.2 (deploy/ci) Login rate (ADR-0241 (c), `design.md` D1, D2 step 5). Write the failing tests first in `deploy/ci/test_load_flood.py`.
   - Add the rows R1 to R9 of the case matrix.
   - `test_login_rate_that_is_not_finite_has_no_report` holds R1 to R3. `test_rate_at_the_smallest_total_time_passes` holds R4.
   - `test_large_503_count_keeps_its_report` holds R5. `test_check_cli_keeps_the_generic_failure_of_a_rate_overflow` holds R6.
-  - `test_validity_rules_precede_the_report` holds R7.
+  - `test_invalid_output_never_builds_a_report` holds R7. `test_check_cli_keeps_the_generic_failure_of_an_integer_overflow` holds R8.
   - `test_finite_quotient_of_large_integers_keeps_its_report` holds R9.
-  - The rows R1, R2, R3, and R7 fail today, because the check returns or attaches a report with an infinite rate. R7 also finds no message R.
+  - The rows R1, R2, and R3 fail today, because the check returns or attaches a report with an infinite rate. R7 fails today, because `flood_report` does not exist.
   - Then compute the rate before the report in `check_flood` (`load_flood.py:130` to `:133` at `c86cafd6`). Keep the key `logins_per_second`. Do not catch `OverflowError`.
+  - Move the `report` literal into the function `flood_report` of `design.md` D1. Call it after each validity rule.
   - Check: `python3 -I -B deploy/ci/test_load_flood.py` fails before the change and passes after it.
 - [ ] 2.3 (deploy/ci) Decoder (ADR-0241 (b), `design.md` D1, D3). Write the failing tests first in `deploy/ci/test_load_flood.py`.
   - Add the rows T1 to T8 of the case matrix. `run_check_cli` accepts a `str` and writes it unchanged (`design.md` D3).
+  - Add the inputs of T1 to T4 and T6 to the counter runs of R7.
   - `test_decoded_negative_time_has_no_report` holds T1. `test_signed_zero_integer_fails_the_schema` holds T2 and T3.
   - `test_signed_zero_number_passes` holds T4. `test_decode_oha_rejects_a_duplicate_member` holds T5.
   - `test_decode_oha_keeps_the_other_integers` holds T6 with three assertions:

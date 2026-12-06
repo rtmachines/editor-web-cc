@@ -116,10 +116,19 @@ The count of `503` answers of the flood SHALL equal the count of `E-WEB-009` log
 - **GIVEN** a flood result with three `503` answers and one request that waits 6 seconds
 - **AND** three log lines of `E-WEB-009` with the cause "password hash permit" in the time window of the flood
 - **AND** the output of `oha` is valid by ADR-0241 (d)
-- **AND** each bound other than the bound of 5 seconds passes
+- **AND** each bound other than the bound of 5 seconds and the bound of the cause passes
 - **WHEN** the job checks the result
 - **THEN** the check of the cause passes
 - **AND** the check fails on both images and names only the bound of 5 seconds
+- **AND** only the job of the leg `musl` fails
+
+#### Scenario: Cause mismatch with a slow request
+- **GIVEN** a flood result with three `503` answers and one request that waits 6 seconds
+- **AND** two log lines of `E-WEB-009` with the cause "password hash permit" in the time window of the flood
+- **AND** the output of `oha` is valid by ADR-0241 (d)
+- **AND** each bound other than the bound of 5 seconds and the bound of the cause passes
+- **WHEN** the job checks the result
+- **THEN** the check fails on both images and names the bound of 5 seconds and both counts
 - **AND** only the job of the leg `musl` fails
 
 #### Scenario: A 503 answer without the semaphore cause

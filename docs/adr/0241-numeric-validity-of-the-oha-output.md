@@ -22,7 +22,7 @@ ADR-0240 (k) defines a valid output of `oha`. Only a valid output gets a report 
 
 ## Decision drivers
 
-- A rule of ADR-0240 (k) holds for each occurrence of a member in each JSON text that `json.loads` accepts (R30). The Negative consequences name the exceptions, an integer above the range of a float that raises `OverflowError`.
+- A rule of ADR-0240 (k) holds for each occurrence of a member in each JSON text that `json.loads` accepts (R30). The Negative consequences name the exceptions: an integer that `float` cannot convert raises `OverflowError`.
 - An output that is not valid never gets a report, also when a bound rule fails (R31).
 - A valid time of 0 and a histogram boundary of 0 still pass.
 - No new number. The check takes its bounds from `reliability.md` §7.11 (ADR-0240 drivers).
@@ -75,15 +75,17 @@ This ADR proposes **Option 1**. The owner accepts or refuses it with the plan of
 
 - The check holds one more rule and two decoder hooks.
 - A signed zero in a field of the schema type `integer` fails the check. Before, the check read the token `-0` as 0. `oha` does not write a signed zero in such a field.
-- An integer above the range of a float can raise `OverflowError`. The check then fails with the generic message and writes no report, as before. Two places raise it:
-  - `finite` raises it for such an integer in a field of the schema type `time`, `number`, or `nullable`.
-  - The rate division of (c) raises it when the total time is a float. With an integer total time, the division raises it only for a quotient above the range of a float.
-- With an integer total time and a quotient in the range of a float, the rate is finite. A `401` or `429` count above the range of a float then gives a report with the count failure.
-- The `503` count does not go into the rate. A `503` count above the range of a float still gives a report with the count failure.
+- `float` rounds an integer to the nearest float. An integer that `float` cannot convert raises `OverflowError`. The check then fails with the generic message and writes no report, as before.
+- Two places convert an integer to a float:
+  - `finite` converts each integer in a field of the schema type `time`, `number`, or `nullable`.
+  - The rate division of (c) converts the sum of the `401` and `429` counts when the total time is a float.
+- An integer total time passes the schema only when `float` can convert it. With such a total time, the division raises `OverflowError` only for a quotient above the range of a float.
+- With an integer total time that passes the schema and a quotient in the range of a float, the rate is finite. A `401` or `429` count that `float` cannot convert then gives a report with the count failure.
+- The `503` count does not go into the rate. A `503` count that `float` cannot convert still gives a report with the count failure.
 
 ### Risks and mitigations
 
-- Risk: a later edit moves a validity rule after a bound rule or after the report. Mitigation: the rows S5, S6, S7, R2, R3, and R7 of the case matrix in `tasks.md` of the change `oha-output-numeric-check` fail on such an edit.
+- Risk: a later edit moves a validity rule after a bound rule or after the report. Mitigation: the rows S5, S6, S7, S8, R2, R3, and R7 of the case matrix in `tasks.md` of the change `oha-output-numeric-check` fail on such an edit.
 - Risk: a later edit rejects a valid time of 0 or a signed zero in a field of the schema type `number` or `nullable`. Mitigation: the rows G2, R4, and T4 of the same case matrix expect a passed check.
 
 ## Related

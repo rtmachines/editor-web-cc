@@ -34,9 +34,11 @@ The check lives in `check_flood` of `deploy/ci/load_flood.py`. `validate_schema`
 | ADR-0241 (a) | `load_flood.py:125` | The test `value < 0` becomes the sign test of ADR-0241 (a). |
 | ADR-0241 (b) | `load_flood.py:313` | A new function `decode_oha(text)` holds the two decoder hooks. `main` calls it in place of `json.loads`. |
 | ADR-0241 (c) | `load_flood.py:133` | The rate moves out of the `report` literal to a local value. The finite test follows the sign test. |
-| ADR-0241 (d) | `load_flood.py:121` to `:130` | Each validity rule runs before the line `report = {`. |
+| ADR-0241 (d) | `load_flood.py:121` to `:137` | A new function `flood_report(document, counts, rate, permit_count)` returns the `report` literal without `failures`. Each validity rule runs before its call. |
 
 A named decoder lets a unit test call rule (b) without a subprocess. The CLI tests T7 and T8 of task 2.3 still cover the call in `main`.
+
+A named report function lets row R7 count its calls with a wrapper. A literal `report = {` gives no such point.
 
 `decode_oha` calls `json.loads` with two hooks:
 
@@ -54,7 +56,7 @@ Alternative: a `parse_int` hook that refuses the token `-0`. Refused, because th
 3. The positive total time as now (ADR-0240 (k)).
 4. The sign test of ADR-0241 (a) on each value of `time_fields`.
 5. The login rate and its finite test of ADR-0241 (c). An `OverflowError` of the division stays unhandled (ADR-0241, Negative consequences).
-6. Then the report and the bound rules of ADR-0240 (a) to (d), as now.
+6. Then `flood_report` and the bound rules of ADR-0240 (a) to (d), as now.
 
 Step 3 runs before step 4. Thus a negative sign in `summary.total` gives the message "flood total time must be positive".
 
@@ -65,9 +67,11 @@ The case matrix in `tasks.md` gives each case, its runs, its exact message, and 
 - A run with `summary.slowest` of 6 s adds the failure of the bound of 5 s. A check that tests the validity only inside `if failures` then attaches a report.
 - A run with 3 s has no bound failure. A check that skips the validity then returns a report.
 - Rows S5 and R2 run one invalid output of rule (a) and one of rule (c) with each single bound failure B1 to B9. A check that tests the validity only when no bound fails then attaches a report.
-- Rows S6 and R3 give probes as `oha_status` and as the bound constants of `load_flood`. A probe raises `AssertionError` when a bound rule uses it. Thus a test sees a bound rule that runs before the validity, also without a report.
-- Row R7 parses `check_flood` with `ast`. Each `raise` of the message S or R comes before `report = ...` and before each name of a bound rule. Thus a test sees an error that the check stores early and raises late.
-- Row S7 gives an output with a negative sign and an infinite rate. It requires the message of rule (a), in the order of D2.
+- Rows S6 and R3 give probes as `oha_status`, as the bound constants of `load_flood`, and as the status key `500`. A probe raises `AssertionError` when a bound rule uses it. Thus a test sees a bound rule that runs before the validity, also without a report.
+- Row R7 wraps `flood_report` with a counter. An invalid output gives zero calls. A valid output gives one call, and the check returns or attaches the report of that call. Thus a test sees a report that the check builds before the validity, also when it raises the error later.
+- Row S7 gives an output with a negative sign and an infinite rate. Row S8 gives a negative sign and a rate division that raises `OverflowError`. Both rows require the message of rule (a), in the order of D2.
+- Row P1 adds a cause mismatch to the slow request of B9. A check that tests the cause only when no other bound fails then names one failure.
+- Rows R6 and R8 give the CLI an integer that `float` cannot convert. They require the generic message, also for an integer quotient.
 - Each test compares the exact message with `str(error)`. The CLI tests also require an empty `stdout`.
 - The tests do not change `OHA_JSON`. A JSON text case replaces one exact substring of `OHA_JSON` and asserts that the substring occurs once.
 - `run_check_cli` accepts a `str` as the document and writes it unchanged. A `dict` still goes through `json.dumps`.

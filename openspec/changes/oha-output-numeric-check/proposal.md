@@ -34,7 +34,7 @@ None.
 - `operations`: the new requirement "Numeric validity of the flood result" holds three scenarios for an output that is not valid.
 - `operations`: the scenarios of "Load test in CI" for a slow request and for 199 answers require a valid output.
 - `operations`: "Pass rule of the login flood" and "Cause of each 503 answer of the flood" change their rule for a failed check. After a failed check with a report, only the job of the leg `musl` fails.
-- `operations`: "Cause of each 503 answer of the flood" adds a scenario with a matching cause and a slow request.
+- `operations`: "Cause of each 503 answer of the flood" adds two scenarios with a slow request. One has a matching cause, and one has a cause mismatch.
 - `operations`: the scenario "Budget filled before the permit timeout" requires exactly 200 answers.
 - `operations`: three requirements add the precondition of a valid output to each scenario of a bound message or a pass.
   - They are "Pass rule of the login flood", "Report and notice of the login flood", and "Cause of each 503 answer of the flood".
@@ -43,7 +43,7 @@ None.
 
 - A change of the server, of a setting, of `deploy/ci/load.sh`, or of the steps of `.github/workflows/ci.yml`.
 - A sign rule for a field of the schema type `number` or `nullable`, for example `rps.min` or `rps.stddev`.
-- An integer above the range of a float that raises `OverflowError` in `finite` or in the rate division. The check still fails with the generic message and writes no report (ADR-0241, Negative consequences).
+- An integer that `float` cannot convert. It raises `OverflowError` in `finite` or in the rate division. The check still fails with the generic message and writes no report (ADR-0241, Negative consequences).
 - A change of the fixture `OHA_JSON`. `deploy/ci/test_load_sh.py` reads it.
 
 ## Impact
