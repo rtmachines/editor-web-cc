@@ -45,6 +45,8 @@ OHA_JSON = r'''{
   "errorDistribution": {}
 }'''
 
+BUDGET_NOTICE = "budget filled before the permit timeout"
+
 
 def fixture(section=None, **changes):
     document = json.loads(OHA_JSON)
@@ -356,36 +358,76 @@ class FloodTests(unittest.TestCase):
             self.assertNotIn(password.read_text().strip(), output)
             self.assertNotIn(token.read_text().strip(), output)
 
-    def test_check_cli_writes_metrics_and_fails_safely(self):
+    def run_check_cli(self, document, app_log):
         with tempfile.TemporaryDirectory() as directory:
             root = pathlib.Path(directory)
             source, logs, report, summary = [root / name for name in ("oha.json", "app.log", "report.json", "summary")]
-            line = json.dumps({
-                "timestamp": "2026-11-05T13:50:01.123Z", "level": "ERROR",
-                "fields": {"message": "request failed", "error_code": "E-WEB-009",
-                           "request_id": "0b6c...",
-                           "chain": "The request took too long and was stopped. Try again.",
-                           "stage": "password hash permit"},
-                "target": "recipe_web::error::log",
-                "span": {"route": "/login", "name": "request"},
-            })
-            logs.write_text((line + "\n") * 100, encoding="ascii")
-            for document, status, message in (
-                (fixture(), 0, ""),
-                (fixture("errorDistribution", **{"private-response": 1}), 1, "oha reported errors"),
-            ):
-                source.write_text(json.dumps(document), encoding="ascii")
-                result = subprocess.run(
-                    [sys.executable, "-I", "-B", self.flood.__file__, "check", str(source),
-                     str(logs), "--output", str(report)],
-                    env={**os.environ, "GITHUB_STEP_SUMMARY": str(summary)},
-                    capture_output=True, text=True, check=False,
-                )
+            source.write_text(json.dumps(document), encoding="ascii")
+            logs.write_text(app_log, encoding="ascii")
+            summary.touch()
+            result = subprocess.run(
+                [sys.executable, "-I", "-B", self.flood.__file__, "check", str(source),
+                 str(logs), "--output", str(report)],
+                env={**os.environ, "GITHUB_STEP_SUMMARY": str(summary)},
+                capture_output=True, text=True, check=False,
+            )
+            return result, report.read_text(encoding="utf-8"), summary.read_text(encoding="utf-8")
+
+    def assert_flood_path(self, summary, path):
+        lines = [line for line in summary.splitlines() if line.startswith("Flood:")]
+        self.assertEqual(len(lines), 1, summary)
+        self.assertRegex(lines[0], rf"(?:^|\s)path={path}(?:,|\s|$)")
+        return lines[0]
+
+    def budget_check_cli(self, *, slowest=3.0, app_log=""):
+        document = fixture("summary", slowest=slowest)
+        document["statusCodeDistribution"] = {"401": 101, "429": 99, "503": 0}
+        result, _, summary = self.run_check_cli(document, app_log)
+        return result, summary
+
+    def test_check_cli_budget_pass_writes_notice(self):
+        result, summary = self.budget_check_cli()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn(BUDGET_NOTICE, summary.splitlines())
+        self.assert_flood_path(summary, "budget")
+
+    def test_check_cli_slow_budget_omits_notice(self):
+        result, summary = self.budget_check_cli(slowest=6.0)
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("slowest request exceeds 5 s", result.stderr)
+        self.assert_flood_path(summary, "budget")
+        self.assertNotIn(BUDGET_NOTICE, summary)
+
+    def test_check_cli_budget_permit_mismatch_omits_notice(self):
+        line = json.dumps({"fields": {"error_code": "E-WEB-009", "stage": "password hash permit"}})
+        result, summary = self.budget_check_cli(app_log=line + "\n")
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("password hash permit count differs from 503 count", result.stderr)
+        self.assert_flood_path(summary, "budget")
+        self.assertNotIn(BUDGET_NOTICE, summary)
+
+    def test_check_cli_writes_metrics_and_fails_safely(self):
+        line = json.dumps({
+            "timestamp": "2026-11-05T13:50:01.123Z", "level": "ERROR",
+            "fields": {"message": "request failed", "error_code": "E-WEB-009",
+                       "request_id": "0b6c...",
+                       "chain": "The request took too long and was stopped. Try again.",
+                       "stage": "password hash permit"},
+            "target": "recipe_web::error::log",
+            "span": {"route": "/login", "name": "request"},
+        })
+        for document, status, message in (
+            (fixture(), 0, ""),
+            (fixture("errorDistribution", **{"private-response": 1}), 1, "oha reported errors"),
+        ):
+            with self.subTest(status=status):
+                result, report, summary = self.run_check_cli(document, (line + "\n") * 100)
                 self.assertEqual(result.returncode, status, result.stderr)
                 self.assertIn(message, result.stderr)
-                self.assertNotIn("private-response", result.stdout + result.stderr + report.read_text())
-                self.assertEqual(json.loads(report.read_text())["logins_per_second"], 25.0)
-                self.assertIn("429=20", summary.read_text())
+                self.assertNotIn("private-response", result.stdout + result.stderr + report)
+                self.assertEqual(json.loads(report)["logins_per_second"], 25.0)
+                self.assertIn("429=20", self.assert_flood_path(summary, "semaphore"))
+                self.assertNotIn(BUDGET_NOTICE, summary)
 
     def test_bad_json_cli_fails_without_echoing_input(self):
         with tempfile.TemporaryDirectory() as directory:

@@ -32,7 +32,7 @@ The plan merges as its own docs pull request before the implementation. No task 
   - The default fixture `401=80, 429=20, 503=100` passes, and the report has `path` equal to `semaphore`.
   - Then change `check_flood` of `deploy/ci/load_flood.py` as `design.md` D2 and D3 give. Add ADR-0240 to the module docstring.
   - Check: `python3 -I -B deploy/ci/test_load_flood.py` passes.
-- [ ] 2.3 (deploy/ci) Path and notice in the step summary (`design.md` D3). Write the failing tests first in `deploy/ci/test_load_flood.py`.
+- [x] 2.3 (deploy/ci) Path and notice in the step summary (`design.md` D3). Write the failing tests first in `deploy/ci/test_load_flood.py`.
   - Each CLI run of this task and of tasks 2.4 and 2.5 gets a new empty summary file. The test checks the `Flood:` line of that run only.
   - A new CLI test writes the document `401=101, 429=99, 503=0` and an empty app log. It runs `check` with `GITHUB_STEP_SUMMARY`.
   - The run exits with 0. Its `Flood:` line holds `path=budget`, and its summary holds "budget filled before the permit timeout".

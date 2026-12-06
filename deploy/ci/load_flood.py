@@ -235,12 +235,15 @@ def publish(report, output_path):
     print(text, end="")
     summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
     if summary_path:
+        path = report["path"]
         statuses = " ".join(f"{code}={count}" for code, count in sorted(report["status_counts"].items()))
         with pathlib.Path(summary_path).open("a", encoding="utf-8") as summary:
             summary.write(f"Flood: {statuses}, logins/s={report['logins_per_second']:.6f}, "
                           f"p99={report['p99_seconds']:.6f} s, "
                           f"slowest={report['slowest_seconds']:.6f} s, "
-                          f"total={report['total_seconds']:.6f} s\n")
+                          f"total={report['total_seconds']:.6f} s, path={path}\n")
+            if path == "budget" and not report["failures"]:
+                summary.write("budget filled before the permit timeout\n")
 
 
 class SafeParser(argparse.ArgumentParser):
