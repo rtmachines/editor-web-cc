@@ -11,6 +11,7 @@ This file records the notable changes of the recipe editor. The format follows [
 - `GET /machines/{code}/connection/edit` with an unknown query key gets `422 E-WEB-008`. Before this release, it showed the form.
 - `POST /recipes` takes `machine_id` in place of `machine_code`. A body with `machine_code` gets `422 E-WEB-008` (`ADR-0239` (i), (j)).
 - The text of `E-PLT-019` changes to "The selected machine does not exist. Reload the page and select a machine again." `POST /recipes` with the `machine_id` of an archived machine gets `409 E-PLT-010` (`ADR-0239` (k)).
+- The flood check of the job `load` passes without a `503` answer when 100 to 103 logins get `401` and the other flood checks pass. It then writes a notice into the step summary. More than 103 answers `401` always fail the check (`ADR-0240`).
 
 ### Security
 

@@ -7,7 +7,7 @@ The plan merges as its own docs pull request before the implementation. No task 
 
 ## 1. Status of the decision
 
-- [ ] 1.1 (docs/adr) [mechanical] After the owner approves this file, accept ADR-0240.
+- [x] 1.1 (docs/adr) [mechanical] After the owner approves this file, accept ADR-0240.
   - First run `rg -n '^Status: Accepted' docs/adr/0240-budget-path-of-the-login-flood-check.md` and `rg -n '^\| \[0240\].*\| Accepted\.' docs/adr/README.md`. Each command finds no line and exits with 1.
   - Then set the Status of ADR-0240 to "Accepted". Keep its amend notes of ADR-0128 (t), (w), and Risks. Change its row in `docs/adr/README.md` the same way.
   - Check: the two `rg` commands now find one line each and exit with 0. `openspec validate load-flood-check --strict` passes, and `ste-lint.py` reports 0 hard violations.
@@ -82,7 +82,7 @@ The plan merges as its own docs pull request before the implementation. No task 
 
 ## 3. Changelog
 
-- [ ] 3.1 (CHANGELOG.md) [mechanical] Add the entry below under `[Unreleased]`, `### Changed`. Do not change `[0.10.1]`.
+- [x] 3.1 (CHANGELOG.md) [mechanical] Add the entry below under `[Unreleased]`, `### Changed`. Do not change `[0.10.1]`.
   - The check command reads only the block `### Changed` of `[Unreleased]`. It requires one line equal to the complete entry, with the notice and the upper bound:
 
     ```bash
