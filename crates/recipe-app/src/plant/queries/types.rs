@@ -30,12 +30,20 @@ struct Revision<'a> {
 ///
 /// The transaction ends when the function returns. The caller builds and resolves the types later
 /// (`reliability.md` section 7.4).
+///
+/// When `sent` holds the machine id of a form, it must equal the id of the live machine. The
+/// compare comes right after the machine read and before the read of the type rows (design D4,
+/// ADR-0239 (d)). A mismatch returns `PlantError::MachineFormMismatch`.
 async fn read_catalog(
     ctx: &AppContext,
     code: MachineCode,
+    sent: Option<MachineId>,
 ) -> Result<(Machine, Vec<PlcType>), AppError> {
     let mut tx = ctx.uow.begin(Isolation::ReadOnly).await?;
     let machine = live_machine(tx.plant(), code).await?;
+    if sent.is_some_and(|sent| sent != machine.id()) {
+        return Err(PlantError::MachineFormMismatch { code }.into());
+    }
     let rows = tx.types().type_rows(machine.id()).await?;
     Ok((machine, rows))
 }
@@ -134,7 +142,7 @@ impl ListTypes {
         input: TypesInput,
     ) -> Result<TypeList, AppError> {
         authorize(Self::OPERATION, user, meta, self.ctx.security.as_ref()).await?;
-        let (machine, rows) = read_catalog(&self.ctx, input.code).await?;
+        let (machine, rows) = read_catalog(&self.ctx, input.code, None).await?;
         let types = PlatformTypes::collect(
             machine.id(),
             machine.platform(),
@@ -245,7 +253,7 @@ impl GetTypeTree {
         input: TypeRef,
     ) -> Result<TypeView, AppError> {
         authorize(Self::OPERATION, user, meta, self.ctx.security.as_ref()).await?;
-        let (machine, rows) = read_catalog(&self.ctx, input.code).await?;
+        let (machine, rows) = read_catalog(&self.ctx, input.code, None).await?;
         let types = PlatformTypes::collect(
             machine.id(),
             machine.platform(),
@@ -344,10 +352,7 @@ impl GetUdtForm {
             self.ctx.security.as_ref(),
         )
         .await?;
-        let (machine, rows) = read_catalog(&self.ctx, input.code).await?;
-        if input.machine.is_some_and(|sent| sent != machine.id()) {
-            return Err(PlantError::MachineFormMismatch { code: input.code }.into());
-        }
+        let (machine, rows) = read_catalog(&self.ctx, input.code, input.machine).await?;
         let types = PlatformTypes::collect(
             machine.id(),
             machine.platform(),

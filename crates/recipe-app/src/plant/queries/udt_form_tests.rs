@@ -16,7 +16,7 @@ use crate::context::UseCase;
 use crate::error::{AppError, Missing};
 use crate::memory::fixtures::{Fixture, actor, meta, mid, tid};
 use crate::memory::{JournalEntry, seed_type_id};
-use crate::ports::Isolation;
+use crate::ports::{Isolation, Transaction};
 
 /// The number of the machine `M12`.
 const MACHINE: u128 = 12;
@@ -589,4 +589,26 @@ async fn udt_form_with_the_id_of_the_live_machine_gives_the_form() {
 
     assert_eq!(result.machine.id(), mid(MACHINE));
     assert_eq!(result.from, Some((name("ST_Zone"), 2)));
+}
+
+/// ADR-0239 (d), design D4: the compare of the machine id comes before the read of the type rows.
+///
+/// The armed duplicate stays pending, because the refused form never calls `type_rows`.
+#[tokio::test]
+async fn udt_form_with_another_machine_does_not_read_the_type_rows() {
+    let fixture = world();
+    let int = primitive(Primitive::Int);
+    fixture.store.duplicate_type_row_on_call(1, int);
+
+    let error = form_of_machine(&fixture, mid(MACHINE + 1), None)
+        .await
+        .unwrap_err();
+
+    assert_eq!(error.code(), ErrorCode::PLT_059, "{error:?}");
+    let mut tx = fixture
+        .store
+        .begin_memory(Isolation::ReadCommitted)
+        .unwrap();
+    let rows = tx.types().type_rows(mid(MACHINE)).await.unwrap();
+    assert_eq!(rows.iter().filter(|row| row.id() == int).count(), 2);
 }
