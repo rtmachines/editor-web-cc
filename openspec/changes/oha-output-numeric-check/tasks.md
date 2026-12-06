@@ -130,7 +130,7 @@ Each wrong implementation below fails at least one row.
 
 ## 2. Flood check
 
-- [ ] 2.1 (deploy/ci) Sign of each time (ADR-0241 (a), `design.md` D2 step 4). Write the failing tests first in `deploy/ci/test_load_flood.py`.
+- [x] 2.1 (deploy/ci) Sign of each time (ADR-0241 (a), `design.md` D2 step 4). Write the failing tests first in `deploy/ci/test_load_flood.py`.
   - Add the rows S1 to S8, B0, P1, G1, and G2 of the case matrix. Add a helper for the rows B1 to B9 and for the probes. Task 2.2 uses them again.
   - `test_time_with_a_negative_sign_has_no_report` holds S1 to S4. `test_negative_time_with_a_bound_failure_has_no_report` holds S5 and S6.
   - `test_sign_rule_precedes_the_rate_rule` holds S7 and S8.

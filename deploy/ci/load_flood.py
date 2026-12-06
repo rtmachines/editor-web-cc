@@ -122,7 +122,7 @@ def check_flood(document, permit_count, *, oha_status=0):
     summary = document["summary"]
     if summary["total"] <= 0:
         raise FloodError("flood total time must be positive")
-    if any(value < 0 for _, value in time_fields(document)):
+    if any(math.copysign(1.0, value) < 0 for _, value in time_fields(document)):
         raise FloodError("oha schema: times must be nonnegative")
     counts = {"401": 0, "429": 0, "503": 0, **document["statusCodeDistribution"]}
     count_401 = counts["401"]

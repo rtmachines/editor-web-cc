@@ -47,6 +47,10 @@ OHA_JSON = r'''{
 
 BUDGET_NOTICE = "budget filled before the permit timeout"
 UNREAD_LOG = "the flood check could not read the app log of the flood window"
+NEGATIVE_TIME = "oha schema: times must be nonnegative"
+SLOW_REQUEST = "slowest request exceeds 5 s"
+CAUSE_MISMATCH = "password hash permit count differs from 503 count"
+HISTOGRAMS = ("responseTimeHistogram", "firstByteHistogram")
 
 
 def fixture(section=None, **changes):
@@ -62,6 +66,80 @@ def budget_fixture(slowest=3.0):
     return document
 
 
+def bound_failure_cases():
+    statuses = "statusCodeDistribution"
+    slow = fixture(statuses, **{"401": 100, "429": 97, "503": 3})
+    slow["summary"]["slowest"] = 6.0
+    return {
+        "B1": (fixture(statuses, **{"401": 104, "429": 0, "503": 96}), 96, 0,
+               "flood 401 count 104 exceeds the upper bound 103"),
+        "B2": (fixture(statuses, **{"401": 99, "429": 101, "503": 0}), 0, 0,
+               "flood has no 503 answer and its 401 count 99 is below the range 100 to 103"),
+        "B3": (fixture(), None, 0, UNREAD_LOG),
+        "B4": (fixture(), 100, 7, "oha exited with status 7"),
+        "B5": (fixture(statuses, **{"503": 99}), 99, 0,
+               "flood must have exactly 200 answers"),
+        "B6": (fixture("errorDistribution", **{"connection closed": 1}), 100, 0,
+               "oha reported errors"),
+        "B7": (fixture(statuses, **{"503": 99, "500": 1}), 99, 0,
+               "unexpected HTTP status: 500"),
+        "B8": (fixture(), 99, 0, CAUSE_MISMATCH),
+        "B9": (slow, 3, 0, SLOW_REQUEST),
+    }
+
+
+def bound_rule_ran(*args):
+    raise AssertionError("bound rule ran")
+
+
+class BoundProbe:
+    __eq__ = __ne__ = __lt__ = __le__ = __gt__ = __ge__ = bound_rule_ran
+    __add__ = __radd__ = __sub__ = __rsub__ = __mul__ = __rmul__ = bound_rule_ran
+    __truediv__ = __rtruediv__ = __bool__ = bound_rule_ran
+
+
+class StatusProbe(str):
+    __eq__ = __ne__ = bound_rule_ran
+    __hash__ = str.__hash__
+
+
+@contextlib.contextmanager
+def bound_rule_probes(flood, document):
+    probe = BoundProbe()
+    document["statusCodeDistribution"][StatusProbe("500")] = 1
+    with patch.multiple(flood, IP_BUDGET=probe, PERMITS=probe,
+                        REQUESTS=probe, MAX_SECONDS=probe):
+        yield probe
+
+
+def time_field_paths(document):
+    for key in ("total", "slowest", "fastest", "average"):
+        yield "summary", key
+    for section in ("latencyPercentiles", "firstBytePercentiles"):
+        for key in document[section]:
+            yield section, key
+    for key in document["metrics"]["latency_ms"]:
+        yield "metrics", "latency_ms", key
+    for detail in ("DNSDialup", "DNSLookup", "firstByte"):
+        for key in ("average", "fastest", "slowest"):
+            yield "details", detail, key
+
+
+def set_time_field(document, path, value):
+    target = document
+    for key in path[:-1]:
+        target = target[key]
+    target[path[-1]] = value
+
+
+def replace_first_boundary(document, section, boundary):
+    histogram = document[section]
+    first = next(iter(histogram))
+    document[section] = {
+        boundary if key == first else key: count for key, count in histogram.items()
+    }
+
+
 class FloodTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -75,6 +153,12 @@ class FloodTests(unittest.TestCase):
     def reject(self, document, message, count=100):
         with self.assertRaisesRegex(self.flood.FloodError, message):
             self.flood.check_flood(document, count)
+
+    def assert_no_report(self, document, message, count=100, *, oha_status=0):
+        with self.assertRaises(self.flood.FloodError) as error:
+            self.flood.check_flood(document, count, oha_status=oha_status)
+        self.assertEqual(str(error.exception), message)
+        self.assertIsNone(error.exception.report)
 
     def test_budget_constants_equal_the_defaults_in_the_code(self):
         root = pathlib.Path(__file__).resolve().parents[2]
@@ -177,24 +261,90 @@ class FloodTests(unittest.TestCase):
                 self.reject(fixture(), "password hash permit count differs from 503 count", count)
 
     def test_each_time_field_has_a_finite_value(self):
-        paths = [("summary", key) for key in ("total", "slowest", "fastest", "average")]
-        for section in ("latencyPercentiles", "firstBytePercentiles"):
-            paths.extend((section, key) for key in fixture()[section])
-        paths.extend(("metrics", "latency_ms", key) for key in fixture()["metrics"]["latency_ms"])
-        for detail in ("DNSDialup", "DNSLookup", "firstByte"):
-            paths.extend(("details", detail, key) for key in ("average", "fastest", "slowest"))
-        for path in paths:
+        for path in time_field_paths(fixture()):
             for value in (float("nan"), float("inf"), -float("inf"), None):
                 with self.subTest(path=path, value=value):
                     document = fixture()
-                    target = document
-                    for key in path[:-1]:
-                        target = target[key]
-                    target[path[-1]] = value
+                    set_time_field(document, path, value)
                     self.reject(document, "finite")
 
+    def test_time_with_a_negative_sign_has_no_report(self):
+        for slowest in (3.0, 6.0):
+            for path in time_field_paths(fixture()):
+                if path in (("summary", "total"), ("summary", "slowest")):
+                    continue
+                cases = [("S1", -0.0), ("S1", -1.0)]
+                if path[:2] == ("metrics", "latency_ms"):
+                    cases.append(("S3", -1e-321))
+                for row, value in cases:
+                    with self.subTest(row=row, slowest=slowest, path=path, value=value):
+                        document = fixture("summary", slowest=slowest)
+                        set_time_field(document, path, value)
+                        self.assert_no_report(document, NEGATIVE_TIME)
+            for section in HISTOGRAMS:
+                for boundary in ("-0", "-1e-400", "-0.25"):
+                    with self.subTest(row="S4", slowest=slowest, section=section, boundary=boundary):
+                        document = fixture("summary", slowest=slowest)
+                        replace_first_boundary(document, section, boundary)
+                        self.assert_no_report(document, NEGATIVE_TIME)
+        for value in (-0.0, -1.0):
+            with self.subTest(row="S2", value=value):
+                self.assert_no_report(fixture("summary", slowest=value), NEGATIVE_TIME)
+
+    def test_negative_time_with_a_bound_failure_has_no_report(self):
+        for bound, (document, count, status, _) in bound_failure_cases().items():
+            with self.subTest(row="S5", bound=bound):
+                document["latencyPercentiles"]["p99"] = -0.0
+                self.assert_no_report(document, NEGATIVE_TIME, count, oha_status=status)
+        document = fixture("latencyPercentiles", p99=-0.0)
+        with self.subTest(row="S6"), bound_rule_probes(self.flood, document) as status:
+            self.assert_no_report(document, NEGATIVE_TIME, oha_status=status)
+
+    def test_sign_rule_precedes_the_rate_rule(self):
+        document = fixture("latencyPercentiles", p99=-0.0)
+        with self.subTest(row="S7"):
+            document["summary"]["total"] = 1e-307
+            self.assert_no_report(document, NEGATIVE_TIME)
+        document = fixture("latencyPercentiles", p99=-0.0)
+        with self.subTest(row="S8"):
+            document["statusCodeDistribution"]["401"] = 10**400
+            self.assert_no_report(document, NEGATIVE_TIME)
+
+    def test_each_single_bound_failure_has_a_report(self):
+        for bound, (document, count, status, message) in bound_failure_cases().items():
+            with self.subTest(bound=bound):
+                with self.assertRaises(self.flood.FloodError) as error:
+                    self.flood.check_flood(document, count, oha_status=status)
+                self.assertEqual(str(error.exception), message)
+                report = error.exception.report
+                self.assertIsNotNone(report)
+                self.assertEqual(report["failures"], [message])
+
+    def test_cause_mismatch_with_a_slow_request_names_both_failures(self):
+        document, _, status, _ = bound_failure_cases()["B9"]
+        with self.assertRaises(self.flood.FloodError) as error:
+            self.flood.check_flood(document, 2, oha_status=status)
+        self.assertEqual(str(error.exception), f"{SLOW_REQUEST}. {CAUSE_MISMATCH}")
+        report = error.exception.report
+        self.assertIsNotNone(report)
+        self.assertEqual(report["failures"], [SLOW_REQUEST, CAUSE_MISMATCH])
+        self.assertEqual(report["status_counts"]["503"], 3)
+        self.assertEqual(report["permit_log_count"], 2)
+
+    def test_negative_zero_total_time_has_no_report(self):
+        self.assert_no_report(fixture("summary", total=-0.0), "flood total time must be positive")
+
+    def test_zero_time_and_zero_boundary_pass(self):
+        document = fixture("summary", fastest=0)
+        document["latencyPercentiles"]["p10"] = 0
+        document["metrics"]["latency_ms"]["min"] = 0
+        for section in HISTOGRAMS:
+            replace_first_boundary(document, section, "0")
+        report = self.flood.check_flood(document, 100)
+        self.assertEqual(report["failures"], [])
+
     def test_histogram_time_keys_must_be_finite(self):
-        for section in ("responseTimeHistogram", "firstByteHistogram"):
+        for section in HISTOGRAMS:
             document = fixture()
             document[section] = {"NaN": 200}
             self.reject(document, "finite")
