@@ -367,11 +367,13 @@ class FloodTests(unittest.TestCase):
             self.assert_no_report(document, NONFINITE_RATE, oha_status=status)
 
     def test_rate_at_the_smallest_total_time_passes(self):
+        total = 1e-307
         document = fixture("statusCodeDistribution", **{"401": 17, "429": 0, "503": 183})
-        document["summary"]["total"] = 1e-307
+        document["summary"]["total"] = total
         report = self.flood.check_flood(document, 183)
         self.assertEqual(report["failures"], [])
-        self.assertEqual(report["logins_per_second"], 17 / 1e-307)
+        self.assertEqual(report["logins_per_second"], 17 / total)
+        self.assertEqual(report["total_seconds"], total)
 
     def assert_count_failure_rate(self, document, count, rate):
         with self.assertRaises(self.flood.FloodError) as error:
@@ -380,15 +382,18 @@ class FloodTests(unittest.TestCase):
         report = error.exception.report
         self.assertIsNotNone(report)
         self.assertEqual(report["logins_per_second"], rate)
+        return report
 
     def test_large_503_count_keeps_its_report(self):
         document = fixture("statusCodeDistribution", **{"503": 10**400})
         self.assert_count_failure_rate(document, 10**400, 25.0)
 
     def test_finite_quotient_of_large_integers_keeps_its_report(self):
+        total = 10**300
         document = fixture("statusCodeDistribution", **{"429": 10**400})
-        document["summary"]["total"] = 10**300
-        self.assert_count_failure_rate(document, 100, (80 + 10**400) / 10**300)
+        document["summary"]["total"] = total
+        report = self.assert_count_failure_rate(document, 100, (80 + 10**400) / total)
+        self.assertEqual(report["total_seconds"], total)
 
     def replace_text(self, text, original, replacement):
         self.assertEqual(text.count(original), 1, original)
