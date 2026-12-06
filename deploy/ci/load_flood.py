@@ -26,6 +26,11 @@ MAX_SECONDS = 5
 APP_MEMORY = 512 * 1024 * 1024
 HOST_MEMORY = 8 * 1024 * 1024 * 1024
 
+# These defaults follow login.ip_budget and argon2.permits in reliability.md
+# section 7.11 and ADR-0240 (f).
+IP_BUDGET = 100
+PERMITS = 4
+
 # Match the default output of oha v1.16.0 without --stats-success-breakdown.
 # https://github.com/hatoo/oha/blob/v1.16.0/src/printer.rs
 # Task 3.3 pins the binary version and checksum in load.sh.

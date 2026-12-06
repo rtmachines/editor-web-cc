@@ -6,6 +6,7 @@ import io
 import json
 import os
 import pathlib
+import re
 import subprocess
 import sys
 import tempfile
@@ -65,6 +66,22 @@ class FloodTests(unittest.TestCase):
     def reject(self, document, message, count=100):
         with self.assertRaisesRegex(self.flood.FloodError, message):
             self.flood.check_flood(document, count)
+
+    def test_budget_constants_equal_the_defaults_in_the_code(self):
+        root = pathlib.Path(__file__).resolve().parents[2]
+        defaults = (
+            ("IP_BUDGET", "crates/recipe-domain/src/identity/throttle.rs",
+             "const ADDRESS_BUDGET: u32"),
+            ("PERMITS", "crates/recipe-app/src/identity/settings.rs",
+             "const DEFAULT_ARGON2_PERMITS: usize"),
+        )
+        for name, source, declaration in defaults:
+            with self.subTest(constant=name):
+                rust = (root / source).read_text(encoding="utf-8")
+                matches = re.findall(rf"^[ \t]*{declaration} = ([0-9]+);[ \t]*$", rust, re.M)
+                self.assertEqual(len(matches), 1, f"Expected one {declaration} in {source}")
+                self.assertTrue(hasattr(self.flood, name), f"load_flood.{name} is missing")
+                self.assertEqual(getattr(self.flood, name), int(matches[0]))
 
     def test_reports_statuses_and_completed_logins_per_second(self):
         report = self.flood.check_flood(fixture(), 100)

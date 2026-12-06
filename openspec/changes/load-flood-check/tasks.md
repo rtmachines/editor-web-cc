@@ -14,7 +14,7 @@ The plan merges as its own docs pull request before the implementation. No task 
 
 ## 2. Flood check
 
-- [ ] 2.1 (deploy/ci) Constants (`design.md` D4). Write the failing test first in `deploy/ci/test_load_flood.py`.
+- [x] 2.1 (deploy/ci) Constants (`design.md` D4). Write the failing test first in `deploy/ci/test_load_flood.py`.
   - The test `test_budget_constants_equal_the_defaults_in_the_code` finds the root as `pathlib.Path(__file__).resolve().parents[2]`.
   - It reads `const ADDRESS_BUDGET: u32 = <n>;` of `crates/recipe-domain/src/identity/throttle.rs` and `const DEFAULT_ARGON2_PERMITS: usize = <n>;` of `crates/recipe-app/src/identity/settings.rs`.
   - It requires exactly one match in each file and compares `<n>` with `IP_BUDGET` and `PERMITS` of `load_flood.py`.
