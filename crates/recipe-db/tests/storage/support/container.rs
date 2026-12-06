@@ -532,7 +532,10 @@ fn sweep_owner_lock_files(dir: &std::path::Path, referenced: &[String]) {
             .ok()
             .and_then(|modified| modified.elapsed().ok())
             .is_some_and(|age| age >= SWEEP_MIN_AGE);
-        if !is_owner_lock(&name) || !is_old || referenced.contains(&name) {
+        // The label holds the absolute path, so the comparison uses that form.
+        let absolute =
+            std::path::absolute(&path).map_or_else(|_| name.clone(), |p| p.display().to_string());
+        if !is_owner_lock(&name) || !is_old || referenced.contains(&absolute) {
             continue;
         }
         if let Ok(probe) = File::open(&path)
@@ -599,6 +602,10 @@ mod tests {
 
     use super::*;
 
+    /// The label that names the process of a test container. A later run removes the container
+    /// when that process is dead.
+    const TEST_PID_LABEL_KEY: &str = "org.recipe-editor.test-process";
+
     const RETRIES: u32 = 50;
     const RETRY_PAUSE: Duration = Duration::from_millis(100);
 
@@ -608,6 +615,25 @@ mod tests {
     impl TestContainer {
         /// Create a container with the given labels. The container may also run.
         fn new(label_value: &str, owner: Option<&str>, run: bool) -> Self {
+            remove_orphans_once();
+            Self::build(
+                label_value,
+                owner,
+                run,
+                "sleep",
+                &["300"],
+                std::process::id(),
+            )
+        }
+
+        fn build(
+            label_value: &str,
+            owner: Option<&str>,
+            run: bool,
+            entrypoint: &str,
+            arguments: &[&str],
+            process: u32,
+        ) -> Self {
             let command = if run { "run" } else { "create" };
             let mut docker = Command::new("docker");
             docker.arg(command);
@@ -615,16 +641,14 @@ mod tests {
                 docker.args(["--detach", "--rm"]);
             }
             docker.args(["--label", &format!("{LABEL_KEY}={label_value}")]);
+            docker.args(["--label", &format!("{TEST_PID_LABEL_KEY}={process}")]);
             if let Some(owner) = owner {
                 docker.args(["--label", &format!("{OWNER_LABEL_KEY}={owner}")]);
             }
             let output = docker
-                .args([
-                    "--entrypoint",
-                    "sleep",
-                    &format!("{IMAGE}:{IMAGE_TAG}"),
-                    "300",
-                ])
+                .args(["--entrypoint", entrypoint])
+                .arg(format!("{IMAGE}:{IMAGE_TAG}"))
+                .args(arguments)
                 .output()
                 .expect("docker runs");
             assert!(
@@ -633,6 +657,32 @@ mod tests {
                 String::from_utf8_lossy(&output.stderr)
             );
             Self(String::from_utf8_lossy(&output.stdout).trim().to_owned())
+        }
+
+        /// Create a container that starts, ends at once, and stays `exited`. It has no `--rm`,
+        /// so Docker keeps it until the cleanup removes it.
+        fn exited(label_value: &str, owner: Option<&str>) -> Self {
+            remove_orphans_once();
+            let container = Self::build(label_value, owner, false, "true", &[], std::process::id());
+            let output = Command::new("docker")
+                .args(["start", &container.0])
+                .output()
+                .expect("docker runs");
+            assert!(output.status.success(), "docker start failed");
+            let output = Command::new("docker")
+                .args(["wait", &container.0])
+                .output()
+                .expect("docker runs");
+            assert!(output.status.success(), "docker wait failed");
+            container
+        }
+
+        fn state(&self) -> String {
+            let output = Command::new("docker")
+                .args(["inspect", "--format", "{{.State.Status}}", &self.0])
+                .output()
+                .expect("docker runs");
+            String::from_utf8_lossy(&output.stdout).trim().to_owned()
         }
 
         fn exists(&self) -> bool {
@@ -648,6 +698,49 @@ mod tests {
     impl Drop for TestContainer {
         fn drop(&mut self) {
             force_remove(&self.0);
+        }
+    }
+
+    static ORPHANS: Once = Once::new();
+
+    /// Remove the test containers of dead processes. The call runs once per process.
+    fn remove_orphans_once() {
+        ORPHANS.call_once(remove_orphans);
+    }
+
+    /// Remove every test container whose process is dead. A killed test leaves such a container,
+    /// because the label value of the container holds a process identifier that no later run
+    /// repeats.
+    fn remove_orphans() {
+        let filter = format!("label={TEST_PID_LABEL_KEY}");
+        let format = format!("{{{{.ID}}}}\t{{{{.Label \"{TEST_PID_LABEL_KEY}\"}}}}");
+        let Ok(listing) = Command::new("docker")
+            .args(["ps", "-a", "--filter", &filter, "--format", &format])
+            .output()
+        else {
+            return;
+        };
+        for line in String::from_utf8_lossy(&listing.stdout).lines() {
+            let mut fields = line.splitn(2, '\t');
+            if let (Some(id), Some(process)) = (fields.next(), fields.next())
+                && let Ok(process) = process.trim().parse::<u32>()
+                && !is_alive(process)
+            {
+                force_remove(id);
+            }
+        }
+    }
+
+    /// Return whether the process exists. Without a way to ask, the answer is `true`, so the
+    /// cleanup keeps the container.
+    fn is_alive(process: u32) -> bool {
+        if cfg!(unix) {
+            Command::new("kill")
+                .args(["-0", &process.to_string()])
+                .output()
+                .map_or(true, |output| output.status.success())
+        } else {
+            true
         }
     }
 
@@ -765,8 +858,12 @@ mod tests {
     fn cleanup_removes_an_exited_container_whose_lock_file_is_missing() {
         let label = unique_label("missing-exited");
         let missing = missing_lock_path("exited");
-        let container = TestContainer::new(&label, Some(&missing), true);
-        stop(&container);
+        let container = TestContainer::exited(&label, Some(&missing));
+        assert_eq!(
+            container.state(),
+            "exited",
+            "the container must stay exited"
+        );
 
         remove_old_containers(&label);
 
@@ -776,6 +873,43 @@ mod tests {
         );
     }
 
+    #[cfg(unix)]
+    #[test]
+    fn a_later_run_removes_the_test_containers_of_a_dead_process() {
+        remove_orphans_once();
+        let mut child = Command::new("true").spawn().expect("start a child");
+        let dead = child.id();
+        child.wait().expect("wait for the child");
+        let created = TestContainer::build(
+            &unique_label("orphan-created"),
+            None,
+            false,
+            "sleep",
+            &["300"],
+            dead,
+        );
+        let exited = TestContainer::build(
+            &unique_label("orphan-exited"),
+            Some(&missing_lock_path("orphan")),
+            false,
+            "true",
+            &[],
+            dead,
+        );
+        let live = TestContainer::new(&unique_label("orphan-live"), None, false);
+        assert!(created.exists() && exited.exists(), "the setup failed");
+
+        remove_orphans();
+
+        assert!(!created.exists(), "the cleanup kept a created orphan");
+        assert!(!exited.exists(), "the cleanup kept an exited orphan");
+        assert!(
+            live.exists(),
+            "the cleanup removed a container of a live process"
+        );
+    }
+
+    #[cfg(unix)]
     #[test]
     fn a_failed_container_listing_counts_as_a_container_that_stays() {
         use std::os::unix::process::ExitStatusExt as _;
@@ -823,6 +957,33 @@ mod tests {
             std::thread::sleep(RETRY_PAUSE);
         }
         assert!(!container.exists(), "the stopped container stays");
+    }
+
+    #[test]
+    fn the_sweep_keeps_a_file_that_a_label_names_by_its_absolute_path() {
+        let base =
+            std::env::temp_dir().join(format!("recipe-db-sweep-label-{}", std::process::id()));
+        std::fs::create_dir_all(&base).expect("create the directory");
+        let _base = TempDir(base.clone());
+        let named = base.join("recipe-test-owner-named.lock");
+        let file = File::create(&named).expect("create the file");
+        file.set_modified(SystemTime::now() - 2 * SWEEP_MIN_AGE)
+            .expect("set the age");
+        // The label holds the absolute path. The read of a directory with a `.` step gives
+        // another text for the same file.
+        let referenced = vec![
+            std::path::absolute(&named)
+                .expect("absolute")
+                .display()
+                .to_string(),
+        ];
+
+        sweep_owner_lock_files(&base.join("."), &referenced);
+
+        assert!(
+            named.exists(),
+            "the sweep removed a file that a container names"
+        );
     }
 
     /// A directory that the test removes when it ends.

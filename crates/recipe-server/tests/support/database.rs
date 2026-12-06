@@ -86,17 +86,24 @@ struct OwnerLock {
     _file: File,
 }
 
-/// Create a new lock file in `dir` and lock it. The file name holds the PID and the time.
-fn create_owner_lock(dir: &Path) -> Result<OwnerLock, String> {
+/// Build the absolute path of a new lock file in `dir`. The file name holds the PID and the time.
+///
+/// The function creates no file.
+fn owner_lock_path(dir: &Path) -> Result<PathBuf, String> {
     let nanos = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_err(|error| format!("The clock is before the epoch: {error}"))?
         .as_nanos();
-    let path = std::path::absolute(dir.join(format!(
+    std::path::absolute(dir.join(format!(
         "{LOCK_PREFIX}{}-{nanos}{LOCK_SUFFIX}",
         std::process::id()
     )))
-    .map_err(|error| format!("Cannot make the lock path absolute: {error}"))?;
+    .map_err(|error| format!("Cannot make the lock path absolute: {error}"))
+}
+
+/// Create a new lock file in `dir` and lock it.
+fn create_owner_lock(dir: &Path) -> Result<OwnerLock, String> {
+    let path = owner_lock_path(dir)?;
     let file = OpenOptions::new()
         .create_new(true)
         .write(true)
@@ -242,7 +249,11 @@ fn sweep_owner_lock_files(dir: &Path, referenced: &[String]) {
     };
     for entry in entries.flatten() {
         let path = entry.path();
-        let name = path.display().to_string();
+        // The owner label holds the absolute path, so the sweep compares that form.
+        let name = std::path::absolute(&path)
+            .unwrap_or_else(|_| path.clone())
+            .display()
+            .to_string();
         let is_old = entry
             .metadata()
             .and_then(|metadata| metadata.modified())
@@ -402,6 +413,46 @@ mod tests {
     /// The pause between two cleanup runs after the owner lock drops.
     const RELEASE_PAUSE: Duration = Duration::from_millis(100);
 
+    /// The label that names the lock file of the test process that created a test container.
+    const TEST_PROCESS_LABEL_KEY: &str = "org.recipe-editor.test-process";
+
+    /// The containers of earlier test processes are removed once for each process.
+    static ENDED_TESTS: Once = Once::new();
+
+    /// Remove the test containers of test processes that ended.
+    ///
+    /// Problem: a killed test process cannot run the `Drop` of `Created`, so it leaves its
+    /// `created` and `exited` containers. The PID in the label value hides them from every
+    /// later run. The process label names a lock file, and the OS frees that lock at the end of
+    /// the process. A missing lock file means that the process ended and the sweep removed it.
+    fn remove_containers_of_ended_tests() {
+        let filter = format!("label={TEST_PROCESS_LABEL_KEY}");
+        let format = format!("{{{{.ID}}}}\t{{{{.Label \"{TEST_PROCESS_LABEL_KEY}\"}}}}");
+        let listing = docker(&["ps", "-a", "--filter", &filter, "--format", &format]);
+        let mut by_process: BTreeMap<String, Vec<String>> = BTreeMap::new();
+        for line in String::from_utf8_lossy(&listing.stdout).lines() {
+            if let Some((id, process)) = line.split_once('\t') {
+                by_process
+                    .entry(process.to_owned())
+                    .or_default()
+                    .push(id.to_owned());
+            }
+        }
+        for (process, identifiers) in by_process {
+            // The lock file stays, because a PostgreSQL container of the process can name it.
+            match probe_owner(&process) {
+                Probe::Missing => {
+                    let _ = remove_containers(&identifiers);
+                }
+                Probe::Dead(file) => {
+                    let _ = remove_containers(&identifiers);
+                    drop(file);
+                }
+                Probe::Alive => {}
+            }
+        }
+    }
+
     /// A container that the test removes when it ends, also when an assertion fails.
     struct Created(String);
 
@@ -426,10 +477,18 @@ mod tests {
 
     /// Create a container with the labels of `start_container` and bring it into `start`.
     fn create_container(label_value: &str, owner: &str, start: Start) -> Created {
+        let process = owner_lock().path.display().to_string();
+        create_container_of(&process, label_value, owner, start)
+    }
+
+    /// Create a container like `create_container` for the test process with the lock file `process`.
+    fn create_container_of(process: &str, label_value: &str, owner: &str, start: Start) -> Created {
+        ENDED_TESTS.call_once(remove_containers_of_ended_tests);
         let image = format!("{IMAGE}:{IMAGE_TAG}");
         let labels = [
             format!("{LABEL_KEY}={label_value}"),
             format!("{OWNER_LABEL_KEY}={owner}"),
+            format!("{TEST_PROCESS_LABEL_KEY}={process}"),
         ];
         let entrypoint = if matches!(start, Start::Running) {
             "sleep"
@@ -498,6 +557,34 @@ mod tests {
         }
         assert!(!exists(&container), "the cleanup kept a dead container");
         assert!(!Path::new(&path).exists(), "the lock file stays");
+    }
+
+    #[test]
+    fn removes_the_created_and_exited_containers_of_an_ended_test_process() {
+        let value = label_value("ended-process");
+        let lock = create_owner_lock(&std::env::temp_dir()).unwrap();
+        let process = lock.path.display().to_string();
+        let _file = TempFile(lock.path.clone());
+        let created = create_container_of(&process, &value, "", Start::Created);
+        let exited = create_container_of(&process, &value, "", Start::Exited);
+
+        // A live process keeps its containers.
+        remove_containers_of_ended_tests();
+        assert!(
+            exists(&created) && exists(&exited),
+            "the purge removed a live container"
+        );
+
+        drop(lock);
+        for _ in 0..RELEASE_ATTEMPTS {
+            remove_containers_of_ended_tests();
+            if !exists(&created) && !exists(&exited) {
+                break;
+            }
+            std::thread::sleep(RELEASE_PAUSE);
+        }
+        assert!(!exists(&created), "the purge kept a created container");
+        assert!(!exists(&exited), "the purge kept an exited container");
     }
 
     #[test]
@@ -579,6 +666,7 @@ mod tests {
         }
     }
 
+    #[cfg(unix)]
     #[test]
     fn removes_the_container_of_a_dead_owner_whose_lock_file_is_read_only() {
         use std::os::unix::fs::PermissionsExt;
@@ -597,13 +685,9 @@ mod tests {
 
     #[test]
     fn names_the_lock_file_by_an_absolute_path() {
-        let lock = create_owner_lock(Path::new(".")).unwrap();
-        let _file = TempFile(lock.path.clone());
-        assert!(
-            lock.path.is_absolute(),
-            "the path is {}",
-            lock.path.display()
-        );
+        let path = owner_lock_path(Path::new(".")).unwrap();
+        assert!(path.is_absolute(), "the path is {}", path.display());
+        assert!(!path.exists(), "the function created the file");
     }
 
     #[test]
@@ -676,6 +760,25 @@ mod tests {
             "the sweep removed a file that is not a lock file"
         );
         assert!(held.exists(), "the sweep removed a held lock file");
+    }
+
+    #[test]
+    fn the_sweep_keeps_a_referenced_file_when_its_directory_is_not_normalized() {
+        let dir = std::env::temp_dir().join(format!("recipe-sweep-dot-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let _dir = TempDir(dir.clone());
+        let old = SystemTime::now() - 2 * SWEEP_MIN_AGE;
+        let path = dir.join("recipe-test-owner-named.lock");
+        File::create(&path).unwrap().set_modified(old).unwrap();
+        // The owner label holds the absolute path. The sweep lists the directory as given.
+        let referenced = vec![path.display().to_string()];
+
+        sweep_owner_lock_files(&dir.join("."), &referenced);
+
+        assert!(
+            path.exists(),
+            "the sweep removed a file that a container names"
+        );
     }
 
     /// A directory that the test removes when it ends.
