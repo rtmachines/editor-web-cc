@@ -133,7 +133,7 @@ impl NewRecipeForm {
     /// Return the form with the sent texts and the error lines, swapped out of band.
     fn sent(self, fields: &CreateFields, errors: FormErrors) -> Self {
         Self {
-            machine: fields.machine_id.clone(),
+            machine: canonical_machine_text(&fields.machine_id),
             reference: fields.reference_number.clone(),
             name: fields.name.clone(),
             note: fields.change_note.clone(),
@@ -142,6 +142,13 @@ impl NewRecipeForm {
             ..self
         }
     }
+}
+
+/// Return the canonical text of a machine id that parses, else the sent text.
+///
+/// The options hold the lower-case id. The parser also accepts an upper-case id.
+fn canonical_machine_text(sent: &str) -> String {
+    machine_id(sent).map_or_else(|_error| sent.to_owned(), |id| id.to_string())
 }
 
 /// The page `recipe-new.html`.

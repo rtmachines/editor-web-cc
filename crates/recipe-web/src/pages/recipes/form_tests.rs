@@ -3,6 +3,9 @@
 //! Spec "Recipe form and creation", ADR-0041 (a) and (e), design D6 and D7.
 
 use axum::http::StatusCode;
+use recipe_domain::plant::{Machine, MachineCode, MachineId, PlcPlatform, StringEncoding, UnitId};
+use recipe_domain::text::Text;
+use uuid::Uuid;
 
 use super::test_world::recipe_world;
 use crate::pages::test_helpers::{assert_clean_html, assert_error, assert_htmx_error};
@@ -163,6 +166,39 @@ async fn recipes_create_refused_form_selects_the_sent_machine_id() {
     let form = reply.body.split(OOB_FORM_TAG).nth(1).unwrap();
     let selected =
         "<option value=\"73570001-0000-0000-0000-000000000014\" selected>M20 Packing line</option>";
+    assert!(form.contains(selected), "{form}");
+    assert_eq!(form.matches(" selected>").count(), 1, "{form}");
+}
+
+/// The id of a live machine whose hyphenated text holds hex letters.
+const LETTERED_MACHINE_ID: u128 = 0x7357_0f30_0000_0000_0000_0000_0000_0abc;
+/// The unit id of that machine.
+const LETTERED_UNIT_ID: u128 = 0x7357_0f31_0000_0000_0000_0000_0000_0abc;
+
+/// C6: the refused form selects the machine when the sent id has upper-case letters.
+#[tokio::test]
+async fn recipes_create_refused_form_selects_the_machine_of_an_upper_case_id() {
+    let world = recipe_world();
+    let platform = PlcPlatform::TwinCat3;
+    let machine = Machine::create(
+        MachineId::from(Uuid::from_u128(LETTERED_MACHINE_ID)),
+        MachineCode::parse("M99").unwrap(),
+        Text::parse("Lettered line").unwrap(),
+        platform,
+        None,
+        StringEncoding::Latin1,
+        (
+            UnitId::from(Uuid::from_u128(LETTERED_UNIT_ID)),
+            Text::parse("Infeed").unwrap(),
+        ),
+    )
+    .unwrap();
+    world.fixture.store.seed_machine(&machine);
+    let body = "machine_id=73570F30-0000-0000-0000-000000000ABC&reference_number=-bad%3C&name=Copy&change_note=Note";
+    let reply = world.post(&world.engineer, "/recipes", body, true).await;
+    assert_htmx_error(&reply, StatusCode::UNPROCESSABLE_ENTITY, "E-WEB-008");
+    let form = reply.body.split(OOB_FORM_TAG).nth(1).unwrap();
+    let selected = "<option value=\"73570f30-0000-0000-0000-000000000abc\" selected>M99 Lettered line</option>";
     assert!(form.contains(selected), "{form}");
     assert_eq!(form.matches(" selected>").count(), 1, "{form}");
 }
