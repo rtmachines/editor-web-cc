@@ -129,6 +129,43 @@ fn serve_webhook_empty_key_or_empty_file_means_no_webhook() {
     assert_eq!(value_of(&canonical(&from_file), HOOK), text(&empty));
 }
 
+const SECRET_PARTS: [&str; 5] = ["hooks", "tokenvalue", "8443", KEY_A, KEY_B];
+
+/// Asserts that `shown` holds no part of the webhook URL or of a key.
+/// The sandbox root holds the process id, so the check ignores that root.
+fn assert_hides_secret(shown: &str, sandbox_root: &str) {
+    let visible = shown.replace(sandbox_root, "");
+    for part in SECRET_PARTS {
+        assert!(!visible.contains(part), "{part} in {shown}");
+    }
+}
+
+#[test]
+fn secret_check_ignores_a_process_id_inside_the_sandbox_root() {
+    let root = "/tmp/recipe-server-config-8443-0";
+    let shown = format!("Config {{ webhook_url_file: \"{root}/hook\" }}");
+
+    assert_hides_secret(&shown, root);
+}
+
+#[test]
+#[should_panic(expected = "hooks in")]
+fn secret_check_still_rejects_a_printed_webhook_url() {
+    let root = "/tmp/recipe-server-config-1-0";
+    let shown = format!("Config {{ url: \"{URL}\", file: \"{root}/hook\" }}");
+
+    assert_hides_secret(&shown, root);
+}
+
+#[test]
+#[should_panic(expected = "8443 in")]
+fn secret_check_still_rejects_a_printed_port_next_to_the_sandbox_root() {
+    let root = "/tmp/recipe-server-config-8443-0";
+    let shown = format!("Config {{ port: 8443, file: \"{root}/hook\" }}");
+
+    assert_hides_secret(&shown, root);
+}
+
 #[test]
 fn serve_webhook_url_is_recorded_as_a_fingerprint_and_never_printed() {
     let dir = Sandbox::new();
@@ -144,9 +181,7 @@ fn serve_webhook_url_is_recorded_as_a_fingerprint_and_never_printed() {
         Some("hooks.plant.example")
     );
     let shown = format!("{config:?} {:?}", config.configured());
-    for part in ["hooks", "tokenvalue", "8443", KEY_A, KEY_B] {
-        assert!(!shown.contains(part), "{part} in {shown}");
-    }
+    assert_hides_secret(&shown, &dir.path("").to_string_lossy());
 }
 
 #[test]
