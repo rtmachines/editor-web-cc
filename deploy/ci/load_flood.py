@@ -264,6 +264,14 @@ class SafeParser(argparse.ArgumentParser):
         raise FloodError("invalid flood command arguments")
 
 
+def parse_oha_status(value):
+    if re.fullmatch(r"0|[1-9][0-9]{0,2}", value):
+        status = int(value)
+        if status <= 255:
+            return status
+    raise argparse.ArgumentTypeError("Use a decimal exit status from 0 to 255.")
+
+
 def arguments(argv):
     parser = SafeParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
@@ -281,8 +289,14 @@ def arguments(argv):
     check.add_argument("app_log", type=pathlib.Path)
     check.add_argument("--output", type=pathlib.Path)
     check.add_argument("--log-unread", action="store_true")
-    check.add_argument("--oha-status", type=int, default=0)
-    return parser.parse_args(argv)
+    check.add_argument("--oha-status", type=parse_oha_status, action="append")
+    args = parser.parse_args(argv)
+    if args.command == "check":
+        statuses = args.oha_status or [0]
+        if len(statuses) > 1:
+            check.error("Give --oha-status only once.")
+        args.oha_status = statuses[0]
+    return args
 
 
 def main(argv=None):

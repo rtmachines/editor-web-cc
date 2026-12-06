@@ -427,6 +427,26 @@ class FloodTests(unittest.TestCase):
         self.assert_flood_path(summary, "budget")
         self.assertNotIn(BUDGET_NOTICE, summary)
 
+    def test_check_cli_rejects_invalid_oha_status_arguments(self):
+        invalid_flags = [("--oha-status", value) for value in ("+0", "0_0", "-0", "-1", "256", "07", "٧")]
+        invalid_flags.append(("--oha-status", "0", "--oha-status", "7"))
+        for flags in invalid_flags:
+            with self.subTest(flags=flags):
+                result, report_text, summary = self.run_check_cli(budget_fixture(), "", *flags)
+                self.assertEqual(result.returncode, 1, result.stderr)
+                self.assertEqual(result.stderr, "invalid flood command arguments\n")
+                self.assertIsNone(report_text)
+                self.assertEqual(result.stdout, "")
+                self.assertEqual(summary, "")
+
+    def test_check_cli_accepts_oha_status_boundaries(self):
+        for value, exit_code, failures in (("0", 0, []), ("255", 1, ["oha exited with status 255"])):
+            with self.subTest(value=value):
+                result, report_text, _ = self.run_check_cli(budget_fixture(), "", "--oha-status", value)
+                self.assertEqual(result.returncode, exit_code, result.stderr)
+                self.assertIsNotNone(report_text)
+                self.assertEqual(json.loads(report_text)["failures"], failures)
+
     def assert_cli_unread_log(self, app_log, *flags):
         result, report_text, summary = self.run_check_cli(budget_fixture(), app_log, *flags)
         self.assertEqual(result.returncode, 1, result.stderr)
