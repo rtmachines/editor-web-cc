@@ -415,6 +415,18 @@ class FloodTests(unittest.TestCase):
         self.assert_flood_path(summary, "budget")
         self.assertNotIn(BUDGET_NOTICE, summary)
 
+    def test_check_cli_oha_failure_keeps_budget_metrics(self):
+        result, report_text, summary = self.run_check_cli(budget_fixture(), "", "--oha-status", "7")
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("oha exited with status 7", result.stderr)
+        self.assertIsNotNone(report_text)
+        report = json.loads(report_text)
+        self.assertEqual(report["failures"], ["oha exited with status 7"])
+        self.assertEqual(report["logins_per_second"], 50.0)
+        self.assertEqual(report["path"], "budget")
+        self.assert_flood_path(summary, "budget")
+        self.assertNotIn(BUDGET_NOTICE, summary)
+
     def assert_cli_unread_log(self, app_log, *flags):
         result, report_text, summary = self.run_check_cli(budget_fixture(), app_log, *flags)
         self.assertEqual(result.returncode, 1, result.stderr)

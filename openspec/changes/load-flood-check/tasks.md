@@ -65,7 +65,7 @@ The plan merges as its own docs pull request before the implementation. No task 
   - Keep the status of `docker logs` in its own variable in the function `flood` of `deploy/ci/load.sh`, and pass the flag when it is not 0.
   - Keep the order of exit statuses of `design.md` D6 for the new variable.
   - Check: `python3 -I -B deploy/ci/test_load_flood.py` and `python3 -I -B deploy/ci/test_load_sh.py` pass.
-- [ ] 2.5 (deploy/ci) Status of `oha` (`design.md` D6). Write the failing tests first.
+- [x] 2.5 (deploy/ci) Status of `oha` (`design.md` D6). Write the failing tests first.
   - `deploy/ci/test_load_flood.py`: a CLI test runs `check` with `--oha-status 7` on the document `401=101, 429=99, 503=0` and an empty app log.
   - The run exits with 1. The report names the status 7 and keeps `logins_per_second` and `path=budget`. The summary does not hold the notice.
   - `deploy/ci/test_load_sh.py`: with `STUB_OHA_STATUS=7`, `STUB_OHA_JSON` with `401=101, 429=99, 503=0`, and `STUB_LOGS_EMPTY=1`, `load.sh flood` exits with 7.

@@ -127,7 +127,7 @@ flood() {
   read_memory flood
   python3 -I -B "$GITHUB_WORKSPACE/deploy/ci/load_flood.py" check \
     "$CI_STATE/load-oha.json" "$CI_STATE/load-app.log" --output "$CI_STATE/load-flood.json" \
-    "${check_flags[@]}" || check_status=$?
+    --oha-status "$oha_status" "${check_flags[@]}" || check_status=$?
   if (( oha_status != 0 )); then
     printf 'CI: oha failed with exit status %s\n' "$oha_status" >&2
     return "$oha_status"

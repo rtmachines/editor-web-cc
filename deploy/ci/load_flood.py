@@ -115,7 +115,7 @@ def time_fields(document):
         yield f"metrics.latency_ms.{key}", value / 1000
 
 
-def check_flood(document, permit_count):
+def check_flood(document, permit_count, *, oha_status=0):
     validate_schema(document, SCHEMA)
     summary = document["summary"]
     if summary["total"] <= 0:
@@ -142,6 +142,8 @@ def check_flood(document, permit_count):
                         f"is below the range {IP_BUDGET} to {upper_bound}")
     if permit_count is None:
         failures.append("app log of the flood window was not read")
+    if oha_status != 0:
+        failures.append(f"oha exited with status {oha_status}")
     if sum(counts.values()) != REQUESTS:
         failures.append("flood must have exactly 200 answers")
     if summary["slowest"] > MAX_SECONDS:
@@ -279,6 +281,7 @@ def arguments(argv):
     check.add_argument("app_log", type=pathlib.Path)
     check.add_argument("--output", type=pathlib.Path)
     check.add_argument("--log-unread", action="store_true")
+    check.add_argument("--oha-status", type=int, default=0)
     return parser.parse_args(argv)
 
 
@@ -294,7 +297,7 @@ def main(argv=None):
         document = json.loads(args.oha_json.read_text(encoding="utf-8"))
         count = None if args.log_unread else read_permit_log_count(args.app_log)
         try:
-            report = check_flood(document, count)
+            report = check_flood(document, count, oha_status=args.oha_status)
         except FloodError as error:
             if error.report is not None:
                 publish(error.report, args.output)

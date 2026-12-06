@@ -194,6 +194,7 @@ class LoadScriptTests(unittest.TestCase):
         self.events_path = self.directory / "events.jsonl"
         self.events_path.touch()
         self.summary = self.directory / "summary"
+        self.summary.touch()
         self.make_stubs()
         self.make_cgroup()
         fixture = runpy.run_path(str(CI / "test_load_flood.py"))["OHA_JSON"]
@@ -260,11 +261,11 @@ class LoadScriptTests(unittest.TestCase):
         return [args for program, args in map(json.loads, self.events_path.read_text().splitlines())
                 if program == name]
 
-    def run_budget_flood(self, logs_status):
+    def run_budget_flood(self, logs_status, *, oha_status="0", count_401=101):
         fixture = json.loads(self.oha_json.read_text())
-        fixture["statusCodeDistribution"] = {"401": 101, "429": 99, "503": 0}
+        fixture["statusCodeDistribution"] = {"401": count_401, "429": 200 - count_401, "503": 0}
         self.oha_json.write_text(json.dumps(fixture))
-        return self.run_load("flood", STUB_OHA_STATUS="0", STUB_LOGS_EMPTY="1",
+        return self.run_load("flood", STUB_OHA_STATUS=oha_status, STUB_LOGS_EMPTY="1",
                              STUB_LOGS_STATUS=logs_status)
 
     def test_bad_sha256_stops_before_running_the_download(self):
@@ -281,6 +282,30 @@ class LoadScriptTests(unittest.TestCase):
         self.assertTrue((self.state / "load-memory-flood.json").is_file())
         self.assertEqual(len([args for args in self.events("docker") if args[0] == "logs"]), 1)
         self.assertNotIn("fixture-private-password", result.stdout + result.stderr)
+        report = json.loads((self.state / "load-flood.json").read_text())
+        self.assertEqual(report["failures"], ["oha exited with status 7"])
+        self.assertEqual(report["path"], "semaphore")
+
+    def test_oha_failure_keeps_budget_metrics_and_omits_notice(self):
+        result = self.run_budget_flood("0", oha_status="7")
+        self.assertEqual(result.returncode, 7, result.stderr)
+        report = json.loads((self.state / "load-flood.json").read_text())
+        self.assertEqual(report["failures"], ["oha exited with status 7"])
+        self.assertEqual(report["logins_per_second"], 50.0)
+        self.assertEqual(report["path"], "budget")
+        summary = self.summary.read_text()
+        self.assertRegex(summary, r"(?m)^Flood: .*\bpath=budget$")
+        self.assertNotIn("budget filled before the permit timeout", summary)
+
+    def test_oha_failure_with_zero_total_writes_no_flood_report(self):
+        fixture = json.loads(self.oha_json.read_text())
+        fixture["summary"]["total"] = 0
+        self.oha_json.write_text(json.dumps(fixture))
+        result = self.run_load("flood", STUB_OHA_STATUS="7")
+        self.assertEqual(result.returncode, 7, result.stderr)
+        self.assertIn("flood total time must be positive", result.stderr)
+        self.assertFalse((self.state / "load-flood.json").exists())
+        self.assertNotRegex(self.summary.read_text(), r"(?m)^Flood:")
 
     def test_flood_uses_verified_tls_and_exact_request_arguments(self):
         result = self.run_load()
@@ -361,6 +386,12 @@ class LoadScriptTests(unittest.TestCase):
         self.assertEqual(result.returncode, 1, result.stderr)
         report = json.loads((self.state / "load-flood.json").read_text())
         self.assertEqual(report["failures"], ["app log of the flood window was not read"])
+
+    def test_flood_fails_above_the_budget_upper_bound(self):
+        result = self.run_budget_flood("0", count_401=104)
+        self.assertNotEqual(result.returncode, 0, result.stderr)
+        report = json.loads((self.state / "load-flood.json").read_text())
+        self.assertEqual(report["failures"], ["flood 401 count 104 exceeds the upper bound 103"])
 
     def test_nonempty_failure_count_blocks_oha(self):
         result = self.run_load(STUB_FAILED_LOGINS="1")
