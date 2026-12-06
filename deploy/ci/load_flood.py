@@ -68,6 +68,22 @@ class FloodError(ValueError):
         self.report = report
 
 
+def decode_oha(text):
+    """Preserve the sign of -0 and reject duplicate member names."""
+    def parse_integer(token):
+        return -0.0 if token == "-0" else int(token)
+
+    def unique_object(pairs):
+        document = {}
+        for name, value in pairs:
+            if name in document:
+                raise FloodError("oha schema: duplicate field names")
+            document[name] = value
+        return document
+
+    return json.loads(text, parse_int=parse_integer, object_pairs_hook=unique_object)
+
+
 def finite(value):
     if type(value) not in (int, float) or not math.isfinite(value):
         raise FloodError("oha schema: each numeric value and time must be finite")
@@ -117,24 +133,32 @@ def time_fields(document):
         yield f"metrics.latency_ms.{key}", value / 1000
 
 
+def flood_report(document, counts, rate, permit_count):
+    summary = document["summary"]
+    return {
+        "path": "semaphore" if counts["503"] > 0 else "budget",
+        "status_counts": counts,
+        "logins_per_second": rate,
+        "total_seconds": summary["total"], "slowest_seconds": summary["slowest"],
+        "p99_seconds": document["latencyPercentiles"]["p99"],
+        "permit_log_count": permit_count,
+    }
+
+
 def check_flood(document, permit_count, *, oha_status=0):
     validate_schema(document, SCHEMA)
     summary = document["summary"]
     if summary["total"] <= 0:
         raise FloodError("flood total time must be positive")
-    if any(value < 0 for _, value in time_fields(document)):
+    if any(math.copysign(1.0, value) < 0 for _, value in time_fields(document)):
         raise FloodError("oha schema: times must be nonnegative")
     counts = {"401": 0, "429": 0, "503": 0, **document["statusCodeDistribution"]}
     count_401 = counts["401"]
     count_503 = counts["503"]
-    report = {
-        "path": "semaphore" if count_503 > 0 else "budget",
-        "status_counts": counts,
-        "logins_per_second": (count_401 + counts["429"]) / summary["total"],
-        "total_seconds": summary["total"], "slowest_seconds": summary["slowest"],
-        "p99_seconds": document["latencyPercentiles"]["p99"],
-        "permit_log_count": permit_count,
-    }
+    rate = (count_401 + counts["429"]) / summary["total"]
+    if not math.isfinite(rate):
+        raise FloodError("oha schema: the login rate must be finite")
+    report = flood_report(document, counts, rate, permit_count)
     failures = []
     upper_bound = IP_BUDGET + PERMITS - 1
     if count_401 > upper_bound:
@@ -310,7 +334,7 @@ def main(argv=None):
     elif args.command == "body":
         write_body(args.csrf_pre, args.password_file, args.output)
     else:
-        document = json.loads(args.oha_json.read_text(encoding="utf-8"))
+        document = decode_oha(args.oha_json.read_text(encoding="utf-8"))
         count = None if args.log_unread else read_permit_log_count(args.app_log)
         try:
             report = check_flood(document, count, oha_status=args.oha_status)

@@ -121,7 +121,7 @@ Each wrong implementation below fails at least one row.
 
 ## 1. Status of the decision
 
-- [ ] 1.1 (docs/adr) [mechanical] After the owner approves this file, accept ADR-0241.
+- [x] 1.1 (docs/adr) [mechanical] After the owner approves this file, accept ADR-0241.
   - First run `rg -n '^Status: Accepted' docs/adr/0241-numeric-validity-of-the-oha-output.md` and `rg -n '^\| \[0241\].*\| Accepted\.' docs/adr/README.md`. Each command finds no line and exits with 1.
   - Then change "Proposed." to "Accepted." in the Status of ADR-0241. Keep its amend notes. Change its row in `docs/adr/README.md` the same way.
   - In the Decision of ADR-0241, replace "This ADR proposes **Option 1**. The owner accepts or refuses it with the plan of the change `oha-output-numeric-check`."
@@ -130,7 +130,7 @@ Each wrong implementation below fails at least one row.
 
 ## 2. Flood check
 
-- [ ] 2.1 (deploy/ci) Sign of each time (ADR-0241 (a), `design.md` D2 step 4). Write the failing tests first in `deploy/ci/test_load_flood.py`.
+- [x] 2.1 (deploy/ci) Sign of each time (ADR-0241 (a), `design.md` D2 step 4). Write the failing tests first in `deploy/ci/test_load_flood.py`.
   - Add the rows S1 to S8, B0, P1, G1, and G2 of the case matrix. Add a helper for the rows B1 to B9 and for the probes. Task 2.2 uses them again.
   - `test_time_with_a_negative_sign_has_no_report` holds S1 to S4. `test_negative_time_with_a_bound_failure_has_no_report` holds S5 and S6.
   - `test_sign_rule_precedes_the_rate_rule` holds S7 and S8.
@@ -139,7 +139,7 @@ Each wrong implementation below fails at least one row.
   - The rows S1 to S8 fail today, because `-0.0 < 0` is false. In S8 the division of the report then raises `OverflowError`.
   - Then change the test in `check_flood` (`load_flood.py:125` at `c86cafd6`) to the sign test of ADR-0241 (a).
   - Check: `python3 -I -B deploy/ci/test_load_flood.py` fails before the change and passes after it.
-- [ ] 2.2 (deploy/ci) Login rate (ADR-0241 (c), `design.md` D1, D2 step 5). Write the failing tests first in `deploy/ci/test_load_flood.py`.
+- [x] 2.2 (deploy/ci) Login rate (ADR-0241 (c), `design.md` D1, D2 step 5). Write the failing tests first in `deploy/ci/test_load_flood.py`.
   - Add the rows R1 to R9 of the case matrix.
   - `test_login_rate_that_is_not_finite_has_no_report` holds R1 to R3. `test_rate_at_the_smallest_total_time_passes` holds R4.
   - `test_large_503_count_keeps_its_report` holds R5. `test_check_cli_keeps_the_generic_failure_of_a_rate_overflow` holds R6.
@@ -149,7 +149,7 @@ Each wrong implementation below fails at least one row.
   - Then compute the rate before the report in `check_flood` (`load_flood.py:130` to `:133` at `c86cafd6`). Keep the key `logins_per_second`. Do not catch `OverflowError`.
   - Move the `report` literal into the function `flood_report` of `design.md` D1. Call it after each validity rule.
   - Check: `python3 -I -B deploy/ci/test_load_flood.py` fails before the change and passes after it.
-- [ ] 2.3 (deploy/ci) Decoder (ADR-0241 (b), `design.md` D1, D3). Write the failing tests first in `deploy/ci/test_load_flood.py`.
+- [x] 2.3 (deploy/ci) Decoder (ADR-0241 (b), `design.md` D1, D3). Write the failing tests first in `deploy/ci/test_load_flood.py`.
   - Add the rows T1 to T8 of the case matrix. `run_check_cli` accepts a `str` and writes it unchanged (`design.md` D3).
   - Add the inputs of T1 to T4 and T6 to the counter runs of R7.
   - `test_decoded_negative_time_has_no_report` holds T1. `test_signed_zero_integer_fails_the_schema` holds T2 and T3.
@@ -166,7 +166,7 @@ Each wrong implementation below fails at least one row.
 
 ## 3. Changelog
 
-- [ ] 3.1 (CHANGELOG.md) [mechanical] Add one entry under `[Unreleased]`, `### Changed`, after the entry of `ADR-0240`.
+- [x] 3.1 (CHANGELOG.md) [mechanical] Add one entry under `[Unreleased]`, `### Changed`, after the entry of `ADR-0240`.
   - First run `rg -n 'ADR-0241' CHANGELOG.md`. It finds no line and exits with 1.
   - Text: "The flood check of the job `load` fails without a report when a time of the `oha` output has a negative sign, also `-0`. It also fails when the login rate is not finite or an object repeats a member name (`ADR-0241`)."
   - Check: `rg -n 'ADR-0241' CHANGELOG.md` finds one line and exits with 0. `ste-lint.py` reports 0 hard violations.
