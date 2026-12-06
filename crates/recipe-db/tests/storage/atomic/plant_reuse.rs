@@ -127,8 +127,14 @@ async fn adr_0239_four_machine_commands_with_the_id_of_an_archived_machine_leave
         .await
         .unwrap_err();
 
-    for error in [&renamed, &block, &encoding, &archived] {
-        assert_eq!(error.code(), ErrorCode::PLT_059);
+    let results = [
+        ("RenameMachine", &renamed),
+        ("SetMachineDataBlock", &block),
+        ("SetMachineStringEncoding", &encoding),
+        ("ArchiveMachine", &archived),
+    ];
+    for (command, error) in results {
+        assert_eq!(error.code(), ErrorCode::PLT_059, "{command}");
     }
     assert_eq!(machine_and_record(&mut app, new).await, rows_before);
     app.assert_chain_unchanged(&before).await;
@@ -258,8 +264,15 @@ async fn adr_0239_unit_and_udt_commands_with_the_id_of_an_archived_machine_leave
         .await
         .unwrap_err();
 
-    for error in [&added, &renamed, &archived, &defined, &revised] {
-        assert_eq!(error.code(), ErrorCode::PLT_059);
+    let results = [
+        ("AddUnit", &added),
+        ("RenameUnit", &renamed),
+        ("ArchiveUnit", &archived),
+        ("DefineUdt New", &defined),
+        ("DefineUdt Revision", &revised),
+    ];
+    for (command, error) in results {
+        assert_eq!(error.code(), ErrorCode::PLT_059, "{command}");
     }
     assert_eq!(units_and_types(&mut app, new).await, rows_before);
     app.assert_chain_unchanged(&before).await;

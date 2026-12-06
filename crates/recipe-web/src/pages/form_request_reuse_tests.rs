@@ -147,6 +147,7 @@ async fn form_request_reuse_an_htmx_request_without_an_id_gives_422_and_no_form(
         let new_id = replace_m7(&world);
         let what = format!("{path}, no id");
         let reply = get(&world, path, true).await;
+        assert_error(&reply, StatusCode::UNPROCESSABLE_ENTITY, "E-WEB-008", &what);
         assert_htmx_error(&reply, StatusCode::UNPROCESSABLE_ENTITY, "E-WEB-008");
         assert_reload_line(&reply, &what);
         assert!(!reply.body.contains(form), "{what}: {}", reply.body);
@@ -195,6 +196,7 @@ async fn form_request_reuse_an_archived_code_without_a_successor_gives_422_or_40
         archive_m7(&world);
         let what = format!("{path}, archived code");
         let reply = get(&world, path, true).await;
+        assert_error(&reply, StatusCode::UNPROCESSABLE_ENTITY, "E-WEB-008", &what);
         assert_htmx_error(&reply, StatusCode::UNPROCESSABLE_ENTITY, "E-WEB-008");
         assert_reload_line(&reply, &what);
         for htmx in [true, false] {
