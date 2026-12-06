@@ -267,7 +267,7 @@ The plan merges as its own docs pull request before the implementation. Each tas
 
 ## 15. Gates
 
-- [ ] 15.1 (workspace) Run every CI gate and show the output of each command.
+- [x] 15.1 (workspace) Run every CI gate and show the output of each command.
   - Every command of the section "Local checks" of `CONTRIBUTING.md`. These include `cargo fmt --all --check`, `cargo clippy`, `cargo test --workspace --all-features --locked`, both modes of `deploy/ci/rust-tests.sh`, `cargo doc` with `RUSTDOCFLAGS="-D warnings"`, `cargo deny --locked check`, and `deploy/ci/allocator_rule.py`.
   - The coverage gate of `ci.yml`: `tools/coverage-gate.py` on the report of `cargo llvm-cov`, 80 % lines per crate.
   - The ste-lint command of `CLAUDE.md` on the scope of ADR-0023 and ADR-0135.
