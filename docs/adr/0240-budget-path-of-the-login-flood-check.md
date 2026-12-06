@@ -54,7 +54,7 @@ The project uses **Option 1**. The owner selected it on 2026-12-06. On the same 
   - A T1 sees only committed rows. At most `argon2.permits` - 1 other T1 run at the same time.
   - Thus the flood inserts at most `login.ip_budget` + `argon2.permits` - 1 failed attempts. The upper bound of the `401` count holds on both paths.
   - The lower bound of the `401` count holds when the pair delay refuses no inserted attempt. The Risks give the rate of the other case.
-- (e) Path and notice. The JSON report and the metrics line of the step summary name the path: `path=semaphore` or `path=budget`.
+- (e) Path and notice. The JSON report and the `Flood:` line of the step summary name the path: `path=semaphore` or `path=budget`.
   - Only a passed check on the budget path writes the notice "budget filled before the permit timeout" into the step summary.
 - (f) Settings. `load_flood.py` holds `login.ip_budget` and `argon2.permits` in two named constants with a comment that cites `reliability.md` §7.11.
   - A unit test of `deploy/ci/test_load_flood.py` compares each constant with its default in the code.
@@ -69,8 +69,9 @@ The project uses **Option 1**. The owner selected it on 2026-12-06. On the same 
 - (j) Legs. The check fails on both images when a rule of (a) to (d), (i), or (k) fails. Only the leg `musl` fails its job for these rules and blocks a release (ADR-0128 (i)).
   - The flood step of the leg `cc-debian13` keeps `continue-on-error`. Its job therefore stays green after a failed check.
   - A missing measurement still fails the job of either leg in the step that requires the values of each leg.
-- (k) Status of `oha`. `load.sh` gives the exit status of `oha` to the check. A status other than 0 fails the check before the check writes its report.
-  - The report then keeps the metrics of `oha` and the path, and the step summary gets no notice.
+- (k) Status of `oha`. `load.sh` gives the exit status of `oha` to the check. A status other than 0 adds a failure to the report of the check.
+  - When the output of `oha` passes the schema, the report keeps the metrics of `oha` and the path. The step summary then gets no notice.
+  - Else the check writes no report, as now. The step that requires the values then fails the job of either leg.
 
 ## Consequences
 

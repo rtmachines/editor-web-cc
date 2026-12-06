@@ -44,7 +44,9 @@ The plan merges as its own docs pull request before the implementation. No task 
 - [ ] 2.4 (deploy/ci) Unread app log (`design.md` D5). Write the failing tests first.
   - `deploy/ci/test_load_flood.py`: a CLI test runs `check` with `--log-unread` on the document `401=101, 429=99, 503=0` and an app log path that does not exist.
   - The run exits with 1. The report names the unread log and keeps `logins_per_second` and `path=budget`. The summary does not hold the notice.
-  - A second CLI test runs `check` without the flag on the same document and a missing app log file. It gives the same failure and the same report.
+  - The report has `permit_log_count` equal to `null`. Its list `failures` holds the unread-log failure and no permit count mismatch.
+  - An in-process test calls `main` with `--log-unread` and a spy on `pathlib.Path.read_text` and `pathlib.Path.open`. The spy records no call for the app log path.
+  - A second CLI test runs `check` without the flag on the same document and a missing app log file. It gives the same failure and the same report, also `permit_log_count` equal to `null`.
   - A third CLI test runs `check` without the flag on an app log file that is not UTF-8. It gives the same failure and the same report.
   - `deploy/ci/test_load_sh.py`: add the stub switches `STUB_LOGS_STATUS` (exit status of `docker logs`) and `STUB_LOGS_EMPTY` (no log output). Use `STUB_OHA_JSON` with `401=101, 429=99, 503=0`.
   - With `STUB_LOGS_EMPTY=1` and `STUB_LOGS_STATUS=0`: `load.sh flood` exits with 0. `load-flood.json` has an empty list `failures` and `path` equal to `budget`. The summary holds the notice.
@@ -58,17 +60,20 @@ The plan merges as its own docs pull request before the implementation. No task 
   - The run exits with 1. The report names the status 7 and keeps `logins_per_second` and `path=budget`. The summary does not hold the notice.
   - `deploy/ci/test_load_sh.py`: with `STUB_OHA_STATUS=7`, `STUB_OHA_JSON` with `401=101, 429=99, 503=0`, and `STUB_LOGS_EMPTY=1`, `load.sh flood` exits with 7.
   - `load-flood.json` keeps the metrics and names the status 7 in its list `failures`. The summary does not hold the notice.
+  - Extend the existing test with `STUB_OHA_STATUS=7` and the default `STUB_OHA_JSON` (`503=100`). The shell exits with 7. `load-flood.json` names the status 7 in `failures` and has `path` equal to `semaphore`.
+  - Add a shell test with `STUB_OHA_STATUS=0`, a read log, and `STUB_OHA_JSON` with `401=104, 429=96, 503=0`. `load.sh flood` exits with a status other than 0, and `failures` names the upper bound 103.
+  - Keep the order of exit statuses of `load.sh` (`design.md` D6). A status of `oha` other than 0 comes first. Else the step returns the status of the log read or of the check.
   - Then add the option `--oha-status` to `deploy/ci/load_flood.py`. Pass `--oha-status "$oha_status"` in the function `flood` of `deploy/ci/load.sh`.
   - Check: `python3 -I -B deploy/ci/test_load_flood.py` and `python3 -I -B deploy/ci/test_load_sh.py` pass.
 
 ## 3. Changelog
 
 - [ ] 3.1 (CHANGELOG.md) [mechanical] Add the entry below under `[Unreleased]`, `### Changed`. Do not change `[0.10.1]`.
-  - The check command reads only the block `### Changed` of `[Unreleased]`:
-    `awk '/^## \[Unreleased\]/{u=1;next} /^## \[/{u=0} u&&/^### /{c=($0=="### Changed");next} u&&c&&/ADR-0240/{f=1} END{exit !f}' CHANGELOG.md`
+  - The check command reads only the block `### Changed` of `[Unreleased]`. It needs the text of the entry, not only the name ADR-0240:
+    `awk '/^## \[Unreleased\]/{u=1;next} /^## \[/{u=0} u&&/^### /{c=($0=="### Changed");next} u&&c&&/100 to 103 logins get/&&/other flood checks pass/&&/ADR-0240/{f=1} END{exit !f}' CHANGELOG.md`
   - First run the check command. It exits with 1.
   - Then add the entry. Check: the check command exits with 0, and `ste-lint.py` reports 0 hard violations on `CHANGELOG.md`.
-  Entry: "The flood check of the job `load` passes without a `503` answer when 100 to 103 logins get `401`. It then writes a notice into the step summary. More than 103 answers `401` always fail the check (`ADR-0240`)."
+  Entry: "The flood check of the job `load` passes without a `503` answer when 100 to 103 logins get `401` and the other flood checks pass. It then writes a notice into the step summary. More than 103 answers `401` always fail the check (`ADR-0240`)."
 
 ## Final verification
 

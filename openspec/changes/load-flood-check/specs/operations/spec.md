@@ -1,7 +1,7 @@
 ## MODIFIED Requirements
 
 ### Requirement: Load test in CI
-CI SHALL run the Load level of `reliability.md` §6 against the Compose stack on `workflow_dispatch` and on a push to `main`. A login flood SHALL send 200 concurrent `POST /login` requests with random logins. The result SHALL hold exactly 200 answers with finite times, and no request SHALL wait more than 5 seconds. At least one request SHALL get `503 E-WEB-009` from the Argon2 semaphore, or the count of `401` answers SHALL be from `login.ip_budget` to `login.ip_budget` + `argon2.permits` - 1. A `401` count above that range SHALL fail the check, also with `503` answers. A failed read of the app log or an exit status of `oha` other than 0 SHALL fail the check. The step summary SHALL name the path of the flood, and only a passed check without a `503` answer SHALL write a notice. A failed bound SHALL fail the check on both images. For a failed check, only the leg `musl` SHALL fail its job and block a release (ADR-0128 (i), ADR-0240 (j)). A missing measurement SHALL fail the job of either leg (R30, R31).
+CI SHALL run the Load level of `reliability.md` §6 against the Compose stack on `workflow_dispatch` and on a push to `main`. A login flood SHALL send 200 concurrent `POST /login` requests with random logins. The result SHALL hold exactly 200 answers with finite times, and no request SHALL wait more than 5 seconds. At least one request SHALL get `503 E-WEB-009` from the Argon2 semaphore, or the count of `401` answers SHALL be from `login.ip_budget` to `login.ip_budget` + `argon2.permits` - 1. A `401` count above that range SHALL fail the check, also with `503` answers. A failed read of the app log or an exit status of `oha` other than 0 SHALL fail the check. For a flood result with status counts, the step summary SHALL name the path of the flood. Only a passed check without a `503` answer SHALL write a notice. A failed bound SHALL fail the check on both images. For a failed check, only the leg `musl` SHALL fail its job and block a release (ADR-0128 (i), ADR-0240 (j)). A missing measurement SHALL fail the job of either leg (R30, R31).
 
 #### Scenario: Trigger of the load test
 - **GIVEN** the workflow `ci.yml` and a pull request
@@ -56,6 +56,7 @@ CI SHALL run the Load level of `reliability.md` §6 against the Compose stack on
 - **AND** the job cannot read the log of `app` for the time window of the flood
 - **WHEN** the job checks the result
 - **THEN** the check fails and names the unread log
+- **AND** the check reports no permit log count and no mismatch of that count
 - **AND** the step summary holds no notice
 
 #### Scenario: Failed check on the leg cc-debian13

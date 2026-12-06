@@ -4,7 +4,7 @@
 
 See `proposal.md` - Why. On 2026-12-06, the owner decided the approach, the upper bound on both paths, and the amendment of ADR-0128 (t) and its Risks. The owner also kept the range after the review of the pair delay. ADR-0240 records the decision and the bound of the range. ADR-0128 (s) to (x) and ADR-0129 give the flood and its other rules. `reliability.md` §6 (Load row) and §7.11 give the settings.
 
-The check lives in `check_flood` of `deploy/ci/load_flood.py`. `publish` of the same file writes the JSON report and the metrics line of the step summary. The function `flood` of `deploy/ci/load.sh` reads the app log and calls the check. `deploy/ci/check.sh` runs `deploy/ci/test_load_flood.py` and `deploy/ci/test_load_sh.py` from the root of the repository in the job `ci-scripts`.
+The check lives in `check_flood` of `deploy/ci/load_flood.py`. `publish` of the same file writes the JSON report and the `Flood:` line of the step summary. The function `flood` of `deploy/ci/load.sh` reads the app log and calls the check. `deploy/ci/check.sh` runs `deploy/ci/test_load_flood.py` and `deploy/ci/test_load_sh.py` from the root of the repository in the job `ci-scripts`.
 
 ## Goals / Non-Goals
 
@@ -26,7 +26,7 @@ The check lives in `check_flood` of `deploy/ci/load_flood.py`. `publish` of the 
 
 ### D1. Pass range
 
-The pass range without a `503` answer is from `login.ip_budget` to `login.ip_budget` + `argon2.permits` - 1. With the defaults, the range is 100 to 103. ADR-0240 (d) gives the derivation of both bounds. ADR-0240 (Risks) gives the case of the pair delay and its upper limit of 0.75 % per run. The diagnosis gave the same range.
+ADR-0240 (b) gives the pass range without a `503` answer and its values with the defaults. ADR-0240 (d) gives the derivation of both bounds. ADR-0240 (Risks) gives the case of the pair delay and the upper limit of its rate. The diagnosis gave the same range.
 
 Alternative: the one value 100. Refused, because earlier runs gave up to 102 answers `401` from concurrent T1.
 
@@ -40,7 +40,7 @@ Alternative: the one value 100. Refused, because earlier runs gave up to 102 ans
 
 Each failure goes into the list `failures`, as now. A run can thus report two failures at once. The message of step 3 keeps the text "no 503 answer", so the log of the job stays easy to read.
 
-### D3. Path in the report, the metrics line, and the notice
+### D3. Path in the report, the `Flood:` line, and the notice
 
 `check_flood` adds the field `path` to each report that holds status counts. Its value is `semaphore` when the `503` count is above 0, else `budget`. The report of a failed check also holds the field. A schema fault and a bad time come before the counts. Their errors have no report, as now.
 
@@ -62,7 +62,9 @@ The function `flood` of `load.sh` keeps the exit status of `docker logs` in its 
 
 With the flag, `main` of `load_flood.py` does not open the log file. It passes "log not read" to `check_flood`. Without the flag, `main` reads the file. An `OSError` or a `UnicodeError` of that read also counts as "log not read".
 
-`check_flood` then adds the failure "app log of the flood window was not read". The report keeps the metrics of `oha` and the path. The check fails, and `publish` writes no notice (D3).
+`check_flood` then adds the failure "app log of the flood window was not read". The report keeps the metrics of `oha`, and a report with status counts keeps the path. The check fails, and `publish` writes no notice (D3).
+
+An unread log gives no permit log count. The report sets `permit_log_count` to `null`, and the check skips the rule of the permit log count. A count of 0 would claim a measurement that did not occur.
 
 Alternative: `load.sh` skips the check after a failed log read. Refused, because the job then writes no metrics for the run.
 
@@ -70,7 +72,9 @@ Alternative: `load.sh` skips the check after a failed log read. Refused, because
 
 The function `flood` of `load.sh` passes the exit status of `oha` to `check` with the new option `--oha-status <n>`. A value other than 0 adds the failure "oha exited with status <n>" before `publish` runs.
 
-The report keeps the metrics of `oha` and the path. The step summary gets no notice. `load.sh` still returns the status of `oha` after the check, as now.
+When the output of `oha` passes the schema, the report keeps the metrics of `oha`, and a report with status counts keeps the path. The step summary then gets no notice. Else the check writes no report, as now.
+
+`load.sh` keeps its order of exit statuses after the check, as now. A status of `oha` other than 0 comes first. Else the step returns the status of the log read or of the check. Thus a run with `oha` status 0, a read log, and 104 answers `401` fails the step.
 
 ### D7. Legs
 
