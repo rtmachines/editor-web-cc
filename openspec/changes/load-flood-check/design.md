@@ -42,7 +42,7 @@ Each failure goes into the list `failures`, as now. A run can thus report two fa
 
 ### D3. Path in the report, the `Flood:` line, and the notice
 
-The check tests the validity of the output of `oha` before step 2 of D2. ADR-0240 (k) defines a valid output. An output that is not valid gives an error without a report, and thus without a path. For a valid output, `check_flood` adds the field `path` to the report. Its value is `semaphore` when the `503` count is above 0, else `budget`. The report of a failed check also holds the field.
+The check tests the validity of the output of `oha` before step 2 of D2. ADR-0240 (k) defines a valid output. An output that is not valid gives an error without a report, and thus without a path, as now. For a valid output, `check_flood` adds the field `path` to the report. Its value is `semaphore` when the `503` count is above 0, else `budget`. The report of a failed check also holds the field.
 
 `publish` adds `path=semaphore` or `path=budget` to the `Flood:` line of the step summary. It writes one more line only for a passed check with `path` equal to `budget`. That line holds the notice "budget filled before the permit timeout". `publish` reads the list `failures` of the report for this rule.
 
@@ -74,7 +74,7 @@ Alternative: `load.sh` skips the check after a failed log read. Refused, because
 
 The function `flood` of `load.sh` passes the exit status of `oha` to `check` with the new option `--oha-status <n>`. A value other than 0 adds the failure "oha exited with status <n>" before `publish` runs.
 
-When the output of `oha` is valid by ADR-0240 (k), the report keeps the metrics of `oha`. A report with status counts keeps the path. The step summary then gets no notice. Else the check writes no report (ADR-0240 (k)). Thus a document with a total time of 0 gives no report.
+When the output of `oha` is valid by ADR-0240 (k), the report keeps the metrics of `oha`. A report with status counts keeps the path. The step summary then gets no notice. Else the check writes no report, as now (ADR-0240 (k)). Thus a document with a total time of 0 gives no report.
 
 `load.sh` keeps its order of exit statuses after the check, as now:
 

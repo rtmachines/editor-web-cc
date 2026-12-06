@@ -65,7 +65,7 @@ The plan merges as its own docs pull request before the implementation. No task 
   - Keep the status of `docker logs` in its own variable in the function `flood` of `deploy/ci/load.sh`, and pass the flag when it is not 0.
   - Keep the order of exit statuses of `design.md` D6 for the new variable.
   - Check: `python3 -I -B deploy/ci/test_load_flood.py` and `python3 -I -B deploy/ci/test_load_sh.py` pass.
-- [ ] 2.5 (deploy/ci) Status and valid output of `oha` (`design.md` D6, ADR-0240 (k)). Write the failing tests first.
+- [ ] 2.5 (deploy/ci) Status of `oha` (`design.md` D6). Write the failing tests first.
   - `deploy/ci/test_load_flood.py`: a CLI test runs `check` with `--oha-status 7` on the document `401=101, 429=99, 503=0` and an empty app log.
   - The run exits with 1. The report names the status 7 and keeps `logins_per_second` and `path=budget`. The summary does not hold the notice.
   - `deploy/ci/test_load_sh.py`: with `STUB_OHA_STATUS=7`, `STUB_OHA_JSON` with `401=101, 429=99, 503=0`, and `STUB_LOGS_EMPTY=1`, `load.sh flood` exits with 7.
@@ -76,16 +76,8 @@ The plan merges as its own docs pull request before the implementation. No task 
   - This case guards `design.md` D6 and passes when the task starts. Task 2.2 supplies its result, and task 2.4 supplies the stub switches.
   - Add a shell test with `STUB_OHA_STATUS=7` and a `STUB_OHA_JSON` that passes the schema with `summary.total` equal to 0.
   - `load.sh flood` exits with 7 and writes no `load-flood.json`. The summary holds no `Flood:` line. This case guards ADR-0240 (k) and passes today.
-  - `deploy/ci/test_load_flood.py`: the three numeric tests below call `check_flood` on the default fixture with `summary.slowest` equal to 6.
-  - Each numeric test expects the validity error and `error.report is None`. A check that tests validity after the bound rule fails them.
-  - Rate test: `summary.total` is `1e-307`. The `FloodError` names the login rate. It fails today, because the check attaches a report with an infinite rate.
-  - Sign test: it runs once for each field of `metrics.latency_ms`. That field gets `-1e-321`, and the other five fields stay positive.
-  - Each run expects "times must be nonnegative". It fails today, because the conversion gives `-0.0`.
-  - Zero test: it loads the JSON text of the default fixture with `-1e-400` in `latencyPercentiles.p99`. `json.loads` gives `-0.0`.
-  - It expects "times must be nonnegative". It fails today, because the check accepts `-0.0` and attaches a report.
   - Keep the order of exit statuses of `load.sh` that `design.md` D6 gives. The shell tests above give the expected exits.
   - Then add the option `--oha-status` to `deploy/ci/load_flood.py`. Pass `--oha-status "$oha_status"` in the function `flood` of `deploy/ci/load.sh`.
-  - Change `check_flood` by ADR-0240 (k).
   - Check: `python3 -I -B deploy/ci/test_load_flood.py` and `python3 -I -B deploy/ci/test_load_sh.py` pass.
 
 ## 3. Changelog

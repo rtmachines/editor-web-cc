@@ -71,12 +71,9 @@ The project uses **Option 1**. The owner selected it on 2026-12-06. On the same 
   - The flood step of the leg `cc-debian13` keeps `continue-on-error`. Its job therefore stays green after a failed check.
   - A missing measurement still fails the job of either leg in the step that requires the values of each leg.
 - (k) Status of `oha`. `load.sh` gives the exit status of `oha` to the check. A status other than 0 adds a failure to the report of the check.
-  - The output of `oha` is valid when it passes the schema and has a total time above 0. It also has no negative time and a finite login rate.
-  - A time with a negative sign is negative, also `-0`. The check tests the sign, for example with `math.copysign(1.0, value) < 0`.
-  - The check tests each raw time in milliseconds before it converts that time to seconds.
-  - The report holds the login rate of ADR-0128 (x) as `logins_per_second`.
+  - The output of `oha` is valid when it passes the schema, has a total time above 0, and has no negative time.
   - For a valid output, the report keeps the metrics of `oha` and the path. The step summary then gets no notice.
-  - Else the check writes no report. A finite total time of 0 thus gives no report. The step that requires the values then fails the job of either leg.
+  - Else the check writes no report, as now. A finite total time of 0 thus gives no report. The step that requires the values then fails the job of either leg.
 
 ## Consequences
 
@@ -102,6 +99,7 @@ The project uses **Option 1**. The owner selected it on 2026-12-06. On the same 
   - Mitigation: the unit tests `the_fifth_acquire_waits_for_the_timeout_and_gives_e_web_009` of `crates/recipe-app/src/identity/gate/tests.rs` and `no_free_permit_gives_e_web_009_before_any_transaction` of `crates/recipe-app/src/identity/login/tests.rs` check the permit.
   - On a slower runner, the `503` answers of such a server come from the slot wait (stage "security step slot"). The permit log rule of item (a) then fails the check.
 - Risk: a semaphore that never times out passes on a fast runner. Mitigation: the same unit tests check the timeout.
+- Risk: item (k) does not reject a login rate that is not finite or a time of negative zero. `oha` does not write such an output. A later change handles it.
 
 ## Related
 
