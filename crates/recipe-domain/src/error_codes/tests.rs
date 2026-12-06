@@ -201,6 +201,33 @@ fn plc_comm_driver_codes_are_in_registry_with_their_status() {
     }
 }
 
+/// The code of the change `machine-form-reuse-guard` with the HTTP column of its row (design D5).
+#[test]
+fn machine_form_guard_code_is_in_registry_with_its_status() {
+    let text = "E-PLT-059";
+    assert_eq!(ErrorCode::PLT_059.as_str(), text);
+    assert_eq!(ErrorCode::find(text), Some(ErrorCode::PLT_059));
+    assert!(REGISTRY.contains(&ErrorCode::PLT_059));
+    let rows = rows_of_code(text);
+    assert_eq!(rows.len(), 1, "{text}");
+    assert_eq!(rows.first().and_then(|cells| cells.get(3)), Some(&"409"));
+}
+
+/// The row of `E-PLT-019` names a variant without a field and keeps its status (design D8).
+#[test]
+fn machine_not_found_row_has_no_field_and_status_404() {
+    let rows = rows_of_code("E-PLT-019");
+    assert_eq!(rows.len(), 1);
+    let row = rows.first().unwrap();
+    assert_eq!(row.get(2), Some(&"`PlantError::MachineNotFound`"));
+    assert_eq!(row.get(3), Some(&"404"));
+    assert_eq!(
+        row.get(4),
+        Some(&"The selected machine does not exist. Reload the page and select a machine again.")
+    );
+    assert_eq!(ErrorCode::PLT_019.as_str(), "E-PLT-019");
+}
+
 /// The code of the change `ui-form-fixes` (`reliability.md` section 1.2).
 #[test]
 fn revision_unchanged_code_is_in_registry() {

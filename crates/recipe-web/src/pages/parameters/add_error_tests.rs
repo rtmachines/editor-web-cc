@@ -318,7 +318,7 @@ async fn parameters_add_on_an_archived_unit_gives_e_plt_009() {
         .post(
             &world.engineer,
             "/machines/M7/units/U1.4.1/archive",
-            "",
+            "machine_id=73570001-0000-0000-0000-000000000007",
             false,
         )
         .await;

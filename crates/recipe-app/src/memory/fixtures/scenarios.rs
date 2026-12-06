@@ -184,6 +184,7 @@ pub(crate) fn create_machine_input() -> CreateMachineInput {
 pub(crate) fn rename_machine_input() -> RenameMachineInput {
     RenameMachineInput {
         code: MachineCode::parse("M1").unwrap(),
+        machine: mid(1),
         name: text("Press 2"),
     }
 }
@@ -192,6 +193,7 @@ pub(crate) fn rename_machine_input() -> RenameMachineInput {
 pub(crate) fn set_machine_data_block_input() -> SetMachineDataBlockInput {
     SetMachineDataBlockInput {
         code: MachineCode::parse("M1").unwrap(),
+        machine: mid(1),
         db_number: Some(recipe_domain::plant::DataBlockNumber::parse("7").unwrap()),
     }
 }
@@ -200,6 +202,7 @@ pub(crate) fn set_machine_data_block_input() -> SetMachineDataBlockInput {
 pub(crate) fn set_machine_string_encoding_input() -> SetMachineStringEncodingInput {
     SetMachineStringEncodingInput {
         code: MachineCode::parse("M1").unwrap(),
+        machine: mid(1),
         string_encoding: recipe_domain::plant::StringEncoding::Utf8,
     }
 }
@@ -208,6 +211,7 @@ pub(crate) fn set_machine_string_encoding_input() -> SetMachineStringEncodingInp
 pub(crate) fn archive_machine_input() -> ArchiveMachineInput {
     ArchiveMachineInput {
         code: MachineCode::parse("M1").unwrap(),
+        machine: mid(1),
     }
 }
 
@@ -225,6 +229,7 @@ pub(crate) fn set_plc_connection_input() -> SetPlcConnectionInput {
 pub(crate) fn add_unit_input() -> AddUnitInput {
     AddUnitInput {
         code: MachineCode::parse("M1").unwrap(),
+        machine: mid(1),
         parent_path: Some(UnitPath::parse("U1").unwrap()),
         segment: "5".to_owned(),
         name: text("Five"),
@@ -235,6 +240,7 @@ pub(crate) fn add_unit_input() -> AddUnitInput {
 pub(crate) fn rename_unit_input() -> RenameUnitInput {
     RenameUnitInput {
         code: MachineCode::parse("M1").unwrap(),
+        machine: mid(1),
         path: UnitPath::parse("U1.2").unwrap(),
         name: text("Two b"),
     }
@@ -245,6 +251,7 @@ pub(crate) fn archive_unit_input() -> ArchiveUnitInput {
     ArchiveUnitInput {
         code: MachineCode::parse("M1").unwrap(),
         path: UnitPath::parse("U1.2").unwrap(),
+        machine: mid(1),
     }
 }
 
@@ -252,6 +259,7 @@ pub(crate) fn archive_unit_input() -> ArchiveUnitInput {
 pub(crate) fn define_udt_input() -> DefineUdtInput {
     DefineUdtInput {
         code: MachineCode::parse("M1").unwrap(),
+        machine: mid(1),
         name: TypeName::parse("ST_Tank").unwrap(),
         members: vec![(
             MemberName::parse("label").unwrap(),
@@ -264,7 +272,7 @@ pub(crate) fn define_udt_input() -> DefineUdtInput {
 /// The request of `CreateRecipe` for the new recipe `R-2` on `M1`.
 pub(crate) fn create_recipe_input() -> CreateRecipeInput {
     CreateRecipeInput {
-        machine_code: MachineCode::parse("M1").unwrap(),
+        machine: mid(1),
         reference: reference("R-2"),
         name: text("Second"),
         change_note: long_text("Initial"),

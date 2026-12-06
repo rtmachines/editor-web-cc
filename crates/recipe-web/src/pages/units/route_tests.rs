@@ -28,7 +28,7 @@ pub(crate) fn route_rows() -> Vec<(Endpoint, [Want; 6])> {
             endpoint(
                 Method::POST,
                 "/machines/{code}/units",
-                "parent_path={path}&segment=5&name=Added",
+                "parent_path={path}&segment=5&name=Added&machine_id=73570001-0000-0000-0000-000000000007",
             ),
             [Login, added, added, Forbidden, Password, Login],
         ),
@@ -40,12 +40,16 @@ pub(crate) fn route_rows() -> Vec<(Endpoint, [Want; 6])> {
             endpoint(
                 Method::POST,
                 "/machines/{code}/units/{path}/rename",
-                "name=Renamed",
+                "name=Renamed&machine_id=73570001-0000-0000-0000-000000000007",
             ),
             [Login, renamed, renamed, Forbidden, Password, Login],
         ),
         (
-            endpoint(Method::POST, "/machines/{code}/units/{path}/archive", ""),
+            endpoint(
+                Method::POST,
+                "/machines/{code}/units/{path}/archive",
+                "machine_id=73570001-0000-0000-0000-000000000007",
+            ),
             [Login, archived, archived, Forbidden, Password, Login],
         ),
     ]

@@ -1,7 +1,7 @@
 use recipe_domain::audit::{AggregateType, AuditAction, SecurityEventKind};
 use recipe_domain::error_codes::ErrorCode;
 use recipe_domain::identity::Role;
-use recipe_domain::plant::{MachineCode, PlcPlatform, UnitPath, UnitUsage};
+use recipe_domain::plant::{MachineCode, PlantError, PlcPlatform, UnitPath, UnitUsage};
 use serde_json::json;
 
 use super::{RenameUnit, RenameUnitInput};
@@ -15,6 +15,7 @@ use crate::ports::Isolation;
 fn input(code: &str, path: &str, name: &str) -> RenameUnitInput {
     RenameUnitInput {
         code: MachineCode::parse(code).unwrap(),
+        machine: mid(1),
         path: UnitPath::parse(path).unwrap(),
         name: text(name),
     }
@@ -74,6 +75,33 @@ async fn success_renames_the_unit_and_writes_one_entry_with_both_images() {
     assert_eq!(entry.target().aggregate_id(), mid(1).as_uuid());
     assert_eq!(entry.before().unwrap().get("name"), Some(&json!("Two")));
     assert_eq!(entry.after().unwrap().get("name"), Some(&json!("Second")));
+}
+
+#[tokio::test]
+async fn the_id_of_another_machine_gives_plt_059_and_writes_nothing() {
+    let fixture = Fixture::new();
+    fixture.seed_machine_on(PlcPlatform::TwinCat3, 1, "M1");
+    let before = fixture.store.state().machine(mid(1)).unwrap();
+    let mut sent = input("M1", "U1", "Late");
+    sent.machine = mid(2);
+    let error = RenameUnit::new(fixture.context())
+        .execute(&actor(Role::Administrator), &meta(), sent)
+        .await
+        .unwrap_err();
+    assert_eq!(error.code(), ErrorCode::PLT_059);
+    assert!(matches!(
+        error,
+        AppError::Plant(PlantError::MachineFormMismatch { .. })
+    ));
+    assert_eq!(
+        fixture.store.journal(),
+        vec![JournalEntry::Begin(Isolation::ReadOnly)]
+    );
+    assert!(fixture.store.audit_entries().is_empty());
+    assert_eq!(fixture.store.state().machine(mid(1)).unwrap(), before);
+    let machine = fixture.store.state().machine(mid(1)).unwrap();
+    let unit = machine.unit(&UnitPath::parse("U1").unwrap()).unwrap();
+    assert_ne!(unit.name(), &text("Late"));
 }
 
 #[tokio::test]

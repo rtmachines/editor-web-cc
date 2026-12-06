@@ -61,29 +61,49 @@ const REFUSED_GETS: [(&str, &str); 19] = [
 
 /// A `POST` target with `{}` where the payload goes, a valid body, and the code of the answer.
 const REFUSED_POSTS: [(&str, &str, &str); 9] = [
-    ("/machines/{}/rename", "name=Renamed", "E-WEB-005"),
-    ("/machines/{}/data-block", "db_number=5", "E-WEB-005"),
+    (
+        "/machines/{}/rename",
+        "name=Renamed&machine_id=73570001-0000-0000-0000-000000000007",
+        "E-WEB-005",
+    ),
+    (
+        "/machines/{}/data-block",
+        "db_number=5&machine_id=73570001-0000-0000-0000-000000000007",
+        "E-WEB-005",
+    ),
     (
         "/machines/{}/string-encoding",
-        "string_encoding=Utf8",
+        "string_encoding=Utf8&machine_id=73570001-0000-0000-0000-000000000007",
         "E-WEB-005",
     ),
-    ("/machines/{}/archive", "", "E-WEB-005"),
+    (
+        "/machines/{}/archive",
+        "machine_id=73570001-0000-0000-0000-000000000007",
+        "E-WEB-005",
+    ),
     (
         "/machines/{}/units",
-        "parent_path=&segment=5&name=A",
+        "parent_path=&segment=5&name=A&machine_id=73570001-0000-0000-0000-000000000007",
         "E-WEB-005",
     ),
-    ("/machines/M7/units/{}/rename", "name=Renamed", "E-PLT-017"),
-    ("/machines/M7/units/{}/archive", "", "E-PLT-017"),
+    (
+        "/machines/M7/units/{}/rename",
+        "name=Renamed&machine_id=73570001-0000-0000-0000-000000000007",
+        "E-PLT-017",
+    ),
+    (
+        "/machines/M7/units/{}/archive",
+        "machine_id=73570001-0000-0000-0000-000000000007",
+        "E-PLT-017",
+    ),
     (
         "/machines/{}/types",
-        "name=ST_P&members[0].name=a&members[0].type=INT",
+        "name=ST_P&members[0].name=a&members[0].type=INT&machine_id=73570001-0000-0000-0000-000000000007",
         "E-WEB-005",
     ),
     (
         "/machines/M7/types/{}/revisions",
-        "members[0].name=a&members[0].type=INT",
+        "members[0].name=a&members[0].type=INT&machine_id=73570001-0000-0000-0000-000000000007",
         "E-WEB-005",
     ),
 ];
@@ -280,7 +300,13 @@ async fn plant_xss_data_block_number_payloads_give_their_error_code_and_show_esc
         let plant = plant();
         let before = plant.fixture.snapshot();
         let reply = plant
-            .post(action, &format!("db_number={}", encode(&payload)))
+            .post(
+                action,
+                &format!(
+                    "db_number={}&machine_id=73570001-0000-0000-0000-000000000007",
+                    encode(&payload)
+                ),
+            )
             .await;
         // An empty text is no value, so it reaches the domain check of an S7 machine.
         let code = if payload.is_empty() {
@@ -345,7 +371,10 @@ async fn plant_xss_rename_name_is_shown_escaped_in_the_answer_and_on_the_page() 
     for payload in payloads() {
         for (action, page) in targets {
             let plant = plant();
-            let body = format!("name={}", encode(&payload));
+            let body = format!(
+                "name={}&machine_id=73570001-0000-0000-0000-000000000007",
+                encode(&payload)
+            );
             let reply = plant.post(action, &body).await;
             if has_control(&payload) {
                 assert_refused(&reply, "E-WEB-008", &payload, action);
@@ -366,7 +395,12 @@ async fn plant_xss_rename_name_is_shown_escaped_in_the_answer_and_on_the_page() 
 
 /// Return the form body of a new unit under `U1.2` with one replaced value.
 fn unit_body(field: &str, value: &str) -> String {
-    let pairs = [("parent_path", "U1.2"), ("segment", "5"), ("name", "Added")];
+    let pairs = [
+        ("parent_path", "U1.2"),
+        ("segment", "5"),
+        ("name", "Added"),
+        ("machine_id", "73570001-0000-0000-0000-000000000007"),
+    ];
     pairs
         .iter()
         .map(|(name, valid)| {
@@ -426,14 +460,18 @@ fn udt_body(pairs: &[(&str, &str)]) -> String {
         .join("&")
 }
 
+/// The id of the machine `M7` in the field `machine_id` of the UDT forms.
+const M7_ID_TEXT: &str = "73570001-0000-0000-0000-000000000007";
 /// The fields of a valid UDT form. A test replaces one value or adds one field.
-const UDT_FIELDS: [(&str, &str); 3] = [
+const UDT_FIELDS: [(&str, &str); 4] = [
+    ("machine_id", M7_ID_TEXT),
     ("name", "ST_P"),
     ("members[0].name", "a"),
     ("members[0].type", "INT"),
 ];
 /// The UDT fields that no payload can satisfy, and the code of the answer.
-const REFUSED_UDT_KEYS: [(&str, &str); 4] = [
+const REFUSED_UDT_KEYS: [(&str, &str); 5] = [
+    ("machine_id", "E-WEB-008"),
     ("name", "E-WEB-008"),
     ("members[0].name", "E-WEB-008"),
     ("members[0].type", "E-PLT-013"),
@@ -473,7 +511,11 @@ async fn plant_xss_udt_row_index_gives_form_error() {
     let plant = plant();
     for payload in payloads() {
         let key = format!("members[{payload}].name");
-        let pairs = [("name", "ST_P"), (key.as_str(), "a")];
+        let pairs = [
+            ("machine_id", M7_ID_TEXT),
+            ("name", "ST_P"),
+            (key.as_str(), "a"),
+        ];
         let reply = plant.post("/machines/M7/types", &udt_body(&pairs)).await;
         assert_refused(&reply, "E-WEB-008", &payload, "POST types index");
         assert_error_panel(&reply, "POST types index");
@@ -485,6 +527,7 @@ async fn plant_xss_udt_rows_with_add_are_echoed_escaped() {
     for payload in payloads() {
         let plant = plant();
         let pairs = [
+            ("machine_id", M7_ID_TEXT),
             ("name", payload.as_str()),
             ("members[0].name", payload.as_str()),
             ("members[0].type", payload.as_str()),
@@ -506,6 +549,7 @@ async fn plant_xss_revision_rows_with_add_are_echoed_escaped() {
     for payload in payloads() {
         let plant = plant();
         let pairs = [
+            ("machine_id", M7_ID_TEXT),
             ("members[0].name", payload.as_str()),
             ("members[0].type", payload.as_str()),
             ("add", "1"),

@@ -1,4 +1,5 @@
 import { expect, test, type APIResponse, type BrowserContext, type Page, type Request } from '@playwright/test';
+import { machineIdOf } from './support/machine-id';
 import { adminCookies, seedSweepData } from './support/pages';
 
 // ADR-0108: the version page cuts a long value, the type page shows the S7 layout, and the compare
@@ -211,7 +212,7 @@ test.describe('PLC symbol of a parameter, language en', () => {
       });
       expect(machine.status(), 'the machine form answers 303').toBe(303);
       const recipe = await postForm(engineerContext, '/recipes', {
-        machine_code: `M${number}`,
+        machine_id: await machineIdOf(adminContext.request, `M${number}`),
         reference_number: reference,
         name: `Symbol recipe ${reference}`,
         change_note: 'Symbol flow of the browser suite',

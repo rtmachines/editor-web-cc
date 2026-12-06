@@ -254,7 +254,12 @@ fn page_of<'a>(
         items,
         s7,
         usage_href: format!("{}/usage?rev={shown}", type_href(code, name)),
-        new_revision_href: may_define.then(|| format!("/machines/{code}/types/new?from={name}")),
+        new_revision_href: may_define.then(|| {
+            format!(
+                "/machines/{code}/types/new?machine_id={}&from={name}",
+                view.machine.id()
+            )
+        }),
         list_href: format!("/machines/{code}/types"),
         list_text: t.with_arg("types-title", "code", code),
     }

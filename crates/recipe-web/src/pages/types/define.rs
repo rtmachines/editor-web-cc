@@ -4,6 +4,9 @@
 //! A body with `add=1` runs the query `GetUdtForm` and defines no type. It answers `200` with the
 //! form, the sent rows, and one more empty row. Any other body runs the command `DefineUdt`.
 //!
+//! Every body sends the hidden field `machine_id`. The handler parses it before `add`. The command
+//! compares it with the machine of the URL (ADR-0239 (b)).
+//!
 //! Before the command, the handler reads the name and every member row. A body with bad inputs
 //! gets one line for each of them at once (ADR-0041 (a)). An HTMX answer also swaps the form out
 //! of band with the sent texts and a line under each bad input (ADR-0041 (e)). A domain error of
@@ -22,8 +25,8 @@ use recipe_app::plant::{
 use recipe_app::ports::NonEmpty;
 use recipe_domain::plant::limits::MAX_MEMBERS;
 use recipe_domain::plant::{
-    BaseExpr, DerivedTypeReason, MachineCode, MemberName, PlantError, TypeExpr, TypeName,
-    is_iec_reserved_member_name,
+    BaseExpr, DerivedTypeReason, MachineCode, MachineId, MemberName, PlantError, TypeExpr,
+    TypeName, is_iec_reserved_member_name,
 };
 
 use super::form::{Shown, refused_form, respond};
@@ -32,7 +35,8 @@ use super::{revision_href, type_href};
 use crate::error::{FieldError, FieldReason, RowField, WebError};
 use crate::pages::PageRequest;
 use crate::pages::draft_reply::refusal_lines;
-use crate::pages::path_values::{path_code, path_code_type};
+use crate::pages::form_fields::machine_id_field;
+use crate::pages::path_values::{flag, path_code, path_code_type};
 use crate::pages::render::see_other_path;
 use crate::state::WebState;
 
@@ -49,6 +53,16 @@ enum Target {
     New,
     /// `POST /machines/{code}/types/{name}/revisions`. The name comes from the URL.
     Revision(TypeName),
+}
+
+impl Target {
+    /// Return the struct that the form copies: the struct of a revision, and none for a new one.
+    fn from(&self) -> Option<TypeName> {
+        match self {
+            Self::New => None,
+            Self::Revision(name) => Some(name.clone()),
+        }
+    }
 }
 
 /// Build the error of a form that holds more member rows than `type.max_members`.
@@ -154,7 +168,7 @@ fn member_inputs(rows: &[SentRow]) -> Result<Vec<(MemberName, TypeExpr)>, Vec<Fi
 ///
 /// Returns the line of the name first, then the lines of the rows.
 fn define_input(
-    code: MachineCode,
+    (code, machine): (MachineCode, MachineId),
     target: &Target,
     rows: &[SentRow],
     name: Option<&str>,
@@ -173,6 +187,7 @@ fn define_input(
     match (NonEmpty::try_from(lines), named, members) {
         (Err(_none), Some((name, mode)), Some(members)) => Ok(DefineUdtInput {
             code,
+            machine,
             name,
             members,
             mode,
@@ -300,20 +315,20 @@ fn refused_input(
     }
 }
 
-/// Run the query `GetUdtForm` for the form of `target` with the purpose `DefineUdt`.
+/// Run the query `GetUdtForm` with the purpose `DefineUdt`.
 ///
 /// The query checks the permission of `DefineUdt` first. It gives the proposals and checks that
-/// the machine and the struct exist.
+/// the machine and the struct `from` exist. The id `machine` is the checked id of the form. The
+/// query compares it with the live machine before it reads `from`. It gives `E-PLT-059` for another
+/// machine (ADR-0239 (d)). The first call of a route has no id yet, because the route parses the
+/// form after the permission. It has no `from` either, so an old revision form that names a struct
+/// of an archived machine gets `E-PLT-059` and not `E-WEB-005`.
 async fn udt_form(
     state: &WebState,
     request: &PageRequest,
     code: MachineCode,
-    target: &Target,
+    (machine, from): (Option<MachineId>, Option<TypeName>),
 ) -> Result<UdtForm, WebError> {
-    let from = match target {
-        Target::New => None,
-        Target::Revision(name) => Some(name.clone()),
-    };
     Ok(GetUdtForm::new(state.identity().app().clone())
         .execute(
             request.auth()?.user(),
@@ -321,10 +336,26 @@ async fn udt_form(
             UdtFormInput {
                 purpose: UdtFormPurpose::DefineUdt,
                 code,
+                machine,
                 from,
             },
         )
         .await?)
+}
+
+/// Compare the machine of the first form query with the id that the form sent (ADR-0239 (d)).
+///
+/// The function solves one problem: the first form query runs before the route reads the form, so
+/// only this compare finds an old form that names a machine with a reused code.
+///
+/// # Errors
+///
+/// Returns `E-PLT-059` (`PlantError::MachineFormMismatch`) when the live machine has another id.
+fn same_machine(first: &UdtForm, (code, sent): (MachineCode, MachineId)) -> Result<(), WebError> {
+    if first.machine.id() == sent {
+        return Ok(());
+    }
+    Err(AppError::Plant(PlantError::MachineFormMismatch { code }).into())
 }
 
 /// Build the error of a body with bad inputs: every line and the form with the sent texts.
@@ -333,14 +364,15 @@ async fn udt_form(
 async fn refuse(
     state: &WebState,
     request: &PageRequest,
-    (code, target, sent): (MachineCode, &Target, SentForm),
+    (code, machine, target, sent): (MachineCode, MachineId, &Target, SentForm),
     lines: NonEmpty<FieldError>,
 ) -> WebError {
-    let form = match udt_form(state, request, code, target).await {
+    let form = match udt_form(state, request, code, (Some(machine), target.from())).await {
         Ok(form) => form,
         Err(error) => return error,
     };
     let shown = Shown {
+        machine,
         type_name: sent.name.unwrap_or_default(),
         rows: sent.rows,
         focus_last: false,
@@ -352,11 +384,12 @@ async fn refuse(
 ///
 /// The function defines no type. It runs the query `GetUdtForm` for the proposals and for the
 /// check that the machine and the struct exist. The answer sets `HX-Push-Url: false`, so the
-/// address bar keeps the URL of the form.
+/// address bar keeps the URL of the form. The form holds the sent `machine_id`, and the query
+/// compares it with the live machine (ADR-0239 (a), (d)).
 async fn add_row(
     state: &WebState,
     request: &PageRequest,
-    code: MachineCode,
+    (code, machine): (MachineCode, MachineId),
     (target, sent): (&Target, SentForm),
 ) -> Result<Response, WebError> {
     let mut rows = sent.rows;
@@ -367,8 +400,9 @@ async fn add_row(
         name: String::new(),
         type_text: String::new(),
     });
-    let form = udt_form(state, request, code, target).await?;
+    let form = udt_form(state, request, code, (Some(machine), target.from())).await?;
     let shown = Shown {
+        machine,
         type_name: sent.name.unwrap_or_default(),
         rows,
         focus_last: true,
@@ -384,12 +418,14 @@ async fn add_row(
 async fn define(
     state: &WebState,
     request: &PageRequest,
-    code: MachineCode,
+    (code, machine): (MachineCode, MachineId),
     (target, sent): (Target, SentForm),
 ) -> Result<Response, WebError> {
-    let input = match define_input(code, &target, &sent.rows, sent.name.as_deref()) {
+    let input = match define_input((code, machine), &target, &sent.rows, sent.name.as_deref()) {
         Ok(input) => input,
-        Err(lines) => return Err(refuse(state, request, (code, &target, sent), lines).await),
+        Err(lines) => {
+            return Err(refuse(state, request, (code, machine, &target, sent), lines).await);
+        }
     };
     let (name, mode) = (input.name.clone(), input.mode);
     let result = DefineUdt::new(state.identity().app().clone())
@@ -400,7 +436,7 @@ async fn define(
         Err(error) => {
             let named = |refusal: &AppError| refused_input(refusal, &target, &name, &sent.rows);
             return Err(match refusal_lines(error, named) {
-                Ok(lines) => refuse(state, request, (code, &target, sent), lines).await,
+                Ok(lines) => refuse(state, request, (code, machine, &target, sent), lines).await,
                 Err(other) => other,
             });
         }
@@ -413,17 +449,23 @@ async fn define(
 }
 
 /// Read the body and run the query or the command that it asks for.
+///
+/// The function parses `machine_id` before `add`, so a bad `add` without `machine_id` names the
+/// machine (design D1). Then it compares the id with the machine of `first`, the output of the
+/// first form query. A bad `add` with the id of an old machine gets `E-PLT-059` (ADR-0239 (d)).
 async fn run(
     state: &WebState,
     request: &PageRequest,
-    code: MachineCode,
+    (code, first): (MachineCode, &UdtForm),
     (target, pairs): (Target, &[(String, String)]),
 ) -> Result<Response, WebError> {
     let sent = read(pairs)?;
-    if sent.add {
-        add_row(state, request, code, (&target, sent)).await
+    let machine = machine_id_field(sent.machine_id.as_deref())?;
+    same_machine(first, (code, machine))?;
+    if flag("add", sent.add.as_deref())? {
+        add_row(state, request, (code, machine), (&target, sent)).await
     } else {
-        define(state, request, code, (target, sent)).await
+        define(state, request, (code, machine), (target, sent)).await
     }
 }
 
@@ -436,9 +478,9 @@ pub(super) async fn define_new(
 ) -> Result<Response, WebError> {
     let code = path_code(path)?;
     // The form query checks the permission of `DefineUdt` before the fields are read (ADR-0046).
-    udt_form(&state, &request, code, &Target::New).await?;
+    let first = udt_form(&state, &request, code, (None, None)).await?;
     let Form(pairs) = form?;
-    run(&state, &request, code, (Target::New, &pairs)).await
+    run(&state, &request, (code, &first), (Target::New, &pairs)).await
 }
 
 /// `POST /machines/{code}/types/{name}/revisions`: define the next revision of a struct, or add a
@@ -454,7 +496,8 @@ pub(super) async fn define_revision(
     let (code, name) = path_code_type(path)?;
     let target = Target::Revision(name);
     // The form query checks the permission of `DefineUdt` before the fields are read (ADR-0046).
-    udt_form(&state, &request, code, &target).await?;
+    // The first query has no `from`: the compare of the id comes before the read of the struct.
+    let first = udt_form(&state, &request, code, (None, None)).await?;
     let Form(pairs) = form?;
-    run(&state, &request, code, (target, &pairs)).await
+    run(&state, &request, (code, &first), (target, &pairs)).await
 }

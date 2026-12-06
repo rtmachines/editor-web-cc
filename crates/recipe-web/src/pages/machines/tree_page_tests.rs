@@ -17,8 +17,10 @@ use crate::test_support::{icon_tag, text};
 const M7_UNITS: usize = 64;
 /// The live units of `M7` with depth 1 to 4. A user with `UnitManage` gets an add link on each.
 const M7_ADD_LINKS: usize = 42;
-/// The prefix of the address of an add link.
-const ADD_PREFIX: &str = "/machines/M7/units/new?parent_path=";
+/// The prefix of the address of an add link. The query holds the id of the machine first
+/// (ADR-0239 (l)). The raw HTML escapes `&` as `&#38;`.
+const ADD_PREFIX: &str =
+    "/machines/M7/units/new?machine_id=73570001-0000-0000-0000-000000000007&#38;parent_path=";
 
 /// Return the part of the machine page that holds the unit tree.
 fn tree_part(body: &str) -> &str {

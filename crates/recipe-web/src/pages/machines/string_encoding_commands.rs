@@ -20,13 +20,14 @@ use recipe_app::plant::{
     SetMachineStringEncoding, SetMachineStringEncodingInput, SetMachineStringEncodingOutput,
 };
 use recipe_app::ports::NonEmpty;
-use recipe_domain::plant::{MachineCode, PlantError, StringEncoding};
+use recipe_domain::plant::{MachineCode, MachineId, PlantError, StringEncoding};
 use serde::Deserialize;
 
+use super::checked_machine::checked_machine;
 use super::string_encoding_form::StringEncodingForm;
 use crate::error::{FieldError, FieldReason, FormErrors, WebError};
 use crate::pages::draft_reply::{refusal_lines, refused, with_form};
-use crate::pages::form_fields::FieldLines;
+use crate::pages::form_fields::{FieldLines, machine_id_field};
 use crate::pages::path_values::path_code;
 use crate::pages::render::{render, see_other_path};
 use crate::pages::request::PageRequest;
@@ -42,9 +43,23 @@ const ENCODING_INPUT: &str = "string_encoding";
 pub(super) struct StringEncodingFields {
     /// The encoding name, `Latin1` or `Utf8`.
     string_encoding: String,
+    /// The id of the machine that the form showed (ADR-0239 (a)). The route parses it.
+    #[serde(default)]
+    machine_id: Option<String>,
     /// The session token. The CSRF layer checked it before the handler runs.
     #[serde(default, rename = "csrf_token")]
     _csrf_token: Option<String>,
+}
+
+impl StringEncodingFields {
+    /// Read the id of the machine that the form showed (ADR-0239 (a)).
+    ///
+    /// # Errors
+    ///
+    /// Returns `WebError::BadRequest` (`E-WEB-008`) when the field is missing or malformed.
+    fn machine(&self) -> Result<MachineId, WebError> {
+        machine_id_field(self.machine_id.as_deref())
+    }
 }
 
 /// The block `string_encoding_form` of `machine.html` alone: the form that an answer swaps out of band.
@@ -89,14 +104,14 @@ fn target_of(error: &AppError) -> Option<String> {
 fn refused_encoding(
     state: &WebState,
     request: &PageRequest,
-    code: MachineCode,
+    target: (MachineCode, MachineId),
     (sent, lines): (String, NonEmpty<FieldError>),
     keep_form: bool,
 ) -> WebError {
     let t = Texts::new(state.bundles(), request.lang());
     refused(state, request, lines, |errors| StringEncodingFormBlock {
         t,
-        string_encoding_form: StringEncodingForm::new(code, sent, request.csrf_token())
+        string_encoding_form: StringEncodingForm::new(target, sent, request.csrf_token())
             .shown(keep_form)
             .out_of_band(errors),
     })
@@ -109,6 +124,7 @@ fn saved(
     code: MachineCode,
     output: SetMachineStringEncodingOutput,
 ) -> Result<Response, WebError> {
+    let target = (code, output.machine);
     let t = Texts::new(state.bundles(), request.lang());
     let text = output.string_encoding.to_string();
     let mut args = FluentArgs::new();
@@ -120,7 +136,7 @@ fn saved(
     };
     let form = StringEncodingFormBlock {
         t,
-        string_encoding_form: StringEncodingForm::new(code, text, request.csrf_token())
+        string_encoding_form: StringEncodingForm::new(target, text, request.csrf_token())
             .out_of_band(FormErrors::default()),
     };
     let body = render(&fragment, request.request_id())?;
@@ -132,10 +148,11 @@ async fn run(
     state: &WebState,
     request: &PageRequest,
     code: MachineCode,
-    (string_encoding, sent): (StringEncoding, String),
+    (machine, string_encoding, sent): (MachineId, StringEncoding, String),
 ) -> Result<SetMachineStringEncodingOutput, WebError> {
     let input = SetMachineStringEncodingInput {
         code,
+        machine,
         string_encoding,
     };
     let error = match SetMachineStringEncoding::new(state.identity().app().clone())
@@ -150,7 +167,7 @@ async fn run(
         AppError::Plant(PlantError::StringEncodingFrozen { .. })
     );
     Err(match refusal_lines(error, target_of) {
-        Ok(lines) => refused_encoding(state, request, code, (sent, lines), keep_form),
+        Ok(lines) => refused_encoding(state, request, (code, machine), (sent, lines), keep_form),
         Err(other) => other,
     })
 }
@@ -172,19 +189,28 @@ pub(super) async fn set(
     )
     .await?;
     let Form(fields) = form?;
+    let machine = fields.machine()?;
     let encoding = match parse_encoding(&fields.string_encoding) {
         Ok(encoding) => encoding,
         Err(lines) => {
+            // A field fault comes before the use case, so this read compares the id (ADR-0239 (d)).
+            checked_machine(&state, &request, (code, machine)).await?;
             return Err(refused_encoding(
                 &state,
                 &request,
-                code,
+                (code, machine),
                 (fields.string_encoding, lines),
                 true,
             ));
         }
     };
-    let output = run(&state, &request, code, (encoding, fields.string_encoding)).await?;
+    let output = run(
+        &state,
+        &request,
+        code,
+        (machine, encoding, fields.string_encoding),
+    )
+    .await?;
     if !request.is_htmx() {
         return see_other_path(&format!("/machines/{code}"), request.request_id(), []);
     }

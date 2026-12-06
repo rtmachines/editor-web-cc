@@ -17,11 +17,21 @@ def response(status=200, body="", headers=()):
                 getheaders=Mock(return_value=list(headers)))
 
 
-def form(action, version=None):
+def form(action, version=None, extra=""):
     fields = '<input name="csrf_token" value="seed-token">'
     if version is not None:
         fields += f'<input name="row_version" value="{version}">'
-    return response(body=f'<form action="{action}">{fields}</form>')
+    return response(body=f'<form action="{action}">{fields}{extra}</form>')
+
+
+def recipe_form():
+    options = '<option value="">Select a machine</option>'
+    options += '<option value="00000000-0000-4000-8000-000000000010">M10 Load machine</option>'
+    options += '<option value="00000000-0000-4000-8000-000000000001">M&#49; Load machine</option>'
+    for number in range(1, 7):
+        options += (f'<option value="00000000-0000-4000-8000-{9000000 + number:012d}">'
+                    f'M900000{number} Load machine</option>')
+    return form("/recipes", extra=f'<select name="machine_id">{options}</select>')
 
 
 class LoadSeedTests(unittest.TestCase):
@@ -47,7 +57,12 @@ class LoadSeedTests(unittest.TestCase):
     def request(self, method, path, body, headers):
         fields = urllib.parse.parse_qs(body.decode()) if body else {}
         self.sent.append((method, path, fields, headers))
-        if method == "GET":
+        if (method, path) == ("GET", "/recipes/new"):
+            self.answer = recipe_form()
+        elif (method, path) == ("GET", "/machines/M9000001/types/new"):
+            self.answer = form("/machines/M9000001/types", extra=(
+                '<input type="hidden" name="machine_id" value="00000000-0000-4000-8000-000009000001">'))
+        elif method == "GET":
             action = path.split("?")[0].removesuffix("/new")
             self.answer = form(action, 1 if path.endswith("?unit=U1") else None)
         elif path.endswith("/parameters"):
@@ -74,6 +89,8 @@ class LoadSeedTests(unittest.TestCase):
         elif path == "/login":
             self.answer = response(303, headers=[("Location", "/recipes"),
                                     ("Set-Cookie", "__Host-recipe_session=seed-session")])
+        elif (method, path) == ("GET", "/recipes/new"):
+            self.answer = recipe_form()
         elif method == "GET":
             action = path.split("?")[0].removesuffix("/new")
             version = 10 + int(path.split("/")[2][-1]) if "?unit=U1" in path else None
@@ -120,7 +137,8 @@ class LoadSeedTests(unittest.TestCase):
                 "csrf_token": ["seed-token"],
             }))
             self.assertEqual(recipe_post[:2], ("/recipes", {
-                "machine_code": [machine], "reference_number": [reference],
+                "machine_id": [f"00000000-0000-4000-8000-{9000001 + number:012d}"],
+                "reference_number": [reference],
                 "name": ["Load recipe"], "change_note": ["Seed the load draft"],
                 "csrf_token": ["seed-token"],
             }))
@@ -134,6 +152,26 @@ class LoadSeedTests(unittest.TestCase):
             for _, _, headers in (machine_post, recipe_post, parameter_post):
                 self.assertEqual(headers["Cookie"], "__Host-recipe_session=seed-session")
         self.assertEqual(status, 0, errors)
+
+    def test_create_draft_sends_the_option_id_for_each_exact_machine_code(self):
+        self.request = self.value_request
+        for machine, machine_id in (
+            ("M1", "00000000-0000-4000-8000-000000000001"),
+            ("M10", "00000000-0000-4000-8000-000000000010"),
+        ):
+            with self.subTest(machine=machine):
+                self.seed.create_draft(self.client, machine, machine, f"/recipes/{machine}/versions/1")
+                method, path, fields, _ = self.sent[-1]
+                self.assertEqual((method, path), ("POST", "/recipes"))
+                self.assertEqual(fields.get("machine_id"), [machine_id])
+                self.assertNotIn("machine_code", fields)
+
+    def test_create_draft_stops_when_no_option_matches_the_exact_code(self):
+        self.request = self.value_request
+        with self.assertRaisesRegex(self.seed.HttpCheckError, "expected one machine option"):
+            self.seed.create_draft(self.client, "M9", "LOAD-1", "/recipes/LOAD-1/versions/1")
+        self.assertEqual([(method, path) for method, path, _, _ in self.sent],
+                         [("GET", "/recipes/new")])
 
     def test_value_seed_writes_private_state_with_five_distinct_drafts(self):
         path = self.state / "load-value-state.json"
@@ -158,6 +196,7 @@ class LoadSeedTests(unittest.TestCase):
         self.assertEqual(posts["/machines"]["plc_platform"], ["CodesysIec"])
         self.assertEqual(posts["/machines"]["string_encoding"], ["Latin1"])
         fields = posts["/machines/M9000001/types"]
+        self.assertEqual(fields.get("machine_id"), ["00000000-0000-4000-8000-000009000001"])
         self.assertEqual(fields["name"], ["ST_Load"])
         members = {key: value for key, value in fields.items() if key.startswith("members[")}
         expected = {}

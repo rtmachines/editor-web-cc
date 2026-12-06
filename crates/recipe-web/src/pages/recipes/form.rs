@@ -15,7 +15,7 @@ use recipe_app::error::AppError;
 use recipe_app::recipe::{
     CreateRecipe, CreateRecipeInput, GetRecipeForm, RecipeForm, RecipeFormInput,
 };
-use recipe_domain::plant::{MachineCode, PlantError};
+use recipe_domain::plant::PlantError;
 use recipe_domain::recipe::{RecipeError, ReferenceNumber};
 use recipe_domain::text::{LongText, Text};
 use serde::Deserialize;
@@ -25,17 +25,21 @@ use crate::form_text::crlf_to_lf;
 use crate::layout::{Layout, NavTarget};
 use crate::pages::draft_reply::{refusal_lines, refused};
 use crate::pages::form_fields::{Choice, FieldLines};
+use crate::pages::path_values::machine_id;
 use crate::pages::render::{render, see_other_path};
 use crate::pages::request::PageRequest;
 use crate::pages::texts::Texts;
 use crate::state::WebState;
 use recipe_app::ports::NonEmpty;
 
+/// The `id` of the select of the machine, and the name of its field (ADR-0239 (n)).
+const MACHINE_INPUT: &str = "machine_id";
+
 /// The fields of the form of `POST /recipes` (design D6).
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct CreateFields {
-    machine_code: String,
+    machine_id: String,
     reference_number: String,
     name: String,
     change_note: String,
@@ -52,11 +56,14 @@ impl CreateFields {
     /// Returns one line `E-WEB-008` for each field that is not valid, in the order of the form.
     fn check(&self) -> Result<CreateRecipeInput, NonEmpty<FieldError>> {
         let mut lines = FieldLines::default();
-        let machine_code = lines.field(
-            MachineCode::parse(&self.machine_code),
-            "machine_code",
-            FieldReason::MachineCode,
-        );
+        let machine = lines.field_with(machine_id(&self.machine_id), |_error| {
+            FieldError::bad_input(
+                "field-machine-code",
+                Vec::new(),
+                FieldReason::Machine,
+                MACHINE_INPUT.to_owned(),
+            )
+        });
         let reference = lines.field(
             ReferenceNumber::parse(&self.reference_number),
             "reference_number",
@@ -70,7 +77,7 @@ impl CreateFields {
         );
         let input = (|| {
             Some(CreateRecipeInput {
-                machine_code: machine_code?,
+                machine: machine?,
                 reference: reference?,
                 name: name?,
                 change_note: change_note?,
@@ -101,7 +108,7 @@ impl NewRecipeForm {
     fn new(t: Texts<'_>, form: &RecipeForm, csrf_token: String) -> Self {
         let machines = std::iter::once(Choice::new("", t.get("recipe-machine-choose")))
             .chain(form.machines.iter().map(|machine| Choice {
-                value: machine.code.to_string(),
+                value: machine.id.to_string(),
                 text: format!("{} {}", machine.code, machine.name),
             }))
             .collect();
@@ -126,7 +133,7 @@ impl NewRecipeForm {
     /// Return the form with the sent texts and the error lines, swapped out of band.
     fn sent(self, fields: &CreateFields, errors: FormErrors) -> Self {
         Self {
-            machine: fields.machine_code.clone(),
+            machine: canonical_machine_text(&fields.machine_id),
             reference: fields.reference_number.clone(),
             name: fields.name.clone(),
             note: fields.change_note.clone(),
@@ -135,6 +142,13 @@ impl NewRecipeForm {
             ..self
         }
     }
+}
+
+/// Return the canonical text of a machine id that parses, else the sent text.
+///
+/// The options hold the lower-case id. The parser also accepts an upper-case id.
+fn canonical_machine_text(sent: &str) -> String {
+    machine_id(sent).map_or_else(|_error| sent.to_owned(), |id| id.to_string())
 }
 
 /// The page `recipe-new.html`.
@@ -157,9 +171,9 @@ struct NewRecipeFormBlock<'a> {
 /// Return the input that a refused `CreateRecipe` names: the machine list or the reference number.
 fn create_input(error: &AppError) -> Option<String> {
     let id = match error {
-        AppError::Plant(
-            PlantError::MachineNotFound { .. } | PlantError::MachineArchived { .. },
-        ) => "machine_code",
+        AppError::Plant(PlantError::MachineNotFound | PlantError::MachineArchived { .. }) => {
+            MACHINE_INPUT
+        }
         AppError::Recipe(RecipeError::DuplicateReference { .. }) => "reference_number",
         _other => return None,
     };

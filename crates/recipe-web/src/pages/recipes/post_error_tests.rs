@@ -9,7 +9,7 @@ use recipe_domain::plant::MachineId;
 use recipe_domain::recipe::VersionState;
 
 use super::test_world::{recipe_world, seed_recipe_of};
-use crate::pages::test_helpers::assert_htmx_error;
+use crate::pages::test_helpers::{assert_htmx_error, summary_lines};
 use crate::test_support::Reply;
 use crate::test_support::plant::M12_ID;
 
@@ -27,7 +27,7 @@ fn assert_panel_error(reply: &Reply, status: StatusCode, code: &str) {
 #[tokio::test]
 async fn recipes_post_create_on_an_archived_machine_gives_e_plt_010() {
     let world = recipe_world();
-    let body = "machine_code=M12&reference_number=R-510&name=Old&change_note=Note";
+    let body = "machine_id=73570001-0000-0000-0000-00000000000c&reference_number=R-510&name=Old&change_note=Note";
     let reply = world.post(&world.engineer, "/recipes", body, true).await;
     assert_panel_error(&reply, StatusCode::CONFLICT, "E-PLT-010");
 }
@@ -37,17 +37,17 @@ async fn recipes_post_create_errors_keep_the_url() {
     let world = recipe_world();
     let cases = [
         (
-            "machine_code=M99&reference_number=R-511&name=N&change_note=C",
+            "machine_id=73570001-0000-0000-0000-0000000000ff&reference_number=R-511&name=N&change_note=C",
             StatusCode::NOT_FOUND,
             "E-PLT-019",
         ),
         (
-            "machine_code=M7&reference_number=R-100&name=N&change_note=C",
+            "machine_id=73570001-0000-0000-0000-000000000007&reference_number=R-100&name=N&change_note=C",
             StatusCode::CONFLICT,
             "E-RCP-001",
         ),
         (
-            "machine_code=&reference_number=R-512&name=N&change_note=C",
+            "machine_id=&reference_number=R-512&name=N&change_note=C",
             StatusCode::UNPROCESSABLE_ENTITY,
             "E-WEB-008",
         ),
@@ -55,6 +55,66 @@ async fn recipes_post_create_errors_keep_the_url() {
     for (body, status, code) in cases {
         let reply = world.post(&world.engineer, "/recipes", body, true).await;
         assert_panel_error(&reply, status, code);
+    }
+}
+
+/// ADR-0138: a body with the old field `machine_code` gives one `E-WEB-008` line and no form.
+#[tokio::test]
+async fn recipes_post_create_with_the_field_machine_code_gives_one_line_and_no_form() {
+    let world = recipe_world();
+    let before = world.fixture.snapshot();
+    let body = "machine_code=M7&reference_number=R-513&name=N&change_note=C";
+    let reply = world.post(&world.engineer, "/recipes", body, true).await;
+    assert_panel_error(&reply, StatusCode::UNPROCESSABLE_ENTITY, "E-WEB-008");
+    assert_eq!(summary_lines(&reply.body), 1, "{}", reply.body);
+    assert!(!reply.body.contains("<form"), "{}", reply.body);
+    assert_eq!(world.fixture.snapshot(), before);
+}
+
+/// ADR-0239 (n): an empty or malformed `machine_id` gives a line under the select with its label.
+#[tokio::test]
+async fn recipes_post_create_with_a_bad_machine_id_gives_a_line_under_the_select() {
+    let world = recipe_world();
+    let before = world.fixture.snapshot();
+    for sent in ["", "abc"] {
+        let body = format!("machine_id={sent}&reference_number=R-514&name=N&change_note=C");
+        let reply = world.post(&world.engineer, "/recipes", &body, true).await;
+        assert_panel_error(&reply, StatusCode::UNPROCESSABLE_ENTITY, "E-WEB-008");
+        assert_eq!(summary_lines(&reply.body), 1, "{sent}: {}", reply.body);
+        let line = "<div class=\"field-error\" id=\"machine_id-error\">";
+        assert!(reply.body.contains(line), "{sent}: {}", reply.body);
+        assert!(reply.body.contains("href=\"#machine_id\""), "{sent}");
+        let english = "Field Machine is not valid: choose a machine from the list.";
+        assert!(reply.body.contains(english), "{sent}: {}", reply.body);
+        assert_eq!(world.fixture.snapshot(), before, "{sent}");
+    }
+}
+
+/// ADR-0239 (n): `E-PLT-019` and `E-PLT-010` keep their code and link to the select.
+#[tokio::test]
+async fn recipes_post_create_machine_refusals_link_to_the_select_and_keep_their_code() {
+    let world = recipe_world();
+    let cases = [
+        (
+            "machine_id=73570001-0000-0000-0000-0000000000ff",
+            StatusCode::NOT_FOUND,
+            "E-PLT-019",
+        ),
+        (
+            "machine_id=73570001-0000-0000-0000-00000000000c",
+            StatusCode::CONFLICT,
+            "E-PLT-010",
+        ),
+    ];
+    for (machine, status, code) in cases {
+        let body = format!("{machine}&reference_number=R-515&name=N&change_note=C");
+        let reply = world.post(&world.engineer, "/recipes", &body, true).await;
+        assert_panel_error(&reply, status, code);
+        assert_eq!(summary_lines(&reply.body), 1, "{code}: {}", reply.body);
+        assert!(reply.body.contains("href=\"#machine_id\""), "{code}");
+        let line = "<div class=\"field-error\" id=\"machine_id-error\">";
+        let (_input, below) = reply.body.split_once(line).unwrap();
+        assert!(below.contains(code), "{code}: {}", reply.body);
     }
 }
 

@@ -3,6 +3,7 @@
 mod list;
 mod lookup;
 mod seed;
+pub(super) use seed::insert_machine_rows;
 
 /// Refuse a page offset that the SQL adapter cannot bind as `bigint`.
 ///
@@ -142,10 +143,12 @@ impl PlantRepository for MemoryTransaction {
             .values()
             .find(|row| row.code == code && row.archived_at.is_none())
             .map(|row| row.id);
-        match found {
+        let machine = match found {
             Some(id) => self.state().try_machine(id).map_err(corrupt),
             None => Ok(None),
-        }
+        };
+        self.count_machine_read();
+        machine
     }
 
     async fn archived_machine_by_code(

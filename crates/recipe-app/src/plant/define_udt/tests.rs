@@ -29,6 +29,7 @@ mod adr_0206;
 pub(super) fn input(mode: DefineUdtMode, name: &str, members: &[(&str, &str)]) -> DefineUdtInput {
     DefineUdtInput {
         code: MachineCode::parse("M1").unwrap(),
+        machine: mid(1),
         name: TypeName::parse(name).unwrap(),
         members: members
             .iter()
@@ -43,7 +44,7 @@ pub(super) fn input(mode: DefineUdtMode, name: &str, members: &[(&str, &str)]) -
     }
 }
 
-fn zone_input(mode: DefineUdtMode) -> DefineUdtInput {
+pub(super) fn zone_input(mode: DefineUdtMode) -> DefineUdtInput {
     input(mode, "ST_Zone", &[("setpoint", "REAL")])
 }
 

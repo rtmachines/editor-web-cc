@@ -4,7 +4,7 @@ use axum::http::StatusCode;
 
 use super::test_kit::{assert_content_answer, get_as, get_in, row_of, seed_empty_machine};
 use crate::pages::test_helpers::{assert_clean_html, assert_no_user_text_in_hx_attributes};
-use crate::test_support::plant::{HTMX_CONTENT, POLISH, world};
+use crate::test_support::plant::{HTMX_CONTENT, M7_ID, POLISH, world};
 
 const LIST: &str = "/machines/M7/types";
 
@@ -66,14 +66,16 @@ async fn types_list_has_the_heading_the_caption_and_the_columns() {
 #[tokio::test]
 async fn types_list_link_to_the_new_type_form_needs_the_udt_permission() {
     let world = world();
-    let link = "<a class=\"target-link\" href=\"/machines/M7/types/new\">New UDT type</a>";
+    let link = format!(
+        "<a class=\"target-link\" href=\"/machines/M7/types/new?machine_id={M7_ID}\">New UDT type</a>"
+    );
     for (session, shown) in [
         (&world.admin, true),
         (&world.engineer, true),
         (&world.operator, false),
     ] {
         let reply = get_as(&world, session, LIST, &[]).await;
-        assert_eq!(reply.body.contains(link), shown, "{}", reply.body);
+        assert_eq!(reply.body.contains(&link), shown, "{}", reply.body);
         assert_eq!(reply.body.contains("/types/new"), shown);
     }
 }

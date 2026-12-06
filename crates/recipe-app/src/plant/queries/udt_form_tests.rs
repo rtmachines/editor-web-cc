@@ -5,8 +5,8 @@ use recipe_domain::identity::Role;
 use std::collections::BTreeSet;
 
 use recipe_domain::plant::{
-    MachineCode, MemberName, PlcPlatform, PlcType, PlcTypeId, PlcTypeRecord, Primitive,
-    RecordShape, RuleSet, TypeExpr, TypeMember, TypeName,
+    MachineCode, MachineId, MemberName, PlantError, PlcPlatform, PlcType, PlcTypeId, PlcTypeRecord,
+    Primitive, RecordShape, RuleSet, TypeExpr, TypeMember, TypeName,
 };
 
 use super::types::{GetUdtForm, UdtForm, UdtFormInput};
@@ -16,7 +16,7 @@ use crate::context::UseCase;
 use crate::error::{AppError, Missing};
 use crate::memory::fixtures::{Fixture, actor, meta, mid, tid};
 use crate::memory::{JournalEntry, seed_type_id};
-use crate::ports::Isolation;
+use crate::ports::{Isolation, Transaction};
 
 /// The number of the machine `M12`.
 const MACHINE: u128 = 12;
@@ -95,6 +95,7 @@ async fn form_as(
     let input = UdtFormInput {
         purpose: crate::auth::UdtFormPurpose::DefineUdt,
         code: code(machine_code),
+        machine: None,
         from: from.map(name),
     };
     GetUdtForm::new(fixture.context())
@@ -537,4 +538,77 @@ async fn adr_0204_proposals_leave_out_a_name_whose_latest_revision_is_refused() 
         !choices.iter().any(|choice| choice.starts_with("ST_X@")),
         "{choices:?}"
     );
+}
+
+/// Run `GetUdtForm` as an engineer with the id `machine` that the form sent (ADR-0239 (d)).
+async fn form_of_machine(
+    fixture: &Fixture,
+    machine: MachineId,
+    from: Option<&str>,
+) -> Result<UdtForm, AppError> {
+    let input = UdtFormInput {
+        purpose: crate::auth::UdtFormPurpose::DefineUdt,
+        code: code("M12"),
+        machine: Some(machine),
+        from: from.map(name),
+    };
+    GetUdtForm::new(fixture.context())
+        .execute(&actor(Role::ProcessEngineer), &meta(), input)
+        .await
+}
+
+/// ADR-0239 (d): a form that names another machine than the live one of its code gets `E-PLT-059`.
+#[tokio::test]
+async fn udt_form_with_another_machine_gives_e_plt_059_before_it_reads_the_revision_of_from() {
+    let fixture = world();
+
+    // A missing struct gives `NotFound` without the compare.
+    for from in [None, Some("ST_Zone"), Some("ST_Missing")] {
+        let error = form_of_machine(&fixture, mid(MACHINE + 1), from)
+            .await
+            .unwrap_err();
+
+        assert_eq!(error.code(), ErrorCode::PLT_059, "{from:?}: {error:?}");
+        assert!(
+            matches!(
+                error,
+                AppError::Plant(PlantError::MachineFormMismatch { code: found }) if found == code("M12")
+            ),
+            "{from:?}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn udt_form_with_the_id_of_the_live_machine_gives_the_form() {
+    let fixture = world();
+
+    let result = form_of_machine(&fixture, mid(MACHINE), Some("ST_Zone"))
+        .await
+        .unwrap();
+
+    assert_eq!(result.machine.id(), mid(MACHINE));
+    assert_eq!(result.from, Some((name("ST_Zone"), 2)));
+}
+
+/// ADR-0239 (d), design D4: the compare of the machine id comes before the read of the type rows.
+///
+/// The armed duplicate stays pending, because the refused form never calls `type_rows`.
+#[tokio::test]
+async fn udt_form_with_another_machine_does_not_read_the_type_rows() {
+    let fixture = world();
+    let int = primitive(Primitive::Int);
+    fixture.store.duplicate_type_row_on_call(1, int);
+
+    let error = form_of_machine(&fixture, mid(MACHINE + 1), None)
+        .await
+        .unwrap_err();
+
+    assert_eq!(error.code(), ErrorCode::PLT_059, "{error:?}");
+    let mut tx = fixture
+        .store
+        .begin_memory(Isolation::ReadCommitted)
+        .unwrap();
+    let rows = tx.types().type_rows(mid(MACHINE)).await.unwrap();
+    assert_eq!(rows.iter().filter(|row| row.id() == int).count(), 2);
 }

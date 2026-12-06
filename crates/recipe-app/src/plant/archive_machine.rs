@@ -5,7 +5,7 @@ use recipe_domain::machine_link::{EffectiveLoadRequestState, LinkError};
 use recipe_domain::plant::{MachineCode, MachineId};
 use recipe_domain::recipe::{Recipe, ReferenceNumber, VersionState};
 
-use super::resolve::{live_machine_id, require_live};
+use super::resolve::{live_machine, require_live};
 use crate::auth::{CurrentUser, Operation, RequestMeta, authorize};
 use crate::context::{AppContext, UseCase, audit_context};
 use crate::error::AppError;
@@ -16,6 +16,8 @@ use crate::ports::{Isolation, Locked, NonEmpty, Transaction};
 pub struct ArchiveMachineInput {
     /// The code of the live machine in the URL.
     pub code: MachineCode,
+    /// The identifier of the machine that the form showed (ADR-0239 (b)).
+    pub machine: MachineId,
 }
 
 /// The result of `ArchiveMachine`.
@@ -108,6 +110,7 @@ impl ArchiveMachine {
     ///
     /// Returns `Forbidden` when the role lacks `MachineManage`.
     /// Returns `NotFound` (`E-WEB-005`) when no live machine has the code.
+    /// Returns `PlantError::MachineFormMismatch` (`E-PLT-059`) when the live machine has another id.
     /// Returns `PlantError::MachineHasDraft` (`E-PLT-011`) when a recipe of the machine has a live draft.
     /// Returns `LinkError::LoadRequestActive` (`E-LNK-003`) when a load request is in the effective
     /// state `claimed` or `unknown`.
@@ -120,7 +123,9 @@ impl ArchiveMachine {
         input: ArchiveMachineInput,
     ) -> Result<ArchiveMachineOutput, AppError> {
         authorize(Self::OPERATION, user, meta, self.ctx.security.as_ref()).await?;
-        let machine_id = live_machine_id(&self.ctx, input.code).await?;
+        let machine_id = live_machine(&self.ctx, input.code, input.machine)
+            .await?
+            .id();
         let mut tx = self.ctx.uow.begin(Isolation::ReadCommitted).await?;
         let locked = tx
             .plant()

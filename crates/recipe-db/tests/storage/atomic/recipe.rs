@@ -17,11 +17,13 @@ use recipe_app::recipe::{
     RenameRecipe, RenameRecipeInput, RestoreRecipe, RestoreRecipeInput, RetireVersion,
     RetireVersionInput,
 };
+use recipe_domain::error_codes::ErrorCode;
+use recipe_domain::plant::MachineId;
 use recipe_domain::recipe::ReferenceNumber;
 use uuid::Uuid;
 
 use super::world::{DRAFT_ROWS, World, long_text, row_version, second_user, status, text};
-use crate::support::app::App;
+use crate::support::app::{App, Seeded};
 use crate::support::fault::{FAULT, assert_audit_fault, assert_statement_fault};
 use crate::support::fixtures::{self, TWIN_CAT};
 
@@ -54,9 +56,9 @@ async fn second_draft(app: &mut App, world: &World) -> Uuid {
 
 // CreateRecipe
 
-fn create_recipe_input(app_code: recipe_domain::plant::MachineCode) -> CreateRecipeInput {
+fn create_recipe_input(machine: MachineId) -> CreateRecipeInput {
     CreateRecipeInput {
-        machine_code: app_code,
+        machine,
         reference: ReferenceNumber::parse("NEW-1").unwrap(),
         name: text("New recipe"),
         change_note: long_text("First version"),
@@ -70,7 +72,11 @@ async fn create_recipe_commits_the_recipe_the_version_and_two_entries() {
     let before = app.head().await;
 
     let output = CreateRecipe::new(app.context())
-        .execute(&app.user, &app.meta, create_recipe_input(seed.code))
+        .execute(
+            &app.user,
+            &app.meta,
+            create_recipe_input(MachineId::from(seed.id)),
+        )
         .await
         .unwrap();
 
@@ -97,13 +103,97 @@ async fn create_recipe_fails_on_the_version_insert_and_leaves_no_recipe() {
         .await;
 
     let error = CreateRecipe::new(app.context())
-        .execute(&app.user, &app.meta, create_recipe_input(seed.code))
+        .execute(
+            &app.user,
+            &app.meta,
+            create_recipe_input(MachineId::from(seed.id)),
+        )
         .await
         .unwrap_err();
 
     assert_statement_fault(&error);
     assert_eq!(count_text(&mut app, RECIPE_BY_REFERENCE, "NEW-1").await, 0);
     app.assert_chain_unchanged(&before).await;
+}
+
+/// Archive the machine of `seed` and insert a new live machine with the same code.
+///
+/// Returns the identifier of the new machine.
+async fn reuse_the_code(app: &mut App, seed: &Seeded) -> Uuid {
+    sqlx::query("UPDATE machine SET archived_at = now() WHERE id = $1")
+        .bind(seed.id)
+        .execute(app.migrator())
+        .await
+        .unwrap();
+    let new: Uuid = sqlx::query_scalar(
+        "INSERT INTO machine (code, name, plc_platform, db_number) \
+         SELECT code, 'new machine', plc_platform, db_number FROM machine WHERE id = $1 \
+         RETURNING id",
+    )
+    .bind(seed.id)
+    .fetch_one(app.migrator())
+    .await
+    .unwrap();
+    fixtures::unit(app.migrator(), new, "U1").await;
+    new
+}
+
+#[tokio::test]
+async fn adr_0239_create_recipe_with_the_id_of_an_archived_machine_leaves_the_new_machine_unchanged()
+ {
+    let mut app = App::create().await;
+    let old = app.seed_machine(TWIN_CAT, &["U1"]).await;
+    let new = reuse_the_code(&mut app, &old).await;
+    let before = app.head().await;
+
+    let error = CreateRecipe::new(app.context())
+        .execute(
+            &app.user,
+            &app.meta,
+            create_recipe_input(MachineId::from(old.id)),
+        )
+        .await
+        .unwrap_err();
+
+    assert_eq!(error.code(), ErrorCode::PLT_010);
+    assert!(error.to_string().contains(&old.code.to_string()));
+    assert_eq!(count_text(&mut app, RECIPE_BY_REFERENCE, "NEW-1").await, 0);
+    assert_eq!(
+        app.count("SELECT count(*) FROM recipe WHERE machine_id = $1", new)
+            .await,
+        0
+    );
+    app.assert_chain_unchanged(&before).await;
+}
+
+#[tokio::test]
+async fn adr_0239_create_recipe_with_the_id_of_the_new_machine_creates_the_recipe_on_it() {
+    let mut app = App::create().await;
+    let old = app.seed_machine(TWIN_CAT, &["U1"]).await;
+    let new = reuse_the_code(&mut app, &old).await;
+    let before = app.head().await;
+
+    CreateRecipe::new(app.context())
+        .execute(
+            &app.user,
+            &app.meta,
+            create_recipe_input(MachineId::from(new)),
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(
+        app.count("SELECT count(*) FROM recipe WHERE machine_id = $1", new)
+            .await,
+        1
+    );
+    assert_eq!(
+        app.count("SELECT count(*) FROM recipe WHERE machine_id = $1", old.id)
+            .await,
+        0
+    );
+    app.assert_chain_moved(&before, &["RecipeCreated", "VersionCreated"])
+        .await;
 }
 
 // RenameRecipe

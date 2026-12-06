@@ -13,7 +13,7 @@ use recipe_app::auth::Operation;
 use recipe_app::machine_link::{GetMachineLink, GetMachineLinkInput, MachineLinkStatus};
 use recipe_app::plant::{GetMachine, GetMachineInput, MachineConnection, MachineRef, MachineView};
 use recipe_app::ports::LinkPolicy;
-use recipe_domain::plant::{CommMode, Machine, PlcConnection};
+use recipe_domain::plant::{CommMode, Machine, MachineId, PlcConnection};
 use serde::Deserialize;
 
 use super::commands::RenameForm;
@@ -123,6 +123,8 @@ struct MachinePage<'a> {
     recipes_href: String,
     add_href: String,
     archive_action: String,
+    /// The id of the shown machine. The archive form sends it in the hidden field `machine_id` (ADR-0239 (a)).
+    machine_id: MachineId,
     /// The rename form. It is shown only for a live machine and when
     /// `PageRequest::may_run` permits the rename (ADR-0113).
     form: RenameForm,
@@ -168,8 +170,12 @@ impl<'a> MachinePage<'a> {
             |operation: Operation| Ok::<bool, WebError>(live && request.may_run(operation)?);
         // The tree of an archived machine shows every unit and has no link (ADR-0037 d).
         let scope = if live { Scope::Live } else { Scope::All };
-        let form = RenameForm::new(code, machine.name().to_string(), request.csrf_token())
-            .shown(allows(Operation::RenameMachine)?);
+        let form = RenameForm::new(
+            (code, machine.id()),
+            machine.name().to_string(),
+            request.csrf_token(),
+        )
+        .shown(allows(Operation::RenameMachine)?);
         let number = machine.db_number().map(|number| number.value().to_string());
         let data_block_form = data_block_form(machine, request, number.as_deref(), live)?;
         let string_encoding_form = string_encoding_form(machine, request, view.has_version, live)?;
@@ -198,10 +204,14 @@ impl<'a> MachinePage<'a> {
             can_add: allows(Operation::AddUnit)?,
             can_edit_connection: allows(Operation::SetPlcConnection)?,
             types_href: format!("/machines/{code}/types"),
-            connection_href: format!("/machines/{code}/connection/edit"),
+            connection_href: format!(
+                "/machines/{code}/connection/edit?machine_id={}",
+                machine.id()
+            ),
             recipes_href: format!("/recipes?machine={code}"),
-            add_href: format!("/machines/{code}/units/new"),
+            add_href: format!("/machines/{code}/units/new?machine_id={}", machine.id()),
             archive_action: format!("/machines/{code}/archive"),
+            machine_id: machine.id(),
             form,
             data_block_form,
             string_encoding: machine.string_encoding().to_string(),
@@ -223,7 +233,7 @@ fn data_block_form(
     let shown =
         machine.platform().is_s7() && live && request.may_run(Operation::SetMachineDataBlock)?;
     Ok(DataBlockForm::new(
-        machine.code(),
+        (machine.code(), machine.id()),
         number.unwrap_or_default().to_owned(),
         request.csrf_token(),
     )
@@ -245,7 +255,7 @@ fn string_encoding_form(
         && !has_version
         && request.may_run(Operation::SetMachineStringEncoding)?;
     Ok(StringEncodingForm::new(
-        machine.code(),
+        (machine.code(), machine.id()),
         machine.string_encoding().to_string(),
         request.csrf_token(),
     )

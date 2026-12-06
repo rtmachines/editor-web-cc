@@ -66,11 +66,29 @@ pub(super) async fn post_htmx(
     post_as(world, session, path, body, &HTMX_CONTENT).await
 }
 
-/// Build the body of the UDT form as a browser sends it.
+/// The id of the machine `M7` as the hidden field `machine_id` holds it (ADR-0239 (a)).
+pub(super) const M7_ID_TEXT: &str = "73570001-0000-0000-0000-000000000007";
+
+/// The id of a machine of `seed_machine_on` as the hidden field `machine_id` holds it.
+pub(super) fn seeded_machine_id_text(number: u32) -> String {
+    format!("73570f00-0000-0000-0000-{number:012x}")
+}
+
+/// Assert that the form markup `form` holds the hidden field `machine_id` with `id` once, after the
+/// hidden field `csrf_token` (ADR-0239 (a)).
+pub(super) fn assert_hidden_machine_id(form: &str, id: &str) {
+    let field = format!("<input type=\"hidden\" name=\"machine_id\" value=\"{id}\">");
+    assert_eq!(form.matches(&field).count(), 1, "{form}");
+    assert_eq!(form.matches("name=\"machine_id\"").count(), 1, "{form}");
+    let token = form.find("name=\"csrf_token\"").unwrap();
+    assert!(token < form.find(&field).unwrap(), "{form}");
+}
+
+/// Build the body of the UDT form without the field `machine_id`.
 ///
 /// The body holds `name` when there is one, then `members[i].name` and `members[i].type` for each
 /// row, then the extra fields. Every key and value is percent-encoded.
-pub(super) fn form_body(
+pub(super) fn form_body_bare(
     name: Option<&str>,
     rows: &[(&str, &str)],
     extra: &[(&str, &str)],
@@ -93,6 +111,22 @@ pub(super) fn form_body(
         .map(|(key, value)| format!("{}={}", encode(key), encode(value)))
         .collect::<Vec<_>>()
         .join("&")
+}
+
+/// Build the body of the UDT form as a browser sends it.
+///
+/// The body is the one of [`form_body_bare`] plus the field `machine_id` of `M7`. An extra field
+/// `machine_id` replaces that default.
+pub(super) fn form_body(
+    name: Option<&str>,
+    rows: &[(&str, &str)],
+    extra: &[(&str, &str)],
+) -> String {
+    let mut fields = extra.to_vec();
+    if !extra.iter().any(|(key, _value)| *key == "machine_id") {
+        fields.push(("machine_id", M7_ID_TEXT));
+    }
+    form_body_bare(name, rows, &fields)
 }
 
 /// Parse a unit identifier from a number. The tests use fixed identifiers.

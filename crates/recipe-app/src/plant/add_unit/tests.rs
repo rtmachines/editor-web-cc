@@ -1,7 +1,7 @@
 use recipe_domain::audit::{AggregateType, AuditAction, SecurityEventKind};
 use recipe_domain::error_codes::ErrorCode;
 use recipe_domain::identity::Role;
-use recipe_domain::plant::{MachineCode, PlcPlatform, UnitPath, UnitUsage};
+use recipe_domain::plant::{MachineCode, PlantError, PlcPlatform, UnitPath, UnitUsage};
 use serde_json::json;
 
 use super::{AddUnit, AddUnitInput};
@@ -15,10 +15,34 @@ use crate::ports::Isolation;
 fn input(code: &str, parent: Option<&str>, segment: &str) -> AddUnitInput {
     AddUnitInput {
         code: MachineCode::parse(code).unwrap(),
+        machine: mid(1),
         parent_path: parent.map(|path| UnitPath::parse(path).unwrap()),
         segment: segment.to_owned(),
         name: text("Child"),
     }
+}
+
+#[tokio::test]
+async fn the_id_of_another_machine_gives_plt_059_and_adds_nothing() {
+    let fixture = Fixture::new();
+    fixture.seed_machine_on(PlcPlatform::TwinCat3, 1, "M1");
+    let before = fixture.store.state().machine(mid(1)).unwrap();
+    // `U1` exists, so a form of the same machine would give `E-PLT-004` (a segment that exists).
+    for segment in ["2", "1"] {
+        let mut sent = input("M1", None, segment);
+        sent.machine = mid(2);
+        let error = AddUnit::new(fixture.context())
+            .execute(&actor(Role::Administrator), &meta(), sent)
+            .await
+            .unwrap_err();
+        assert_eq!(error.code(), ErrorCode::PLT_059, "segment {segment}");
+        assert!(matches!(
+            error,
+            AppError::Plant(PlantError::MachineFormMismatch { .. })
+        ));
+    }
+    assert!(fixture.store.audit_entries().is_empty());
+    assert_eq!(fixture.store.state().machine(mid(1)).unwrap(), before);
 }
 
 #[test]

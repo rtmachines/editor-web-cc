@@ -19,7 +19,7 @@ use recipe_app::recipe::{
     RetireVersionInput, SetParameterValue, SetParameterValueInput,
 };
 use recipe_domain::identity::{Login, Role, UserId};
-use recipe_domain::plant::{LeafPath, MachineCode, TypeExpr, UnitPath};
+use recipe_domain::plant::{LeafPath, MachineId, TypeExpr, UnitPath};
 use recipe_domain::recipe::{
     LimitInput, LimitList, Ordinal, ParameterKey, ParameterTag, RecipeVersionId, ReferenceNumber,
     ValueInput, VersionState,
@@ -56,7 +56,7 @@ pub struct Scene {
     /// The steps that the commands recorded, in the order of the commands.
     pub steps: Vec<Step>,
     engineer: CurrentUser,
-    machine: MachineCode,
+    machine: MachineId,
     reference: ReferenceNumber,
     key: Option<ParameterKey>,
 }
@@ -96,7 +96,7 @@ impl Scene {
             app,
             steps: Vec::new(),
             engineer,
-            machine: seed.code,
+            machine: MachineId::from(seed.id),
             reference: ReferenceNumber::parse(REFERENCE).unwrap(),
             key: None,
         }
@@ -117,7 +117,7 @@ impl Scene {
     pub async fn create_recipe(&mut self, actions: &[&'static str]) -> RecipeVersionId {
         let meta = self.begin(self.engineer.user(), actions);
         let input = CreateRecipeInput {
-            machine_code: self.machine,
+            machine: self.machine,
             reference: self.reference.clone(),
             name: text("Scenario recipe"),
             change_note: long_text("First version"),

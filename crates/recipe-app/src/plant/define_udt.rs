@@ -12,7 +12,7 @@ use recipe_domain::plant::{
 use super::current_type::{check_iec_struct_in, require_current_type};
 use super::derived_lock::derived_type_locks;
 use super::ensure_derived::DerivedTypes;
-use super::resolve::{live_machine_id, require_live};
+use super::resolve::{live_machine, require_live};
 use crate::auth::{CurrentUser, Operation, RequestMeta, authorize};
 use crate::context::{AppContext, UseCase, audit_context};
 use crate::error::{
@@ -39,6 +39,8 @@ pub enum DefineUdtMode {
 pub struct DefineUdtInput {
     /// The code of the live machine in the URL.
     pub code: MachineCode,
+    /// The identifier of the machine that the form named (ADR-0239 (b)).
+    pub machine: MachineId,
     /// The name of the struct.
     pub name: TypeName,
     /// The members in their order, each with the type expression of its type.
@@ -84,6 +86,7 @@ impl DefineUdt {
     ///
     /// Returns `Forbidden` when the role lacks `UdtManage`.
     /// Returns `NotFound` (`E-WEB-005`) when no live machine has the code, when the machine is archived under the lock, or when a revision names a struct without revision.
+    /// Returns `PlantError::MachineFormMismatch` (`E-PLT-059`) when the form names another machine than the one with the code.
     /// Returns `PlantError::DuplicateTypeName` (`E-PLT-015`) when a new struct uses a name that exists in any letter case. The error names the stored spelling when the command finds the stored name in its read of the type rows. When a parallel command commits the other spelling first, the unique index refuses the row and the error names the input spelling.
     /// Returns `PlantError::MemberTypeNotOnPlatform` (`E-PLT-006`) for a member type that is not on the platform.
     /// Returns `PlantError::DerivedTypeInvalid` (`E-PLT-013`) for any other bad member type.
@@ -99,7 +102,9 @@ impl DefineUdt {
         input: DefineUdtInput,
     ) -> Result<DefineUdtOutput, AppError> {
         authorize(Self::OPERATION, user, meta, self.ctx.security.as_ref()).await?;
-        let machine_id = live_machine_id(&self.ctx, input.code).await?;
+        let machine_id = live_machine(&self.ctx, input.code, input.machine)
+            .await?
+            .id();
         let keys = derived_type_locks(
             Some(&input.name),
             input.members.iter().map(|(_, expr)| expr),
@@ -443,6 +448,8 @@ fn check_tree(
 
 #[cfg(test)]
 mod name_tests;
+#[cfg(test)]
+mod reuse_tests;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]

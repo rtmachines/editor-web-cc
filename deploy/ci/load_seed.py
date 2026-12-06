@@ -23,6 +23,7 @@ _client = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(_client)
 Client = _client.Client
 HttpCheckError = _client.HttpCheckError
+form_options = _client.form_options
 
 # Match budget.parameters_per_version in reliability.md section 7.11.
 PARAMETERS = 4000
@@ -81,24 +82,29 @@ def parameter_body(number):
     return fields
 
 
-def create(client, page, action, fields, destination):
-    client.form(page, action)
+def post_create(client, action, fields, destination):
     status, headers, body = client.post(action, fields, hx=False)
     if status != 303 or headers.get("location") != destination:
         raise HttpCheckError("the seed command did not redirect to its page", status, body)
 
 
 def create_machine(client, machine):
-    create(client, "/machines/new", "/machines",
-           {"code": machine, "name": "Load machine", "plc_platform": "CodesysIec",
-            "string_encoding": "Latin1",
-            "main_unit_name": "Line"}, f"/machines/{machine}")
+    client.form("/machines/new", "/machines")
+    post_create(client, "/machines",
+                {"code": machine, "name": "Load machine", "plc_platform": "CodesysIec",
+                 "string_encoding": "Latin1", "main_unit_name": "Line"}, f"/machines/{machine}")
 
 
 def create_draft(client, machine, reference, draft_path):
-    create(client, "/recipes/new", "/recipes",
-           {"machine_code": machine, "reference_number": reference,
-            "name": "Load recipe", "change_note": "Seed the load draft"}, draft_path)
+    page = client.form("/recipes/new", "/recipes")
+    matches_code = re.compile(rf"{re.escape(machine)}[^0-9]").match
+    ids = [value for value, text in form_options(page, "/recipes", "machine_id")
+           if value and matches_code(text)]
+    if len(ids) != 1:
+        raise HttpCheckError("expected one machine option", 200, "")
+    post_create(client, "/recipes",
+                {"machine_id": ids[0], "reference_number": reference,
+                 "name": "Load recipe", "change_note": "Seed the load draft"}, draft_path)
 
 
 def seed(client, *, clock=time.monotonic):
@@ -106,7 +112,8 @@ def seed(client, *, clock=time.monotonic):
     started = clock()
     create_machine(client, MACHINE)
     types = f"/machines/{MACHINE}/types"
-    create(client, types + "/new", types, define_udt_body(), types + f"/{UDT}")
+    client.form(types + "/new", types)
+    post_create(client, types, define_udt_body(), types + f"/{UDT}")
     create_draft(client, MACHINE, REFERENCE, DRAFT_PATH)
     action = DRAFT_PATH + "/parameters"
     client.form(action + "/new?unit=U1", action)

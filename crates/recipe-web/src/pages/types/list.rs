@@ -75,7 +75,12 @@ pub(super) async fn list(
         t,
         title,
         rows: table_rows(&types),
-        new_href: can_define(&request)?.then(|| format!("/machines/{code}/types/new")),
+        new_href: can_define(&request)?.then(|| {
+            format!(
+                "/machines/{code}/types/new?machine_id={}",
+                types.machine.id()
+            )
+        }),
         machine_href: format!("/machines/{code}"),
         machine_text,
     };

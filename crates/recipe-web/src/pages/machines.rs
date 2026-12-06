@@ -13,6 +13,7 @@ use super::path_values::query_values;
 use super::texts::Texts;
 use crate::routes::{RouteEntry, operation_row};
 
+mod checked_machine;
 mod commands;
 mod connection;
 mod connection_request;
@@ -197,6 +198,8 @@ mod list_tests;
 mod machine_connection_tests;
 #[cfg(test)]
 mod machine_data_block_tests;
+#[cfg(test)]
+mod machine_form_reuse_tests;
 #[cfg(test)]
 mod machine_link_panel_tests;
 #[cfg(test)]

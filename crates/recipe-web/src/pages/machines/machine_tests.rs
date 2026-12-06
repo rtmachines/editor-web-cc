@@ -15,8 +15,13 @@ use crate::test_support::{icon_tag, text};
 const RENAME_TAG: &str = "<form id=\"machine-rename-form\" method=\"post\" action=\"/machines/M7/rename\" hx-boost=\"true\" hx-target=\"#machine-name\" hx-swap=\"innerHTML\" hx-push-url=\"false\" hx-sync=\"closest form:drop\">";
 /// The opening tag of the archive form (design D6).
 const ARCHIVE_TAG: &str = "<form method=\"post\" action=\"/machines/M7/archive\" hx-boost=\"true\" hx-target=\"#content\" hx-push-url=\"true\" hx-sync=\"closest form:drop\">";
-/// The link "Add a main unit" with its literal `hx-*` attributes (design D6).
-const ADD_MAIN_UNIT: &str = "<a class=\"target-link\" href=\"/machines/M7/units/new\" hx-boost=\"true\" hx-target=\"#unit-form\" hx-swap=\"innerHTML\" hx-push-url=\"false\">Add a main unit</a>";
+/// The link "Add a main unit" with its literal `hx-*` attributes (design D6). The query holds the
+/// id of the machine (ADR-0239 (l)).
+fn add_main_unit() -> String {
+    format!(
+        "<a class=\"target-link\" href=\"/machines/M7/units/new?machine_id={M7_ID}\" hx-boost=\"true\" hx-target=\"#unit-form\" hx-swap=\"innerHTML\" hx-push-url=\"false\">Add a main unit</a>"
+    )
+}
 
 /// The `hx-*` attributes that the machine page may write. Each value is a literal.
 const ALLOWED_HX: [(&str, &str); 14] = [
@@ -149,6 +154,35 @@ async fn machines_page_of_an_engineer_has_the_rename_form_with_literal_hx_attrib
     assert!(!form.contains("method=\"get\""));
 }
 
+/// ADR-0239 (a): the rename form of the page holds the id of the shown machine in a hidden input.
+#[tokio::test]
+async fn machines_page_rename_form_holds_the_hidden_machine_id() {
+    let world = world();
+    let reply = world.get_en(&world.engineer, "/machines/M7").await;
+    let main = main_of(&reply.body);
+    let (_before, rest) = main.split_once(RENAME_TAG).unwrap();
+    let form = rest.split("</form>").next().unwrap();
+    let field = format!("<input type=\"hidden\" name=\"machine_id\" value=\"{M7_ID}\">");
+    assert_eq!(form.matches(&field).count(), 1, "{form}");
+}
+
+/// ADR-0239 (a): the archive form of the page holds the id of the shown machine in a hidden input.
+#[tokio::test]
+async fn machines_page_archive_form_holds_the_hidden_machine_id() {
+    let world = world();
+    let reply = world.get_en(&world.engineer, "/machines/M7").await;
+    let main = main_of(&reply.body);
+    let (_before, rest) = main.split_once(ARCHIVE_TAG).unwrap();
+    let form = rest.split("</form>").next().unwrap();
+    let field = format!("<input type=\"hidden\" name=\"machine_id\" value=\"{M7_ID}\">");
+    assert_eq!(form.matches(&field).count(), 1, "{form}");
+    let token = format!(
+        "<input type=\"hidden\" name=\"csrf_token\" value=\"{}\">",
+        world.engineer.csrf
+    );
+    assert!(form.starts_with(&format!("{token}{field}")), "{form}");
+}
+
 /// Spec "Rename and archive of a machine", scenario "Rename form with the current name" (D20, U9).
 #[tokio::test]
 async fn machines_page_rename_input_holds_the_current_name() {
@@ -195,7 +229,7 @@ async fn machines_page_of_an_engineer_has_the_link_to_add_a_main_unit_and_an_emp
     for session in [&world.engineer, &world.admin] {
         let reply = world.get_en(session, "/machines/M7").await;
         let main = main_of(&reply.body);
-        assert!(main.contains(ADD_MAIN_UNIT), "{main}");
+        assert!(main.contains(&add_main_unit()), "{main}");
         assert!(main.contains("<div id=\"unit-form\"></div>"), "{main}");
         assert!(main.contains(RENAME_TAG) && main.contains(ARCHIVE_TAG));
     }

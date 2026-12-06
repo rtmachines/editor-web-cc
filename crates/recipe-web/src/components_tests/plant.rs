@@ -14,7 +14,8 @@ const UUID: &str = "0b9d8a4e-5f1c-4c52-9c1e-2f6f3c1a7e10";
 /// The page of the unit `U1.2`.
 const NODE_HREF: &str = "/machines/M7/units/U1.2";
 /// The form of a new sub-unit of `U1.2`.
-const ADD_HREF: &str = "/machines/M7/units/new?parent_path=U1.2";
+const ADD_HREF: &str =
+    "/machines/M7/units/new?machine_id=73570001-0000-0000-0000-000000000007&parent_path=U1.2";
 /// The page of the leaf `U1.2.1`.
 const LEAF_HREF: &str = "/machines/M7/units/U1.2.1";
 
@@ -202,6 +203,8 @@ fn unit_leaf(lang: Lang, href: &str, add_href: &str, focus: bool, archived: bool
 
 /// The markup of the link "Add a sub-unit" with its literal `hx-*` attributes.
 fn add_link(href: &str, label: &str, word: &str) -> String {
+    // The template escapes `&` in an attribute value.
+    let href = href.replace('&', "&#38;");
     format!(
         "<a class=\"target-link\" href=\"{href}\" hx-boost=\"true\" hx-target=\"#unit-form\" hx-swap=\"innerHTML\" hx-push-url=\"false\" aria-label=\"{label}\">{word}</a>"
     )

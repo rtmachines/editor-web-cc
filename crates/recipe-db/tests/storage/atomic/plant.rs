@@ -10,8 +10,8 @@ use recipe_app::plant::{
     SetMachineStringEncoding, SetMachineStringEncodingInput,
 };
 use recipe_domain::plant::{
-    DataBlockNumber, MachineCode, MemberName, PlcPlatform, StringEncoding, TypeExpr, TypeName,
-    UnitPath,
+    DataBlockNumber, MachineCode, MachineId, MemberName, PlcPlatform, StringEncoding, TypeExpr,
+    TypeName, UnitPath,
 };
 use recipe_domain::text::Text;
 
@@ -19,7 +19,7 @@ use crate::support::app::{App, Seeded};
 use crate::support::fault::{FAULT, assert_audit_fault, assert_statement_fault};
 use crate::support::fixtures::{self, TWIN_CAT};
 
-fn text(value: &str) -> Text {
+pub(super) fn text(value: &str) -> Text {
     Text::parse(value).unwrap()
 }
 
@@ -120,6 +120,7 @@ async fn create_machine_fails_midway_and_leaves_no_row_and_the_same_chain_head()
 fn rename_machine_input(seed: &Seeded) -> RenameMachineInput {
     RenameMachineInput {
         code: seed.code,
+        machine: MachineId::from(seed.id),
         name: text("Renamed"),
     }
 }
@@ -167,7 +168,7 @@ const DATA_BLOCK_STATE: &str = "SELECT machine.db_number::text || ' ' || \
                                 WHERE machine.id = $1";
 
 /// A live `S7_1500` machine with the number 100 and a record that holds the copy 100.
-async fn s7_machine_with_record(app: &mut App) -> Seeded {
+pub(super) async fn s7_machine_with_record(app: &mut App) -> Seeded {
     let seed = app.seed_machine("S7_1500", &["U1"]).await;
     sqlx::query("UPDATE machine SET db_number = 100 WHERE id = $1")
         .bind(seed.id)
@@ -188,6 +189,7 @@ async fn s7_machine_with_record(app: &mut App) -> Seeded {
 fn set_data_block_input(seed: &Seeded) -> SetMachineDataBlockInput {
     SetMachineDataBlockInput {
         code: seed.code,
+        machine: MachineId::from(seed.id),
         db_number: Some(DataBlockNumber::parse("200").unwrap()),
     }
 }
@@ -260,6 +262,7 @@ const MACHINE_ENCODING: &str = "SELECT string_encoding FROM machine WHERE id = $
 fn set_encoding_input(seed: &Seeded) -> SetMachineStringEncodingInput {
     SetMachineStringEncodingInput {
         code: seed.code,
+        machine: MachineId::from(seed.id),
         string_encoding: StringEncoding::Utf8,
     }
 }
@@ -339,7 +342,10 @@ async fn archive_machine_commits_the_archive_mark_and_one_entry() {
         .execute(
             &app.user,
             &app.meta,
-            ArchiveMachineInput { code: seed.code },
+            ArchiveMachineInput {
+                code: seed.code,
+                machine: MachineId::from(seed.id),
+            },
         )
         .await
         .unwrap();
@@ -367,7 +373,10 @@ async fn archive_machine_fails_in_the_audit_insert_and_keeps_the_machine_live() 
         .execute(
             &app.user,
             &app.meta,
-            ArchiveMachineInput { code: seed.code },
+            ArchiveMachineInput {
+                code: seed.code,
+                machine: MachineId::from(seed.id),
+            },
         )
         .await
         .unwrap_err();
@@ -389,6 +398,7 @@ async fn archive_machine_fails_in_the_audit_insert_and_keeps_the_machine_live() 
 fn add_unit_input(seed: &Seeded) -> AddUnitInput {
     AddUnitInput {
         code: seed.code,
+        machine: MachineId::from(seed.id),
         parent_path: None,
         segment: "2".to_owned(),
         name: text("Second"),
@@ -444,6 +454,7 @@ async fn add_unit_fails_in_the_audit_insert_and_leaves_no_unit() {
 fn rename_unit_input(seed: &Seeded) -> RenameUnitInput {
     RenameUnitInput {
         code: seed.code,
+        machine: MachineId::from(seed.id),
         path: UnitPath::parse("U1").unwrap(),
         name: text("Renamed unit"),
     }
@@ -492,6 +503,7 @@ fn archive_unit_input(seed: &Seeded) -> ArchiveUnitInput {
     ArchiveUnitInput {
         code: seed.code,
         path: UnitPath::parse("U2").unwrap(),
+        machine: MachineId::from(seed.id),
     }
 }
 
@@ -542,6 +554,7 @@ async fn archive_unit_fails_on_the_second_unit_and_archives_no_unit() {
 fn define_input(seed: &Seeded) -> DefineUdtInput {
     DefineUdtInput {
         code: seed.code,
+        machine: MachineId::from(seed.id),
         name: TypeName::parse("ST_Zone").unwrap(),
         members: vec![
             (

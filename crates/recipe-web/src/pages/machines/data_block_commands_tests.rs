@@ -6,6 +6,7 @@ use axum::http::StatusCode;
 use recipe_app::memory::{Fault, FaultPoint, JournalEntry};
 use recipe_app::ports::Isolation;
 
+use super::commands_tests::assert_hidden_machine_id;
 use super::test_world::seed_machine_with_archived_unit;
 use crate::i18n::Lang;
 use crate::pages::draft_reply::refusal_tests::assert_operator_refused;
@@ -13,7 +14,15 @@ use crate::pages::test_helpers::{
     assert_clean_html, assert_htmx_error, field_value, summary_lines,
 };
 use crate::test_support::plant::{HTMX, World, cookie_of, text_with, world};
-use crate::test_support::{TestSession, icon_tag, post_fields};
+use crate::test_support::{TestSession, icon_tag, post_fields, text};
+
+/// The field of the id of the seeded machine `M7` (ADR-0239 (a)).
+const M7_ID_FIELD: &str = "machine_id=73570001-0000-0000-0000-000000000007";
+
+/// Return the body `fields` with the id of `M7`.
+fn with_id(fields: &str) -> String {
+    format!("{fields}&{M7_ID_FIELD}")
+}
 
 /// The opening tag of the data block form of `M7` when an answer swaps it out of band.
 const OOB_FORM_TAG: &str = "<form id=\"machine-data-block-form\" method=\"post\" action=\"/machines/M7/data-block\" hx-boost=\"true\" hx-target=\"#machine-db-number\" hx-swap=\"innerHTML\" hx-push-url=\"false\" hx-sync=\"closest form:drop\" hx-swap-oob=\"true\">";
@@ -28,7 +37,7 @@ async fn machines_data_block_with_htmx_answers_the_number_the_toast_and_the_empt
             "/machines/M7/data-block",
             Some(&world.engineer),
             &headers,
-            "db_number=42",
+            &with_id("db_number=42"),
         )
         .await;
         assert_eq!(reply.status, StatusCode::OK, "{}", reply.body);
@@ -67,7 +76,7 @@ async fn machines_data_block_by_htmx_swaps_the_clean_form_with_the_saved_number(
         .post(
             &world.admin,
             "/machines/M7/data-block",
-            "db_number=42",
+            &with_id("db_number=42"),
             true,
         )
         .await;
@@ -95,7 +104,7 @@ async fn machines_data_block_without_htmx_redirects_to_the_machine_page() {
         .post(
             &world.engineer,
             "/machines/M7/data-block",
-            "db_number=7",
+            &with_id("db_number=7"),
             false,
         )
         .await;
@@ -111,7 +120,7 @@ async fn machines_data_block_out_of_range_gives_422_e_plt_024_with_the_form_and_
         .post(
             &world.engineer,
             "/machines/M7/data-block",
-            "db_number=16001",
+            &with_id("db_number=16001"),
             true,
         )
         .await;
@@ -134,7 +143,7 @@ async fn machines_data_block_empty_on_an_s7_machine_gives_422_e_plt_050_with_the
         .post(
             &world.engineer,
             "/machines/M7/data-block",
-            "db_number=",
+            &with_id("db_number="),
             true,
         )
         .await;
@@ -154,7 +163,7 @@ async fn machines_data_block_on_an_iec_machine_gives_422_e_plt_051() {
         .post(
             &world.engineer,
             "/machines/M20/data-block",
-            "db_number=5",
+            "db_number=5&machine_id=73570010-0000-0000-0000-000000000014",
             true,
         )
         .await;
@@ -166,7 +175,7 @@ async fn machines_data_block_with_a_text_that_is_no_number_gives_one_e_web_008_l
     let world = world();
     let before = world.audit_count();
     for sent in ["0", "abc", "65536", "1.5"] {
-        let body = format!("db_number={sent}");
+        let body = with_id(&format!("db_number={sent}"));
         let reply = world
             .post(&world.engineer, "/machines/M7/data-block", &body, true)
             .await;
@@ -188,7 +197,7 @@ async fn machines_data_block_of_an_unknown_or_archived_machine_gives_404_e_web_0
     for code in ["M99", "M12"] {
         let path = format!("/machines/{code}/data-block");
         let reply = world
-            .post(&world.engineer, &path, "db_number=5", true)
+            .post(&world.engineer, &path, &with_id("db_number=5"), true)
             .await;
         assert_htmx_error(&reply, StatusCode::NOT_FOUND, "E-WEB-005");
     }
@@ -197,8 +206,8 @@ async fn machines_data_block_of_an_unknown_or_archived_machine_gives_404_e_web_0
 #[tokio::test]
 async fn machines_data_block_of_an_operator_gives_e_web_002_and_no_form() {
     let world = world();
-    for body in ["db_number=5", "db_number=0", "db_number="] {
-        assert_operator_refused(&world, "/machines/M7/data-block", body).await;
+    for sent in ["db_number=5", "db_number=0", "db_number="] {
+        assert_operator_refused(&world, "/machines/M7/data-block", &with_id(sent)).await;
     }
 }
 
@@ -208,15 +217,16 @@ async fn machines_data_block_with_an_unknown_missing_or_repeated_field_gives_one
     let world = world();
     let before = world.fixture.snapshot();
     for body in [
-        "db_number=5&extra=1",
-        "other=5",
-        "",
-        "db_number=5&db_number=6",
-        "db_number[0]=5",
-        "db_number=5&row_version=1",
+        with_id("db_number=5&extra=1"),
+        with_id("other=5"),
+        String::new(),
+        with_id("db_number=5&db_number=6"),
+        with_id("db_number[0]=5"),
+        with_id("db_number=5&row_version=1"),
+        with_id("db_number=5&machine_id=73570001-0000-0000-0000-000000000008"),
     ] {
         let reply = world
-            .post(&world.engineer, "/machines/M7/data-block", body, true)
+            .post(&world.engineer, "/machines/M7/data-block", &body, true)
             .await;
         assert_htmx_error(&reply, StatusCode::UNPROCESSABLE_ENTITY, "E-WEB-008");
         assert_eq!(summary_lines(&reply.body), 1, "{body}: {}", reply.body);
@@ -230,6 +240,45 @@ async fn machines_data_block_with_an_unknown_missing_or_repeated_field_gives_one
     }
 }
 
+/// ADR-0239 (n): a missing or malformed `machine_id` gives one line and no form, and changes nothing.
+#[tokio::test]
+async fn machines_data_block_refuses_a_missing_or_malformed_machine_id_and_changes_nothing() {
+    let world = world();
+    let before = world.fixture.snapshot();
+    let label = text(Lang::En, "field-machine-id");
+    let reason = text(Lang::En, "reason-reload");
+    for (what, body) in [
+        ("missing", "db_number=42"),
+        ("malformed", "db_number=42&machine_id=abc"),
+    ] {
+        let reply = world
+            .post(&world.engineer, "/machines/M7/data-block", body, true)
+            .await;
+        assert_htmx_error(&reply, StatusCode::UNPROCESSABLE_ENTITY, "E-WEB-008");
+        assert_eq!(summary_lines(&reply.body), 1, "{what}: {}", reply.body);
+        assert!(reply.body.contains(&label), "{what}: {}", reply.body);
+        assert!(reply.body.contains(&reason), "{what}: {}", reply.body);
+        assert!(!reply.body.contains(OOB_FORM_TAG), "{what}: {}", reply.body);
+    }
+    assert_eq!(world.fixture.snapshot(), before);
+}
+
+/// ADR-0239 (b): the id of another machine gives `409 E-PLT-059`, no form, and changes nothing.
+#[tokio::test]
+async fn machines_data_block_with_the_id_of_another_machine_changes_nothing() {
+    let world = world();
+    let before = world.fixture.snapshot();
+    for number in ["42", "16001"] {
+        let body = format!("db_number={number}&machine_id=73570001-0000-0000-0000-000000000008");
+        let reply = world
+            .post(&world.engineer, "/machines/M7/data-block", &body, true)
+            .await;
+        assert_htmx_error(&reply, StatusCode::CONFLICT, "E-PLT-059");
+        assert!(!reply.body.contains(OOB_FORM_TAG), "{}", reply.body);
+    }
+    assert_eq!(world.fixture.snapshot(), before);
+}
+
 #[tokio::test]
 async fn machines_data_block_with_a_bad_csrf_token_gives_403_e_web_007_and_writes_nothing() {
     let world = world();
@@ -240,7 +289,12 @@ async fn machines_data_block_with_a_bad_csrf_token_gives_403_e_web_007_and_write
     };
     for htmx in [true, false] {
         let reply = world
-            .post(&forged, "/machines/M7/data-block", "db_number=42", htmx)
+            .post(
+                &forged,
+                "/machines/M7/data-block",
+                &with_id("db_number=42"),
+                htmx,
+            )
             .await;
         assert_eq!(reply.status, StatusCode::FORBIDDEN, "{}", reply.body);
         assert!(reply.body.contains("E-WEB-007"), "{}", reply.body);
@@ -259,7 +313,7 @@ async fn machines_data_block_in_read_only_mode_gives_503_e_web_006_and_writes_no
             .post(
                 &world.engineer,
                 "/machines/M7/data-block",
-                "db_number=42",
+                &with_id("db_number=42"),
                 htmx,
             )
             .await;
@@ -282,7 +336,7 @@ async fn machines_data_block_answers_carry_the_hint_of_the_platform() {
         .post(
             &world.engineer,
             "/machines/M7/data-block",
-            "db_number=16001",
+            &with_id("db_number=16001"),
             true,
         )
         .await;
@@ -294,7 +348,7 @@ async fn machines_data_block_answers_carry_the_hint_of_the_platform() {
         .post(
             &world.engineer,
             "/machines/M7/data-block",
-            "db_number=abc",
+            &with_id("db_number=abc"),
             true,
         )
         .await;
@@ -304,7 +358,7 @@ async fn machines_data_block_answers_carry_the_hint_of_the_platform() {
         .post(
             &world.engineer,
             "/machines/M7/data-block",
-            "db_number=42",
+            &with_id("db_number=42"),
             true,
         )
         .await;
@@ -329,13 +383,13 @@ fn read_only_begins(world: &World) -> usize {
 async fn machines_data_block_refusal_and_save_of_the_command_open_no_second_read() {
     let world = world();
     for (body, code) in [
-        ("db_number=16001", Some("E-PLT-024")),
-        ("db_number=", Some("E-PLT-050")),
-        ("db_number=42", None),
+        (with_id("db_number=16001"), Some("E-PLT-024")),
+        (with_id("db_number="), Some("E-PLT-050")),
+        (with_id("db_number=42"), None),
     ] {
         let before = read_only_begins(&world);
         let reply = world
-            .post(&world.engineer, "/machines/M7/data-block", body, true)
+            .post(&world.engineer, "/machines/M7/data-block", &body, true)
             .await;
         if let Some(code) = code {
             assert_htmx_error(&reply, StatusCode::UNPROCESSABLE_ENTITY, code);
@@ -357,7 +411,7 @@ async fn machines_data_block_with_a_bad_text_and_a_failing_read_gives_the_storag
         .post(
             &world.engineer,
             "/machines/M7/data-block",
-            "db_number=abc",
+            &with_id("db_number=abc"),
             true,
         )
         .await;
@@ -401,7 +455,7 @@ async fn connection_form_loaded_before_a_data_block_change_gets_409_e_web_013_on
         .post(
             &world.admin,
             "/machines/M7/data-block",
-            "db_number=42",
+            &with_id("db_number=42"),
             true,
         )
         .await;
@@ -429,4 +483,44 @@ async fn connection_form_loaded_before_a_data_block_change_gets_409_e_web_013_on
     );
 
     assert_form_reloaded_with_saved_values(&world).await;
+}
+
+/// ADR-0239 (a): the saved form takes the id of the changed machine.
+#[tokio::test]
+async fn machines_data_block_saved_form_holds_the_hidden_machine_id() {
+    let world = world();
+    let reply = world
+        .post(
+            &world.admin,
+            "/machines/M7/data-block",
+            &with_id("db_number=42"),
+            true,
+        )
+        .await;
+    assert_eq!(reply.status, StatusCode::OK, "{}", reply.body);
+    assert_hidden_machine_id(reply.body.split(OOB_FORM_TAG).nth(1).unwrap());
+}
+
+/// ADR-0239 (a): the form of the number `abc` and the form of a domain refusal take the sent id.
+#[tokio::test]
+async fn machines_data_block_refused_forms_hold_the_hidden_machine_id() {
+    let world = world();
+    for sent in ["abc", "65536"] {
+        let body = with_id(&format!("db_number={sent}"));
+        let reply = world
+            .post(&world.engineer, "/machines/M7/data-block", &body, true)
+            .await;
+        assert_htmx_error(&reply, StatusCode::UNPROCESSABLE_ENTITY, "E-WEB-008");
+        assert_hidden_machine_id(reply.body.split(OOB_FORM_TAG).nth(1).unwrap());
+    }
+    let reply = world
+        .post(
+            &world.engineer,
+            "/machines/M7/data-block",
+            &with_id("db_number="),
+            true,
+        )
+        .await;
+    assert_htmx_error(&reply, StatusCode::UNPROCESSABLE_ENTITY, "E-PLT-050");
+    assert_hidden_machine_id(reply.body.split(OOB_FORM_TAG).nth(1).unwrap());
 }

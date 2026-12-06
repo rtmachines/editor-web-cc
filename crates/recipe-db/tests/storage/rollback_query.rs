@@ -18,7 +18,7 @@ use recipe_app::recipe::{ApproveVersion, ApproveVersionInput, CreateRecipe, Crea
 use recipe_domain::audit::AuditAction;
 use recipe_domain::identity::{Login, Role};
 use recipe_domain::machine_link::{AdapterRunId, MachineState, ReportSeq};
-use recipe_domain::plant::{MachineCode, PlcPlatform, StringEncoding};
+use recipe_domain::plant::{MachineCode, MachineId, PlcPlatform, StringEncoding};
 use recipe_domain::recipe::ReferenceNumber;
 use sqlx::postgres::PgRow;
 use sqlx::{Column, Row};
@@ -80,13 +80,14 @@ async fn counts(app: &mut App) -> (i64, i64) {
 }
 
 /// Set the encoding of a machine through `SetMachineStringEncoding`.
-async fn set_encoding(app: &App, code: MachineCode, to: StringEncoding) {
+async fn set_encoding(app: &App, seed: &Seeded, to: StringEncoding) {
     SetMachineStringEncoding::new(app.context())
         .execute(
             &app.user,
             &app.meta,
             SetMachineStringEncodingInput {
-                code,
+                code: seed.code,
+                machine: MachineId::from(seed.id),
                 string_encoding: to,
             },
         )
@@ -95,7 +96,7 @@ async fn set_encoding(app: &App, code: MachineCode, to: StringEncoding) {
 }
 
 /// Approve a version of a machine with the `STRING(4)` value `é`. The value has 2 UTF-8 bytes.
-async fn approve_utf8_value(app: &mut App, code: MachineCode) {
+async fn approve_utf8_value(app: &mut App, machine: MachineId) {
     let id = app
         .seed_user(ENGINEER, Role::ProcessEngineer, PASSWORD)
         .await;
@@ -111,7 +112,7 @@ async fn approve_utf8_value(app: &mut App, code: MachineCode) {
     };
     let reference = ReferenceNumber::parse(case.reference).unwrap();
     let created = CreateRecipeInput {
-        machine_code: code,
+        machine,
         reference: reference.clone(),
         name: text(case.reference),
         change_note: long_text("Stored UTF-8 row"),
@@ -156,8 +157,8 @@ async fn adr_0202_rollback_query_counts_utf8_machines_and_encoding_entries_for_a
 {
     let mut app = App::create().await;
     let seed = app.seed_machine("CodesysIec", &["U1"]).await;
-    set_encoding(&app, seed.code, StringEncoding::Utf8).await;
-    approve_utf8_value(&mut app, seed.code).await;
+    set_encoding(&app, &seed, StringEncoding::Utf8).await;
+    approve_utf8_value(&mut app, MachineId::from(seed.id)).await;
 
     assert_eq!(counts(&mut app).await, (1, 1));
 }
@@ -167,8 +168,8 @@ async fn adr_0202_rollback_query_counts_utf8_machines_and_encoding_entries_after
     let mut app = App::create().await;
     let seed = app.seed_machine("CodesysIec", &["U1"]).await;
 
-    set_encoding(&app, seed.code, StringEncoding::Utf8).await;
-    set_encoding(&app, seed.code, StringEncoding::Latin1).await;
+    set_encoding(&app, &seed, StringEncoding::Utf8).await;
+    set_encoding(&app, &seed, StringEncoding::Latin1).await;
 
     assert_eq!(counts(&mut app).await, (0, 2));
 }
@@ -185,11 +186,11 @@ async fn adr_0202_rollback_query_counts_utf8_machines_and_encoding_entries_for_a
         string_encoding: StringEncoding::Utf8,
         main_unit_name: text("Feeder"),
     };
-    CreateMachine::new(app.context())
+    let created = CreateMachine::new(app.context())
         .execute(&app.user, &app.meta, input.clone())
         .await
         .unwrap();
-    approve_utf8_value(&mut app, input.code).await;
+    approve_utf8_value(&mut app, created.machine).await;
 
     assert_eq!(counts(&mut app).await, (1, 0));
 }

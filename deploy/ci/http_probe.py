@@ -47,6 +47,49 @@ def form_token(body, action, name):
     return parser.values[0]
 
 
+class SelectParser(html.parser.HTMLParser):
+    """Read the options of one named select in a form."""
+
+    def __init__(self, action, name):
+        super().__init__(convert_charrefs=True)
+        self.action = action
+        self.name = name
+        self.in_form = False
+        self.in_select = False
+        self.in_option = False
+        self.options = []
+
+    def handle_starttag(self, tag, attributes):
+        if tag == "form":
+            self.in_form = dict(attributes).get("action") == self.action
+        elif tag == "select":
+            self.in_select = self.in_form and dict(attributes).get("name") == self.name
+        elif tag == "option" and self.in_select:
+            self.options.append((dict(attributes).get("value", ""), ""))
+            self.in_option = True
+
+    def handle_data(self, data):
+        if self.in_option:
+            value, text = self.options[-1]
+            self.options[-1] = (value, text + data)
+
+    def handle_endtag(self, tag):
+        if tag in ("option", "select", "form"):
+            self.in_option = False
+        if tag in ("select", "form"):
+            self.in_select = False
+        if tag == "form":
+            self.in_form = False
+
+
+def form_options(body, action, name):
+    """Return pairs of option values and text."""
+    parser = SelectParser(action, name)
+    parser.feed(body)
+    parser.close()
+    return [(value, text.strip()) for value, text in parser.options]
+
+
 def check_redirect(status, headers, destination, body=""):
     if status != 303 or headers.get("location") != destination:
         raise HttpCheckError("unexpected redirect", status, body)

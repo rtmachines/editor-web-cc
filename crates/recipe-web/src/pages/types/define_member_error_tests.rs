@@ -188,7 +188,7 @@ async fn a_member_row_with_no_name_and_a_bad_type_gives_two_lines() {
 #[tokio::test]
 async fn types_define_error_e_web_008_a_gap_in_the_indices_keeps_the_numbers_of_the_rows() {
     let world = world();
-    let body = "name=ST_Press&members[4].name=speed&members[4].type=INT&members[9].name=&members[9].type=INT";
+    let body = "name=ST_Press&members[4].name=speed&members[4].type=INT&members[9].name=&members[9].type=INT&machine_id=73570001-0000-0000-0000-000000000007";
     let reply = refused(
         &world,
         NEW,

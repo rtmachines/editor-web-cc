@@ -15,18 +15,16 @@ use axum::extract::{Form, Path, State};
 use axum::response::{IntoResponse, Response};
 use recipe_app::auth::{Operation, authorize};
 use recipe_app::error::AppError;
-use recipe_app::plant::{
-    GetMachine, GetMachineInput, MachineRef, SetMachineDataBlock, SetMachineDataBlockInput,
-    SetMachineDataBlockOutput,
-};
+use recipe_app::plant::{SetMachineDataBlock, SetMachineDataBlockInput, SetMachineDataBlockOutput};
 use recipe_app::ports::NonEmpty;
-use recipe_domain::plant::{DataBlockNumber, MachineCode, PlantError};
+use recipe_domain::plant::{DataBlockNumber, MachineCode, MachineId, PlantError};
 use serde::Deserialize;
 
+use super::checked_machine::checked_machine;
 use super::data_block_form::DataBlockForm;
 use crate::error::{FieldError, FieldReason, FormErrors, WebError};
 use crate::pages::draft_reply::{refusal_lines, refused, with_form};
-use crate::pages::form_fields::FieldLines;
+use crate::pages::form_fields::{FieldLines, machine_id_field};
 use crate::pages::path_values::path_code;
 use crate::pages::render::{render, see_other_path};
 use crate::pages::request::PageRequest;
@@ -42,9 +40,23 @@ const DB_NUMBER_INPUT: &str = "db_number";
 pub(super) struct DataBlockFields {
     /// The data block number. An empty text is no value (design D5).
     db_number: String,
+    /// The id of the machine that the form showed (ADR-0239 (a)). The route parses it.
+    #[serde(default)]
+    machine_id: Option<String>,
     /// The session token. The CSRF layer checked it before the handler runs.
     #[serde(default, rename = "csrf_token")]
     _csrf_token: Option<String>,
+}
+
+impl DataBlockFields {
+    /// Read the id of the machine that the form showed (ADR-0239 (a)).
+    ///
+    /// # Errors
+    ///
+    /// Returns `WebError::BadRequest` (`E-WEB-008`) when the field is missing or malformed.
+    fn machine(&self) -> Result<MachineId, WebError> {
+        machine_id_field(self.machine_id.as_deref())
+    }
 }
 
 /// The block `data_block_form` of `machine.html` alone: the form that an answer swaps out of band.
@@ -107,22 +119,18 @@ fn max_of_refusal(error: &AppError) -> Option<u16> {
 /// Read the highest data block number of the platform of the live machine `code`.
 ///
 /// A refusal of the sent text comes before the use case, so only a read can name the platform.
+/// The read compares its machine with the sent id (ADR-0239 (d)).
 ///
 /// # Errors
 ///
-/// Returns the `WebError` of the read. The mapping logs it once and the answer has no form.
+/// Returns `E-PLT-059` when the live machine has another id than `machine`. Returns the
+/// `WebError` of the read in every other fault. The mapping logs it once and the answer has no form.
 async fn max_of_platform(
     state: &WebState,
     request: &PageRequest,
-    code: MachineCode,
+    target: (MachineCode, MachineId),
 ) -> Result<Option<u16>, WebError> {
-    let input = GetMachineInput {
-        machine: MachineRef::Code(code),
-        archived: None,
-    };
-    let view = GetMachine::new(state.identity().app().clone())
-        .execute(request.auth()?.user(), &request.meta(), input)
-        .await?;
+    let view = checked_machine(state, request, target).await?;
     Ok(view.machine.platform().max_data_block())
 }
 
@@ -130,14 +138,14 @@ async fn max_of_platform(
 fn refused_number(
     state: &WebState,
     request: &PageRequest,
-    code: MachineCode,
+    target: (MachineCode, MachineId),
     (sent, lines): (String, NonEmpty<FieldError>),
     max: Option<u16>,
 ) -> WebError {
     let t = Texts::new(state.bundles(), request.lang());
     refused(state, request, lines, |errors| DataBlockFormBlock {
         t,
-        data_block_form: DataBlockForm::new(code, sent, request.csrf_token())
+        data_block_form: DataBlockForm::new(target, sent, request.csrf_token())
             .with_max(max)
             .out_of_band(errors),
     })
@@ -147,9 +155,10 @@ fn refused_number(
 fn saved(
     state: &WebState,
     request: &PageRequest,
-    code: MachineCode,
+    target: (MachineCode, MachineId),
     (number, max): (DataBlockNumber, Option<u16>),
 ) -> Result<Response, WebError> {
+    let (code, _machine) = target;
     let t = Texts::new(state.bundles(), request.lang());
     let text = number.value().to_string();
     let fragment = DataBlockSetFragment {
@@ -158,7 +167,7 @@ fn saved(
     };
     let form = DataBlockFormBlock {
         t,
-        data_block_form: DataBlockForm::new(code, text, request.csrf_token())
+        data_block_form: DataBlockForm::new(target, text, request.csrf_token())
             .with_max(max)
             .out_of_band(FormErrors::default()),
     };
@@ -171,9 +180,13 @@ async fn run(
     state: &WebState,
     request: &PageRequest,
     code: MachineCode,
-    (db_number, sent): (Option<DataBlockNumber>, String),
+    (machine, db_number, sent): (MachineId, Option<DataBlockNumber>, String),
 ) -> Result<SetMachineDataBlockOutput, WebError> {
-    let input = SetMachineDataBlockInput { code, db_number };
+    let input = SetMachineDataBlockInput {
+        code,
+        machine,
+        db_number,
+    };
     let error = match SetMachineDataBlock::new(state.identity().app().clone())
         .execute(request.auth()?.user(), &request.meta(), input)
         .await
@@ -183,7 +196,7 @@ async fn run(
     };
     let max = max_of_refusal(&error);
     Err(match refusal_lines(error, target_of) {
-        Ok(lines) => refused_number(state, request, code, (sent, lines), max),
+        Ok(lines) => refused_number(state, request, (code, machine), (sent, lines), max),
         Err(other) => other,
     })
 }
@@ -205,20 +218,27 @@ pub(super) async fn set(
     )
     .await?;
     let Form(fields) = form?;
+    let machine = fields.machine()?;
     let db_number = match parse_number(&fields.db_number) {
         Ok(db_number) => db_number,
         Err(lines) => {
-            let max = max_of_platform(&state, &request, code).await?;
+            let max = max_of_platform(&state, &request, (code, machine)).await?;
             return Err(refused_number(
                 &state,
                 &request,
-                code,
+                (code, machine),
                 (fields.db_number, lines),
                 max,
             ));
         }
     };
-    let output = run(&state, &request, code, (db_number, fields.db_number)).await?;
+    let output = run(
+        &state,
+        &request,
+        code,
+        (machine, db_number, fields.db_number),
+    )
+    .await?;
     if !request.is_htmx() {
         return see_other_path(&format!("/machines/{code}"), request.request_id(), []);
     }
@@ -227,7 +247,7 @@ pub(super) async fn set(
         Some(number) => saved(
             &state,
             &request,
-            code,
+            (code, output.machine),
             (number, output.platform.max_data_block()),
         ),
         None => Err(WebError::Internal {

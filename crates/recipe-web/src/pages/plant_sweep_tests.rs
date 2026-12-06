@@ -47,25 +47,29 @@ const HX_LITERALS: [(&str, &[&str]); 10] = [
 ];
 /// The commands of the success answers: path, body, and the target of the HTMX request.
 const COMMANDS: [(&str, &str, &str); 6] = [
-    ("/machines/M7/rename", "name=Renamed", "machine-name"),
+    (
+        "/machines/M7/rename",
+        "name=Renamed&machine_id=73570001-0000-0000-0000-000000000007",
+        "machine-name",
+    ),
     (
         "/machines/M7/units/U1.2/rename",
-        "name=Renamed",
+        "name=Renamed&machine_id=73570001-0000-0000-0000-000000000007",
         "unit-name",
     ),
     (
         "/machines/M7/units",
-        "parent_path=U1.2&segment=5&name=Added",
+        "parent_path=U1.2&segment=5&name=Added&machine_id=73570001-0000-0000-0000-000000000007",
         "unit-tree",
     ),
     (
         "/machines/M7/types",
-        "name=ST_P&members[0].name=a&members[0].type=INT&add=1",
+        "name=ST_P&members[0].name=a&members[0].type=INT&add=1&machine_id=73570001-0000-0000-0000-000000000007",
         "content",
     ),
     (
         "/machines/M7/types/ST_Zone/revisions",
-        "members[0].name=a&members[0].type=INT&add=1",
+        "members[0].name=a&members[0].type=INT&add=1&machine_id=73570001-0000-0000-0000-000000000007",
         "content",
     ),
     (
@@ -128,19 +132,41 @@ fn sweep_pages() -> Vec<(&'static str, String)> {
     pages
 }
 
+/// The patterns of the three form requests. An HTMX request to one of them sends `machine_id`.
+const FORM_REQUESTS: [&str; 3] = [
+    "/machines/{code}/units/new",
+    "/machines/{code}/types/new",
+    "/machines/{code}/connection/edit",
+];
+
+/// The id of the seeded machine `M7`.
+const M7_ID_TEXT: &str = "73570001-0000-0000-0000-000000000007";
+
+/// Return the path that an HTMX request sends. A form request names its machine (ADR-0239 (l)).
+fn htmx_path(pattern: &str, path: &str) -> String {
+    if !FORM_REQUESTS.contains(&pattern) {
+        return path.to_owned();
+    }
+    let separator = if path.contains('?') { '&' } else { '?' };
+    format!("{path}{separator}machine_id={M7_ID_TEXT}")
+}
+
 /// Collect the full pages, the content answers, and the two fragments of the `GET` routes.
 async fn page_answers(run: &Run<'_>) -> Vec<Answer> {
     let mut answers = Vec::new();
-    for (_pattern, path) in sweep_pages() {
+    for (pattern, path) in sweep_pages() {
         let full = run.get(&path, &[]).await;
         answers.push(run.answer(format!("GET {path}"), full, true));
-        let content = run.get(&path, &[HTMX, TARGET_CONTENT]).await;
+        let content = run
+            .get(&htmx_path(pattern, &path), &[HTMX, TARGET_CONTENT])
+            .await;
         answers.push(run.answer(format!("GET {path} content"), content, false));
     }
     let tree = run.get("/machines/M7/units", &[HTMX]).await;
     answers.push(run.answer("GET units fragment".to_owned(), tree, false));
     let path = "/machines/M7/units/new?parent_path=U1.2";
-    let form = run.get(path, &[HTMX, HTMX_UNIT_FORM]).await;
+    let sent = htmx_path(FORM_REQUESTS[0], path);
+    let form = run.get(&sent, &[HTMX, HTMX_UNIT_FORM]).await;
     answers.push(run.answer(format!("GET {path} fragment"), form, false));
     answers
 }
@@ -153,7 +179,13 @@ async fn command_answers(run: &Run<'_>) -> Vec<Answer> {
         answers.push(run.answer(format!("POST {path}"), reply, false));
     }
     let path = "/machines/M7/rename";
-    let refused = run.post(path, "name=%00", "machine-name").await;
+    let refused = run
+        .post(
+            path,
+            "name=%00&machine_id=73570001-0000-0000-0000-000000000007",
+            "machine-name",
+        )
+        .await;
     let mut answer = run.answer(format!("POST {path} refused"), refused, false);
     answer.want = StatusCode::UNPROCESSABLE_ENTITY;
     answers.push(answer);
@@ -320,16 +352,25 @@ async fn plant_sweep_redirects_hold_no_token_and_send_the_csp() {
             "/machines",
             "code=M99&name=C&plc_platform=S7_300&string_encoding=Latin1&db_number=1&main_unit_name=I",
         ),
-        ("/machines/M7/rename", "name=Renamed"),
+        (
+            "/machines/M7/rename",
+            "name=Renamed&machine_id=73570001-0000-0000-0000-000000000007",
+        ),
         (
             "/machines/M7/units",
-            "parent_path=U1.2&segment=5&name=Added",
+            "parent_path=U1.2&segment=5&name=Added&machine_id=73570001-0000-0000-0000-000000000007",
         ),
-        ("/machines/M7/units/U1.2/rename", "name=Renamed"),
-        ("/machines/M7/units/U1.2/archive", ""),
+        (
+            "/machines/M7/units/U1.2/rename",
+            "name=Renamed&machine_id=73570001-0000-0000-0000-000000000007",
+        ),
+        (
+            "/machines/M7/units/U1.2/archive",
+            "machine_id=73570001-0000-0000-0000-000000000007",
+        ),
         (
             "/machines/M7/types",
-            "name=ST_P&members[0].name=a&members[0].type=INT",
+            "name=ST_P&members[0].name=a&members[0].type=INT&machine_id=73570001-0000-0000-0000-000000000007",
         ),
         (
             "/machines/M7/connection",

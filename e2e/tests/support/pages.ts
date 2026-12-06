@@ -1,4 +1,5 @@
 import type { APIRequestContext, APIResponse, Browser, BrowserContext, Cookie } from '@playwright/test';
+import { machineIdOf } from './machine-id';
 import { seedUserWithFailedLogins } from './seed';
 
 /** The widths of ADR-0048 (d), in CSS px. */
@@ -173,17 +174,21 @@ export async function seedSweepData(browser: Browser, baseURL: string, password:
       string_encoding: 'Latin1',
       main_unit_name: 'Infeed',
     });
+    const machineId = await machineIdOf(admin.context.request, MACHINE);
     await post(admin, `/machines/${MACHINE}/units`, {
+      machine_id: machineId,
       parent_path: 'U1',
       segment: '2',
       name: 'Second zone',
     });
     await post(admin, `/machines/${MACHINE}/types`, {
+      machine_id: machineId,
       name: UDT,
       'members[0].name': 'hold',
       'members[0].type': 'INT',
     });
     await post(admin, `/machines/${MACHINE}/types`, {
+      machine_id: machineId,
       name: S7_STRUCT,
       'members[0].name': 'active',
       'members[0].type': 'BOOL',
@@ -194,8 +199,8 @@ export async function seedSweepData(browser: Browser, baseURL: string, password:
       'members[3].name': 'zone',
       'members[3].type': `${UDT}@1`,
     });
-    await seedRecipe(admin, engineer);
-    await seedNoteRecipe(admin, engineer);
+    await seedRecipe(admin, engineer, machineId);
+    await seedNoteRecipe(admin, engineer, machineId);
     found = {
       parameterPath: await findParameterPath(engineer),
       failedUserPath: `/users/${await seedUserWithFailedLogins(baseURL)}`,
@@ -207,10 +212,10 @@ export async function seedSweepData(browser: Browser, baseURL: string, password:
   }
 }
 
-async function seedRecipe(admin: Poster, engineer: Poster): Promise<void> {
+async function seedRecipe(admin: Poster, engineer: Poster, machineId: string): Promise<void> {
   const versions = `/recipes/${RECIPE}/versions`;
   await post(engineer, '/recipes', {
-    machine_code: MACHINE,
+    machine_id: machineId,
     reference_number: RECIPE,
     name: 'Sweep recipe',
     change_note: 'First version',
@@ -284,10 +289,10 @@ async function assertUsageRow(poster: Poster, tag: string): Promise<void> {
 }
 
 /** Seeds a recipe whose only version is approved and holds a `STRING` value of 200 characters. */
-async function seedNoteRecipe(admin: Poster, engineer: Poster): Promise<void> {
+async function seedNoteRecipe(admin: Poster, engineer: Poster, machineId: string): Promise<void> {
   const versions = `/recipes/${NOTE_RECIPE}/versions`;
   await post(engineer, '/recipes', {
-    machine_code: MACHINE,
+    machine_id: machineId,
     reference_number: NOTE_RECIPE,
     name: 'Long value recipe',
     change_note: 'First version',

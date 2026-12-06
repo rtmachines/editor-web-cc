@@ -11,6 +11,7 @@ use recipe_domain::timestamp::Timestamp;
 use recipe_domain::recipe::{ParameterKey, RecipeVersionId};
 
 use super::journal::{DraftWrite, JournalEntry, Lock, LockMode, WriteKind};
+use super::machine_replacement::ReplaceEvent;
 use super::state::MemoryState;
 use super::store::{MemoryStore, Shared};
 use crate::error::StorageError;
@@ -125,6 +126,13 @@ impl MemoryTransaction {
     /// `MemoryStore::duplicate_type_row_on_call` makes due.
     pub(crate) fn take_type_row_duplicates(&self) -> Vec<recipe_domain::plant::PlcTypeId> {
         self.shared.lock().take_type_row_duplicates()
+    }
+
+    /// Count one `machine_by_code` call for `MemoryStore::replace_machine_at`.
+    pub(crate) fn count_machine_read(&self) {
+        self.shared
+            .lock()
+            .run_machine_replacement(ReplaceEvent::MachineRead);
     }
 
     /// Run the hook of `MemoryStore::on_read_draft`, when one is set.
@@ -368,6 +376,7 @@ impl Transaction for MemoryTransaction {
             .audit_times
             .extend(std::iter::repeat_n(this.now, this.pending_audit.len()));
         shared.audit.extend(this.pending_audit);
+        shared.run_machine_replacement(ReplaceEvent::Commit);
         Ok(())
     }
 }

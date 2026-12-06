@@ -11,6 +11,7 @@ import {
   type BrowserContextOptions,
   type Page,
 } from '@playwright/test';
+import { machineIdFromHtml } from './machine-id';
 
 // ADR-0048 (c): the seed uses the HTTP routes of the app only, as a user does with the forms.
 
@@ -251,9 +252,10 @@ async function seedWithClient(client: SeedClient): Promise<SeededData> {
     members[`members[${index}].type`] = type;
   });
   // The type catalog is shared by the machines of one platform, so the name is unique per run.
-  await client.post(`/machines/${machineCode}/types`, { name: structName, ...members });
+  const machineId = machineIdFromHtml(await client.get(`/machines/${machineCode}`), machineCode);
+  await client.post(`/machines/${machineCode}/types`, { machine_id: machineId, name: structName, ...members });
   const created = await client.post('/recipes', {
-    machine_code: machineCode,
+    machine_id: machineId,
     reference_number: recipeReference,
     name: `Recipe ${machineCode}`,
     change_note: 'Seed of the browser suite',

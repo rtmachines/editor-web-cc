@@ -81,12 +81,12 @@ fn save(
 /// Start `ArchiveMachine` as a future that owns its data.
 fn archive(
     app: &App,
-    code: MachineCode,
+    (code, machine): (MachineCode, MachineId),
 ) -> impl Future<Output = Result<(), AppError>> + Send + 'static {
     let (ctx, user, meta) = who(app);
     async move {
         ArchiveMachine::new(ctx)
-            .execute(&user, &meta, ArchiveMachineInput { code })
+            .execute(&user, &meta, ArchiveMachineInput { code, machine })
             .await
             .map(|_| ())
     }
@@ -161,7 +161,7 @@ async fn two_saves_with_one_row_version_give_one_e_web_013() {
 async fn save_against_archive_machine_gives_e_plt_010_when_the_archive_commits_first() {
     let mut app = App::create_with(&gate::pool()).await;
     let machine = app.seed_machine(TWIN_CAT, &["U1"]).await;
-    let archive = archive(&app, machine.code);
+    let archive = archive(&app, (machine.code, MachineId::from(machine.id)));
     let save = save(&app, save_input(&machine, 0, "plc-late.plant.local"));
     app.install_gate("machine", "UPDATE", ARCHIVING).await;
 
@@ -182,7 +182,7 @@ async fn save_against_archive_machine_commits_before_the_archive_when_the_save_g
     let mut app = App::create_with(&gate::pool()).await;
     let machine = app.seed_machine(TWIN_CAT, &["U1"]).await;
     let save = save(&app, save_input(&machine, 0, "plc-early.plant.local"));
-    let archive = archive(&app, machine.code);
+    let archive = archive(&app, (machine.code, MachineId::from(machine.id)));
     app.install_gate("plc_connection", "INSERT", "true").await;
 
     let (save, archive) = gate::run(&mut app, save, archive).await;

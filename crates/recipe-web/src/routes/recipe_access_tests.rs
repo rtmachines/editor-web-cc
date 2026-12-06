@@ -55,8 +55,8 @@ const EXTRA: &str = "row_version=1&extra=1";
 const FORM_ROUTES: [(&str, &str, &str, &str); 11] = [
     (
         "/recipes",
-        "machine_code=&reference_number=&name=&change_note=",
-        "machine_code=M7&reference_number=R-200&name=A&change_note=B&extra=1",
+        "machine_id=&reference_number=&name=&change_note=",
+        "machine_id=73570001-0000-0000-0000-000000000007&reference_number=R-200&name=A&change_note=B&extra=1",
         "CreateRecipe",
     ),
     (
@@ -208,7 +208,7 @@ async fn recipe_access_a_process_engineer_with_a_bad_field_still_gets_the_lines(
     let routes = [
         (
             "/recipes",
-            "machine_code=&reference_number=&name=&change_note=",
+            "machine_id=&reference_number=&name=&change_note=",
         ),
         ("/recipes/{ref}/rename", "name="),
         ("/recipes/{ref}/versions", "based_on=x&change_note="),

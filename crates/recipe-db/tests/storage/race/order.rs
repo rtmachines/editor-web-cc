@@ -15,7 +15,7 @@ use recipe_app::recipe::{
     SetParameterValueInput,
 };
 use recipe_domain::error_codes::ErrorCode;
-use recipe_domain::plant::{MachineCode, TypeExpr, UnitPath};
+use recipe_domain::plant::{MachineCode, MachineId, TypeExpr, UnitPath};
 use recipe_domain::recipe::{
     LimitInput, LimitList, Ordinal, ParameterKey, ParameterTag, ValueInput,
 };
@@ -79,6 +79,7 @@ async fn archive_unit_against_add_parameter_with_a_new_type_gives_no_deadlock_an
     let archive_input = ArchiveUnitInput {
         code,
         path: UnitPath::parse("U2").unwrap(),
+        machine: MachineId::from(world.machine),
     };
     let archive = async move {
         ArchiveUnit::new(ctx)
@@ -127,6 +128,7 @@ async fn add_parameter_with_a_new_type_against_archive_unit_gives_no_deadlock_an
     let archive_input = ArchiveUnitInput {
         code,
         path: UnitPath::parse("U2").unwrap(),
+        machine: MachineId::from(world.machine),
     };
     let archive = async move {
         ArchiveUnit::new(ctx)
@@ -160,10 +162,11 @@ async fn archive_machine_against_create_version_gives_no_deadlock_and_e_plt_010(
     world.add_speed(&mut app, world.version, "SPEED").await;
     fixtures::approve(app.migrator(), world.version, world.creator).await;
     let code = code_of(&mut app, world.machine).await;
+    let machine = MachineId::from(world.machine);
     let (ctx, user, meta) = who(&app);
     let archive = async move {
         ArchiveMachine::new(ctx)
-            .execute(&user, &meta, ArchiveMachineInput { code })
+            .execute(&user, &meta, ArchiveMachineInput { code, machine })
             .await
     };
     let (ctx, user, meta) = who(&app);
@@ -252,6 +255,7 @@ async fn two_concurrent_machine_renames_get_consecutive_chain_sequence_values() 
     let (ctx, user, meta) = who(&app);
     let first_input = RenameMachineInput {
         code: first_machine.code,
+        machine: MachineId::from(first_machine.id),
         name: text("First"),
     };
     let first = async move {
@@ -262,6 +266,7 @@ async fn two_concurrent_machine_renames_get_consecutive_chain_sequence_values() 
     let (ctx, user, meta) = who(&app);
     let second_input = RenameMachineInput {
         code: second_machine.code,
+        machine: MachineId::from(second_machine.id),
         name: text("Second"),
     };
     let second = async move {

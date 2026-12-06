@@ -3,7 +3,9 @@
 
 use axum::http::StatusCode;
 
-use super::test_kit::{assert_content_answer, between, get_as, get_in};
+use super::test_kit::{
+    M7_ID_TEXT, assert_content_answer, assert_hidden_machine_id, between, get_as, get_in,
+};
 use crate::pages::test_helpers::{assert_clean_html, assert_no_user_text_in_hx_attributes};
 use crate::test_support::plant::{HTMX, HTMX_CONTENT, POLISH, world};
 
@@ -321,8 +323,10 @@ async fn types_form_never_echoes_a_payload_of_the_query() {
 #[tokio::test]
 async fn types_form_content_answer_holds_the_title_and_the_focused_heading() {
     let world = world();
-    let reply = get_as(&world, &world.engineer, NEW, &HTMX_CONTENT).await;
-    assert_content_answer(&reply, "New UDT type", NEW);
+    // An HTMX request names its machine (ADR-0239 (l)).
+    let sent = format!("{NEW}?machine_id={M7_ID_TEXT}");
+    let reply = get_as(&world, &world.engineer, &sent, &HTMX_CONTENT).await;
+    assert_content_answer(&reply, "New UDT type", &sent);
 }
 
 /// ADR-0113 (d): in read-only mode both form routes answer `200` with the notice and no form.
@@ -368,4 +372,22 @@ async fn types_form_in_read_only_mode_still_refuses_an_operator() {
     world.fixture.state.read_only().set(true);
     let reply = get_as(&world, &world.operator, NEW, &[]).await;
     assert_eq!(reply.status, StatusCode::FORBIDDEN, "{}", reply.body);
+}
+
+// --- The hidden field machine_id (task 9.2, ADR-0239 (a)) -----------------------------------------
+
+#[tokio::test]
+async fn types_form_of_a_new_type_holds_the_hidden_machine_id() {
+    let world = world();
+    let reply = get_as(&world, &world.engineer, NEW, &[]).await;
+    assert_eq!(reply.status, StatusCode::OK, "{}", reply.body);
+    assert_hidden_machine_id(main_of(&reply.body), M7_ID_TEXT);
+}
+
+#[tokio::test]
+async fn types_form_of_a_new_revision_holds_the_hidden_machine_id() {
+    let world = world();
+    let reply = get_as(&world, &world.engineer, REVISION, &[]).await;
+    assert_eq!(reply.status, StatusCode::OK, "{}", reply.body);
+    assert_hidden_machine_id(main_of(&reply.body), M7_ID_TEXT);
 }

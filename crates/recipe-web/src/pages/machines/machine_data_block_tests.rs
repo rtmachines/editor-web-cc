@@ -3,6 +3,7 @@
 
 use axum::http::StatusCode;
 
+use super::commands_tests::assert_hidden_machine_id;
 use super::test_world::{
     by_id_path, seed_archived_machine, seed_live_machine, seed_machine_with_archived_unit,
 };
@@ -142,6 +143,16 @@ async fn machines_page_of_an_engineer_has_the_data_block_form_with_the_current_n
         assert!(!form.contains("hx-swap-oob"), "{form}");
         assert_clean_html(&reply.body);
     }
+}
+
+/// ADR-0239 (a): the data block form of the page holds the id of the shown machine in a hidden input.
+#[tokio::test]
+async fn machines_page_data_block_form_holds_the_hidden_machine_id() {
+    let world = world();
+    let reply = world.get_en(&world.engineer, "/machines/M7").await;
+    let main = main_of(&reply.body);
+    let (_before, rest) = main.split_once(FORM_TAG).unwrap();
+    assert_hidden_machine_id(rest);
 }
 
 /// The text of the hint of the data block form in `main`.

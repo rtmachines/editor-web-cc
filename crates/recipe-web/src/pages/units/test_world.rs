@@ -53,10 +53,38 @@ pub(super) fn world() -> World {
     world
 }
 
+/// Build a live machine with the code `M7` and another id than the seeded `M7`.
+///
+/// The race tests of the forms (ADR-0239) swap it in for `M7` after a read.
+pub(super) fn replacement_of_m7() -> Machine {
+    machine(7, "Replacement line")
+}
+
+/// Return `path` with the `machine_id` of the machine that its code names (ADR-0239 (l)).
+///
+/// An HTMX form request always sends the id. A code that no live machine has gets the id of `M7`,
+/// because the read of the machine fails before the compare.
+pub(super) fn with_machine(path: &str) -> String {
+    let code = path
+        .strip_prefix("/machines/")
+        .and_then(|rest| rest.split(['/', '?']).next())
+        .unwrap_or_default();
+    let id = match code {
+        "M30" => machine(30, "Full line").id(),
+        "M31" => machine(31, "Spare line").id(),
+        _other => MachineId::from(M7_ID),
+    };
+    let separator = if path.contains('?') { '&' } else { '?' };
+    format!("{path}{separator}machine_id={id}")
+}
+
 impl World {
     /// Send `GET path` as an HTMX request that targets the region `#unit-form`, in English.
+    ///
+    /// The request carries the `machine_id` of the machine of `path`.
     pub(super) async fn get_form(&self, session: &TestSession, path: &str) -> Reply {
-        self.get(session, path, &[ENGLISH, HTMX, TARGET_FORM]).await
+        self.get(session, &with_machine(path), &[ENGLISH, HTMX, TARGET_FORM])
+            .await
     }
 }
 
@@ -179,4 +207,17 @@ pub(super) fn seed_approved_use(fixture: &Fixture, unit_text: &str) {
     fixture
         .store
         .seed_parameter(RecipeVersionId::from(APPROVED_VERSION), &parameter);
+}
+
+/// The id of the machine `M7` as the hidden field `machine_id` holds it.
+pub(super) const M7_ID_TEXT: &str = "73570001-0000-0000-0000-000000000007";
+
+/// Assert that the add form `form` holds the hidden field `machine_id` with `id` once, after the
+/// hidden field `csrf_token` (ADR-0239 (a)).
+pub(super) fn assert_hidden_machine_id(form: &str, id: &str) {
+    let field = format!("<input type=\"hidden\" name=\"machine_id\" value=\"{id}\">");
+    assert_eq!(form.matches(&field).count(), 1, "{form}");
+    assert_eq!(form.matches("name=\"machine_id\"").count(), 1, "{form}");
+    let token = form.find("name=\"csrf_token\"").unwrap();
+    assert!(token < form.find(&field).unwrap(), "{form}");
 }

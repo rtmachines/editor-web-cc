@@ -11,7 +11,7 @@ use recipe_domain::error_codes::ErrorCode;
 use recipe_domain::plant::{MachineCode, PlantError};
 use recipe_domain::recipe::{RecipeError, ReferenceNumber};
 
-use super::refusal_lines;
+use super::{domain_line, refusal_lines};
 use crate::pages::test_helpers::assert_htmx_error;
 use crate::test_support::plant::World;
 
@@ -63,11 +63,22 @@ fn refusal_lines_keep_every_other_error_as_it_is() {
             AppError::Recipe(RecipeError::ValidationFailed { items: Vec::new() }),
             ErrorCode::RCP_020,
         ),
+        (
+            AppError::Plant(PlantError::MachineFormMismatch { code: machine() }),
+            ErrorCode::PLT_059,
+        ),
     ];
     for (error, code) in cases {
         let kept = refusal_lines(error, |_seen| Some("code".to_owned())).unwrap_err();
         assert_eq!(kept.code(), code);
     }
+}
+
+/// A form of another machine shows no form line, so no form of that machine renders (design D4).
+#[test]
+fn domain_line_returns_none_for_a_machine_form_mismatch() {
+    let error = AppError::Plant(PlantError::MachineFormMismatch { code: machine() });
+    assert!(domain_line(&error, Some("code".to_owned())).is_none());
 }
 
 /// Assert that the Operator gets `403 E-WEB-002` for `body` on `path`, with no form.

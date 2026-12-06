@@ -8,6 +8,7 @@ use axum::response::{IntoResponse, Response};
 use recipe_app::auth::{Operation, UdtFormPurpose};
 use recipe_app::plant::{GetUdtForm, UdtForm, UdtFormInput};
 use recipe_app::ports::NonEmpty;
+use recipe_domain::plant::MachineId;
 use recipe_domain::plant::limits::MAX_MEMBERS;
 use serde::Deserialize;
 
@@ -16,6 +17,7 @@ use super::{current_nav, query_values};
 use crate::error::{FieldError, FormErrors, RowField, WebError};
 use crate::layout::Layout;
 use crate::pages::draft_reply::refused;
+use crate::pages::form_fields::{form_machine, machine_query, settle_form_query};
 use crate::pages::path_values::{path_code, type_name};
 use crate::pages::render::render;
 use crate::pages::{PageRequest, Texts};
@@ -23,7 +25,7 @@ use crate::state::WebState;
 
 /// The query of `GET /machines/{code}/types/new`.
 ///
-/// The struct accepts only `from`. A request with `csrf_token` or a member row in the query gives
+/// The struct accepts only `from` and `machine_id`. A request with `csrf_token` or a member row in the query gives
 /// `422 E-WEB-008`, so no URL holds the token or the rows of a form (ADR-0037 h). The form query
 /// checks the permission first, so a role without `UdtManage` gets `403` (ADR-0046 (a)).
 #[derive(Deserialize)]
@@ -31,10 +33,22 @@ use crate::state::WebState;
 pub(super) struct FormQuery {
     /// The struct whose latest revision the form copies.
     from: Option<String>,
+    /// The id of the machine of the page that holds the link (ADR-0239 (l)).
+    machine_id: Option<String>,
+}
+
+impl FormQuery {
+    /// Read the id of the machine that the link named (ADR-0239 (l)).
+    fn machine(&self, htmx: bool) -> Result<Option<MachineId>, WebError> {
+        machine_query(self.machine_id.as_deref(), htmx)
+    }
 }
 
 /// What the form shows besides the machine, the origin, and the proposals.
 pub(super) struct Shown {
+    /// The id of the machine for the hidden field `machine_id`. The form of a `GET` takes the id of
+    /// the machine that the query read. A sent form takes the sent id (ADR-0239 (a)).
+    pub(super) machine: MachineId,
     /// The text of the name input. A form of a new revision has no name input.
     pub(super) type_name: String,
     /// The member rows in the order of the form.
@@ -66,6 +80,8 @@ struct MemberRow {
 struct UdtFormView {
     action: String,
     csrf_token: String,
+    /// The text of the hidden field `machine_id`.
+    machine_id: String,
     /// True for the form of a new revision. It has no name input.
     revision: bool,
     type_name: String,
@@ -94,6 +110,7 @@ impl UdtFormView {
         Self {
             action,
             csrf_token,
+            machine_id: shown.machine.to_string(),
             revision: form.from.is_some(),
             type_name: shown.type_name,
             at_max: shown.rows.len() >= MAX_MEMBERS,
@@ -226,24 +243,37 @@ pub(super) async fn new_form(
     query: Result<Query<FormQuery>, QueryRejection>,
 ) -> Result<Response, WebError> {
     let code = path_code(path)?;
-    let wanted =
-        query_values(query).and_then(|values| values.from.as_deref().map(type_name).transpose());
+    let values = query_values(query);
+    let machine = form_machine(&values, request.is_htmx(), |query| {
+        query.machine(request.is_htmx())
+    });
+    let wanted = values.and_then(|values| values.from.as_deref().map(type_name).transpose());
     // The form query checks the permission of `DefineUdt` before a bad query value gives its answer
-    // (ADR-0046 (a)). A bad query value runs the query without an origin.
-    let from = wanted.as_ref().ok().and_then(Option::as_ref).cloned();
-    let form = GetUdtForm::new(state.identity().app().clone())
+    // (ADR-0046 (a)). A bad `machine_id` runs the query without an id and without an origin. A bad
+    // `from` runs it without an origin.
+    let from = wanted
+        .as_ref()
+        .ok()
+        .and_then(Option::as_ref)
+        .filter(|_from| machine.is_ok())
+        .cloned();
+    let sent = machine.as_ref().ok().copied().flatten();
+    let read = GetUdtForm::new(state.identity().app().clone())
         .execute(
             request.auth()?.user(),
             &request.meta(),
             UdtFormInput {
                 purpose: UdtFormPurpose::DefineUdt,
                 code,
+                machine: sent,
                 from,
             },
         )
-        .await?;
+        .await;
+    let form = settle_form_query(machine, read.map_err(WebError::from))?;
     wanted?;
     let shown = Shown {
+        machine: form.machine.id(),
         type_name: String::new(),
         rows: opening_rows(&form),
         focus_last: false,

@@ -6,9 +6,27 @@ use axum::http::StatusCode;
 use super::test_world::seed_machines;
 use crate::i18n::Lang;
 use crate::pages::draft_reply::refusal_tests::assert_operator_refused;
-use crate::pages::test_helpers::{assert_clean_html, assert_htmx_error};
+use crate::pages::test_helpers::{assert_clean_html, assert_htmx_error, summary_lines};
 use crate::test_support::plant::{HTMX, cookie_of, text_with, world};
 use crate::test_support::{icon_tag, post_fields, text};
+
+/// The field of the id of the seeded machine `M7` (ADR-0239 (a)).
+const M7_ID_FIELD: &str = "machine_id=73570001-0000-0000-0000-000000000007";
+/// The field of the machine `M101` that `seed_machines` makes.
+const M101_ID_FIELD: &str = "machine_id=73570010-0000-0000-0000-000000000065";
+
+/// The body of a rename of `M7` with the sent `name` and the id of `M7`.
+fn rename_body(name: &str) -> String {
+    format!("name={name}&{M7_ID_FIELD}")
+}
+
+/// Assert that the rename form `after_tag` (the text after its opening tag) holds the hidden
+/// field with the id of `M7` once, inside the form (ADR-0239 (a)).
+pub(super) fn assert_hidden_machine_id(after_tag: &str) {
+    let form = after_tag.split("</form>").next().unwrap();
+    let field = "<input type=\"hidden\" name=\"machine_id\" value=\"73570001-0000-0000-0000-000000000007\">";
+    assert_eq!(form.matches(field).count(), 1, "{form}");
+}
 
 /// The opening tag of the rename form when an answer swaps it out of band (ADR-0041 (e)).
 const OOB_RENAME_TAG: &str = "<form id=\"machine-rename-form\" method=\"post\" action=\"/machines/M7/rename\" hx-boost=\"true\" hx-target=\"#machine-name\" hx-swap=\"innerHTML\" hx-push-url=\"false\" hx-sync=\"closest form:drop\" hx-swap-oob=\"true\">";
@@ -25,7 +43,7 @@ async fn machines_rename_with_htmx_answers_the_new_name_the_toast_and_the_empty_
             "/machines/M7/rename",
             Some(&world.engineer),
             &headers,
-            "name=Press+line+2",
+            &rename_body("Press+line+2"),
         )
         .await;
         assert_eq!(reply.status, StatusCode::OK, "{}", reply.body);
@@ -62,7 +80,7 @@ async fn machines_rename_escapes_the_new_name_in_the_fragment() {
         .post(
             &world.engineer,
             "/machines/M7/rename",
-            "name=%3Cb%3Ex%3C%2Fb%3E",
+            &rename_body("%3Cb%3Ex%3C%2Fb%3E"),
             true,
         )
         .await;
@@ -79,7 +97,12 @@ async fn machines_rename_without_htmx_redirects_to_the_machine_page_and_the_name
     let world = world();
     let before = world.audit_count();
     let reply = world
-        .post(&world.admin, "/machines/M7/rename", "name=Renamed", false)
+        .post(
+            &world.admin,
+            "/machines/M7/rename",
+            &rename_body("Renamed"),
+            false,
+        )
         .await;
     assert_eq!(reply.status, StatusCode::SEE_OTHER, "{}", reply.body);
     assert_eq!(reply.header("location"), "/machines/M7");
@@ -101,12 +124,13 @@ async fn machines_rename_by_htmx_swaps_the_clean_form_with_the_saved_name() {
         .post(
             &world.engineer,
             "/machines/M7/rename",
-            "name=Press+line+2",
+            &rename_body("Press+line+2"),
             true,
         )
         .await;
     assert_eq!(reply.status, StatusCode::OK, "{}", reply.body);
     let form = reply.body.split(OOB_RENAME_TAG).nth(1).unwrap();
+    assert_hidden_machine_id(form);
     assert!(form.contains("value=\"Press line 2\""), "{form}");
     assert!(form.contains("id=\"machine-rename-submit\""), "{form}");
     for mark in ["aria-invalid", "field-error"] {
@@ -121,12 +145,18 @@ async fn machines_rename_with_a_bad_name_swaps_the_form_with_the_sent_text_and_a
     let world = world();
     let before = world.audit_count();
     let reply = world
-        .post(&world.engineer, "/machines/M7/rename", "name=+", true)
+        .post(
+            &world.engineer,
+            "/machines/M7/rename",
+            &rename_body("+"),
+            true,
+        )
         .await;
     assert_htmx_error(&reply, StatusCode::UNPROCESSABLE_ENTITY, "E-WEB-008");
     assert_eq!(reply.header("hx-push-url"), "false");
     assert!(reply.body.contains("Errors: 1."), "{}", reply.body);
     let form = reply.body.split(OOB_RENAME_TAG).nth(1).unwrap();
+    assert_hidden_machine_id(form);
     assert!(form.contains("value=\" \""), "{form}");
     assert!(form.contains("aria-invalid=\"true\""), "{form}");
     assert!(
@@ -138,12 +168,54 @@ async fn machines_rename_with_a_bad_name_swaps_the_form_with_the_sent_text_and_a
 
 // --- Rename: errors -----------------------------------------------------------------------------
 
+/// ADR-0239 (n): a missing or malformed `machine_id` gives one line and no form, and changes nothing.
+#[tokio::test]
+async fn machines_rename_refuses_a_missing_or_malformed_machine_id_and_changes_nothing() {
+    let world = world();
+    let before = world.fixture.snapshot();
+    let label = text(Lang::En, "field-machine-id");
+    let reason = text(Lang::En, "reason-reload");
+    for (what, body) in [
+        ("missing", "name=Renamed"),
+        ("malformed", "name=Renamed&machine_id=abc"),
+    ] {
+        let reply = world
+            .post(&world.engineer, "/machines/M7/rename", body, true)
+            .await;
+        assert_htmx_error(&reply, StatusCode::UNPROCESSABLE_ENTITY, "E-WEB-008");
+        assert_eq!(summary_lines(&reply.body), 1, "{what}: {}", reply.body);
+        assert!(reply.body.contains(&label), "{what}: {}", reply.body);
+        assert!(reply.body.contains(&reason), "{what}: {}", reply.body);
+        assert!(
+            !reply.body.contains(OOB_RENAME_TAG),
+            "{what}: {}",
+            reply.body
+        );
+    }
+    assert_eq!(world.fixture.snapshot(), before);
+}
+
+/// ADR-0239 (b): the id of another machine gives `409 E-PLT-059`, no form, and changes nothing.
+#[tokio::test]
+async fn machines_rename_with_the_id_of_another_machine_changes_nothing() {
+    let world = world();
+    let before = world.fixture.snapshot();
+    let body = "name=Renamed&machine_id=73570001-0000-0000-0000-000000000008";
+    let reply = world
+        .post(&world.engineer, "/machines/M7/rename", body, true)
+        .await;
+    assert_htmx_error(&reply, StatusCode::CONFLICT, "E-PLT-059");
+    assert!(!reply.body.contains(OOB_RENAME_TAG), "{}", reply.body);
+    assert_eq!(world.fixture.snapshot(), before);
+}
+
 #[tokio::test]
 async fn machines_rename_of_an_unknown_archived_or_malformed_code_gives_404_e_web_005() {
     let world = world();
     for code in ["M99", "M12", "X7"] {
         let path = format!("/machines/{code}/rename");
-        let reply = world.post(&world.engineer, &path, "name=A", true).await;
+        let body = rename_body("A");
+        let reply = world.post(&world.engineer, &path, &body, true).await;
         assert_htmx_error(&reply, StatusCode::NOT_FOUND, "E-WEB-005");
     }
 }
@@ -153,7 +225,7 @@ async fn machines_rename_names_the_field_of_a_bad_name_and_changes_nothing() {
     let world = world();
     let before = world.audit_count();
     for name in ["+", "%01"] {
-        let body = format!("name={name}");
+        let body = rename_body(name);
         let reply = world
             .post(&world.engineer, "/machines/M7/rename", &body, true)
             .await;
@@ -174,7 +246,8 @@ async fn machines_rename_names_the_field_of_a_bad_name_and_changes_nothing() {
 #[tokio::test]
 async fn machines_rename_rejects_a_missing_or_an_unknown_field_and_an_operator() {
     let world = world();
-    for body in ["", "name=A&extra=1", "other=A"] {
+    let extra = format!("{}&extra=1", rename_body("A"));
+    for body in ["", extra.as_str(), "other=A"] {
         let reply = world
             .post(&world.engineer, "/machines/M7/rename", body, true)
             .await;
@@ -182,7 +255,12 @@ async fn machines_rename_rejects_a_missing_or_an_unknown_field_and_an_operator()
     }
     let before = world.audit_count();
     let reply = world
-        .post(&world.operator, "/machines/M7/rename", "name=A", true)
+        .post(
+            &world.operator,
+            "/machines/M7/rename",
+            &rename_body("A"),
+            true,
+        )
         .await;
     assert_eq!(reply.status, StatusCode::FORBIDDEN, "{}", reply.body);
     assert!(reply.body.contains("E-WEB-002"));
@@ -194,8 +272,8 @@ async fn machines_rename_rejects_a_missing_or_an_unknown_field_and_an_operator()
 #[tokio::test]
 async fn machines_rename_of_an_operator_with_a_bad_field_gives_e_web_002_and_no_form() {
     let world = world();
-    for body in ["name=+", "name=A&extra=1"] {
-        assert_operator_refused(&world, "/machines/M7/rename", body).await;
+    for body in [rename_body("+"), format!("{}&extra=1", rename_body("A"))] {
+        assert_operator_refused(&world, "/machines/M7/rename", &body).await;
     }
 }
 
@@ -208,7 +286,12 @@ async fn machines_archive_redirects_to_the_list_with_the_code_with_and_without_h
         seed_machines(&world.fixture, 1, "Spare");
         let before = world.audit_count();
         let reply = world
-            .post(&world.engineer, "/machines/M101/archive", "", htmx)
+            .post(
+                &world.engineer,
+                "/machines/M101/archive",
+                M101_ID_FIELD,
+                htmx,
+            )
             .await;
         assert_eq!(
             reply.status,
@@ -226,7 +309,12 @@ async fn machines_archive_shows_the_message_on_the_list_and_the_machine_leaves_t
     let world = world();
     seed_machines(&world.fixture, 1, "Spare");
     let reply = world
-        .post(&world.engineer, "/machines/M101/archive", "", false)
+        .post(
+            &world.engineer,
+            "/machines/M101/archive",
+            M101_ID_FIELD,
+            false,
+        )
         .await;
     assert_eq!(reply.status, StatusCode::SEE_OTHER, "{}", reply.body);
     let list = world
@@ -245,7 +333,7 @@ async fn machines_archive_shows_the_message_on_the_list_and_the_machine_leaves_t
 async fn machines_archive_accepts_the_token_field() {
     let world = world();
     seed_machines(&world.fixture, 1, "Spare");
-    let body = format!("csrf_token={}", world.admin.csrf);
+    let body = format!("csrf_token={}&{M101_ID_FIELD}", world.admin.csrf);
     let reply = world
         .post(&world.admin, "/machines/M101/archive", &body, false)
         .await;
@@ -259,7 +347,7 @@ async fn machines_archive_with_a_live_draft_gives_409_e_plt_011_in_the_error_pan
     let world = world();
     let before = world.audit_count();
     let reply = world
-        .post(&world.engineer, "/machines/M7/archive", "", true)
+        .post(&world.engineer, "/machines/M7/archive", M7_ID_FIELD, true)
         .await;
     assert_htmx_error(&reply, StatusCode::CONFLICT, "E-PLT-011");
     assert!(reply.body.contains("R-100"), "{}", reply.body);
@@ -273,7 +361,7 @@ async fn machines_archive_of_an_unknown_archived_or_malformed_code_gives_404_e_w
     let world = world();
     for code in ["M99", "M12", "X7"] {
         let path = format!("/machines/{code}/archive");
-        let reply = world.post(&world.engineer, &path, "", true).await;
+        let reply = world.post(&world.engineer, &path, M7_ID_FIELD, true).await;
         assert_htmx_error(&reply, StatusCode::NOT_FOUND, "E-WEB-005");
     }
 }
@@ -282,8 +370,9 @@ async fn machines_archive_of_an_unknown_archived_or_malformed_code_gives_404_e_w
 async fn machines_archive_rejects_an_unknown_field_and_an_operator_and_archives_nothing() {
     let world = world();
     seed_machines(&world.fixture, 1, "Spare");
+    let body = format!("{M101_ID_FIELD}&extra=1");
     let reply = world
-        .post(&world.engineer, "/machines/M101/archive", "extra=1", true)
+        .post(&world.engineer, "/machines/M101/archive", &body, true)
         .await;
     assert_htmx_error(&reply, StatusCode::UNPROCESSABLE_ENTITY, "E-WEB-008");
     let before = world.audit_count();
@@ -293,4 +382,49 @@ async fn machines_archive_rejects_an_unknown_field_and_an_operator_and_archives_
     assert_eq!(reply.status, StatusCode::FORBIDDEN, "{}", reply.body);
     assert!(reply.body.contains("E-WEB-002"));
     assert_eq!(world.audit_count(), before);
+}
+
+/// ADR-0239 (n): a missing or malformed `machine_id` gives one line and the machine stays live.
+#[tokio::test]
+async fn machines_archive_refuses_a_missing_or_malformed_machine_id_and_archives_nothing() {
+    let world = world();
+    seed_machines(&world.fixture, 1, "Spare");
+    let before = world.fixture.snapshot();
+    let label = text(Lang::En, "field-machine-id");
+    let reason = text(Lang::En, "reason-reload");
+    for (what, body) in [("missing", ""), ("malformed", "machine_id=abc")] {
+        let reply = world
+            .post(&world.engineer, "/machines/M101/archive", body, true)
+            .await;
+        assert_htmx_error(&reply, StatusCode::UNPROCESSABLE_ENTITY, "E-WEB-008");
+        assert_eq!(summary_lines(&reply.body), 1, "{what}: {}", reply.body);
+        assert!(reply.body.contains(&label), "{what}: {}", reply.body);
+        assert!(reply.body.contains(&reason), "{what}: {}", reply.body);
+    }
+    assert_eq!(world.fixture.snapshot(), before);
+}
+
+/// ADR-0239 (b): the id of another machine gives `409 E-PLT-059` and the machine stays live.
+#[tokio::test]
+async fn machines_archive_with_the_id_of_another_machine_archives_nothing() {
+    let world = world();
+    seed_machines(&world.fixture, 1, "Spare");
+    let before = world.fixture.snapshot();
+    let reply = world
+        .post(&world.engineer, "/machines/M101/archive", M7_ID_FIELD, true)
+        .await;
+    assert_htmx_error(&reply, StatusCode::CONFLICT, "E-PLT-059");
+    assert_eq!(world.fixture.snapshot(), before);
+    let page = world.get_en(&world.engineer, "/machines/M101").await;
+    assert_eq!(page.status, StatusCode::OK, "the machine stays live");
+}
+
+/// ADR-0239 (c): a role without `MachineManage` gets `403 E-WEB-002` before the field check.
+#[tokio::test]
+async fn machines_archive_of_an_operator_without_machine_id_gives_e_web_002_not_422() {
+    let world = world();
+    seed_machines(&world.fixture, 1, "Spare");
+    for body in ["", "machine_id=abc", "extra=1"] {
+        assert_operator_refused(&world, "/machines/M101/archive", body).await;
+    }
 }

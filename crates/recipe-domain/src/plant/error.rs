@@ -244,12 +244,9 @@ pub enum PlantError {
         /// The rejected input text.
         text: String,
     },
-    /// A machine does not exist (`E-PLT-019`).
-    #[error("Machine {code} does not exist. Select an existing machine.")]
-    MachineNotFound {
-        /// The code that names no machine.
-        code: MachineCode,
-    },
+    /// A machine does not exist (`E-PLT-019`). An unknown identifier has no code to show.
+    #[error("The selected machine does not exist. Reload the page and select a machine again.")]
+    MachineNotFound,
     /// A unit does not exist on the machine (`E-PLT-020`).
     #[error("Unit {path} does not exist on this machine. Select an existing unit.")]
     UnitNotFound {
@@ -422,6 +419,14 @@ pub enum PlantError {
         /// The code of the machine of the target.
         code: MachineCode,
     },
+    /// A form that names a machine belongs to a different machine than the one it targets (`E-PLT-059`).
+    #[error(
+        "This form is for a different machine. Reload the page of machine {code} and enter the change again."
+    )]
+    MachineFormMismatch {
+        /// The code of the machine of the page.
+        code: MachineCode,
+    },
 }
 
 impl PlantError {
@@ -448,7 +453,7 @@ impl PlantError {
             Self::TypeTooLarge { .. } => ErrorCode::PLT_018,
             Self::DuplicateMemberName { .. } => ErrorCode::PLT_021,
             Self::InvalidUnitPath { .. } => ErrorCode::PLT_017,
-            Self::MachineNotFound { .. } => ErrorCode::PLT_019,
+            Self::MachineNotFound => ErrorCode::PLT_019,
             Self::UnitNotFound { .. } => ErrorCode::PLT_020,
             Self::ConnectionFieldNotOnPlatform { .. } => ErrorCode::PLT_022,
             Self::ConnectionFieldMissing { .. } => ErrorCode::PLT_023,
@@ -467,11 +472,14 @@ impl PlantError {
             Self::ConnectionNeedsDocumentV2 { .. } => ErrorCode::PLT_056,
             Self::ConnectionMachineMismatch { .. } => ErrorCode::PLT_057,
             Self::PasswordForNewTarget { .. } => ErrorCode::PLT_058,
+            Self::MachineFormMismatch { .. } => ErrorCode::PLT_059,
         }
     }
 }
 
 #[cfg(test)]
 mod connection_tests;
+#[cfg(test)]
+mod reuse_tests;
 #[cfg(test)]
 mod tests;

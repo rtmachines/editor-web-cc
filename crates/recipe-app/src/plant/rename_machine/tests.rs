@@ -1,7 +1,7 @@
 use recipe_domain::audit::{AggregateType, AuditAction, SecurityEventKind};
 use recipe_domain::error_codes::ErrorCode;
 use recipe_domain::identity::Role;
-use recipe_domain::plant::{MachineCode, PlcPlatform};
+use recipe_domain::plant::{MachineCode, PlantError, PlcPlatform};
 use serde_json::json;
 
 use super::{RenameMachine, RenameMachineInput};
@@ -15,6 +15,7 @@ use crate::ports::Isolation;
 fn input(code: &str, name: &str) -> RenameMachineInput {
     RenameMachineInput {
         code: MachineCode::parse(code).unwrap(),
+        machine: mid(1),
         name: text(name),
     }
 }
@@ -87,6 +88,41 @@ async fn an_unknown_code_gives_web_005_and_opens_no_command_transaction() {
         vec![JournalEntry::Begin(Isolation::ReadOnly)]
     );
     assert!(fixture.store.audit_entries().is_empty());
+}
+
+#[tokio::test]
+async fn the_id_of_another_machine_gives_plt_059_and_writes_nothing() {
+    let fixture = Fixture::new();
+    fixture.seed_machine_on(PlcPlatform::TwinCat3, 1, "M1");
+    let mut sent = input("M1", "Late");
+    sent.machine = mid(2);
+    let error = RenameMachine::new(fixture.context())
+        .execute(&actor(Role::Administrator), &meta(), sent)
+        .await
+        .unwrap_err();
+    assert_eq!(error.code(), ErrorCode::PLT_059);
+    assert!(matches!(
+        error,
+        AppError::Plant(PlantError::MachineFormMismatch { .. })
+    ));
+    assert_eq!(
+        fixture.store.journal(),
+        vec![JournalEntry::Begin(Isolation::ReadOnly)]
+    );
+    assert!(fixture.store.audit_entries().is_empty());
+    let stored = fixture.store.state().machine(mid(1)).unwrap();
+    assert_eq!(stored.name(), &text("Press"));
+}
+
+#[tokio::test]
+async fn an_unknown_code_with_a_well_formed_id_still_gives_web_005() {
+    let fixture = Fixture::new();
+    fixture.seed_machine_on(PlcPlatform::TwinCat3, 1, "M1");
+    let error = RenameMachine::new(fixture.context())
+        .execute(&actor(Role::Administrator), &meta(), input("M9", "X"))
+        .await
+        .unwrap_err();
+    assert_eq!(error.code(), ErrorCode::WEB_005);
 }
 
 #[tokio::test]

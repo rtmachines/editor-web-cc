@@ -6,10 +6,13 @@
 //! field returns `WebError::BadRequest`. [`FieldLines`] turns each of these errors into a line and
 //! keeps the other errors, so the handler reads every field before it answers.
 
+use recipe_app::error::AppError;
 use recipe_app::ports::NonEmpty;
+use recipe_domain::plant::MachineId;
 use serde::Deserialize;
 
 use crate::error::{FieldError, FieldReason, WebError};
+use crate::pages::path_values::{bad_query, machine_id};
 
 /// The lines of the bad fields of one form, in the order of the form.
 #[derive(Default)]
@@ -145,4 +148,113 @@ pub(crate) struct TokenFields {
     /// The session token. The CSRF layer checked it before the handler runs.
     #[serde(default, rename = "csrf_token")]
     _csrf_token: Option<String>,
+}
+
+/// The fields of a form that carries the CSRF token and the id of the machine that the form showed.
+///
+/// The archive form of a machine and the archive form of a unit send these two fields. The struct
+/// solves one problem: `TokenFields` leaves a stale form free to name a reused code (ADR-0239 (a)).
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct MachineTokenFields {
+    /// The session token. The CSRF layer checked it before the handler runs.
+    #[serde(default, rename = "csrf_token")]
+    _csrf_token: Option<String>,
+    /// The id of the machine that the form showed (ADR-0239 (a)). The route parses it.
+    #[serde(default)]
+    machine_id: Option<String>,
+}
+
+impl MachineTokenFields {
+    /// Read the id of the machine that the form showed (ADR-0239 (a)).
+    ///
+    /// # Errors
+    ///
+    /// Returns `WebError::BadRequest` (`E-WEB-008`) when the field is missing or malformed.
+    pub(crate) fn machine(&self) -> Result<MachineId, WebError> {
+        machine_id_field(self.machine_id.as_deref())
+    }
+}
+
+/// Read the id of the machine that a form showed (ADR-0239 (n)).
+///
+/// Every form that names a machine sends its `machine_id`, so one parser gives them one line. A
+/// missing field and a text that is no hyphenated UUID both give the same line.
+///
+/// # Errors
+///
+/// Returns `WebError::BadRequest` (`E-WEB-008`) for the field `machine_id` with the reason reload.
+pub(crate) fn machine_id_field(sent: Option<&str>) -> Result<MachineId, WebError> {
+    sent.and_then(|text| machine_id(text).ok())
+        .ok_or(WebError::BadRequest {
+            field: "machine_id",
+            reason: FieldReason::Reload,
+        })
+}
+
+/// Read the `machine_id` query value of a form request (ADR-0239 (l)).
+///
+/// The three form requests of the plant send the id of the machine that their page showed. A
+/// request without `HX-Request` can come from a bookmark, so it may omit the value. An HTMX
+/// request always comes from a page, so it never omits it. A bad value has no visible input, so
+/// its line has no link (ADR-0239 (n)).
+///
+/// # Errors
+///
+/// Returns `WebError::BadQuery` (`E-WEB-008`) for the field `machine_id` with the reason reload
+/// when the text is no hyphenated UUID, or when an HTMX request omits the value.
+pub(crate) fn machine_query(sent: Option<&str>, htmx: bool) -> Result<Option<MachineId>, WebError> {
+    let reload = || WebError::BadQuery {
+        field: "machine_id",
+        reason: FieldReason::Reload,
+    };
+    match sent {
+        Some(text) => machine_id(text).map(Some).map_err(|_malformed| reload()),
+        None if htmx => Err(reload()),
+        None => Ok(None),
+    }
+}
+
+/// Read the `machine_id` of a form request from its query string (ADR-0239 (l)).
+///
+/// The function solves one problem: a bad query string leaves no `machine_id` to read. An HTMX
+/// request then gets the bad query error, so [`settle_form_query`] gives `422 E-WEB-008` for a code
+/// without a live machine. A plain request keeps its answer and sends no id.
+///
+/// # Errors
+///
+/// Returns the error of `machine` for a good query string. Returns the error of a bad query string
+/// for an HTMX request.
+pub(crate) fn form_machine<T>(
+    values: &Result<T, WebError>,
+    htmx: bool,
+    machine: impl FnOnce(&T) -> Result<Option<MachineId>, WebError>,
+) -> Result<Option<MachineId>, WebError> {
+    match values {
+        Ok(query) => machine(query),
+        Err(_bad) if htmx => Err(bad_query()),
+        Err(_bad) => Ok(None),
+    }
+}
+
+/// Give the answer of a form request after its form query ran (ADR-0239 (l), design D1).
+///
+/// The function solves one problem: the form query checks the permission first, so a bad
+/// `machine_id` can answer only after it. A bad value gives `E-WEB-008` when the query succeeded and
+/// when it found no live machine. The refusal of the permission, a storage fault, and every other
+/// error of the query keep their own answer.
+///
+/// # Errors
+///
+/// Returns the bad `machine_id` when `read` succeeded or gave `E-WEB-005`. Returns the error of
+/// `read` in every other case.
+pub(crate) fn settle_form_query<T>(
+    sent: Result<Option<MachineId>, WebError>,
+    read: Result<T, WebError>,
+) -> Result<T, WebError> {
+    match (sent, read) {
+        (Err(bad), Ok(_form)) => Err(bad),
+        (Err(bad), Err(WebError::App(AppError::NotFound { .. }))) => Err(bad),
+        (_sent, read) => read,
+    }
 }

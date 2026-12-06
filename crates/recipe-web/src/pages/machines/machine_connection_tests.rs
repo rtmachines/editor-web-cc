@@ -243,8 +243,11 @@ async fn machine_page_without_a_record_says_so_and_shows_no_field() {
 
 // --- Link to the connection form (fix G8) --------------------------------------------------------
 
-/// The link to the connection form of the machine `M7`.
-const EDIT_LINK: &str = "href=\"/machines/M7/connection/edit\"";
+/// The link to the connection form of the machine `M7`. The query holds the id of the machine
+/// (ADR-0239 (l)).
+fn edit_link() -> String {
+    format!("href=\"/machines/M7/connection/edit?machine_id={M7_ID}\"")
+}
 
 /// Return the markup of the connection section: from its heading to the next heading.
 fn connection_section(main: &str, lang: Lang) -> &str {
@@ -270,7 +273,7 @@ async fn machine_page_links_a_manager_to_the_connection_form_with_and_without_a_
                 let reply = world.get(session, "/machines/M7", &[cookie_of(lang)]).await;
                 assert_eq!(reply.status, StatusCode::OK, "{}", reply.body);
                 let section = connection_section(main_of(&reply.body), lang);
-                assert_eq!(section.matches(EDIT_LINK).count(), 1, "{section}");
+                assert_eq!(section.matches(&edit_link()).count(), 1, "{section}");
                 assert!(
                     section.contains(&text(lang, "machine-connection-edit")),
                     "{section}"

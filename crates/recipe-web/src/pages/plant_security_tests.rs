@@ -19,23 +19,37 @@ use crate::test_support::plant::HTMX;
 use crate::test_support::{Fixture, Reply, TestSession, call, get_with, post_fields, request};
 
 /// The body that defines a new struct with one member.
-const NEW_BODY: &str = "name=ST_P&members[0].name=a&members[0].type=INT";
+const NEW_BODY: &str = "name=ST_P&members[0].name=a&members[0].type=INT&machine_id=73570001-0000-0000-0000-000000000007";
 /// The same body with the button "Add a member".
-const NEW_ADD_BODY: &str = "name=ST_P&members[0].name=a&members[0].type=INT&add=1";
+const NEW_ADD_BODY: &str = "name=ST_P&members[0].name=a&members[0].type=INT&add=1&machine_id=73570001-0000-0000-0000-000000000007";
 /// The body that defines a new revision of `ST_Zone`.
-const REVISION_BODY: &str = "members[0].name=a&members[0].type=INT";
+const REVISION_BODY: &str =
+    "members[0].name=a&members[0].type=INT&machine_id=73570001-0000-0000-0000-000000000007";
 /// The same body with the button "Add a member".
-const REVISION_ADD_BODY: &str = "members[0].name=a&members[0].type=INT&add=1";
+const REVISION_ADD_BODY: &str =
+    "members[0].name=a&members[0].type=INT&add=1&machine_id=73570001-0000-0000-0000-000000000007";
 /// Every `POST` route of the plant pages with a valid body, also the two routes with `add=1`.
 const COMMANDS: [(&str, &str); 15] = [
     (
         "/machines",
         "code=M99&name=C&plc_platform=S7_300&string_encoding=Latin1&db_number=1&main_unit_name=I",
     ),
-    ("/machines/{code}/rename", "name=Renamed"),
-    ("/machines/{code}/archive", ""),
-    ("/machines/{code}/data-block", "db_number=2"),
-    ("/machines/{code}/string-encoding", "string_encoding=Latin1"),
+    (
+        "/machines/{code}/rename",
+        "name=Renamed&machine_id=73570001-0000-0000-0000-000000000007",
+    ),
+    (
+        "/machines/{code}/archive",
+        "machine_id=73570001-0000-0000-0000-000000000007",
+    ),
+    (
+        "/machines/{code}/data-block",
+        "db_number=2&machine_id=73570001-0000-0000-0000-000000000007",
+    ),
+    (
+        "/machines/{code}/string-encoding",
+        "string_encoding=Latin1&machine_id=73570001-0000-0000-0000-000000000007",
+    ),
     ("/machines/{code}/load-requests/{request_id}/cancel", ""),
     ("/machines/{code}/load-requests/{request_id}/release", ""),
     (
@@ -44,10 +58,16 @@ const COMMANDS: [(&str, &str); 15] = [
     ),
     (
         "/machines/{code}/units",
-        "parent_path={path}&segment=5&name=Added",
+        "parent_path={path}&segment=5&name=Added&machine_id=73570001-0000-0000-0000-000000000007",
     ),
-    ("/machines/{code}/units/{path}/rename", "name=Renamed"),
-    ("/machines/{code}/units/{path}/archive", ""),
+    (
+        "/machines/{code}/units/{path}/rename",
+        "name=Renamed&machine_id=73570001-0000-0000-0000-000000000007",
+    ),
+    (
+        "/machines/{code}/units/{path}/archive",
+        "machine_id=73570001-0000-0000-0000-000000000007",
+    ),
     ("/machines/{code}/types", NEW_BODY),
     ("/machines/{code}/types", NEW_ADD_BODY),
     ("/machines/{code}/types/{name}/revisions", REVISION_BODY),

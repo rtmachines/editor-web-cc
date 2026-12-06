@@ -17,13 +17,14 @@ use recipe_app::plant::{
     AddUnit, AddUnitInput, GetUnitForm, GetUnitTree, UnitForm, UnitFormInput, UnitTreeInput,
 };
 use recipe_app::ports::NonEmpty;
-use recipe_domain::plant::{Machine, MachineCode, PlantError, UnitPath};
+use recipe_domain::plant::{Machine, MachineCode, MachineId, PlantError, UnitPath};
 use recipe_domain::text::Text;
 use serde::Deserialize;
 
 use super::form::{FormView, Place, UnitFormFragment};
 use crate::error::{FieldError, FieldReason, WebError};
 use crate::pages::draft_reply::{refusal_lines, refused};
+use crate::pages::form_fields::machine_id_field;
 use crate::pages::machines::tree::{Scope, UnitTree};
 use crate::pages::path_values::path_code;
 use crate::pages::render::{render, see_other_path};
@@ -47,12 +48,24 @@ pub(super) struct AddFields {
     parent_path: String,
     segment: String,
     name: String,
+    /// The id of the machine that the form showed (ADR-0239 (a)). The route parses it.
+    #[serde(default)]
+    machine_id: Option<String>,
     /// The session token. The CSRF layer checked it before the handler runs.
     #[serde(default, rename = "csrf_token")]
     _csrf_token: Option<String>,
 }
 
 impl AddFields {
+    /// Read the id of the machine that the form showed (ADR-0239 (a)).
+    ///
+    /// # Errors
+    ///
+    /// Returns `WebError::BadRequest` (`E-WEB-008`) when the field is missing or malformed.
+    fn machine(&self) -> Result<MachineId, WebError> {
+        machine_id_field(self.machine_id.as_deref())
+    }
+
     /// Read the parent: `None` for a main unit.
     ///
     /// # Errors
@@ -98,7 +111,10 @@ impl AddFields {
     ///
     /// Returns one line for each bad field in the order of the form: the errors of `UnitPath` for
     /// the parent and the segment, and `E-WEB-008` for the name.
-    fn check(&self, code: MachineCode) -> Result<AddUnitInput, NonEmpty<FieldError>> {
+    fn check(
+        &self,
+        (code, machine): (MachineCode, MachineId),
+    ) -> Result<AddUnitInput, NonEmpty<FieldError>> {
         let mut lines = Vec::new();
         let parent_path = self.parent().map_err(|line| lines.push(line)).ok();
         let segment = self
@@ -112,6 +128,7 @@ impl AddFields {
             (Ok(lines), ..) => Err(lines),
             (Err(_none), Some(parent_path), Some(()), Some(name)) => Ok(AddUnitInput {
                 code,
+                machine,
                 parent_path,
                 segment: self.segment.clone(),
                 name,
@@ -144,20 +161,41 @@ fn add_input(error: &AppError) -> Option<String> {
 ///
 /// The form of an error answer shows the sent parent and segment, so it needs no parent of its own.
 /// Each write route runs it before its field check, so a role without the right gets
-/// `403 E-WEB-002` and no form (ADR-0046 (a)).
+/// `403 E-WEB-002` and no form (ADR-0046 (a)). The id `machine` is the checked id of the form. The
+/// query compares it with the live machine and gives `E-PLT-059` for another machine (ADR-0239 (d)).
+/// The first call of a route has no id yet, because the route parses the form after the permission.
 pub(super) async fn unit_form(
     state: &WebState,
     request: &PageRequest,
-    (code, purpose): (MachineCode, UnitFormPurpose),
+    (code, purpose, machine): (MachineCode, UnitFormPurpose, Option<MachineId>),
 ) -> Result<UnitForm, WebError> {
     let input = UnitFormInput {
         purpose,
         code,
+        machine,
         parent: None,
     };
     Ok(GetUnitForm::new(state.identity().app().clone())
         .execute(request.auth()?.user(), &request.meta(), input)
         .await?)
+}
+
+/// Compare the machine of the first form query with the id that the form sent (ADR-0239 (d)).
+///
+/// The function solves one problem: the first form query runs before the route reads the form, so
+/// only this compare finds an old form that names a machine with a reused code.
+///
+/// # Errors
+///
+/// Returns `E-PLT-059` (`PlantError::MachineFormMismatch`) when the live machine has another id.
+pub(super) fn same_machine(
+    first: &UnitForm,
+    (code, sent): (MachineCode, MachineId),
+) -> Result<(), WebError> {
+    if first.machine.id() == sent {
+        return Ok(());
+    }
+    Err(AppError::Plant(PlantError::MachineFormMismatch { code }).into())
 }
 
 /// Build the error of a form with bad fields: every line and the form with the sent texts.
@@ -166,10 +204,11 @@ pub(super) async fn unit_form(
 async fn refuse(
     state: &WebState,
     request: &PageRequest,
-    (code, fields): (MachineCode, &AddFields),
+    (code, machine, fields): (MachineCode, MachineId, &AddFields),
     lines: NonEmpty<FieldError>,
 ) -> WebError {
-    let form = match unit_form(state, request, (code, UnitFormPurpose::AddUnit)).await {
+    let first = (code, UnitFormPurpose::AddUnit, Some(machine));
+    let form = match unit_form(state, request, first).await {
         Ok(form) => form,
         Err(error) => return error,
     };
@@ -181,6 +220,7 @@ async fn refuse(
             segment: Some(fields.segment.clone()),
             name: fields.name.clone(),
             errors,
+            machine_id: machine.to_string(),
             ..FormView::new(t, &form, request.csrf_token(), Place::Refused)
         },
     })
@@ -205,11 +245,13 @@ pub(super) async fn add(
 ) -> Result<Response, WebError> {
     let code = path_code(path)?;
     // The form query checks the permission of `AddUnit` before the fields are read (ADR-0046).
-    unit_form(&state, &request, (code, UnitFormPurpose::AddUnit)).await?;
+    let first = unit_form(&state, &request, (code, UnitFormPurpose::AddUnit, None)).await?;
     let Form(fields) = form?;
-    let input = match fields.check(code) {
+    let machine = fields.machine()?;
+    same_machine(&first, (code, machine))?;
+    let input = match fields.check((code, machine)) {
         Ok(input) => input,
-        Err(lines) => return Err(refuse(&state, &request, (code, &fields), lines).await),
+        Err(lines) => return Err(refuse(&state, &request, (code, machine, &fields), lines).await),
     };
     let parent = input.parent_path.clone();
     let result = AddUnit::new(state.identity().app().clone())
@@ -219,7 +261,7 @@ pub(super) async fn add(
         Ok(added) => added,
         Err(error) => {
             return Err(match refusal_lines(error, add_input) {
-                Ok(lines) => refuse(&state, &request, (code, &fields), lines).await,
+                Ok(lines) => refuse(&state, &request, (code, machine, &fields), lines).await,
                 Err(other) => other,
             });
         }
@@ -227,21 +269,28 @@ pub(super) async fn add(
     if !request.is_htmx() {
         return see_other_path(&format!("/machines/{code}"), request.request_id(), []);
     }
-    tree_answer(&state, &request, (code, parent), &added.path).await
+    tree_answer(&state, &request, (code, machine, parent), &added.path).await
 }
 
 /// Read the tree and the renewed form after the command of `AddUnit` committed.
+///
+/// The function compares the machine of the tree with the checked id `machine` first. A reuse of
+/// the code between the commit and the read gives `E-PLT-059` and no form query (ADR-0239 (d)). The
+/// renewed form query gets the same id, so it refuses a machine that changed after the tree read.
 async fn read_after_add(
     state: &WebState,
     request: &PageRequest,
-    (code, parent): (MachineCode, Option<UnitPath>),
+    (code, machine, parent): (MachineCode, MachineId, Option<UnitPath>),
 ) -> Result<(Machine, UnitForm), WebError> {
     let app = state.identity().app().clone();
     let auth = request.auth()?;
     let meta = request.meta();
-    let machine = GetUnitTree::new(app.clone())
+    let tree = GetUnitTree::new(app.clone())
         .execute(auth.user(), &meta, UnitTreeInput { code })
         .await?;
+    if tree.id() != machine {
+        return Err(AppError::Plant(PlantError::MachineFormMismatch { code }).into());
+    }
     let next = GetUnitForm::new(app)
         .execute(
             auth.user(),
@@ -249,25 +298,27 @@ async fn read_after_add(
             UnitFormInput {
                 purpose: UnitFormPurpose::AddUnit,
                 code,
+                machine: Some(machine),
                 parent,
             },
         )
         .await?;
-    Ok((machine, next))
+    Ok((tree, next))
 }
 
 /// Answer a valid HTMX request: the tree with the new unit `path` in focus and the renewed form.
 ///
 /// The command committed before this function runs. A failed read gives the notice answer, so the
-/// error does not hide the saved unit (ADR-0163). `AddUnitOutput` holds no row version.
+/// error does not hide the saved unit (ADR-0163). `AddUnitOutput` holds no row version. The renewed
+/// form holds the id of `machine`, the id that the command checked (ADR-0239 (a)).
 async fn tree_answer(
     state: &WebState,
     request: &PageRequest,
-    (code, parent): (MachineCode, Option<UnitPath>),
+    (code, machine, parent): (MachineCode, MachineId, Option<UnitPath>),
     path: &UnitPath,
 ) -> Result<Response, WebError> {
     let t = Texts::new(state.bundles(), request.lang());
-    let (machine, next) = match read_after_add(state, request, (code, parent)).await {
+    let (tree_machine, next) = match read_after_add(state, request, (code, machine, parent)).await {
         Ok(read) => read,
         Err(fault) => {
             let href = format!("/machines/{code}");
@@ -275,7 +326,7 @@ async fn tree_answer(
         }
     };
     let tree = UnitTree::build(
-        &machine,
+        &tree_machine,
         Scope::Live,
         request.may_run(Operation::AddUnit)?,
         Some(path),
@@ -284,7 +335,10 @@ async fn tree_answer(
     let fragment = UnitAddedFragment {
         t,
         tree,
-        form: FormView::new(t, &next, request.csrf_token(), Place::Renewed),
+        form: FormView {
+            machine_id: machine.to_string(),
+            ..FormView::new(t, &next, request.csrf_token(), Place::Renewed)
+        },
         message: t.with_arg("unit-added", "path", path),
     };
     Ok(render(&fragment, request.request_id())?.into_response())

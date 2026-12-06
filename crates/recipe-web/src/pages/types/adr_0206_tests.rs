@@ -13,8 +13,12 @@ use crate::test_support::plant::world;
 async fn adr_0206_struct_form_stores_the_catalog_name_of_an_alias_member_type() {
     let world = world();
     world.fixture.store.seed_time_primitive_types();
-    let (code, _id) = seed_machine_on(&world.fixture, 8, PlcPlatform::TwinCat3);
-    let body = form_body(Some("ST_Shift"), &[("start", "TOD"), ("count", "INT")], &[]);
+    let (code, id) = seed_machine_on(&world.fixture, 8, PlcPlatform::TwinCat3);
+    let body = form_body(
+        Some("ST_Shift"),
+        &[("start", "TOD"), ("count", "INT")],
+        &[("machine_id", &id.to_string())],
+    );
 
     let reply = post_htmx(
         &world,

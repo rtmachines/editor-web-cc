@@ -70,32 +70,32 @@ const FORM_ROUTES: [(&str, &str, &str, &str); 6] = [
     ),
     (
         "/machines/{code}/rename",
-        "name=",
-        "name=A&extra=1",
+        "name=&machine_id=73570001-0000-0000-0000-000000000007",
+        "name=A&machine_id=73570001-0000-0000-0000-000000000007&extra=1",
         "RenameMachine",
     ),
     (
         "/machines/{code}/units",
-        "parent_path=&segment=x&name=",
-        "parent_path=&segment=3&name=A&extra=1",
+        "parent_path=&segment=x&name=&machine_id=73570001-0000-0000-0000-000000000007",
+        "parent_path=&segment=3&name=A&machine_id=73570001-0000-0000-0000-000000000007&extra=1",
         "AddUnit",
     ),
     (
         "/machines/{code}/units/{path}/rename",
-        "name=",
-        "name=A&extra=1",
+        "name=&machine_id=73570001-0000-0000-0000-000000000007",
+        "name=A&machine_id=73570001-0000-0000-0000-000000000007&extra=1",
         "RenameUnit",
     ),
     (
         "/machines/{code}/types",
-        "name=",
-        "name=ST_New&extra=1",
+        "name=&machine_id=73570001-0000-0000-0000-000000000007",
+        "name=ST_New&machine_id=73570001-0000-0000-0000-000000000007&extra=1",
         "DefineUdt",
     ),
     (
         "/machines/{code}/types/{name}/revisions",
-        "members%5B0%5D.name=&members%5B0%5D.type=",
-        "extra=1",
+        "members%5B0%5D.name=&members%5B0%5D.type=&machine_id=73570001-0000-0000-0000-000000000007",
+        "machine_id=73570001-0000-0000-0000-000000000007&extra=1",
         "DefineUdt",
     ),
 ];
@@ -182,16 +182,26 @@ pub(super) async fn assert_page_refused_by_its_command(route: &str, command: &st
 
 /// The form pages of the plant with a bad query value or an unknown query key, and the command
 /// of the form that each page shows (ADR-0046 (a)).
-const FORM_PAGE_QUERIES: [(&str, &str); 5] = [
+const FORM_PAGE_QUERIES: [(&str, &str); 9] = [
     ("/machines/new?extra=1", "CreateMachine"),
     ("/machines/{code}/units/new?parent_path=x%21", "AddUnit"),
     ("/machines/{code}/units/new?extra=1", "AddUnit"),
+    ("/machines/{code}/units/new?machine_id=abc", "AddUnit"),
     ("/machines/{code}/types/new?from=1bad", "DefineUdt"),
     ("/machines/{code}/types/new?extra=1", "DefineUdt"),
+    ("/machines/{code}/types/new?machine_id=abc", "DefineUdt"),
+    (
+        "/machines/{code}/connection/edit?extra=1",
+        "GetPlcConnectionForm",
+    ),
+    (
+        "/machines/{code}/connection/edit?machine_id=abc",
+        "GetPlcConnectionForm",
+    ),
 ];
 
 /// The same pages for a role with the permission: the status and the code of today.
-const FORM_PAGE_QUERY_ANSWERS: [(&str, StatusCode, &str); 4] = [
+const FORM_PAGE_QUERY_ANSWERS: [(&str, StatusCode, &str); 8] = [
     (
         "/machines/{code}/units/new?parent_path=x%21",
         StatusCode::UNPROCESSABLE_ENTITY,
@@ -211,6 +221,40 @@ const FORM_PAGE_QUERY_ANSWERS: [(&str, StatusCode, &str); 4] = [
         "/machines/{code}/types/new?extra=1",
         StatusCode::UNPROCESSABLE_ENTITY,
         "E-WEB-008",
+    ),
+    (
+        "/machines/{code}/units/new?machine_id=abc",
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "E-WEB-008",
+    ),
+    (
+        "/machines/{code}/types/new?machine_id=abc",
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "E-WEB-008",
+    ),
+    (
+        "/machines/{code}/connection/edit?extra=1",
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "E-WEB-008",
+    ),
+    (
+        "/machines/{code}/connection/edit?machine_id=abc",
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "E-WEB-008",
+    ),
+];
+
+/// The form requests of the plant that an HTMX request sends without `machine_id` and with a
+/// malformed one, and the operation of the form query of each (ADR-0239 (l), ADR-0046 (a)).
+const HTMX_FORM_REQUESTS: [(&str, &str); 6] = [
+    ("/machines/{code}/units/new", "AddUnit"),
+    ("/machines/{code}/types/new", "DefineUdt"),
+    ("/machines/{code}/connection/edit", "GetPlcConnectionForm"),
+    ("/machines/{code}/units/new?machine_id=abc", "AddUnit"),
+    ("/machines/{code}/types/new?machine_id=abc", "DefineUdt"),
+    (
+        "/machines/{code}/connection/edit?machine_id=abc",
+        "GetPlcConnectionForm",
     ),
 ];
 
@@ -242,6 +286,45 @@ pub(super) async fn assert_query_answer(route: &str, status: StatusCode, code: &
         .iter()
         .any(|text| text.starts_with(&format!("{:?}", SecurityEventKind::Forbidden)));
     assert!(!forbidden, "{path}");
+}
+
+/// Open the form request `route` as an HTMX request without `machine_id`, as `principal`.
+///
+/// Return the answer and the `forbidden` events that the request added.
+async fn htmx_form_request(
+    principal: Principal,
+    route: &str,
+) -> (crate::test_support::Reply, Vec<String>) {
+    let (fixture, session) = world(principal).await;
+    let session = session.unwrap();
+    let path = fill(route);
+    let before = event_texts(&fixture);
+    let headers = [("cookie", session.cookie.as_str()), ("hx-request", "true")];
+    let reply = get_with(&fixture.router(), &path, &headers).await;
+    let added = event_texts(&fixture)
+        .into_iter()
+        .filter(|text| !before.contains(text))
+        .collect();
+    (reply, added)
+}
+
+#[tokio::test]
+async fn plant_access_an_htmx_form_request_without_a_good_id_refuses_the_operator_with_the_event() {
+    for (route, command) in HTMX_FORM_REQUESTS {
+        let (reply, added) = htmx_form_request(Principal::Operator, route).await;
+        assert_error(&reply, StatusCode::FORBIDDEN, "E-WEB-002", route);
+        assert_eq!(added, vec![forbidden_text(command)], "{route}");
+        assert!(!reply.body.contains("<form"), "{route}: {}", reply.body);
+    }
+}
+
+#[tokio::test]
+async fn plant_access_an_htmx_form_request_without_a_good_id_gives_a_process_engineer_the_line() {
+    for (route, _command) in HTMX_FORM_REQUESTS {
+        let (reply, added) = htmx_form_request(Principal::ProcessEngineer, route).await;
+        assert_error(&reply, StatusCode::UNPROCESSABLE_ENTITY, "E-WEB-008", route);
+        assert!(added.is_empty(), "{route}: {added:?}");
+    }
 }
 
 #[tokio::test]

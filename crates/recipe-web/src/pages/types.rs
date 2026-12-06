@@ -131,6 +131,8 @@ mod test_kit;
 #[cfg(test)]
 mod tree_tests;
 #[cfg(test)]
+mod udt_form_reuse_tests;
+#[cfg(test)]
 mod usage_kit;
 #[cfg(test)]
 mod usage_tests;

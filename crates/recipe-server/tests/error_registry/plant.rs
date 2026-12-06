@@ -29,7 +29,7 @@ fn name_of(error: &PlantError) -> &'static str {
         PlantError::DuplicateMemberName { .. } => "PlantError::DuplicateMemberName",
         PlantError::DerivedTypeInvalid { .. } => "PlantError::DerivedTypeInvalid",
         PlantError::InvalidUnitPath { .. } => "PlantError::InvalidUnitPath",
-        PlantError::MachineNotFound { .. } => "PlantError::MachineNotFound",
+        PlantError::MachineNotFound => "PlantError::MachineNotFound",
         PlantError::UnitNotFound { .. } => "PlantError::UnitNotFound",
         PlantError::ConnectionFieldNotOnPlatform { .. } => {
             "PlantError::ConnectionFieldNotOnPlatform"
@@ -50,6 +50,7 @@ fn name_of(error: &PlantError) -> &'static str {
         PlantError::ConnectionNeedsDocumentV2 { .. } => "PlantError::ConnectionNeedsDocumentV2",
         PlantError::ConnectionMachineMismatch { .. } => "PlantError::ConnectionMachineMismatch",
         PlantError::PasswordForNewTarget { .. } => "PlantError::PasswordForNewTarget",
+        PlantError::MachineFormMismatch { .. } => "PlantError::MachineFormMismatch",
     }
 }
 
@@ -103,7 +104,7 @@ fn unit_errors() -> Vec<PlantError> {
         PlantError::InvalidUnitPath {
             text: "X1".to_owned(),
         },
-        PlantError::MachineNotFound { code: code() },
+        PlantError::MachineNotFound,
         PlantError::UnitNotFound { path: path() },
     ]
 }
@@ -201,6 +202,7 @@ fn connection_errors() -> Vec<PlantError> {
         },
         PlantError::ConnectionMachineMismatch { code: code() },
         PlantError::PasswordForNewTarget { code: code() },
+        PlantError::MachineFormMismatch { code: code() },
     ]
 }
 

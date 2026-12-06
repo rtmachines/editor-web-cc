@@ -59,7 +59,8 @@ const PLANT_UNIT_REFUSED: Cover =
     Cover::Corpus("plant_xss_unit_fields_that_the_server_refuses_give_their_error_code");
 
 const PLC_ROW_VERSION: Cover = Cover::NoText(Kind::Parsed("parse::<i64>"));
-const PLC_MACHINE_ID: Cover = Cover::NoText(Kind::Parsed("machine_id(text)"));
+const MACHINE_ID_FIELD: Cover = Cover::NoText(Kind::Parsed("machine_id_field"));
+const MACHINE_ID_QUERY: Cover = Cover::NoText(Kind::Parsed("machine_query"));
 const PLC_RACK: Cover = Cover::NoText(Kind::Parsed("Rack::parse"));
 const PLC_SLOT: Cover = Cover::NoText(Kind::Parsed("Slot::parse"));
 const PLC_PORT: Cover = Cover::NoText(Kind::Parsed("TcpPort::parse"));
@@ -157,6 +158,18 @@ pub(super) const TABLE: &[Entry] = &[
     ("pages/users.rs", "RoleFields", "csrf_token", CSRF),
     ("pages/form_fields.rs", "TokenFields", "csrf_token", CSRF),
     (
+        "pages/form_fields.rs",
+        "MachineTokenFields",
+        "csrf_token",
+        CSRF,
+    ),
+    (
+        "pages/form_fields.rs",
+        "MachineTokenFields",
+        "machine_id",
+        MACHINE_ID_FIELD,
+    ),
+    (
         "pages/approval/approve.rs",
         "ApproveFields",
         "row_version",
@@ -194,6 +207,12 @@ pub(super) const TABLE: &[Entry] = &[
     (
         "pages/machines/commands.rs",
         "NameFields",
+        "machine_id",
+        MACHINE_ID_FIELD,
+    ),
+    (
+        "pages/machines/commands.rs",
+        "NameFields",
         "csrf_token",
         CSRF,
     ),
@@ -207,7 +226,7 @@ pub(super) const TABLE: &[Entry] = &[
         "pages/machines/connection_request.rs",
         "ConnectionRequest",
         "machine_id",
-        PLC_MACHINE_ID,
+        MACHINE_ID_FIELD,
     ),
     (
         "pages/machines/connection_request.rs",
@@ -230,6 +249,12 @@ pub(super) const TABLE: &[Entry] = &[
     (
         "pages/machines/data_block_commands.rs",
         "DataBlockFields",
+        "machine_id",
+        MACHINE_ID_FIELD,
+    ),
+    (
+        "pages/machines/data_block_commands.rs",
+        "DataBlockFields",
         "csrf_token",
         CSRF,
     ),
@@ -238,6 +263,12 @@ pub(super) const TABLE: &[Entry] = &[
         "StringEncodingFields",
         "string_encoding",
         COMMAND_STRING_ENCODING,
+    ),
+    (
+        "pages/machines/string_encoding_commands.rs",
+        "StringEncodingFields",
+        "machine_id",
+        MACHINE_ID_FIELD,
     ),
     (
         "pages/machines/string_encoding_commands.rs",
@@ -486,7 +517,7 @@ pub(super) const TABLE: &[Entry] = &[
     (
         "pages/recipes/form.rs",
         "CreateFields",
-        "machine_code",
+        "machine_id",
         RECIPE_REFUSED,
     ),
     (
@@ -532,6 +563,12 @@ pub(super) const TABLE: &[Entry] = &[
     ),
     ("pages/recipes/rename.rs", "NameFields", "csrf_token", CSRF),
     ("pages/types/form.rs", "FormQuery", "from", PLANT_GETS),
+    (
+        "pages/types/form.rs",
+        "FormQuery",
+        "machine_id",
+        MACHINE_ID_QUERY,
+    ),
     ("pages/types/tree.rs", "TypeQuery", "rev", PLANT_GETS),
     ("pages/types/usage.rs", "UsageQuery", "rev", PLANT_GETS),
     ("pages/types/usage.rs", "UsageQuery", "page", PLANT_GETS),
@@ -553,6 +590,12 @@ pub(super) const TABLE: &[Entry] = &[
         "name",
         Cover::Corpus("plant_xss_unit_name_is_shown_escaped_in_the_new_tree"),
     ),
+    (
+        "pages/units/add.rs",
+        "AddFields",
+        "machine_id",
+        MACHINE_ID_FIELD,
+    ),
     ("pages/units/add.rs", "AddFields", "csrf_token", CSRF),
     (
         "pages/units/commands.rs",
@@ -560,8 +603,26 @@ pub(super) const TABLE: &[Entry] = &[
         "name",
         PLANT_RENAME,
     ),
+    (
+        "pages/units/commands.rs",
+        "NameFields",
+        "machine_id",
+        MACHINE_ID_FIELD,
+    ),
     ("pages/units/commands.rs", "NameFields", "csrf_token", CSRF),
     ("pages/units/form.rs", "NewQuery", "parent_path", PLANT_GETS),
+    (
+        "pages/units/form.rs",
+        "NewQuery",
+        "machine_id",
+        MACHINE_ID_QUERY,
+    ),
+    (
+        "pages/machines/connection.rs",
+        "EditQuery",
+        "machine_id",
+        MACHINE_ID_QUERY,
+    ),
     (
         "pages/users/query.rs",
         "ListQuery",

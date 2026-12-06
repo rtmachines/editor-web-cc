@@ -93,7 +93,7 @@ pub(super) const TOKEN_ONLY_ROUTES: [&str; 5] = [
 const REFUSED: [(&str, &str, StatusCode); 5] = [
     (
         "/recipes",
-        "machine_code=M7&reference_number=&name=&change_note=",
+        "machine_id=73570001-0000-0000-0000-000000000007&reference_number=&name=&change_note=",
         StatusCode::UNPROCESSABLE_ENTITY,
     ),
     (
@@ -542,7 +542,7 @@ async fn recipe_sweep_redirects_hold_no_token_and_send_the_csp() {
     let commands = [
         (
             "/recipes",
-            "machine_code=M7&reference_number=R-501&name=A&change_note=B",
+            "machine_id=73570001-0000-0000-0000-000000000007&reference_number=R-501&name=A&change_note=B",
         ),
         ("/recipes/R-100/rename", "name=Renamed"),
     ];

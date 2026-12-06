@@ -3,12 +3,14 @@
 
 use axum::http::StatusCode;
 
-use super::test_world::world;
+use recipe_app::memory::ReplaceTrigger;
+
+use super::test_world::{assert_hidden_machine_id, replacement_of_m7, world};
 use crate::i18n::Lang;
 use crate::pages::test_helpers::{
     assert_clean_html, assert_no_user_text_in_hx_attributes, hx_pairs,
 };
-use crate::test_support::plant::{cookie_of, main_of, text_with};
+use crate::test_support::plant::{M7_ID, cookie_of, main_of, text_with};
 use crate::test_support::{icon_tag, text};
 
 /// The opening tag of the rename form (design D6). The fixed `id` serves the out-of-band swap.
@@ -164,7 +166,7 @@ async fn units_page_of_a_leaf_shows_the_empty_sentence_in_the_empty_element() {
 async fn units_page_escapes_the_name_of_the_unit() {
     let world = world();
     let payload = "<img src=x onerror=alert(1)>";
-    let body = "parent_path=U1.1&segment=9&name=%3Cimg+src%3Dx+onerror%3Dalert(1)%3E";
+    let body = "machine_id=73570001-0000-0000-0000-000000000007&parent_path=U1.1&segment=9&name=%3Cimg+src%3Dx+onerror%3Dalert(1)%3E";
     let added = world
         .post(&world.engineer, "/machines/M7/units", body, false)
         .await;
@@ -259,6 +261,19 @@ async fn units_page_of_an_engineer_has_the_archive_form_with_the_warning_and_the
         );
         assert!(!main.contains(" open"));
     }
+}
+
+/// ADR-0239 (a): the archive form of the page holds the id of the shown machine in a hidden input.
+#[tokio::test]
+async fn units_page_archive_form_holds_the_hidden_machine_id() {
+    let world = world();
+    let reply = world
+        .get_en(&world.engineer, "/machines/M7/units/U1.2")
+        .await;
+    let main = main_of(&reply.body);
+    let (_before, rest) = main.split_once(ARCHIVE_TAG).unwrap();
+    let form = rest.split("</form>").next().unwrap();
+    assert_hidden_machine_id(form, &M7_ID.to_string());
 }
 
 #[tokio::test]
@@ -479,4 +494,54 @@ async fn units_page_in_read_only_mode_has_no_rename_archive_or_add_control() {
             "{main}"
         );
     }
+}
+
+/// ADR-0239 (a): the rename form of the page holds the id of the shown machine in a hidden input.
+#[tokio::test]
+async fn units_page_rename_form_holds_the_hidden_machine_id() {
+    let world = world();
+    let reply = world
+        .get_en(&world.engineer, "/machines/M7/units/U1.2")
+        .await;
+    let main = main_of(&reply.body);
+    let (_before, rest) = main.split_once(RENAME_TAG).unwrap();
+    let form = rest.split("</form>").next().unwrap();
+    let field = format!("<input type=\"hidden\" name=\"machine_id\" value=\"{M7_ID}\">");
+    assert_eq!(form.matches(&field).count(), 1, "{form}");
+}
+
+/// ADR-0239 (a), D2: a machine that replaces `M7` after the read of `GetUnit` does not change the
+/// id of the rename form. The form holds the id of the machine that the page showed.
+#[tokio::test]
+async fn units_page_rename_form_keeps_the_id_of_the_machine_that_the_page_read() {
+    let world = world();
+    let replacement = replacement_of_m7();
+    let new_id = replacement.id();
+    // `GetUnit` makes the first read of the machine by code. The page makes no later read.
+    world
+        .fixture
+        .store
+        .replace_machine_at(ReplaceTrigger::MachineRead(1), replacement);
+    let reply = world
+        .get_en(&world.engineer, "/machines/M7/units/U1.2")
+        .await;
+    assert_eq!(reply.status, StatusCode::OK, "{}", reply.body);
+    let live = world
+        .fixture
+        .store
+        .state()
+        .machine(new_id)
+        .unwrap()
+        .is_live();
+    assert!(live, "the replacement did not run");
+    let main = main_of(&reply.body);
+    let (_before, rest) = main.split_once(RENAME_TAG).unwrap();
+    let form = rest.split("</form>").next().unwrap();
+    let old = format!("<input type=\"hidden\" name=\"machine_id\" value=\"{M7_ID}\">");
+    assert_eq!(form.matches(&old).count(), 1, "{form}");
+    assert!(!form.contains(&new_id.to_string()), "{form}");
+    let (_before, rest) = main.split_once(ARCHIVE_TAG).unwrap();
+    let archive = rest.split("</form>").next().unwrap();
+    assert_eq!(archive.matches(&old).count(), 1, "{archive}");
+    assert!(!archive.contains(&new_id.to_string()), "{archive}");
 }

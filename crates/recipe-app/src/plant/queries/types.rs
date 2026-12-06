@@ -6,8 +6,8 @@ use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet};
 
 use recipe_domain::plant::{
-    Machine, MachineCode, MemberName, PlatformTypes, PlcType, PlcTypeId, Primitive, RecordShape,
-    StringKind, StringLength, TypeMember, TypeName, TypeNode, TypeTree,
+    Machine, MachineCode, MachineId, MemberName, PlantError, PlatformTypes, PlcType, PlcTypeId,
+    Primitive, RecordShape, StringKind, StringLength, TypeMember, TypeName, TypeNode, TypeTree,
 };
 
 use super::type_text::type_text;
@@ -30,12 +30,20 @@ struct Revision<'a> {
 ///
 /// The transaction ends when the function returns. The caller builds and resolves the types later
 /// (`reliability.md` section 7.4).
+///
+/// When `sent` holds the machine id of a form, it must equal the id of the live machine. The
+/// compare comes right after the machine read and before the read of the type rows (design D4,
+/// ADR-0239 (d)). A mismatch returns `PlantError::MachineFormMismatch`.
 async fn read_catalog(
     ctx: &AppContext,
     code: MachineCode,
+    sent: Option<MachineId>,
 ) -> Result<(Machine, Vec<PlcType>), AppError> {
     let mut tx = ctx.uow.begin(Isolation::ReadOnly).await?;
     let machine = live_machine(tx.plant(), code).await?;
+    if sent.is_some_and(|sent| sent != machine.id()) {
+        return Err(PlantError::MachineFormMismatch { code }.into());
+    }
     let rows = tx.types().type_rows(machine.id()).await?;
     Ok((machine, rows))
 }
@@ -134,7 +142,7 @@ impl ListTypes {
         input: TypesInput,
     ) -> Result<TypeList, AppError> {
         authorize(Self::OPERATION, user, meta, self.ctx.security.as_ref()).await?;
-        let (machine, rows) = read_catalog(&self.ctx, input.code).await?;
+        let (machine, rows) = read_catalog(&self.ctx, input.code, None).await?;
         let types = PlatformTypes::collect(
             machine.id(),
             machine.platform(),
@@ -245,7 +253,7 @@ impl GetTypeTree {
         input: TypeRef,
     ) -> Result<TypeView, AppError> {
         authorize(Self::OPERATION, user, meta, self.ctx.security.as_ref()).await?;
-        let (machine, rows) = read_catalog(&self.ctx, input.code).await?;
+        let (machine, rows) = read_catalog(&self.ctx, input.code, None).await?;
         let types = PlatformTypes::collect(
             machine.id(),
             machine.platform(),
@@ -276,6 +284,9 @@ pub struct UdtFormInput {
     pub purpose: UdtFormPurpose,
     /// The code of the live machine.
     pub code: MachineCode,
+    /// The id of the machine that the form named, or `None` when no form named one (ADR-0239 (d)).
+    /// With a value, the query compares it with the live machine before it reads `from`.
+    pub machine: Option<MachineId>,
     /// The struct whose latest revision the form copies. `None` means a new struct.
     pub from: Option<TypeName>,
 }
@@ -323,6 +334,8 @@ impl GetUdtForm {
     /// permission.
     /// Returns `NotFound` (`E-WEB-005`) when no live machine has the code or when the machine has
     /// no struct with the name `from`.
+    /// Returns `PlantError::MachineFormMismatch` (`E-PLT-059`) when the input names a machine id
+    /// and the live machine has another id. The compare comes before the read of `from`.
     /// Returns `AppError::Storage` when the database fails or when a member has a type that the
     /// catalog does not hold.
     #[tracing::instrument(name = "use_case", skip_all, fields(operation = %Self::OPERATION))]
@@ -339,7 +352,7 @@ impl GetUdtForm {
             self.ctx.security.as_ref(),
         )
         .await?;
-        let (machine, rows) = read_catalog(&self.ctx, input.code).await?;
+        let (machine, rows) = read_catalog(&self.ctx, input.code, input.machine).await?;
         let types = PlatformTypes::collect(
             machine.id(),
             machine.platform(),

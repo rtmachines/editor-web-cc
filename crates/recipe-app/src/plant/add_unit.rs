@@ -4,7 +4,7 @@ use recipe_domain::audit::{AuditEntry, AuditTarget, RowAction, RowChange};
 use recipe_domain::plant::{MachineCode, MachineId, PlantError, UnitId, UnitPath};
 use recipe_domain::text::Text;
 
-use super::resolve::live_machine_id;
+use super::resolve::live_machine;
 use crate::auth::{CurrentUser, Operation, RequestMeta, authorize};
 use crate::context::{AppContext, UseCase, audit_context};
 use crate::error::{
@@ -18,6 +18,8 @@ use crate::ports::{Isolation, Locked, NonEmpty, RowImage};
 pub struct AddUnitInput {
     /// The code of the live machine in the URL.
     pub code: MachineCode,
+    /// The identifier of the machine that the form showed (ADR-0239 (b)).
+    pub machine: MachineId,
     /// The path of the parent unit. A main unit has none.
     pub parent_path: Option<UnitPath>,
     /// The last segment of the new path. The domain parses it.
@@ -62,6 +64,7 @@ impl AddUnit {
     ///
     /// Returns `Forbidden` when the role lacks `UnitManage`.
     /// Returns `NotFound` (`E-WEB-005`) when no live machine has the code.
+    /// Returns `PlantError::MachineFormMismatch` (`E-PLT-059`) when the live machine has another id.
     /// Returns `PlantError::MachineArchived` (`E-PLT-010`) when the machine is archived under the lock.
     /// Returns `PlantError::InvalidUnitPath` (`E-PLT-017`) or `UnitDepthExceeded` (`E-PLT-002`) for a bad segment.
     /// Returns `PlantError::ParentNotFound` (`E-PLT-003`) when the parent does not exist.
@@ -76,7 +79,9 @@ impl AddUnit {
         input: AddUnitInput,
     ) -> Result<AddUnitOutput, AppError> {
         authorize(Self::OPERATION, user, meta, self.ctx.security.as_ref()).await?;
-        let machine_id = live_machine_id(&self.ctx, input.code).await?;
+        let machine_id = live_machine(&self.ctx, input.code, input.machine)
+            .await?
+            .id();
         let mut tx = self.ctx.uow.begin(Isolation::ReadCommitted).await?;
         let Locked {
             state: mut machine, ..

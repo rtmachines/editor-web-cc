@@ -38,7 +38,7 @@ mod webhook;
 
 pub use self::core::{
     DraftWrite, JournalEntry, Lock, LockMode, MemoryState, MemoryStore, MemoryTransaction,
-    WriteKind,
+    ReplaceTrigger, WriteKind,
 };
 pub use audit_chain::{AuditChainMethod, ChainBreak, MemoryAuditChain};
 pub use backups::MemoryBackupDirectory;

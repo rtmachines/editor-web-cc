@@ -9,7 +9,7 @@
 
 use std::collections::BTreeMap;
 
-use recipe_domain::plant::{Machine, MachineCode, Unit, UnitId, UnitPath};
+use recipe_domain::plant::{Machine, MachineCode, MachineId, Unit, UnitId, UnitPath};
 
 /// The deepest level of a unit path (A30). A node of this depth has no child.
 const MAX_DEPTH: u8 = 5;
@@ -70,6 +70,8 @@ pub(crate) struct UnitTree {
 /// What every node needs besides its unit.
 struct Context<'a> {
     code: MachineCode,
+    /// The id of the machine. Each add link carries it (ADR-0239 (l)).
+    machine_id: MachineId,
     links: bool,
     can_add: bool,
     focus: Option<&'a UnitPath>,
@@ -102,6 +104,7 @@ impl UnitTree {
     ) -> Self {
         let context = Context {
             code: machine.code(),
+            machine_id: machine.id(),
             links,
             can_add: links && can_add,
             focus,
@@ -160,7 +163,10 @@ fn node_of(unit: &Unit, by_parent: &ByParent<'_>, context: &Context<'_>) -> Unit
             String::new()
         },
         add_href: if add_link {
-            format!("/machines/{}/units/new?parent_path={path}", context.code)
+            format!(
+                "/machines/{}/units/new?machine_id={}&parent_path={path}",
+                context.code, context.machine_id
+            )
         } else {
             String::new()
         },

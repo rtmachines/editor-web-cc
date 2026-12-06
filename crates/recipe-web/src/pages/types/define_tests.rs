@@ -3,7 +3,10 @@
 
 use axum::http::StatusCode;
 
-use super::test_kit::{between, form_body, get_as, post_as, post_htmx, row_of, seed_empty_machine};
+use super::test_kit::{
+    M7_ID_TEXT, assert_hidden_machine_id, between, form_body, get_as, post_as, post_htmx, row_of,
+    seed_empty_machine, seeded_machine_id_text,
+};
 use crate::pages::test_helpers::{assert_clean_html, assert_no_user_text_in_hx_attributes};
 use crate::test_support::plant::world;
 
@@ -55,7 +58,7 @@ async fn types_define_skips_a_row_with_an_empty_name_and_an_empty_type() {
     let body = form_body(
         Some("ST_Zone"),
         &[("temp_max", "REAL"), ("", ""), ("", "")],
-        &[],
+        &[("machine_id", &seeded_machine_id_text(3))],
     );
     let reply = post_as(&world, &world.engineer, "/machines/M3/types", &body, &[]).await;
     assert_eq!(reply.status, StatusCode::SEE_OTHER, "{}", reply.body);
@@ -71,7 +74,7 @@ async fn types_define_skips_a_row_with_an_empty_name_and_an_empty_type() {
 #[tokio::test]
 async fn types_define_reads_the_keys_of_a_browser_with_percent_encoded_brackets() {
     let world = world();
-    let body = "name=ST_Press&members%5B0%5D.name=speed&members%5B0%5D.type=ARRAY%5B1..8%5D+OF+REAL&csrf_token=ignored";
+    let body = "name=ST_Press&members%5B0%5D.name=speed&members%5B0%5D.type=ARRAY%5B1..8%5D+OF+REAL&csrf_token=ignored&machine_id=73570001-0000-0000-0000-000000000007";
     let reply = post_as(&world, &world.engineer, NEW, body, &[]).await;
     assert_eq!(reply.status, StatusCode::SEE_OTHER, "{}", reply.body);
     assert_eq!(reply.header("location"), "/machines/M7/types/ST_Press");
@@ -165,7 +168,12 @@ async fn types_add_member_shows_the_sent_rows_and_one_empty_row_and_creates_no_t
     let world = world();
     seed_empty_machine(&world.fixture, 3);
     let before = world.fixture.snapshot();
-    let body = form_body(Some("ST_Zone"), &[("temp_max", "REAL")], &[("add", "1")]);
+    let sent = seeded_machine_id_text(3);
+    let body = form_body(
+        Some("ST_Zone"),
+        &[("temp_max", "REAL")],
+        &[("add", "1"), ("machine_id", &sent)],
+    );
     let reply = post_as(&world, &world.engineer, "/machines/M3/types", &body, &[]).await;
     assert_eq!(reply.status, StatusCode::OK, "{}", reply.body);
     assert_eq!(reply.header("hx-push-url"), "false");
@@ -275,7 +283,7 @@ async fn types_define_a_revision_with_a_member_of_its_own_struct_gives_422_e_plt
 #[tokio::test]
 async fn types_add_member_renumbers_the_rows_from_zero() {
     let world = world();
-    let body = "name=ST_Press&members[7].name=b&members[7].type=INT&members[2].name=a&members[2].type=REAL&add=1";
+    let body = "name=ST_Press&members[7].name=b&members[7].type=INT&members[2].name=a&members[2].type=REAL&add=1&machine_id=73570001-0000-0000-0000-000000000007";
     let reply = post_as(&world, &world.engineer, NEW, body, &[]).await;
     assert_eq!(reply.status, StatusCode::OK, "{}", reply.body);
     assert!(input(&reply.body, "members-0-name").contains("value=\"a\""));
@@ -498,4 +506,52 @@ async fn types_form_at_1024_rows_has_only_the_define_button_and_the_limit_notice
         .find("The form holds the maximum of 1024 members.")
         .unwrap();
     assert!(define < notice, "the notice follows the define button");
+}
+
+// --- The hidden field machine_id of the answers (task 9.2, ADR-0239 (a), (d)) --------------------
+
+/// ADR-0239 (a): the answer of `add=1` holds the sent id. The sent id is the id of the live machine.
+/// A form with the id of another machine gets `409 E-PLT-059` (design D4, task 12.3).
+#[tokio::test]
+async fn types_add_member_answer_holds_the_sent_machine_id() {
+    let world = world();
+    let other = seeded_machine_id_text(3);
+    for (path, name) in [(NEW, Some("ST_Press")), (REVISIONS, None)] {
+        let body = form_body(name, &[("speed", "INT")], &[("add", "1")]);
+        let reply = post_as(&world, &world.engineer, path, &body, &[]).await;
+        assert_eq!(reply.status, StatusCode::OK, "{path}: {}", reply.body);
+        assert_hidden_machine_id(&reply.body, M7_ID_TEXT);
+        let body = form_body(
+            name,
+            &[("speed", "INT")],
+            &[("add", "1"), ("machine_id", &other)],
+        );
+        let reply = post_as(&world, &world.engineer, path, &body, &[]).await;
+        assert_eq!(reply.status, StatusCode::CONFLICT, "{path}: {}", reply.body);
+        assert!(reply.body.contains("E-PLT-059"), "{path}: {}", reply.body);
+    }
+}
+
+/// ADR-0239 (a): the refused form holds the sent id. The sent id is the id of the live machine.
+/// A form with the id of another machine gets `409 E-PLT-059` and no form (design D4, task 12.3).
+#[tokio::test]
+async fn types_define_refused_form_holds_the_sent_machine_id() {
+    let world = world();
+    let other = seeded_machine_id_text(3);
+    for (path, name) in [(NEW, Some("9bad name")), (REVISIONS, None)] {
+        let body = form_body(name, &[("9speed", "INT")], &[]);
+        let reply = post_htmx(&world, &world.engineer, path, &body).await;
+        assert_eq!(
+            reply.status,
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "{path}: {}",
+            reply.body
+        );
+        assert_hidden_machine_id(&reply.body, M7_ID_TEXT);
+        let body = form_body(name, &[("9speed", "INT")], &[("machine_id", &other)]);
+        let reply = post_htmx(&world, &world.engineer, path, &body).await;
+        assert_eq!(reply.status, StatusCode::CONFLICT, "{path}: {}", reply.body);
+        assert!(reply.body.contains("E-PLT-059"), "{path}: {}", reply.body);
+        assert!(!reply.body.contains("id=\"udt-form\""), "{path}");
+    }
 }

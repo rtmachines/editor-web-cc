@@ -93,10 +93,10 @@ fn machine_edit_errors_have_their_code_registry_row_and_text() {
             "Machine M7 has a draft in recipe R-100. Approve or discard the draft first.",
         ),
         (
-            PlantError::MachineNotFound { code },
+            PlantError::MachineNotFound,
             ErrorCode::PLT_019,
             "E-PLT-019",
-            "Machine M7 does not exist. Select an existing machine.",
+            "The selected machine does not exist. Reload the page and select a machine again.",
         ),
         (
             PlantError::UnitNotFound { path: path("U1.2") },
@@ -468,12 +468,7 @@ fn plant_samples() -> Vec<(PlantError, Vec<(&'static str, String)>)> {
             },
             vec![("text", "U65".to_owned())],
         ),
-        (
-            PlantError::MachineNotFound {
-                code: machine_code(),
-            },
-            vec![("code", machine_code().to_string())],
-        ),
+        (PlantError::MachineNotFound, vec![]),
         (
             PlantError::UnitNotFound { path: path("U1.2") },
             vec![("path", path("U1.2").to_string())],
@@ -644,6 +639,12 @@ fn connection_samples_machine() -> Vec<(PlantError, Vec<(&'static str, String)>)
             PlantError::PasswordForNewTarget {
                 code: machine_code(),
             },
+            vec![code.clone()],
+        ),
+        (
+            PlantError::MachineFormMismatch {
+                code: machine_code(),
+            },
             vec![code],
         ),
     ]
@@ -654,7 +655,7 @@ fn registry_matches_reliability() {
     let rows = plant_doc_rows();
     let expected: Vec<String> = (1..=6)
         .chain(8..=29)
-        .chain(50..=58)
+        .chain(50..=59)
         .map(|number| format!("E-PLT-{number:03}"))
         .collect();
 

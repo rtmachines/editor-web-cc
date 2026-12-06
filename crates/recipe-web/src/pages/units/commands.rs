@@ -12,17 +12,17 @@ use askama::Template;
 use axum::extract::rejection::{FormRejection, PathRejection};
 use axum::extract::{Form, Path, State};
 use axum::response::{IntoResponse, Response};
-use recipe_app::auth::UnitFormPurpose;
+use recipe_app::auth::{Operation, UnitFormPurpose, authorize};
 use recipe_app::plant::{ArchiveUnit, ArchiveUnitInput, RenameUnit, RenameUnitInput};
 use recipe_app::ports::NonEmpty;
-use recipe_domain::plant::{MachineCode, UnitPath};
+use recipe_domain::plant::{MachineCode, MachineId, UnitPath};
 use recipe_domain::text::Text;
 use serde::Deserialize;
 
-use super::add::unit_form;
+use super::add::{same_machine, unit_form};
 use crate::error::{FieldError, FieldReason, FormErrors, WebError};
 use crate::pages::draft_reply::{refusal_lines, refused, with_form};
-use crate::pages::form_fields::{FieldLines, TokenFields};
+use crate::pages::form_fields::{FieldLines, MachineTokenFields, machine_id_field};
 use crate::pages::path_values::path_code_unit;
 use crate::pages::render::{render, see_other_path};
 use crate::pages::request::PageRequest;
@@ -34,15 +34,32 @@ use crate::state::WebState;
 #[serde(deny_unknown_fields)]
 pub(super) struct NameFields {
     name: String,
+    /// The id of the machine that the form showed (ADR-0239 (a)). The route parses it.
+    #[serde(default)]
+    machine_id: Option<String>,
     /// The session token. The CSRF layer checked it before the handler runs.
     #[serde(default, rename = "csrf_token")]
     _csrf_token: Option<String>,
+}
+
+impl NameFields {
+    /// Read the id of the machine that the form showed (ADR-0239 (a)).
+    ///
+    /// # Errors
+    ///
+    /// Returns `WebError::BadRequest` (`E-WEB-008`) when the field is missing or malformed.
+    fn machine(&self) -> Result<MachineId, WebError> {
+        machine_id_field(self.machine_id.as_deref())
+    }
 }
 
 /// The data of the rename form. The unit page and each answer of the rename show it.
 pub(super) struct RenameForm {
     /// The address of the route, for example `/machines/M7/units/U1.2/rename`.
     pub(super) action: String,
+    /// The id of the machine that owns the unit. The hidden field `machine_id` holds it
+    /// (ADR-0239 (a)).
+    pub(super) machine_id: MachineId,
     /// The name in the input: the current name, the saved name, or the sent text.
     pub(super) name: String,
     /// The CSRF token of the session.
@@ -56,14 +73,16 @@ pub(super) struct RenameForm {
 }
 
 impl RenameForm {
-    /// Build the form of the unit `unit` of the machine `code` with `name`, shown and clean.
+    /// Build the form of the unit `unit` of the machine `machine` with the code `code` and `name`.
+    /// The form is shown and has no line.
     pub(super) fn new(
-        (code, unit): (MachineCode, &UnitPath),
+        (code, machine, unit): (MachineCode, MachineId, &UnitPath),
         name: String,
         csrf_token: String,
     ) -> Self {
         Self {
             action: format!("/machines/{code}/units/{unit}/rename"),
+            machine_id: machine,
             name,
             csrf_token,
             shown: true,
@@ -108,7 +127,7 @@ struct UnitRenamedFragment {
 fn refused_name(
     state: &WebState,
     request: &PageRequest,
-    target: (MachineCode, &UnitPath),
+    target: (MachineCode, MachineId, &UnitPath),
     (sent, lines): (String, NonEmpty<FieldError>),
 ) -> WebError {
     let t = Texts::new(state.bundles(), request.lang());
@@ -122,7 +141,7 @@ fn refused_name(
 fn renamed(
     state: &WebState,
     request: &PageRequest,
-    (code, unit): (MachineCode, &UnitPath),
+    (code, machine, unit): (MachineCode, MachineId, &UnitPath),
     name: &Text,
 ) -> Result<Response, WebError> {
     let t = Texts::new(state.bundles(), request.lang());
@@ -132,8 +151,12 @@ fn renamed(
     };
     let form = RenameFormBlock {
         t,
-        form: RenameForm::new((code, unit), name.to_string(), request.csrf_token())
-            .out_of_band(FormErrors::default()),
+        form: RenameForm::new(
+            (code, machine, unit),
+            name.to_string(),
+            request.csrf_token(),
+        )
+        .out_of_band(FormErrors::default()),
     };
     let body = render(&fragment, request.request_id())?;
     Ok(with_form(body, &form, request.request_id())?.into_response())
@@ -148,17 +171,20 @@ pub(super) async fn rename(
 ) -> Result<Response, WebError> {
     let (code, unit) = path_code_unit(path)?;
     // The form query checks the permission of `RenameUnit` before the field check (ADR-0046).
-    unit_form(&state, &request, (code, UnitFormPurpose::RenameUnit)).await?;
+    let first = unit_form(&state, &request, (code, UnitFormPurpose::RenameUnit, None)).await?;
     let Form(fields) = form?;
+    let machine = fields.machine()?;
+    same_machine(&first, (code, machine))?;
     let mut lines = FieldLines::default();
     let parsed = lines.field(Text::parse(&fields.name), "unit_name", FieldReason::Name);
-    let target = (code, &unit);
+    let target = (code, machine, &unit);
     let name = match lines.finish(parsed) {
         Ok(name) => name,
         Err(lines) => return Err(refused_name(&state, &request, target, (fields.name, lines))),
     };
     let input = RenameUnitInput {
         code,
+        machine,
         path: unit.clone(),
         name: name.clone(),
     };
@@ -176,7 +202,7 @@ pub(super) async fn rename(
         let location = format!("/machines/{code}/units/{unit}");
         return see_other_path(&location, request.request_id(), []);
     }
-    renamed(&state, &request, (code, &unit), &name)
+    renamed(&state, &request, (code, machine, &unit), &name)
 }
 
 /// `POST /machines/{code}/units/{path}/archive`: archive the unit and its live sub-units.
@@ -184,10 +210,19 @@ pub(super) async fn archive(
     State(state): State<WebState>,
     path: Result<Path<(String, String)>, PathRejection>,
     request: PageRequest,
-    form: Result<Form<TokenFields>, FormRejection>,
+    form: Result<Form<MachineTokenFields>, FormRejection>,
 ) -> Result<Response, WebError> {
     let (code, unit) = path_code_unit(path)?;
-    let Form(_fields) = form?;
+    // The route checks the permission before the first field is read (ADR-0239 (c)).
+    authorize(
+        Operation::ArchiveUnit,
+        request.auth()?.user(),
+        &request.meta(),
+        state.security(),
+    )
+    .await?;
+    let Form(fields) = form?;
+    let machine = fields.machine()?;
     ArchiveUnit::new(state.identity().app().clone())
         .execute(
             request.auth()?.user(),
@@ -195,6 +230,7 @@ pub(super) async fn archive(
             ArchiveUnitInput {
                 code,
                 path: unit.clone(),
+                machine,
             },
         )
         .await?;

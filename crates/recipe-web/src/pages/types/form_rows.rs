@@ -2,8 +2,10 @@
 //!
 //! The module solves one problem: the member rows have keys such as `members[3].name`, and no
 //! serde struct can name them. The reader takes the pairs of the body and returns the name, the
-//! flag `add`, and the rows in the order of their index. It accepts the keys `csrf_token`, `name`,
-//! `add`, `members[<i>].name`, and `members[<i>].type`. Any other key is a form error.
+//! text of `machine_id`, the text of `add`, and the rows in the order of their index. It accepts
+//! the keys `csrf_token`, `machine_id`, `name`, `add`, `members[<i>].name`, and
+//! `members[<i>].type`. Any other key is a form error. The reader parses no value of `machine_id`
+//! or `add`. The caller parses them in a fixed order.
 //!
 //! An index is a decimal number of one to four digits with no leading zero, except the index `0`.
 //! A row that the form numbers `type.max_members` or higher means that the form holds more rows
@@ -14,10 +16,11 @@ use std::collections::BTreeMap;
 use recipe_domain::plant::limits::MAX_MEMBERS;
 
 use crate::error::{FieldReason, RowField, WebError};
-use crate::pages::path_values::flag;
 
 /// The key of the session token. The CSRF layer checked it before the handler runs.
 const TOKEN_KEY: &str = "csrf_token";
+/// The key of the identifier of the machine that the form showed (ADR-0239 (a)).
+const MACHINE_ID_KEY: &str = "machine_id";
 /// The key of the name of the struct.
 const NAME_KEY: &str = "name";
 /// The key of the button "Add a member".
@@ -43,8 +46,10 @@ pub(super) struct SentRow {
 pub(super) struct SentForm {
     /// The name of the struct, or `None` when the body has no `name`.
     pub(super) name: Option<String>,
-    /// True when the user pressed the button "Add a member".
-    pub(super) add: bool,
+    /// The text of `machine_id`, or `None` when the body has no such key. It is not parsed.
+    pub(super) machine_id: Option<String>,
+    /// The text of `add`, or `None` when the body has no such key. It is not parsed.
+    pub(super) add: Option<String>,
     /// The rows in the order of their index. The position in this list is the new row number.
     pub(super) rows: Vec<SentRow>,
 }
@@ -119,20 +124,21 @@ fn place_row(rows: &mut BTreeMap<usize, RowParts>, key: &str, value: &str) -> Re
 /// Read the pairs of the body of a UDT form.
 ///
 /// A key twice, an unknown key, and a malformed index give `422 E-WEB-008` with the reason
-/// `Form`. An index of 1024 or more gives the reason `MemberCount`. A value of `add` other than
-/// `1` gives the reason `Flag`.
+/// `Form`. An index of 1024 or more gives the reason `MemberCount`.
 ///
 /// # Errors
 ///
 /// Returns the `WebError::BadRequest` described above.
 pub(super) fn read(pairs: &[(String, String)]) -> Result<SentForm, WebError> {
     let mut token = None;
+    let mut machine_id = None;
     let mut name = None;
     let mut add = None;
     let mut rows: BTreeMap<usize, RowParts> = BTreeMap::new();
     for (key, value) in pairs {
         match key.as_str() {
             TOKEN_KEY => set_once(&mut token, value)?,
+            MACHINE_ID_KEY => set_once(&mut machine_id, value)?,
             NAME_KEY => set_once(&mut name, value)?,
             ADD_KEY => set_once(&mut add, value)?,
             other => place_row(&mut rows, other, value)?,
@@ -147,7 +153,8 @@ pub(super) fn read(pairs: &[(String, String)]) -> Result<SentForm, WebError> {
         .collect();
     Ok(SentForm {
         name,
-        add: flag("add", add.as_deref())?,
+        machine_id,
+        add,
         rows,
     })
 }
