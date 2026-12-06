@@ -3,6 +3,9 @@
 //! The container has its own label value, so the cleanup of the harness never removes it.
 //! The harness container migrates its template database once per binary and cannot serve here.
 
+use std::fs::{File, OpenOptions};
+use std::path::PathBuf;
+
 use sqlx::ConnectOptions as _;
 
 use super::container::remove_old_containers;
@@ -33,10 +36,51 @@ pub fn expected_roles() -> Vec<&'static str> {
     names
 }
 
+/// The name of the lock file in the temporary directory. All test processes of the host share it.
+const GUARD_FILE_NAME: &str = "recipe-db-init-log.lock";
+
+/// An OS file lock that lets one test process at a time own the init-log container.
+///
+/// The cleanup in `read_init_log` removes every container with the shared label. Without this
+/// lock, it removes the live container of another test process. The OS frees the lock when its
+/// holder dies, so a killed run never blocks the next run.
+#[derive(Debug)]
+struct InitLogGuard {
+    _file: File,
+}
+
+impl InitLogGuard {
+    /// Wait for the guard on the shared lock file.
+    async fn acquire() -> Result<Self, String> {
+        Self::acquire_at(std::env::temp_dir().join(GUARD_FILE_NAME)).await
+    }
+
+    /// Wait for the guard on one lock file. The wait runs in `spawn_blocking`.
+    async fn acquire_at(path: PathBuf) -> Result<Self, String> {
+        tokio::task::spawn_blocking(move || {
+            let file = OpenOptions::new()
+                .create(true)
+                .truncate(false)
+                .write(true)
+                .open(&path)
+                .map_err(|error| {
+                    format!("Cannot open the lock file {}: {error}", path.display())
+                })?;
+            file.lock()
+                .map_err(|error| format!("Cannot lock the file {}: {error}", path.display()))?;
+            Ok(Self { _file: file })
+        })
+        .await
+        .map_err(|error| format!("The lock task failed: {error}"))?
+    }
+}
+
 /// Start a fresh container, wait until the init ends, and read its log.
 ///
-/// The call removes the container before it returns, also when a step fails.
+/// The call removes the container before it returns, also when a step fails. A guard on a lock
+/// file keeps other test processes out until then.
 pub async fn read_init_log() -> Result<InitLog, String> {
+    let _guard = InitLogGuard::acquire().await?;
     remove_old_containers(LOG_LABEL_VALUE);
     let (server, container) = start_container(LOG_LABEL_VALUE, &LOG_EVERY_STATEMENT).await?;
     let outcome = async {
@@ -78,4 +122,35 @@ pub async fn read_init_log() -> Result<InitLog, String> {
     // A failed removal leaves a container with the label. The next run removes it.
     let _ = container.rm().await;
     outcome
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs::{File, TryLockError};
+
+    use super::*;
+
+    #[tokio::test]
+    async fn a_second_holder_of_the_init_log_guard_is_refused_until_the_first_drops() {
+        let path = std::env::temp_dir().join(format!(
+            "recipe-db-init-log-guard-test-{}.lock",
+            std::process::id()
+        ));
+        let guard = InitLogGuard::acquire_at(path.clone())
+            .await
+            .expect("the first holder takes the guard");
+
+        let other = File::open(&path).expect("the lock file exists");
+        assert!(
+            matches!(other.try_lock(), Err(TryLockError::WouldBlock)),
+            "a second holder must wait while the guard lives"
+        );
+
+        drop(guard);
+        other
+            .try_lock()
+            .expect("the lock is free after the guard drops");
+        drop(other);
+        let _ = std::fs::remove_file(&path);
+    }
 }
