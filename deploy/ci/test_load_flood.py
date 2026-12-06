@@ -49,10 +49,13 @@ BUDGET_NOTICE = "budget filled before the permit timeout"
 UNREAD_LOG = "the flood check could not read the app log of the flood window"
 NEGATIVE_TIME = "oha schema: times must be nonnegative"
 NONFINITE_RATE = "oha schema: the login rate must be finite"
+NONNEGATIVE_INTEGER = "oha schema: expected a nonnegative integer"
+DUPLICATE_FIELD = "oha schema: duplicate field names"
 WRONG_ANSWER_COUNT = "flood must have exactly 200 answers"
 SLOW_REQUEST = "slowest request exceeds 5 s"
 CAUSE_MISMATCH = "password hash permit count differs from 503 count"
 HISTOGRAMS = ("responseTimeHistogram", "firstByteHistogram")
+SIGNED_ZERO_TOKENS = ("-0", "-0.0", "-0e0")
 
 
 def fixture(section=None, **changes):
@@ -382,6 +385,88 @@ class FloodTests(unittest.TestCase):
         document["summary"]["total"] = 10**300
         self.assert_count_failure_rate(document, 100, (80 + 10**400) / 10**300)
 
+    def replace_text(self, text, original, replacement):
+        self.assertEqual(text.count(original), 1, original)
+        return text.replace(original, replacement, 1)
+
+    def budget_text(self):
+        return self.replace_text(OHA_JSON, '"401": 80, "429": 20, "503": 100',
+                                 '"401": 101, "429": 99, "503": 0')
+
+    def text_with_slowest(self, text, slowest):
+        if slowest == 6.0:
+            return self.replace_text(text, '"slowest": 3.0,', '"slowest": 6.0,')
+        return text
+
+    def test_decoded_negative_time_has_no_report(self):
+        cases = (
+            ('"p99": 2.75', '"p99": -0'),
+            ('"p99": 2.75', '"p99": -1e-400'),
+            ('"min": 500.0', '"min": -1e-400'),
+            ('"0.5": 10', '"-1e-400": 10'),
+        )
+        for slowest in (3.0, 6.0):
+            for original, replacement in cases:
+                with self.subTest(row="T1", slowest=slowest, replacement=replacement):
+                    text = self.text_with_slowest(OHA_JSON, slowest)
+                    text = self.replace_text(text, original, replacement)
+                    self.assert_no_report(self.flood.decode_oha(text), NEGATIVE_TIME)
+
+    def test_signed_zero_integer_fails_the_schema(self):
+        budget = self.budget_text()
+        fields = (
+            ('"503"', "0"), ('"totalData"', "20000"), ('"sizePerRequest"', "100"),
+            ('"0.5"', "10"), ('"0.25"', "10"),
+        )
+        for token in SIGNED_ZERO_TOKENS:
+            for field, value in fields:
+                with self.subTest(row="T2", field=field, token=token):
+                    text = self.replace_text(budget, f"{field}: {value}", f"{field}: {token}")
+                    self.assert_no_report(self.flood.decode_oha(text), NONNEGATIVE_INTEGER, 0)
+            with self.subTest(row="T3", token=token):
+                text = self.replace_text(budget, '"errorDistribution": {}',
+                                         f'"errorDistribution": {{"x": {token}}}')
+                self.assert_no_report(self.flood.decode_oha(text), NONNEGATIVE_INTEGER, 0)
+
+    def test_signed_zero_number_passes(self):
+        budget = self.budget_text()
+        for field, value in (('"min"', "20.0"), ('"stddev"', "null")):
+            for token in (*SIGNED_ZERO_TOKENS, "-1"):
+                with self.subTest(row="T4", field=field, token=token):
+                    text = self.replace_text(budget, f"{field}: {value}", f"{field}: {token}")
+                    report = self.flood.check_flood(self.flood.decode_oha(text), 0)
+                    self.assertEqual(report["failures"], [])
+
+    def test_decode_oha_rejects_a_duplicate_member(self):
+        cases = (
+            ('"p99": 2.75', '"p99": -0, "p99": 2.75'),
+            ('"p99": 2.75', '"p99": 2.75, "p99": 2.75'),
+            ('"statusCodeDistribution": {"401": 80,',
+             '"statusCodeDistribution": {"401": 80, "401": 80,'),
+            ('"errorDistribution": {}', '"errorDistribution": {}, "errorDistribution": {}'),
+        )
+        for original, replacement in cases:
+            with self.subTest(row="T5", replacement=replacement):
+                text = self.replace_text(OHA_JSON, original, replacement)
+                with self.assertRaises(self.flood.FloodError) as error:
+                    self.flood.decode_oha(text)
+                self.assertEqual(str(error.exception), DUPLICATE_FIELD)
+                self.assertIsNone(error.exception.report)
+
+    def test_decode_oha_keeps_the_other_integers(self):
+        budget = self.replace_text(self.budget_text(), '"fastest": 0.5,', '"fastest": 0,')
+        budget = self.replace_text(budget, '"totalData": 20000', '"totalData": 9007199254740993')
+        for text, count in ((OHA_JSON, 100), (budget, 0)):
+            with self.subTest(row="T6", count=count):
+                document = self.flood.decode_oha(text)
+                self.assertEqual(json.dumps(document), json.dumps(json.loads(text)))
+                if count == 0:
+                    total_data = document["summary"]["totalData"]
+                    self.assertIs(type(total_data), int)
+                    self.assertEqual(total_data, 9007199254740993)
+                report = self.flood.check_flood(document, count)
+                self.assertEqual(report["failures"], [])
+
     def test_invalid_output_never_builds_a_report(self):
         original_report = self.flood.flood_report
         original_check = self.flood.check_flood
@@ -421,6 +506,10 @@ class FloodTests(unittest.TestCase):
                 self.test_rate_at_the_smallest_total_time_passes,
                 self.test_large_503_count_keeps_its_report,
                 self.test_finite_quotient_of_large_integers_keeps_its_report,
+                self.test_decoded_negative_time_has_no_report,
+                self.test_signed_zero_integer_fails_the_schema,
+                self.test_signed_zero_number_passes,
+                self.test_decode_oha_keeps_the_other_integers,
             ):
                 with self.subTest(case=test.__name__):
                     test()
@@ -601,7 +690,8 @@ class FloodTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = pathlib.Path(directory)
             source, logs, report, summary = [root / name for name in ("oha.json", "app.log", "report.json", "summary")]
-            source.write_text(json.dumps(document), encoding="ascii")
+            text = document if isinstance(document, str) else json.dumps(document)
+            source.write_text(text, encoding="utf-8", newline="\n")
             if isinstance(app_log, str):
                 logs.write_text(app_log, encoding="ascii")
             elif app_log is not None:
@@ -729,7 +819,7 @@ class FloodTests(unittest.TestCase):
                     armed = False
             self.assertIn(UNREAD_LOG, str(failure.exception))
 
-    def test_check_cli_writes_metrics_and_fails_safely(self):
+    def permit_app_log(self):
         line = json.dumps({
             "timestamp": "2026-11-05T13:50:01.123Z", "level": "ERROR",
             "fields": {"message": "request failed", "error_code": "E-WEB-009",
@@ -739,12 +829,15 @@ class FloodTests(unittest.TestCase):
             "target": "recipe_web::error::log",
             "span": {"route": "/login", "name": "request"},
         })
+        return (line + "\n") * 100
+
+    def test_check_cli_writes_metrics_and_fails_safely(self):
         for document, status, message in (
             (fixture(), 0, ""),
             (fixture("errorDistribution", **{"private-response": 1}), 1, "oha reported errors"),
         ):
             with self.subTest(status=status):
-                result, report, summary = self.run_check_cli(document, (line + "\n") * 100)
+                result, report, summary = self.run_check_cli(document, self.permit_app_log())
                 self.assertEqual(result.returncode, status, result.stderr)
                 self.assertIn(message, result.stderr)
                 self.assertNotIn("private-response", result.stdout + result.stderr + report)
@@ -753,13 +846,23 @@ class FloodTests(unittest.TestCase):
                 self.assertNotIn(BUDGET_NOTICE, summary)
 
     def assert_check_cli_has_no_report(self, document, message):
-        line = '{"fields": {"error_code": "E-WEB-009", "stage": "password hash permit"}}\n'
-        result, report, summary = self.run_check_cli(document, line * 100)
+        result, report, summary = self.run_check_cli(document, self.permit_app_log())
         self.assertEqual(result.returncode, 1, result.stderr)
         self.assertEqual(result.stderr, message + "\n")
         self.assertIsNone(report)
         self.assertEqual(result.stdout, "")
         self.assertEqual(summary, "")
+
+    def test_check_cli_rejects_a_negative_zero_token(self):
+        for slowest in (3.0, 6.0):
+            with self.subTest(row="T7", slowest=slowest):
+                text = self.text_with_slowest(OHA_JSON, slowest)
+                text = self.replace_text(text, '"p99": 2.75', '"p99": -0')
+                self.assert_check_cli_has_no_report(text, NEGATIVE_TIME)
+
+    def test_check_cli_rejects_a_duplicate_member(self):
+        text = self.replace_text(OHA_JSON, '"p99": 2.75', '"p99": -0, "p99": 2.75')
+        self.assert_check_cli_has_no_report(text, DUPLICATE_FIELD)
 
     def test_check_cli_keeps_the_generic_failure_of_a_rate_overflow(self):
         document = fixture("statusCodeDistribution", **{"401": 10**400})

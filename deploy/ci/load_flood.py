@@ -68,6 +68,22 @@ class FloodError(ValueError):
         self.report = report
 
 
+def decode_oha(text):
+    """Preserve the sign of -0 and reject duplicate member names."""
+    def parse_integer(token):
+        return -0.0 if token == "-0" else int(token)
+
+    def unique_object(pairs):
+        document = {}
+        for name, value in pairs:
+            if name in document:
+                raise FloodError("oha schema: duplicate field names")
+            document[name] = value
+        return document
+
+    return json.loads(text, parse_int=parse_integer, object_pairs_hook=unique_object)
+
+
 def finite(value):
     if type(value) not in (int, float) or not math.isfinite(value):
         raise FloodError("oha schema: each numeric value and time must be finite")
@@ -318,7 +334,7 @@ def main(argv=None):
     elif args.command == "body":
         write_body(args.csrf_pre, args.password_file, args.output)
     else:
-        document = json.loads(args.oha_json.read_text(encoding="utf-8"))
+        document = decode_oha(args.oha_json.read_text(encoding="utf-8"))
         count = None if args.log_unread else read_permit_log_count(args.app_log)
         try:
             report = check_flood(document, count, oha_status=args.oha_status)

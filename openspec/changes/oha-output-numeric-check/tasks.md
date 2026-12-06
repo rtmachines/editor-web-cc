@@ -149,7 +149,7 @@ Each wrong implementation below fails at least one row.
   - Then compute the rate before the report in `check_flood` (`load_flood.py:130` to `:133` at `c86cafd6`). Keep the key `logins_per_second`. Do not catch `OverflowError`.
   - Move the `report` literal into the function `flood_report` of `design.md` D1. Call it after each validity rule.
   - Check: `python3 -I -B deploy/ci/test_load_flood.py` fails before the change and passes after it.
-- [ ] 2.3 (deploy/ci) Decoder (ADR-0241 (b), `design.md` D1, D3). Write the failing tests first in `deploy/ci/test_load_flood.py`.
+- [x] 2.3 (deploy/ci) Decoder (ADR-0241 (b), `design.md` D1, D3). Write the failing tests first in `deploy/ci/test_load_flood.py`.
   - Add the rows T1 to T8 of the case matrix. `run_check_cli` accepts a `str` and writes it unchanged (`design.md` D3).
   - Add the inputs of T1 to T4 and T6 to the counter runs of R7.
   - `test_decoded_negative_time_has_no_report` holds T1. `test_signed_zero_integer_fails_the_schema` holds T2 and T3.
