@@ -12,7 +12,7 @@ The check lives in `check_flood` of `deploy/ci/load_flood.py`. `publish` of the 
 
 - Nearly every outcome of a correct server passes the check. The pair delay case of ADR-0240 (Risks) is the exception (ADR-0240 (b), (d)).
 - A `401` count above the upper bound of ADR-0240 (c) fails the check on both paths.
-- The `Flood:` line of the step summary and the JSON report name the path of each run with status counts (ADR-0240 (e)).
+- When the check writes a report, the report and the `Flood:` line of the step summary name the path (ADR-0240 (e), (k)).
 - An unread app log or a failed `oha` never lets the budget path pass (ADR-0240 (i), (k)).
 
 **Non-Goals:**
@@ -42,7 +42,7 @@ Each failure goes into the list `failures`, as now. A run can thus report two fa
 
 ### D3. Path in the report, the `Flood:` line, and the notice
 
-`check_flood` adds the field `path` to each report that holds status counts. Its value is `semaphore` when the `503` count is above 0, else `budget`. The report of a failed check also holds the field. The check tests the validity of the output of `oha` before step 2 of D2. ADR-0240 (k) defines a valid output. An output that is not valid gives an error without a report.
+The check tests the validity of the output of `oha` before step 2 of D2. ADR-0240 (k) defines a valid output. An output that is not valid gives an error without a report, and thus without a path. For a valid output, `check_flood` adds the field `path` to the report. Its value is `semaphore` when the `503` count is above 0, else `budget`. The report of a failed check also holds the field.
 
 `publish` adds `path=semaphore` or `path=budget` to the `Flood:` line of the step summary. It writes one more line only for a passed check with `path` equal to `budget`. That line holds the notice "budget filled before the permit timeout". `publish` reads the list `failures` of the report for this rule.
 

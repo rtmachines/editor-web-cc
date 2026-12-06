@@ -76,13 +76,16 @@ The plan merges as its own docs pull request before the implementation. No task 
   - This case guards `design.md` D6 and passes when the task starts. Task 2.2 supplies its result, and task 2.4 supplies the stub switches.
   - Add a shell test with `STUB_OHA_STATUS=7` and a `STUB_OHA_JSON` that passes the schema with `summary.total` equal to 0.
   - `load.sh flood` exits with 7 and writes no `load-flood.json`. The summary holds no `Flood:` line. This case guards ADR-0240 (k) and passes today.
-  - `deploy/ci/test_load_flood.py`: an in-process test calls `check_flood` on the default fixture with `summary.total` equal to `1e-307`.
-  - It expects a `FloodError` without a report that names the login rate. This test fails today, because `check_flood` returns a report.
-  - An in-process test calls `check_flood` on the default fixture with `metrics.latency_ms.min` equal to `-1e-321`.
-  - It expects a `FloodError` without a report that holds "times must be nonnegative". This test fails today, because the conversion gives `-0.0`.
+  - `deploy/ci/test_load_flood.py`: the three numeric tests below call `check_flood` on the default fixture with `summary.slowest` equal to 6.
+  - Each numeric test expects the validity error and `error.report is None`. A check that tests validity after the bound rule fails them.
+  - Rate test: `summary.total` is `1e-307`. The `FloodError` names the login rate. It fails today, because the check attaches a report with an infinite rate.
+  - Sign test: it runs once for each field of `metrics.latency_ms`. That field gets `-1e-321`, and the other five fields stay positive.
+  - Each run expects "times must be nonnegative". It fails today, because the conversion gives `-0.0`.
+  - Zero test: it loads the JSON text of the default fixture with `-1e-400` in `latencyPercentiles.p99`. `json.loads` gives `-0.0`.
+  - It expects "times must be nonnegative". It fails today, because the check accepts `-0.0` and attaches a report.
   - Keep the order of exit statuses of `load.sh` that `design.md` D6 gives. The shell tests above give the expected exits.
   - Then add the option `--oha-status` to `deploy/ci/load_flood.py`. Pass `--oha-status "$oha_status"` in the function `flood` of `deploy/ci/load.sh`.
-  - Change `check_flood` by ADR-0240 (k). It compares each raw time in milliseconds with 0, and it fails when the login rate is not finite.
+  - Change `check_flood` by ADR-0240 (k).
   - Check: `python3 -I -B deploy/ci/test_load_flood.py` and `python3 -I -B deploy/ci/test_load_sh.py` pass.
 
 ## 3. Changelog
