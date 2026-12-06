@@ -227,6 +227,7 @@ class FloodTests(unittest.TestCase):
                 self.assertEqual(report["failures"], [message])
                 if bound == "B7":
                     self.assertEqual(report["status_counts"], {"401": 80, "429": 20, "503": 99, "500": 1})
+                    _cases.assert_published_report(self, document, count, report, [message])
 
     def test_cause_mismatch_with_a_slow_request_names_both_failures(self):
         document, _, status, _ = bound_failure_cases()["B9"]
@@ -269,9 +270,9 @@ class FloodTests(unittest.TestCase):
         document = fixture("statusCodeDistribution", **{"401": 17, "429": 0, "503": 183})
         document["summary"]["total"] = total
         report = self.flood.check_flood(document, 183)
-        self.assertEqual(report["failures"], [])
         self.assertEqual(report["logins_per_second"], 17 / total)
         self.assertEqual(report["total_seconds"], total)
+        _cases.assert_published_report(self, document, 183, report, [])
 
     def assert_count_failure_rate(self, document, count, rate):
         with self.assertRaises(self.flood.FloodError) as error:
@@ -292,6 +293,7 @@ class FloodTests(unittest.TestCase):
         document["summary"]["total"] = total
         report = self.assert_count_failure_rate(document, 100, (80 + 10**400) / total)
         self.assertEqual(report["total_seconds"], total)
+        _cases.assert_published_report(self, document, 100, report, [WRONG_ANSWER_COUNT])
 
     def replace_text(self, text, original, replacement):
         self.assertEqual(text.count(original), 1, original)

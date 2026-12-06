@@ -171,3 +171,14 @@ def run_check_cli(script, document, app_log, *flags):
         )
         report_text = report.read_text(encoding="utf-8") if report.exists() else None
         return result, report_text, summary.read_text(encoding="utf-8")
+
+
+def assert_published_report(test, document, count, report, failures):
+    result, report_text, _ = test.run_check_cli(document, permit_app_log(count))
+    test.assertEqual(result.returncode, int(bool(failures)), result.stderr)
+    test.assertEqual(result.stderr, ". ".join(failures) + "\n" if failures else "")
+    test.assertIsNotNone(report_text)
+    test.assertEqual(result.stdout, report_text)
+    published = json.loads(report_text)
+    test.assertEqual(published["failures"], failures)
+    test.assertEqual(published, report)
