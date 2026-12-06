@@ -72,7 +72,7 @@ Alternative: `load.sh` skips the check after a failed log read. Refused, because
 
 ### D6. Status of `oha`
 
-The function `flood` of `load.sh` passes the exit status of `oha` to `check` with the new option `--oha-status <n>`. A value other than 0 adds the failure "oha exited with status <n>" before `publish` runs.
+The function `flood` of `load.sh` passes the exit status of `oha` to `check` with the new option `--oha-status <n>`. The option accepts one decimal value from 0 to 255. A value other than 0 adds the failure "oha exited with status <n>" before `publish` runs.
 
 When the output of `oha` is valid by ADR-0240 (k), the report keeps the metrics of `oha`. A report with status counts keeps the path. The step summary then gets no notice. Else the check writes no report, as now (ADR-0240 (k)). Thus a document with a total time of 0 gives no report.
 

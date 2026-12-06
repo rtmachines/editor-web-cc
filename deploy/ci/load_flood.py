@@ -3,8 +3,8 @@
 The runner command reads the host CPU count, meminfo, and cgroup controllers.
 The preflight command reads cpu.max, memory.max, and a failed-login count file.
 The body command reads token and password files, then writes the oha body file.
-The check command reads oha JSON and the app log window from load.sh.
-It takes --log-unread when the step could not read the app log.
+The check command reads oha JSON and, without --log-unread, the app log window from load.sh.
+It takes --log-unread when the step could not read the app log. Then it does not open the log file.
 It takes --oha-status with the exit status of oha (ADR-0240).
 It writes JSON metrics to stdout and optionally to --output, also on bound failures.
 It appends metrics to GITHUB_STEP_SUMMARY when that variable exists.
