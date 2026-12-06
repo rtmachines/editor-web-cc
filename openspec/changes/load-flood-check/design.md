@@ -12,8 +12,8 @@ The check lives in `check_flood` of `deploy/ci/load_flood.py`. `publish` of the 
 
 - Nearly every outcome of a correct server passes the check. The pair delay case of ADR-0240 (Risks) is the exception (ADR-0240 (b), (d)).
 - A `401` count above `login.ip_budget` + `argon2.permits` - 1 fails, on both paths (ADR-0240 (c)).
-- The metrics line of the step summary and the JSON report name the path of each run (ADR-0240 (e)).
-- An unread app log never lets the budget path pass (ADR-0240 (i)).
+- The `Flood:` line of the step summary and the JSON report name the path of each run with status counts (ADR-0240 (e)).
+- An unread app log or a failed `oha` never lets the budget path pass (ADR-0240 (i), (k)).
 
 **Non-Goals:**
 
@@ -26,13 +26,7 @@ The check lives in `check_flood` of `deploy/ci/load_flood.py`. `publish` of the 
 
 ### D1. Pass range
 
-The pass range without a `503` answer is from `login.ip_budget` to `login.ip_budget` + `argon2.permits` - 1. With the defaults, the range is 100 to 103 (ADR-0240 (b), (d)). The diagnosis gave the same range. The code gives no other upper bound:
-
-- `Login` takes the permit before T1 and holds it during T1 (`crates/recipe-app/src/identity/login.rs` `execute` and `judge`).
-- T1 inserts a failed attempt only below the budget (`crates/recipe-db/src/login_attempts.rs` `begin_attempt`, `crates/recipe-domain/src/identity/throttle.rs` `budget_reached`).
-- The UI login takes a permit from the full semaphore. The Basic gates of `reliability.md` §7.11 take no permit in the flood.
-
-The lower bound has one exception. T1 inserts the attempt before the check of the pair delay (`crates/recipe-app/src/identity/throttle.rs` `begin_attempt`). A login that `oha -Z` picks four times within 1 s thus inserts a row and gets `429`. ADR-0240 (Risks) gives the rate. The owner keeps the range.
+The pass range without a `503` answer is from `login.ip_budget` to `login.ip_budget` + `argon2.permits` - 1. With the defaults, the range is 100 to 103. ADR-0240 (d) gives the derivation of both bounds. ADR-0240 (Risks) gives the case of the pair delay and its upper limit of 0.75 % per run. The diagnosis gave the same range.
 
 Alternative: the one value 100. Refused, because earlier runs gave up to 102 answers `401` from concurrent T1.
 
@@ -41,16 +35,16 @@ Alternative: the one value 100. Refused, because earlier runs gave up to 102 ans
 1. Count the statuses as now. Add the zero default for `401`, `429`, and `503` as now.
 2. Fail when the `401` count is above `IP_BUDGET + PERMITS - 1`, also with `503` answers. The message names the upper bound.
 3. When the `503` count is 0, fail only when the `401` count is below `IP_BUDGET`. The message names the missing `503` and the range.
-4. Fail when the app log was not read (D5).
+4. Fail when the app log was not read (D5), or when the status of `oha` is not 0 (D6).
 5. Keep every other rule of ADR-0128 (w): 200 answers, 5 s, the error list of `oha`, an unexpected status, and the permit log count.
 
 Each failure goes into the list `failures`, as now. A run can thus report two failures at once. The message of step 3 keeps the text "no 503 answer", so the log of the job stays easy to read.
 
 ### D3. Path in the report, the metrics line, and the notice
 
-`check_flood` adds the field `path` to the report. Its value is `semaphore` when the `503` count is above 0, else `budget`. The report of a failed check also holds the field.
+`check_flood` adds the field `path` to each report that holds status counts. Its value is `semaphore` when the `503` count is above 0, else `budget`. The report of a failed check also holds the field. A schema fault and a bad time come before the counts. Their errors have no report, as now.
 
-`publish` adds `path=semaphore` or `path=budget` to the existing metrics line of the step summary. It writes one more line only for a passed check with `path` equal to `budget`. That line holds the notice "budget filled before the permit timeout". `publish` reads the list `failures` of the report for this rule.
+`publish` adds `path=semaphore` or `path=budget` to the `Flood:` line of the step summary. It writes one more line only for a passed check with `path` equal to `budget`. That line holds the notice "budget filled before the permit timeout". `publish` reads the list `failures` of the report for this rule.
 
 Alternative: a GitHub annotation `::notice::`. Refused, because the owner asked for the step summary only.
 
@@ -66,17 +60,25 @@ Alternative: read the Rust files at run time of the job. Refused, because the jo
 
 The function `flood` of `load.sh` keeps the exit status of `docker logs` in its own variable. When that status is not 0, it calls `check` with the new flag `--log-unread`. The step still returns a status other than 0, as now.
 
-`check_flood` takes the flag as an argument. With the flag, it adds the failure "app log of the flood window was not read". The check then fails, and `publish` writes no notice (D3).
+With the flag, `main` of `load_flood.py` does not open the log file. It passes "log not read" to `check_flood`. Without the flag, `main` reads the file. An `OSError` or a `UnicodeError` of that read also counts as "log not read".
+
+`check_flood` then adds the failure "app log of the flood window was not read". The report keeps the metrics of `oha` and the path. The check fails, and `publish` writes no notice (D3).
 
 Alternative: `load.sh` skips the check after a failed log read. Refused, because the job then writes no metrics for the run.
 
-### D6. Legs
+### D6. Status of `oha`
 
-The check fails on both images (ADR-0240 (j)). The flood step of the leg `cc-debian13` keeps `continue-on-error` (`ci.yml`, ADR-0128 (i)). Thus only the leg `musl` fails its job and blocks a release. The workflow needs no change.
+The function `flood` of `load.sh` passes the exit status of `oha` to `check` with the new option `--oha-status <n>`. A value other than 0 adds the failure "oha exited with status <n>" before `publish` runs.
+
+The report keeps the metrics of `oha` and the path. The step summary gets no notice. `load.sh` still returns the status of `oha` after the check, as now.
+
+### D7. Legs
+
+The check fails on both images (ADR-0240 (j)). The flood step of the leg `cc-debian13` keeps `continue-on-error` (`ci.yml`, ADR-0128 (i)). Thus only the leg `musl` fails its job for a failed check and blocks a release. A missing measurement still fails the job of either leg in the step "Require the values from each leg". The workflow needs no change.
 
 ## Risks / Trade-offs
 
-- [A correct server can give 99 answers `401` without a `503`] → ADR-0240 (Risks) gives a rate of at most 0.74 % per run. The mitigation is a re-run. The message names the counts and the range.
+- [A correct server can give 99 answers `401` without a `503`] → ADR-0240 (Risks) gives a rate of at most 0.75 % per run. The mitigation is a re-run. The message names the counts and the range.
 - [A server without the semaphore can pass on the budget path] → ADR-0240 (Risks) names the unit tests. They check the permit and its timeout.
 - [A changed default in the code] → the test of D4 fails in the job `ci-scripts`.
 - [The fixture of `test_no_503_fails` now passes] → task 2.2 moves that test to the lower bound of the range. It adds the failing case below it.

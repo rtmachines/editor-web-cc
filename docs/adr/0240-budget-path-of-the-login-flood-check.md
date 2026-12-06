@@ -1,6 +1,6 @@
 # ADR-0240: Budget path of the login flood check
 
-Status: Proposed. Amends ADR-0128 (w) (the flood passes without a `503` answer when the `401` count is in the budget range). Amends ADR-0128 (t) and its Risks (on a fast runner, the `429` path can replace the semaphore path).
+Status: Proposed. Amends ADR-0128 (w) (a pass without a `503` answer when the `401` count is in the budget range). Amends ADR-0128 (w) (a fail above the upper bound of the `401` count, also with `503` answers). Amends ADR-0128 (w) (a fail on an unread app log or on an exit status of `oha` other than 0). Amends ADR-0128 (t) and its Risks (on a fast runner, the `429` path can replace the semaphore path).
 Date: 2026-12-06
 Deciders: project owner
 
@@ -29,7 +29,7 @@ The owner decided on 2026-12-06 to change the check and not the server.
 ## Decision drivers
 
 - A correct server does not fail the job, except in the rare case of the pair delay in Risks (R30).
-- A server that inserts too many failed attempts still fails the job (R30).
+- A `401` count above the bound still fails the check (R30). The check cannot see an extra insert that the pair delay turns into a `429` answer.
 - No change of the server, of a setting, of the CPU limit of item (t), or of the body lines of item (u).
 - The check takes its bounds from the settings of `reliability.md` §7.11 and not from new numbers.
 
@@ -63,10 +63,14 @@ The project uses **Option 1**. The owner selected it on 2026-12-06. On the same 
 - (g) No change of the server, of a setting, of the checks of item (t), of item (u), or of the steps of `ci.yml`.
 - (h) Amendment of ADR-0128. The sentence of item (t) on the `429` path no longer holds. On a fast runner, the `429` path can replace the path of the semaphore. Item (b) then applies.
   - The risk of ADR-0128 "no `503` on a fast runner" is no failure of the job any more. Item (b) accepts that outcome, and the step summary names it.
-- (i) Log read. `load.sh` tells the check when `docker logs` of the flood window fails. The check then fails and writes no notice.
+- (i) Log read. `load.sh` tells the check when `docker logs` of the flood window fails. The check then does not open the log file. It fails and writes no notice.
+  - A local read error of the log file gives the same failure. The report keeps the metrics of `oha` and the path.
   - Without this rule, an empty log gives a permit log count of 0. A budget path could then pass on a log that nobody read.
-- (j) Legs. The check fails on both images when a rule of (a) to (d) or (i) fails. Only the leg `musl` blocks a release (ADR-0128 (i)).
+- (j) Legs. The check fails on both images when a rule of (a) to (d), (i), or (k) fails. Only the leg `musl` fails its job for these rules and blocks a release (ADR-0128 (i)).
   - The flood step of the leg `cc-debian13` keeps `continue-on-error`. Its job therefore stays green after a failed check.
+  - A missing measurement still fails the job of either leg in the step that requires the values of each leg.
+- (k) Status of `oha`. `load.sh` gives the exit status of `oha` to the check. A status other than 0 fails the check before the check writes its report.
+  - The report then keeps the metrics of `oha` and the path, and the step summary gets no notice.
 
 ## Consequences
 
@@ -85,7 +89,7 @@ The project uses **Option 1**. The owner selected it on 2026-12-06. On the same 
 
 - Risk: a correct server gives fewer than `login.ip_budget` answers `401` on the budget path, and the check fails.
   - This occurs when `oha -Z` picks one of the 2 000 lines four times, and the fourth pick comes within the delay of 1 s.
-  - The chance that some line comes four times in 200 picks is about 0.74 % per run. This is an upper limit.
+  - The chance that some line comes four times in 200 picks is 0.745 % per run. This ADR uses 0.75 % as the upper limit.
   - The real rate is lower, because the fourth pick must also come before the budget fills, on the budget path.
   - Mitigation: a re-run. The message of the failure names the counts and the range. The owner keeps the 2 000 lines of item (u).
 - Risk: a server without the semaphore still takes a slot of `identity.detached_tasks` before T1. It can then insert from 100 to 107 failed attempts, so it can pass on the budget path.
