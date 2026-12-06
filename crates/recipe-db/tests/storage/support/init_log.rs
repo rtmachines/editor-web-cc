@@ -8,10 +8,10 @@ use std::path::PathBuf;
 
 use sqlx::ConnectOptions as _;
 
-use super::container::remove_old_containers;
 use super::container::{
     LOG_EVERY_STATEMENT, LOG_LABEL_VALUE, Role, start_container, wait_for_login,
 };
+use super::container::{remove_old_containers, sweep_stale_owner_locks};
 use super::session::options;
 
 /// What the log test reads from the container after the init ended.
@@ -41,9 +41,10 @@ const GUARD_FILE_NAME: &str = "recipe-db-init-log.lock";
 
 /// An OS file lock that lets one test process at a time own the init-log container.
 ///
-/// The cleanup in `read_init_log` removes every container with the shared label. Without this
-/// lock, it removes the live container of another test process. The OS frees the lock when its
-/// holder dies, so a killed run never blocks the next run.
+/// The owner label of each container already protects the container of a live test process from
+/// the cleanup in `read_init_log`. This lock only lets one process at a time run the init-log
+/// container. The OS frees the lock when its holder dies, so a killed run never blocks the next
+/// run.
 #[derive(Debug)]
 struct InitLogGuard {
     _file: File,
@@ -82,6 +83,7 @@ impl InitLogGuard {
 pub async fn read_init_log() -> Result<InitLog, String> {
     let _guard = InitLogGuard::acquire().await?;
     remove_old_containers(LOG_LABEL_VALUE);
+    sweep_stale_owner_locks();
     let (server, container) = start_container(LOG_LABEL_VALUE, &LOG_EVERY_STATEMENT).await?;
     let outcome = async {
         // The temporary server of the init accepts no TCP login, so this login proves that the

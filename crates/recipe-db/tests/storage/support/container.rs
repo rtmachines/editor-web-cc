@@ -10,7 +10,7 @@ use std::io::ErrorKind;
 use std::path::PathBuf;
 use std::process::Command;
 use std::sync::mpsc::{Sender, channel};
-use std::sync::{LazyLock, OnceLock};
+use std::sync::{LazyLock, Once, OnceLock};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use recipe_db::settings::{Connection, MigrateSettings, Password};
@@ -255,6 +255,7 @@ fn run_container_thread(sender: &Sender<Outcome>) {
 
 async fn boot() -> Result<(Server, ContainerAsync<GenericImage>), String> {
     remove_old_containers(LABEL_VALUE);
+    sweep_stale_owner_locks();
     let (server, container) = start_container(LABEL_VALUE, &[]).await?;
     if let Err(message) = wait_for_login(&server, &container).await {
         let log = container.stderr_to_vec().await.unwrap_or_default();
@@ -435,7 +436,8 @@ pub(super) async fn wait_for_login(
 /// A container names its owner by the lock file in its owner label. The owner holds the lock
 /// until it dies, so a lock that this call can take proves a dead owner. A container without an
 /// owner label comes from a binary before the lock and goes. A container whose lock file is
-/// missing goes only when it is not running, because another host or mount namespace may own it.
+/// missing goes only when it is `exited` or `dead`. Another host or mount namespace may own a
+/// `created`, `running`, `paused`, or `restarting` container.
 /// A failure here is not an error. The start of the new container reports a missing Docker.
 pub(super) fn remove_old_containers(label_value: &str) {
     let filter = format!("label={LABEL_KEY}={label_value}");
@@ -450,21 +452,26 @@ pub(super) fn remove_old_containers(label_value: &str) {
         let mut fields = line.splitn(3, '\t');
         if let (Some(id), Some(state), Some(owner)) = (fields.next(), fields.next(), fields.next())
         {
-            remove_if_orphaned(id, state == "running", owner.trim());
+            remove_if_orphaned(id, is_stopped(state), owner.trim());
         }
     }
 }
 
+/// Return whether a container state means that the container cannot run again without a start.
+fn is_stopped(state: &str) -> bool {
+    matches!(state, "exited" | "dead")
+}
+
 /// Remove one container when its owner is dead. The call holds the owner lock while it removes,
 /// so two cleaners never act on the same container.
-fn remove_if_orphaned(id: &str, is_running: bool, owner: &str) {
+fn remove_if_orphaned(id: &str, is_stopped: bool, owner: &str) {
     if owner.is_empty() {
         force_remove(id);
         return;
     }
     match File::open(owner) {
         Err(error) if error.kind() == ErrorKind::NotFound => {
-            if !is_running {
+            if is_stopped {
                 force_remove(id);
             }
         }
@@ -472,8 +479,9 @@ fn remove_if_orphaned(id: &str, is_running: bool, owner: &str) {
         Ok(probe) => {
             if probe.try_lock().is_ok() {
                 force_remove(id);
-                if !has_containers_of(owner) {
-                    // The next run finds a missing file and a stopped container. It stays safe.
+                if is_owner_lock(owner) && !has_containers_of(owner) {
+                    // A failed removal or a failed listing keeps the file. The next run then
+                    // finds the lock free and tries again.
                     let _ = std::fs::remove_file(owner);
                 }
             }
@@ -481,13 +489,95 @@ fn remove_if_orphaned(id: &str, is_running: bool, owner: &str) {
     }
 }
 
+/// Return whether the path names a file that `create_owner_lock` makes. A label that holds
+/// another path never causes a deletion.
+fn is_owner_lock(path: &str) -> bool {
+    std::path::Path::new(path)
+        .file_name()
+        .and_then(|name| name.to_str())
+        .is_some_and(|name| name.starts_with("recipe-test-owner-") && name.ends_with(".lock"))
+}
+
+/// A lock file must be older than this before the sweep removes it.
+const SWEEP_MIN_AGE: Duration = Duration::from_secs(60);
+
+static SWEEP: Once = Once::new();
+
+/// Remove the stale owner lock files of the temporary directory. The call runs once per process.
+///
+/// A process that ends normally leaves its lock file, because `testcontainers` removes its
+/// containers on drop. Call this after `remove_old_containers`.
+pub(super) fn sweep_stale_owner_locks() {
+    SWEEP.call_once(|| {
+        if let Some(referenced) = referenced_lock_files() {
+            sweep_owner_lock_files(&std::env::temp_dir(), &referenced);
+        }
+    });
+}
+
+/// Remove the lock files in `dir` that no process holds and no container names.
+///
+/// `referenced` lists the paths that the owner labels of all containers name. The sweep skips a
+/// file younger than `SWEEP_MIN_AGE`, so it never races with a new owner.
+fn sweep_owner_lock_files(dir: &std::path::Path, referenced: &[String]) {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        let name = path.display().to_string();
+        let is_old = entry
+            .metadata()
+            .and_then(|metadata| metadata.modified())
+            .ok()
+            .and_then(|modified| modified.elapsed().ok())
+            .is_some_and(|age| age >= SWEEP_MIN_AGE);
+        if !is_owner_lock(&name) || !is_old || referenced.contains(&name) {
+            continue;
+        }
+        if let Ok(probe) = File::open(&path)
+            && probe.try_lock().is_ok()
+        {
+            let _ = std::fs::remove_file(&path);
+        }
+    }
+}
+
+/// List the paths that the owner labels of all test containers name. Return `None` when
+/// `docker ps` fails, so the sweep does not run on a partial list.
+fn referenced_lock_files() -> Option<Vec<String>> {
+    let filter = format!("label={OWNER_LABEL_KEY}");
+    let format = format!("{{{{.Label \"{OWNER_LABEL_KEY}\"}}}}");
+    let listing = Command::new("docker")
+        .args(["ps", "-a", "--filter", &filter, "--format", &format])
+        .output()
+        .ok()?;
+    if !listing.status.success() {
+        return None;
+    }
+    Some(
+        String::from_utf8_lossy(&listing.stdout)
+            .lines()
+            .map(str::to_owned)
+            .collect(),
+    )
+}
+
 /// Return whether any container still names this owner lock file.
 fn has_containers_of(owner: &str) -> bool {
     let filter = format!("label={OWNER_LABEL_KEY}={owner}");
-    Command::new("docker")
+    let output = Command::new("docker")
         .args(["ps", "-aq", "--filter", &filter])
-        .output()
-        .is_ok_and(|output| !output.stdout.iter().all(u8::is_ascii_whitespace))
+        .output();
+    lists_containers(output)
+}
+
+/// Return whether the output of `docker ps -aq` lists a container. A failed command returns
+/// `true`, because the container may stay.
+fn lists_containers(output: std::io::Result<std::process::Output>) -> bool {
+    output.map_or(true, |output| {
+        !output.status.success() || !output.stdout.iter().all(u8::is_ascii_whitespace)
+    })
 }
 
 /// Remove one container with its volumes.
@@ -522,7 +612,7 @@ mod tests {
             let mut docker = Command::new("docker");
             docker.arg(command);
             if run {
-                docker.arg("--detach");
+                docker.args(["--detach", "--rm"]);
             }
             docker.args(["--label", &format!("{LABEL_KEY}={label_value}")]);
             if let Some(owner) = owner {
@@ -636,5 +726,146 @@ mod tests {
             !container.exists(),
             "the cleanup kept a container without an owner"
         );
+    }
+
+    fn stop(container: &TestContainer) {
+        let output = Command::new("docker")
+            .args(["stop", "--time", "0", &container.0])
+            .output()
+            .expect("docker runs");
+        assert!(output.status.success(), "docker stop failed");
+    }
+
+    fn missing_lock_path(name: &str) -> String {
+        std::env::temp_dir()
+            .join(format!(
+                "recipe-test-owner-missing-{name}-{}.lock",
+                std::process::id()
+            ))
+            .to_str()
+            .expect("UTF-8 path")
+            .to_owned()
+    }
+
+    #[test]
+    fn cleanup_keeps_a_created_container_whose_lock_file_is_missing() {
+        let label = unique_label("missing-created");
+        let missing = missing_lock_path("created");
+        let container = TestContainer::new(&label, Some(&missing), false);
+
+        remove_old_containers(&label);
+
+        assert!(
+            container.exists(),
+            "the cleanup removed a created container of a possible live owner"
+        );
+    }
+
+    #[test]
+    fn cleanup_removes_an_exited_container_whose_lock_file_is_missing() {
+        let label = unique_label("missing-exited");
+        let missing = missing_lock_path("exited");
+        let container = TestContainer::new(&label, Some(&missing), true);
+        stop(&container);
+
+        remove_old_containers(&label);
+
+        assert!(
+            !container.exists(),
+            "the cleanup kept an exited container without a lock file"
+        );
+    }
+
+    #[test]
+    fn a_failed_container_listing_counts_as_a_container_that_stays() {
+        use std::os::unix::process::ExitStatusExt as _;
+        let failed = std::process::Output {
+            status: std::process::ExitStatus::from_raw(1 << 8),
+            stdout: Vec::new(),
+            stderr: b"daemon down".to_vec(),
+        };
+        assert!(
+            lists_containers(Ok(failed)),
+            "a failed docker ps returns false"
+        );
+    }
+
+    #[test]
+    fn cleanup_deletes_only_a_file_that_is_an_owner_lock() {
+        let label = unique_label("foreign-file");
+        let path = std::env::temp_dir().join(format!(
+            "recipe-db-cleanup-foreign-{}.txt",
+            std::process::id()
+        ));
+        std::fs::write(&path, "keep").expect("write the file");
+        let container = TestContainer::new(&label, path.to_str(), false);
+
+        remove_old_containers(&label);
+
+        let kept = path.exists();
+        std::fs::remove_file(&path).expect("remove the file");
+        assert!(!container.exists(), "the cleanup kept the container");
+        assert!(kept, "the cleanup deleted a file that is not an owner lock");
+    }
+
+    #[test]
+    fn a_running_test_container_removes_itself_when_it_stops() {
+        let label = unique_label("auto-remove");
+        let container = TestContainer::new(&label, None, true);
+
+        stop(&container);
+
+        // Docker removes the container a moment after the stop.
+        for _ in 0..RETRIES {
+            if !container.exists() {
+                break;
+            }
+            std::thread::sleep(RETRY_PAUSE);
+        }
+        assert!(!container.exists(), "the stopped container stays");
+    }
+
+    /// A directory that the test removes when it ends.
+    struct TempDir(PathBuf);
+
+    impl Drop for TempDir {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    #[test]
+    fn sweeps_only_old_unlocked_unreferenced_lock_files() {
+        let dir = std::env::temp_dir().join(format!("recipe-db-sweep-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("create the directory");
+        let _dir = TempDir(dir.clone());
+        let old = SystemTime::now() - 2 * SWEEP_MIN_AGE;
+        let make = |name: &str, age: SystemTime| {
+            let path = dir.join(name);
+            let file = File::create(&path).expect("create the file");
+            file.set_modified(age).expect("set the age");
+            (path, file)
+        };
+        let (stale, _stale) = make("recipe-test-owner-stale.lock", old);
+        let (fresh, _fresh) = make("recipe-test-owner-fresh.lock", SystemTime::now());
+        let (named, _named) = make("recipe-test-owner-named.lock", old);
+        let (other, _other) = make("recipe-notes.txt", old);
+        let (held, held_file) = make("recipe-test-owner-held.lock", old);
+        held_file.try_lock().expect("lock the file");
+        let referenced = vec![named.display().to_string()];
+
+        sweep_owner_lock_files(&dir, &referenced);
+
+        assert!(!stale.exists(), "the sweep kept a stale lock file");
+        assert!(fresh.exists(), "the sweep removed a fresh lock file");
+        assert!(
+            named.exists(),
+            "the sweep removed a file that a container names"
+        );
+        assert!(
+            other.exists(),
+            "the sweep removed a file that is not a lock file"
+        );
+        assert!(held.exists(), "the sweep removed a held lock file");
     }
 }
