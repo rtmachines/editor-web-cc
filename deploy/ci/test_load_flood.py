@@ -447,6 +447,7 @@ class FloodTests(unittest.TestCase):
             ('"statusCodeDistribution": {"401": 80,',
              '"statusCodeDistribution": {"401": 80, "401": 80,'),
             ('"errorDistribution": {}', '"errorDistribution": {}, "errorDistribution": {}'),
+            ('"stddev": null, "max": 80.0', '"stddev": null, "max": 80.0, "stddev": 1.0'),
         )
         for original, replacement in cases:
             with self.subTest(row="T5", replacement=replacement):
