@@ -36,6 +36,11 @@ UPGRADE_HANDOFFS = (
     "Stop the upgrade when that check fails (ADR-0236 (c), ADR-0237).",
 )
 
+UPGRADE_REFERRAL = (
+    "A database of 0.7.1 first upgrades to 0.8.0 with the runbook of tag `v0.8.0` (ADR-0197, ADR-0229 (a)).\n"
+    "A database of 0.7.1 has no PLC credential key. The runbook of tag `v0.8.0` creates its first key."
+)
+
 S7_HANDOFFS = (
     "On a database of 0.7.1, first upgrade to 0.8.0 with the directory `deploy/` "
     "and the runbook of tag `v0.8.0` (ADR-0229 (a)).\n"
@@ -75,6 +80,20 @@ def require_s7_handoffs(s7):
     skip = [index for index, paragraph in enumerate(paragraphs) if start_text.S7_SKIP_SENTENCE in paragraph]
     if len(skip) != 1 or tuple(paragraphs[skip[0] + 1:skip[0] + 3]) != S7_HANDOFFS:
         raise AssertionError("The two D3 paragraphs must follow the S7 skip paragraph in order.")
+
+
+def require_upgrade_fences(upgrade):
+    """Check the approved lead through step 1, including both fences."""
+    lead, step_one, _ = upgrade.partition("\n1. ")
+    expected = "\n\n".join((
+        f"### {path_text.UPGRADE_HEADING}",
+        *UPGRADE_HANDOFFS,
+        UPGRADE_REFERRAL,
+        "\n".join(key_text.KEY_TEXT_LINES),
+    ))
+    if not step_one or lead != expected + "\n":
+        raise AssertionError("The prepared shell and key check fences must follow the upgrade handoffs in order.")
+    start_text.require_key_fence(upgrade)
 
 
 class UpgradeHandoffTextTests(unittest.TestCase):
@@ -138,14 +157,26 @@ class UpgradeHandoffTextTests(unittest.TestCase):
                     require_s7_handoffs(text)
 
     def test_key_fence_passes_after_the_prepared_shell_fence(self):
-        upgrade = start_text.read_section(start_text.UPGRADE_HEADING, 3)
-        shell_text = "\n".join((*key_text.SHELL_TEXT_LINES, "", ""))
-        key_lead = start_text.KEY_FENCE_LINE
-        if shell_text not in upgrade:
-            upgrade = key_text.replace_once(upgrade, key_lead, shell_text + key_lead)
-        lead = upgrade.split("\n1. ", 1)[0]
-        self.assertEqual(list(key_text.runbook_bash_blocks(lead)), [key_text.SHELL_COMMAND, start_text.KEY_FENCE])
-        start_text.require_key_fence(upgrade)
+        require_upgrade_fences(path_text.read_section(path_text.UPGRADE_HEADING, 3))
+
+    def test_extra_instruction_before_the_prepared_shell_fails(self):
+        upgrade = path_text.read_section(path_text.UPGRADE_HEADING, 3)
+        anchor = key_text.KEY_TEXT_FIRST
+        for case, command in (
+            ("sh fence", "```sh\n. ./.env\n```"),
+            ("unlabeled fence", "```\n. ./.env\n```"),
+            ("bash fence", "```bash\n. ./.env\n```"),
+            ("prose", "Run `. ./.env`."),
+        ):
+            with self.subTest(case=case):
+                instruction = (
+                    "Before the runbook of an older tag, load the values of `.env` in the current directory.\n\n"
+                    f"{command}\n\n"
+                    "Then start the runbook of the older tag.\n\n"
+                )
+                mutant = path_text.replace_once(upgrade, anchor, instruction + anchor)
+                with self.assertRaisesRegex(AssertionError, "must follow the upgrade handoffs in order"):
+                    require_upgrade_fences(mutant)
 
 
 if __name__ == "__main__":
