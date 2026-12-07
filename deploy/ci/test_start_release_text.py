@@ -168,19 +168,21 @@ def require_key_check_sentences(upgrade):
 
 
 def require_key_fence(upgrade):
-    """The first fence of the lead holds exactly the key command. The line before it tells the operator to run it."""
+    """Find the lead fence that holds the key command. Check the line before it."""
     lines = []
     for line in upgrade.splitlines()[1:]:
         if re.match(r"^\d+\. ", line):
             break
         lines.append(line)
-    marks = [index for index, line in enumerate(lines) if line.startswith("```")]
+    fences = path_text.runbook_fence_lines(lines)
+    marks = [index for index, (_, previous, current) in enumerate(fences) if previous != current]
     if len(marks) < 2:
         fail(f"the lead of {UPGRADE_HEADING!r} has no complete fence")
-    body = [line.strip() for line in lines[marks[0] + 1:marks[1]] if line.strip()]
-    if body != [KEY_FENCE]:
-        fail(f"the fence of the key check must hold exactly {KEY_FENCE!r}, found {body!r}")
-    before = next((line.strip() for line in reversed(lines[:marks[0]]) if line.strip()), "")
+    matches = [start for start, end in zip(marks[::2], marks[1::2])
+               if [line.strip() for line in lines[start + 1:end] if line.strip()] == [KEY_FENCE]]
+    if len(matches) != 1:
+        fail(f"the fence of the key check must hold exactly {KEY_FENCE!r}. Found {len(matches)} matching fences.")
+    before = next((line.strip() for line in reversed(lines[:matches[0]]) if line.strip()), "")
     if not before.startswith(KEY_FENCE_LEAD):
         fail(f"the line before the fence of the key check lacks {KEY_FENCE_LEAD!r}: {before!r}")
     if not before.endswith(KEY_FENCE_ROOT):

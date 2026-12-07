@@ -1474,6 +1474,21 @@ Stop the upgrade when that check fails (ADR-0236 (c), ADR-0237).
 A database of 0.7.1 first upgrades to 0.8.0 with the runbook of tag `v0.8.0` (ADR-0197, ADR-0229 (a)).
 A database of 0.7.1 has no PLC credential key. The runbook of tag `v0.8.0` creates its first key.
 
+Do each run of the key check and each upgrade with the runbook of an older tag in one shell of `root` (ADR-0242 (a)).
+Before each of them, prepare that shell with this command:
+
+```bash
+unset RECIPE_SECRETS_DIR && id=$(docker ps -q --filter label=com.docker.compose.project=recipe-editor --filter label=com.docker.compose.service=app) && dir=$(docker inspect --format '{{index .Config.Labels "com.docker.compose.project.working_dir"}}' "$id") && test -n "$dir" && cd -- "$dir" && . ./.env && test -n "${RECIPE_SECRETS_DIR:-}" && test "$(docker inspect --format '{{range .Mounts}}{{if eq .Destination "/run/secrets/login_hmac_key"}}{{.Source}}{{end}}{{end}}' "$id")" = "$RECIPE_SECRETS_DIR/login_hmac_key" && printf 'loaded %s\n' "$PWD" || printf 'not loaded\n'
+```
+
+The command prints `loaded` only when that `.env` names the directory of the secret files that the running `app` mounts.
+Continue only when the output is `loaded` and the directory of the running `app`.
+After `not loaded` or no output, run no key check and no runbook of an older tag.
+
+After `not loaded`, the shell can keep a value of `RECIPE_SECRETS_DIR`. Do not use that value.
+This stop is not a failed key check. Fix the cause. Then run the command again.
+When you cannot fix the cause, stop the upgrade and keep `app` running.
+
 Before step 1, run the check of the PLC credential key as `root`:
 
 ```bash
@@ -1484,7 +1499,7 @@ The check passes only when the output is `exit 0`. Stop the upgrade when the che
 The check runs before any change of `.env` or of the database.
 
 When the output has no line `exit`, the shell did not run the check, for example without the variable `RECIPE_SECRETS_DIR`.
-Change into the directory `deploy/` that started the running `app`. Load the values of `.env` with `. ./.env`. Then run the check again.
+Prepare the shell again with the command above. Then run the check again.
 
 After a failed check, do not stop, restart, or recreate `app`.
 For a copy of the key file, see [Copy the backups off site](#copy-the-backups-off-site).

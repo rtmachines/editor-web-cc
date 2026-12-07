@@ -1,7 +1,7 @@
 """Check the key check text and the new key section of the runbook without Docker.
 
 The checks read the section "Upgrade" and the subsection of NEW_KEY_HEADING of `docs/ops/runbook.md`.
-The key check text equals the text of design D14.2 of the change line by line.
+The prepared shell and key check match their approved text line by line.
 The new key section equals the text of design D13.4 line by line. No test runs a command of the runbook.
 The runbook has no recovery of the key from the running app (ADR-0238 (o)).
 Every negative case changes one item of the key check text, of the new key section, or of the runbook.
@@ -40,16 +40,39 @@ KEY_FILE_TEXT = runbook_text.runbook.KEY_FILE_TEXT
 KEY_FENCE = (f"if ! test -L {KEY_FILE_TEXT} && test -f {KEY_FILE_TEXT} && test -s {KEY_FILE_TEXT}; then "
              r"printf 'exit 0\n'; else printf 'exit 1\n'; fi")
 KEY_BLOCK = "Key file of step 6"
-KEY_TEXT_FIRST = "Before step 1, run the check of the PLC credential key as `root`:"
+KEY_CHECK_LEAD = "Before step 1, run the check of the PLC credential key as `root`:"
 KEY_TEXT_LAST = "Install Perl from the distribution if the command fails."
+SHELL_MOUNT_CHECK = (
+    "test \"$(docker inspect --format '{{range .Mounts}}{{if eq .Destination \"/run/secrets/login_hmac_key\"}}"
+    "{{.Source}}{{end}}{{end}}' \"$id\")\" = \"$RECIPE_SECRETS_DIR/login_hmac_key\""
+)
+SHELL_COMMAND = (
+    "unset RECIPE_SECRETS_DIR && id=$(docker ps -q --filter label=com.docker.compose.project=recipe-editor "
+    "--filter label=com.docker.compose.service=app) && "
+    "dir=$(docker inspect --format '{{index .Config.Labels \"com.docker.compose.project.working_dir\"}}' \"$id\") && "
+    'test -n "$dir" && cd -- "$dir" && . ./.env && test -n "${RECIPE_SECRETS_DIR:-}" && '
+    + SHELL_MOUNT_CHECK + r""" && printf 'loaded %s\n' "$PWD" || printf 'not loaded\n'"""
+)
+SHELL_TEXT_LINES = (
+    "Do each run of the key check and each upgrade with the runbook of an older tag in one shell of `root` (ADR-0242 (a)).",
+    "Before each of them, prepare that shell with this command:", "",
+    "```bash", SHELL_COMMAND, "```", "",
+    "The command prints `loaded` only when that `.env` names the directory of the secret files that the running `app` mounts.",
+    "Continue only when the output is `loaded` and the directory of the running `app`.",
+    "After `not loaded` or no output, run no key check and no runbook of an older tag.", "",
+    "After `not loaded`, the shell can keep a value of `RECIPE_SECRETS_DIR`. Do not use that value.",
+    "This stop is not a failed key check. Fix the cause. Then run the command again.",
+    "When you cannot fix the cause, stop the upgrade and keep `app` running.",
+)
+KEY_TEXT_FIRST = SHELL_TEXT_LINES[0]
+PREPARE_AGAIN = "Prepare the shell again with the command above."
 KEY_TEXT_LINES = (
-    KEY_TEXT_FIRST, "", "```bash", KEY_FENCE, "```", "",
+    *SHELL_TEXT_LINES, "", KEY_CHECK_LEAD, "", "```bash", KEY_FENCE, "```", "",
     "The check passes only when the output is `exit 0`. Stop the upgrade when the check fails.",
     "The check runs before any change of `.env` or of the database.", "",
     "When the output has no line `exit`, the shell did not run the check, "
     "for example without the variable `RECIPE_SECRETS_DIR`.",
-    ("Change into the directory `deploy/` that started the running `app`. "
-    "Load the values of `.env` with `. ./.env`. Then run the check again."), "",
+    f"{PREPARE_AGAIN} Then run the check again.", "",
     "After a failed check, do not stop, restart, or recreate `app`.",
     "For a copy of the key file, see [Copy the backups off site](#copy-the-backups-off-site).",
     ("Then do step 1 of [Create a new PLC credential key](#create-a-new-plc-credential-key). "
@@ -227,7 +250,7 @@ def require_no_recovery(text):
 
 
 def require_key_check_text(upgrade):
-    """The text from the line before the fence of the key check to the paragraph on `perl -v` equals design D14.2."""
+    """Check the approved text from the prepared shell to the paragraph on `perl -v`."""
     lines = upgrade.splitlines()
     first = next((n for n, line in enumerate(lines) if line == KEY_TEXT_FIRST), None)
     last = next((n for n, line in enumerate(lines) if line.startswith("1. ")), None)
@@ -279,6 +302,34 @@ class PlcKeyRecoveryTextTests(unittest.TestCase):
 
     def test_key_check_text_equals_the_approved_text(self):
         require_key_check_text(self.upgrade())
+
+    def test_negative_case_missing_or_misplaced_shell_text_fails(self):
+        upgrade = self.upgrade()
+        require_key_check_text(upgrade)
+        shell_text = "\n".join((*SHELL_TEXT_LINES, "", ""))
+        without_shell = replace_once(upgrade, shell_text)
+        self.assertFails(require_key_check_text, without_shell, "lacks the line")
+        key_fence = f"```bash\n{KEY_FENCE}\n```\n\n"
+        misplaced = replace_once(without_shell, key_fence, key_fence + shell_text)
+        self.assertFails(require_key_check_text, misplaced, "the key check text needs")
+
+    def test_negative_case_changed_shell_text_or_command_fails(self):
+        upgrade = self.upgrade()
+        require_key_check_text(upgrade)
+        for old, new in (
+                ("unset RECIPE_SECRETS_DIR && ", ""),
+                ('index .Config.Labels "com.docker.compose.project.working_dir"', ".Config.WorkingDir"),
+                ('test -n "${RECIPE_SECRETS_DIR:-}" && ', ""),
+                (SHELL_MOUNT_CHECK + " && ", ""),
+                (SHELL_MOUNT_CHECK, SHELL_MOUNT_CHECK.replace("login_hmac_key", "plc_credential_key")),
+                (" Do not use that value.", ""),
+                ("Do not use that value.", "The command unsets `RECIPE_SECRETS_DIR`."),
+                ('cd -- "$dir"', 'cd -- "$new_release/deploy"')):
+            with self.subTest(old=old, new=new):
+                self.assertFails(require_key_check_text, replace_once(upgrade, old, new),
+                                 "the key check text differs at item")
+        no_older_tag = replace_once(upgrade, " and each upgrade with the runbook of an older tag", "")
+        self.assertFails(require_key_check_text, no_older_tag, "lacks the line")
 
     def test_key_block_lead_equals_the_text_of_the_design(self):
         require_key_block_lead(self.upgrade())
@@ -340,7 +391,7 @@ class PlcKeyRecoveryTextTests(unittest.TestCase):
 
     def test_negative_case_key_check_text_with_one_changed_line_fails(self):
         for old, new in (("The check runs before", "The check may run before"),
-                         ("Change into the directory", "Go to the directory"),
+                         (PREPARE_AGAIN, "Load `.env` again with `. ./.env`."),
                          ("Then do step 1 of", "Then do step 2 of"),
                          ("Do the other steps of that section only", "Do the other steps of that section also"),
                          ("this check and that section", "this check and these sections"),
