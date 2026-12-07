@@ -19,7 +19,7 @@ A changed rule can make one of these three files pass 800 lines. Then move an ex
 
 ## 2. Upgrade path
 
-- [ ] 2.1 (deploy) Real-host check of the commands of D1 and D1a (ADR-0242 (a)).
+- [x] 2.1 (deploy) Real-host check of the commands of D1 and D1a (ADR-0242 (a)).
   - Failing check first: no run of these commands against a real Docker host exists.
   - Never start, stop, or change a container whose name starts with `recipe-editor-`. Never publish port 8080.
   - Start an isolated stack of the dev Compose files with `docker compose -p d1check`. Override every published port to a free port other than 8080.
@@ -29,7 +29,7 @@ A changed rule can make one of these three files pass 800 lines. Then move an ex
   - Run the command of D1a in the directory `deploy/` of the stack, with the same filter change. See `loaded`.
   - Write the three outputs into the task report. Then run `docker compose -p d1check down -v` and remove the scratch directory.
   - When an output differs, stop. Edit no other file, and tell the owner. The owner decides on the commands of D1 and D1a.
-- [ ] 2.2 (deploy/ci, docs/ops) Prepared shell of the key check (ADR-0242 (a)).
+- [x] 2.2 (deploy/ci, docs/ops) Prepared shell of the key check (ADR-0242 (a)).
   - First put the text of the shell of D1 and a blank line at the start of `KEY_TEXT_LINES` in `test_plc_key_recovery_text.py`. `KEY_TEXT_FIRST` becomes its first line.
   - In the same list, change the second line of the paragraph "When the output has no line `exit`". Use its text of D1.
   - Add negative cases to `test_plc_key_recovery_text.py`. The mutants: no text of the shell, and the text of the shell after the fence of the key check.
