@@ -103,11 +103,12 @@ PART_4 = re.compile(r"^[ \t]+4\. (.*)\Z", re.MULTILINE | re.DOTALL)
 PART_4_PARAGRAPHS = (
     "Skip this part after a failed `backup-premigrate`. "
     'Then the case "Step 8 or 9 fails" of the text block "Recovery after a failure between two steps" applies.',
-    "After a failed `migrate` of a release without a migration, skip this part too. "
-    "The schema stays unchanged, and the running `app` keeps serving (ADR-0238 (f)). "
-    "Find the cause of the failure in the output of `migrate`. "
-    "Then change into the directory `deploy/` that started the running `app`. "
-    "Load the values of its `.env` with `. ./.env`. Then start the upgrade again at step 1.",
+    "After a failed `migrate` of a release without a migration, skip the restore of this part. "
+    "No migration changes the schema, and the running `app` keeps serving (ADR-0238 (f)). "
+    "Find the cause of the failure in the output of `migrate`.",
+    "Then prepare the shell of `root` with the command before step 1 (ADR-0242 (a)). "
+    "In that shell, do the index steps of step 11, because `migrate` can drop an INVALID index before it fails (ADR-0233, ADR-0242 (f)). "
+    "Then start the upgrade again at step 1.",
     "After a failed `migrate` of a release with a migration, a `_premigrate` restore uses "
     f"{RESTORE_LINK_TEXT}. "
     "`<stamp>` there is the `_premigrate` set that step 8 of this upgrade wrote. "
@@ -118,7 +119,9 @@ STEP_11_PREFIX = "- Step 11 fails:"
 STEP_11_CASE = (
     "- Step 11 fails: follow step 12. The guard function stays old. "
     "A release without a migration needs no restore (part 4 of step 12, ADR-0238 (f)). "
-    f"For a release with a migration, choose a forward fix or a restore with {RESTORE_LINK_TEXT} (ADR-0083)."
+    f"For a release with a migration, choose a forward fix or a restore with {RESTORE_LINK_TEXT} (ADR-0083). "
+    "After exit code 0 of `migrate`, an error of an index step is not a failure of `migrate`. "
+    "Then do sub-step 5 of the index steps and do not follow step 12 (ADR-0242 (f))."
 )
 FAILED_MIGRATE_PARAGRAPH = (
     "After a failed `backup-premigrate` or `migrate`, use step 12 of [Upgrade](#upgrade). "
@@ -274,10 +277,10 @@ def failed_upgrade_part_4(upgrade):
 
 
 def require_failed_migrate_hint(upgrade):
-    """Part 4 of step 12 equals the three paragraphs of design D9.3, in this order."""
+    """Part 4 of step 12 equals the four paragraphs of design D4b, in this order."""
     paragraphs = failed_upgrade_part_4(upgrade)
     if paragraphs != PART_4_PARAGRAPHS:
-        fail(f"part 4 of step 12 does not equal the three paragraphs of design D9.3 {PART_4_PARAGRAPHS!r}: {paragraphs!r}")
+        fail(f"part 4 of step 12 does not equal the four paragraphs of design D4b: {paragraphs!r}")
 
 
 TAB_WIDTH = 4
@@ -564,7 +567,7 @@ class RollbackPathRunbookTests(unittest.TestCase):
             raise AssertionError("the case needs a part 4 in step 12")
         return replace_once(upgrade, part.group(1), PART_4_BREAK.join(paragraphs) + "\n")
 
-    def test_part_4_of_step_12_holds_the_three_paragraphs_of_design_d9_3(self):
+    def test_part_4_of_step_12_holds_the_four_paragraphs_of_design_d4b(self):
         require_failed_migrate_hint(self.upgrade())
 
     def test_step_11_case_equals_its_text_of_design_d9_3(self):
@@ -574,41 +577,45 @@ class RollbackPathRunbookTests(unittest.TestCase):
         require_premigrate_lead_third_sentence(self.premigrate())
 
     def test_negative_case_10_part_4_with_a_changed_text_fails(self):
-        first, second, third = PART_4_PARAGRAPHS
+        first, second, third, fourth = PART_4_PARAGRAPHS
         cases = (
-            ("restore after the second paragraph", (first, f"{second} Then restore the `_premigrate` set.", third)),
-            ("each failed migrate in the second", (first, second.replace("After a failed", "After each failed"), third)),
-            ("each failed migrate in the third", (first, second, third.replace("After a failed", "After each failed"))),
-            ("also without a migration", (first, second.replace("a release without", "each release, also one without"), third)),
-            ("no ADR", (first, second.replace(" (ADR-0238 (f))", ""), third)),
-            ("other ADR", (first, second.replace("0238", "0234"), third)),
-            ("negated skip", (first, second.replace("skip this part too", "do not skip this part"), third)),
-            ("not serving", (first, second.replace("keeps serving", "does not keep serving"), third)),
-            ("restore for a release without a migration", (first, second, third.replace("with a migration", "without a migration"))),
-            ("old restore sentence", (first, second, "For a `_premigrate` restore after a failed `migrate`, use "
+            ("restore after the second paragraph", (first, f"{second} Then restore the `_premigrate` set.", third, fourth)),
+            ("each failed migrate in the second", (first, second.replace("After a failed", "After each failed"), third, fourth)),
+            ("each failed migrate in the fourth", (first, second, third, fourth.replace("After a failed", "After each failed"))),
+            ("also without a migration", (first, second.replace("a release without", "each release, also one without"), third, fourth)),
+            ("no ADR", (first, second.replace(" (ADR-0238 (f))", ""), third, fourth)),
+            ("other ADR", (first, second.replace("0238", "0234"), third, fourth)),
+            ("negated skip", (first, second.replace("skip the restore of this part", "do not skip the restore of this part"), third, fourth)),
+            ("not serving", (first, second.replace("keeps serving", "does not keep serving"), third, fourth)),
+            ("restore for a release without a migration", (first, second, third, fourth.replace("with a migration", "without a migration"))),
+            ("old restore sentence", (first, second, third, "For a `_premigrate` restore after a failed `migrate`, use "
                                       f"{RESTORE_LINK_TEXT}.")),
             ("restore in each case", (first, "After each failed `migrate`, restore the `_premigrate` set with "
-                                      f"{RESTORE_LINK_TEXT}.", third)),
+                                      f"{RESTORE_LINK_TEXT}.", third, fourth)),
         )
         for name, paragraphs in cases:
             with self.subTest(case=name):
-                with self.assertRaisesRegex(AssertionError, "does not equal the three paragraphs"):
-                    require_failed_migrate_hint(self.with_part_4(self.upgrade(), paragraphs))
+                self.assertNotEqual(paragraphs, PART_4_PARAGRAPHS)
+                text = self.with_part_4(self.upgrade(), paragraphs)
+                with self.assertRaisesRegex(AssertionError, "does not equal the four paragraphs"):
+                    require_failed_migrate_hint(text)
 
     def test_negative_case_10_part_4_with_a_missing_or_moved_paragraph_fails(self):
-        first, second, third = PART_4_PARAGRAPHS
-        cases = (("no second", (first, third)), ("no third", (first, second)), ("swapped", (second, first, third)),
-                 ("merged", (f"{first} {second}", third)), ("one more", (first, second, third, "Stop.")))
+        first, second, third, fourth = PART_4_PARAGRAPHS
+        cases = (("no second", (first, third, fourth)), ("no fourth", (first, second, third)),
+                 ("swapped", (second, first, third, fourth)), ("merged", (f"{first} {second}", third, fourth)),
+                 ("one more", (first, second, third, fourth, "Stop.")))
         for name, paragraphs in cases:
             with self.subTest(case=name):
-                with self.assertRaisesRegex(AssertionError, "does not equal the three paragraphs"):
-                    require_failed_migrate_hint(self.with_part_4(self.upgrade(), paragraphs))
+                text = self.with_part_4(self.upgrade(), paragraphs)
+                with self.assertRaisesRegex(AssertionError, "does not equal the four paragraphs"):
+                    require_failed_migrate_hint(text)
 
     def test_negative_case_10_two_sentences_in_another_part_of_step_12_fail(self):
-        second = PART_4_PARAGRAPHS[1]
-        text = self.with_part_4(self.upgrade(), (PART_4_PARAGRAPHS[0], PART_4_PARAGRAPHS[2]))
+        first, second, third, fourth = PART_4_PARAGRAPHS
+        text = self.with_part_4(self.upgrade(), (first, third, fourth))
         text = replace_once(text, "1. Set the previous tag in `.env`.", f"1. {second} Set the previous tag in `.env`.")
-        with self.assertRaisesRegex(AssertionError, "does not equal the three paragraphs"):
+        with self.assertRaisesRegex(AssertionError, "does not equal the four paragraphs"):
             require_failed_migrate_hint(text)
 
     def test_negative_case_11_step_11_case_with_a_restore_for_each_case_fails(self):

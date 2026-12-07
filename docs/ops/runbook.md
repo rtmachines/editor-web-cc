@@ -1593,10 +1593,28 @@ Before step 1, also run `perl -v`. The form check of the text block "Key file of
 11. Wait for exit code 0 of `migrate` with `docker compose ps -a migrate`.
     If the index `parameter_plc_symbol_ci_unique` is INVALID after `_sqlx_migrations` records version 23, `migrate` drops it. No migration creates it again.
     A manual catalog change or an interrupted manual drop causes this state (ADR-0233).
-    Then the operator creates the index by hand:
-    1. Check that the index does not exist. `migrate` dropped it.
-    2. Run the `CREATE UNIQUE INDEX CONCURRENTLY` statement of `migrations/0023_parameter_plc_symbol_unique.sql` outside a transaction.
-    3. Check that `pg_index.indisvalid` of the index is `true`.
+    After exit code 0, do these index steps in each upgrade (ADR-0242 (f)):
+    1. Run the query below. It prints `true`, `false`, or `absent`:
+
+       ```bash
+       docker compose exec -T -u postgres db psql -d recipe -Atc "SELECT coalesce((SELECT indisvalid::text FROM pg_catalog.pg_index WHERE indexrelid = pg_catalog.to_regclass('public.parameter_plc_symbol_ci_unique')), 'absent')"
+       ```
+
+    2. After `true`, the index steps end.
+    3. After `absent`, create the index with the statement of migration `0023`. Then do step 1 again:
+
+       ```bash
+       docker compose exec -T -u postgres db psql -d recipe -c "CREATE UNIQUE INDEX CONCURRENTLY parameter_plc_symbol_ci_unique ON parameter (recipe_version_id, lower(plc_symbol)) WHERE plc_symbol IS NOT NULL"
+       ```
+
+    4. After `false`, drop the INVALID index. Then do step 1 again:
+
+       ```bash
+       docker compose exec -T -u postgres db psql -d recipe -c "DROP INDEX CONCURRENTLY IF EXISTS public.parameter_plc_symbol_ci_unique"
+       ```
+
+    5. After an error of a command, fix the cause. Then do step 1 again.
+       When you cannot fix the cause, stop the upgrade and tell the owner.
 12. If `backup-premigrate` or `migrate` fails, stop. Do the parts below in this order.
     1. Set the previous tag in `.env`. Run steps 6 and 7 of the section "Create the environment file".
        Check that the image lines show `recipe-server:<previous tag>` and `recipe-pgtools:<previous tag>`.
@@ -1606,10 +1624,13 @@ Before step 1, also run `perl -v`. The form check of the text block "Key file of
     4. Skip this part after a failed `backup-premigrate`.
        Then the case "Step 8 or 9 fails" of the text block "Recovery after a failure between two steps" applies.
 
-       After a failed `migrate` of a release without a migration, skip this part too.
-       The schema stays unchanged, and the running `app` keeps serving (ADR-0238 (f)).
-       Find the cause of the failure in the output of `migrate`. Then change into the directory `deploy/` that started the running `app`.
-       Load the values of its `.env` with `. ./.env`. Then start the upgrade again at step 1.
+       After a failed `migrate` of a release without a migration, skip the restore of this part.
+       No migration changes the schema, and the running `app` keeps serving (ADR-0238 (f)).
+       Find the cause of the failure in the output of `migrate`.
+
+       Then prepare the shell of `root` with the command before step 1 (ADR-0242 (a)).
+       In that shell, do the index steps of step 11, because `migrate` can drop an INVALID index before it fails (ADR-0233, ADR-0242 (f)).
+       Then start the upgrade again at step 1.
 
        After a failed `migrate` of a release with a migration, a `_premigrate` restore uses [Roll back with the _premigrate set](#roll-back-with-the-_premigrate-set).
        `<stamp>` there is the `_premigrate` set that step 8 of this upgrade wrote. `<new tag>` there is the tag that step 1 of "Upgrade" noted.
@@ -1837,7 +1858,7 @@ Choose one of two actions (ADR-0083). The first is a forward fix. The second is 
 Recovery after a failure between two steps (ADR-0097 (h2)):
 
 - Step 8 or 9 fails: nothing changed. Set the previous tag in `.env` and stop. If the probe printed `no-check`, also do parts 2 and 3 of step 12.
-- Step 11 fails: follow step 12. The guard function stays old. A release without a migration needs no restore (part 4 of step 12, ADR-0238 (f)). For a release with a migration, choose a forward fix or a restore with [Roll back with the _premigrate set](#roll-back-with-the-_premigrate-set) (ADR-0083).
+- Step 11 fails: follow step 12. The guard function stays old. A release without a migration needs no restore (part 4 of step 12, ADR-0238 (f)). For a release with a migration, choose a forward fix or a restore with [Roll back with the _premigrate set](#roll-back-with-the-_premigrate-set) (ADR-0083). After exit code 0 of `migrate`, an error of an index step is not a failure of `migrate`. Then do sub-step 5 of the index steps and do not follow step 12 (ADR-0242 (f)).
 - A step from 13 to 17 fails: the schema is new and the guard function is old. Run steps 13 to 17 again. Run no `backup-now` until step 17 passes.
 - A step of the segment check fails: nothing changed, and the step wrote no file. Read the `ERROR` line. Stop the upgrade, except for the case without a complete segment and without a `.partial` file. The error `the file .system-identifier exists, but the sync of the directory failed` is the exception. The file exists, so a second run prints `The segment check does not run.` Check the disk of the WAL archive before the next step.
 - A command of the list of step 23 fails: keep the new `app` and every set. Read the `ERROR` line (ADR-0083 (f)).
