@@ -87,7 +87,7 @@ KEY_TEXT_LINES = (
     "When you cannot fix the cause, do the steps of a failed check above.",
     "A regular file that passes also passes the size check, the line count, and the owner check of the runbook of an older tag.", "",
     'Before step 1, do the check of the text block "Manifest key file before step 1" and run the "Probe of the previous image".',
-    "Both are after step 24. An upgrade from 0.10.0 creates no secret file (ADR-0238 (e)).", "",
+    "Both are after step 24. An upgrade from 0.10.1 creates no secret file (ADR-0242 (e)).", "",
     'Before step 1, also run `perl -v`. The form check of the text block "Key file of step 6" needs it. '
     + KEY_TEXT_LAST,
 )
@@ -191,7 +191,7 @@ NEW_KEY_ITEMS = (
     '     Steps 1 to 5 of "Upgrade" are done, and that `.env` holds the new tag.', "",
     "   The new `app` reads the new key at its start (ADR-0236 (d)).",
     "   After the last step of the upgrade, go back to step 7 of this section.",
-    "   On an installation before 0.10.0, that last step is step 24 of the upgrade to 0.10.1.",
+    "   On an installation before 0.10.1, that last step is step 24 of the upgrade to 0.10.2.",
     "7. Tell the persons with the permission `MachineManage` that the stop in step 2 ends now.",
     "   After the upgrade, a person with `MachineManage` enters the PLC password again in the connection form of each listed machine.",
     "",

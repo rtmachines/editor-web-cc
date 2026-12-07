@@ -34,12 +34,12 @@ drop = path_text.drop
 UPGRADE_HEADING = path_text.UPGRADE_HEADING
 ROLLBACK_LINK = path_text.ROLLBACK_LINK
 
-NEW_RELEASE = "0.10.1"
-START_RELEASE = "0.10.0"
-START_ADR = "ADR-0238 (a)"
-PROBE_ADR = "ADR-0238 (e)"
-SKIP_ADR_STEP = "ADR-0238 (b)"
-SKIP_ADR_S7 = "ADR-0238 (a), (b)"
+NEW_RELEASE = "0.10.2"
+START_RELEASE = "0.10.1"
+START_ADR = "ADR-0242 (a)"
+PROBE_ADR = "ADR-0242 (e)"
+SKIP_ADR_STEP = "ADR-0242 (b)"
+SKIP_ADR_S7 = "ADR-0242 (a), (b)"
 
 STOP_ADR = "ADR-0236 (c)"
 KEY_CHECK_RELEASE = "0.9.0"
@@ -55,11 +55,12 @@ KEY_SENTENCE_TEXTS = (OLDER_RELEASE, KEY_CHECK_RELEASE, KEY_CHECK_TEXT, KEY_BEFO
 KEY_FENCE_LEAD = "Before step 1, run"
 KEY_FENCE_ROOT = " as `root`:"
 KEY_FENCE_LINE = f"Before step 1, run the check of the PLC credential key{KEY_FENCE_ROOT}"
-S7_KEY_TEXTS = (KEY_CHECK_TEXT, "before each of the last two upgrades", "[Upgrade](#upgrade)", START_ADR)
+S7_KEY_BEFORE = "Before each upgrade with the runbook of tag `v0.9.0` or `v0.10.0`"
+S7_KEY_TEXTS = (KEY_CHECK_TEXT, S7_KEY_BEFORE, "[Upgrade](#upgrade)", START_ADR)
 STOP_START = "Stop the upgrade when"
 STOP_END = "fails"
 TAG_REFERRAL = re.compile(r"\brunbook of tag `v(\d+\.\d+\.\d+)`", re.IGNORECASE)
-EXEMPT_TAGS = (OLDER_RELEASE,)
+EXEMPT_TAGS = (OLDER_RELEASE, START_RELEASE)
 RUNNING = re.compile(r"\bthe running release is\b", re.IGNORECASE)
 NO_SECRET = "creates no secret file"
 MANIFEST_BLOCK = "Manifest key file before step 1"
@@ -347,13 +348,14 @@ def require_step_12_images(upgrade):
 
 
 def require_no_stale_release(upgrade):
-    """No text from step 1 holds the release of the key check. The lead holds it in two sentences only."""
+    """Only the key check and the two handoff sentences name 0.9.0 in Upgrade."""
     stale = release_text(KEY_CHECK_RELEASE)
     lead = section_lead(upgrade)
     key, _ = locate_key_sentences(lead)
     others = [line for line in sentences(lead) if stale.search(line) and line != key]
-    if len(others) != 1 or OLDER_RELEASE not in others[0]:
-        fail(f"the lead needs 0.9.0 in the key check sentence and in one sentence with {OLDER_RELEASE!r}: {others!r}")
+    handoffs = {line.split(" first upgrades to ", 1)[0] for line in others}
+    if len(others) != 2 or handoffs != {f"A database of {release}" for release in (OLDER_RELEASE, KEY_CHECK_RELEASE)}:
+        fail(f"the lead needs 0.9.0 in the key check sentence and in the two handoff sentences: {others!r}")
     first = FIRST_STEP.search(upgrade)
     if first is None:
         raise AssertionError(f"{UPGRADE_HEADING!r} has no numbered step")
@@ -404,8 +406,7 @@ def require_probe_bound_to_upgrade(upgrade):
 LEAD_KEY_SENTENCE = ("On an installation of 0.8.0 or 0.9.0, run the check of the PLC credential key below "
                      "before each of these upgrades.")
 LEAD_STOP_SENTENCE = "Stop the upgrade when that check fails (ADR-0236 (c), ADR-0237)."
-S7_KEY_SENTENCE = ("Before each of the last two upgrades, run the check of the PLC credential key of "
-                   "[Upgrade](#upgrade) (ADR-0238 (a)).")
+S7_KEY_SENTENCE = f"{S7_KEY_BEFORE}, {KEY_CHECK_TEXT} of [Upgrade](#upgrade) ({START_ADR})."
 S7_STOP_SENTENCE = "Stop the upgrade when that check fails."
 S7_CHAIN_SENTENCE_LIMIT = 6
 KEY_CHECK_OF = re.compile(r"check of the PLC credential key", re.IGNORECASE)
@@ -586,8 +587,8 @@ class StartReleaseTextTests(unittest.TestCase):
         self.assertFails(require_s7_key_check, text, f"the stop sentence of the lead of {S7_HEADING!r} does not start")
 
     def test_negative_case_referral_to_an_older_tag_without_a_key_check_fails(self):
-        text = f"{read_runbook()}\n\nUse the runbook of tag `v{START_RELEASE}` for that upgrade.\n"
-        self.assertFails(require_referral_key_checks, text, f"the paragraph with the runbook of tag `v{START_RELEASE}` lacks a key check")
+        text = f"{read_runbook()}\n\nUse the runbook of tag `v0.10.0` for that upgrade.\n"
+        self.assertFails(require_referral_key_checks, text, "the paragraph with the runbook of tag `v0.10.0` lacks a key check")
 
     def test_negative_case_s7_paragraph_without_the_key_check_fails_the_referral_check(self):
         text = rewrite_sentence(read_runbook(), S7_KEY_TEXTS[1], change=drop)
@@ -687,7 +688,7 @@ class StartReleaseTextTests(unittest.TestCase):
         text = f"{self.upgrade().rstrip()}\nAn upgrade from {KEY_CHECK_RELEASE} is old.\n"
         self.assertFails(require_no_stale_release, text, f"the text from step 1 holds {KEY_CHECK_RELEASE!r}")
 
-    def test_negative_case_old_release_in_a_third_sentence_of_the_lead_fails(self):
+    def test_negative_case_old_release_in_an_extra_sentence_of_the_lead_fails(self):
         text = rewrite_sentence(self.upgrade(), "stop", STOP_ADR,
                                 change=appending(f"Release {KEY_CHECK_RELEASE} is old."))
         self.assertFails(require_no_stale_release, text, "the lead needs 0.9.0 in the key check sentence")
@@ -749,7 +750,7 @@ class StartReleaseTextTests(unittest.TestCase):
         self.assertFails(require_s7_chain_paragraph, text, "the paragraph of the upgrade chain holds")
 
     def test_negative_case_s7_key_check_only_for_a_site_with_a_key_file_fails(self):
-        text = rewrite_sentence(self.s7(), "last two upgrades", change=replacing(
+        text = rewrite_sentence(self.s7(), S7_KEY_BEFORE, change=replacing(
             "run the check", "on a site with a key file, run the check"))
         self.assertFails(require_s7_chain_paragraph, text, "needs the one key check sentence")
 
@@ -788,8 +789,8 @@ class StartReleaseTextTests(unittest.TestCase):
                 self.assertFails(check, text, message, *extra)
 
     def test_negative_case_key_check_before_the_referral_to_the_older_tag_in_the_s7_chain_fails(self):
-        text = rewrite_sentence(self.s7(), "use the directory", OLDER_TAG, change=replacing(
-            "for that upgrade", "for that upgrade after the check of the PLC credential key"))
+        text = rewrite_sentence(self.s7(), "with the directory", OLDER_TAG, change=replacing(
+            "(ADR-0229 (a))", "after the check of the PLC credential key (ADR-0229 (a))"))
         self.assertFails(require_s7_chain_paragraph, text, "needs the one key check sentence")
 
 
