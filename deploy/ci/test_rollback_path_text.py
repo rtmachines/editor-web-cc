@@ -56,7 +56,8 @@ NO_COUNT = re.compile(r"\bneeds no count\b", re.IGNORECASE)
 COUNT_RULE = re.compile(r"\bneeds 0 for each of its counts\b", re.IGNORECASE)
 COUNT_DIRECTION = re.compile(r"\brollback to 0\.9\.0 or to 0\.8\.0\b", re.IGNORECASE)
 START_STEPS_LEAD = (
-    "Do these steps when your rollback needs no count, as the rollback from 0.10.1 to 0.10.0 does (ADR-0238 (f)).",
+    "Do these steps when your rollback needs no count, as the rollback from 0.10.2 to 0.10.1 does "
+    "(ADR-0238 (f), ADR-0242 (f)).",
     "A rollback to 0.9.0 or to 0.8.0 also uses these steps, but it first needs 0 for each of its counts.",
     "These steps apply to each rollback on the newer schema:",
 )

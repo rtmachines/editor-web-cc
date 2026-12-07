@@ -1,8 +1,7 @@
 """Check the text of the rollback from 0.10.1 to 0.10.0 in the docs without Docker.
 
-Every constant of this file stays fixed: NEW_RELEASE, PREVIOUS_RELEASE, START_ADR, ROLLBACK_ADR,
-ADAPTER_GUIDE_ADR, REFERENCE_ADR, and the constants of the older rollbacks.
-The ADR of the next release decides whether the paragraph of 0.10.1 stays as a reference or leaves the runbook.
+ADR-0242 (h) keeps the rollback from 0.10.1 to 0.10.0 as a reference.
+The reference texts for the rollbacks to 0.9.0 and 0.8.0 also exclude a rollback from 0.10.2.
 The checks read the section "Rollback" of `docs/ops/runbook.md` and the section "Roll back the code" of
 `docs/ops/adapter-account.md`. They name no step number.
 Each negative case builds a good text from the sentences below and changes one item of it.
@@ -226,12 +225,14 @@ NEW_SENTENCES = (
 NEW_PARAGRAPH = "\n".join(NEW_SENTENCES)
 IMAGES_SENTENCE = NEW_SENTENCES[3]
 START_SENTENCE = NEW_SENTENCES[4]
-OLDER_SENTENCE = f"This text does not apply to a rollback from {NEW_RELEASE} ({REFERENCE_ADR})."
+OLDER_SENTENCE = (f"This text does not apply to a rollback from {NEW_RELEASE} or from 0.10.2 "
+                  f"({REFERENCE_ADR}, ADR-0242 (h)).")
 OLDER_PARAGRAPH = "\n".join((
     f"The previous release of {PREVIOUS_RELEASE} is {OLDER_RELEASE} (ADR-0234 (a)).",
     f"A rollback from {PREVIOUS_RELEASE} to {OLDER_RELEASE} needs 0 for both counts.",
     OLDER_SENTENCE))
-OLDEST_SENTENCE = f"They do not apply to a rollback from {PREVIOUS_RELEASE} or from {NEW_RELEASE} (ADR-0234 (h), {REFERENCE_ADR})."
+OLDEST_SENTENCE = (f"They do not apply to a rollback from {PREVIOUS_RELEASE}, {NEW_RELEASE}, or 0.10.2 "
+                   f"(ADR-0234 (h), {REFERENCE_ADR}, ADR-0242 (h)).")
 OLDEST_PARAGRAPH = "\n".join((
     f"The rules of a rollback from {OLDER_RELEASE} to {OLDEST_RELEASE} stay below as a reference.",
     OLDEST_SENTENCE,
@@ -351,6 +352,8 @@ ROLLBACK_CASES: tuple[tuple[str, RollbackCase, str], ...] = (
      moved_before(CONNECTION_SENTENCE, START_SENTENCE), "in another order"),
     ("paragraph moved after the paragraph of 0.9.0", {"new_after_older": True}, "comes after"),
     ("0.9.0 reference sentence removed", {"older": without(OLDER_PARAGRAPH, OLDER_SENTENCE)}, OLDER_LABEL),
+    ("0.9.0 reference omits 0.10.2",
+     {"older": replaced(OLDER_PARAGRAPH, " or from 0.10.2", "")}, OLDER_LABEL),
     ("0.9.0 reference sentence not negated",
      {"older": replaced(OLDER_PARAGRAPH, "does not apply", "does apply")},
      OLDER_LABEL),

@@ -1935,9 +1935,9 @@ The migrations `0021` to `0023` of 0.10.0 follow the expand pattern as one relea
 A rollback from 0.10.0 to 0.9.0 can use [Roll back on the newer schema](#roll-back-on-the-newer-schema) (ADR-0234 (f)).
 It needs 0 for both counts of [Counts of a rollback to 0.9.0](#counts-of-a-rollback-to-090).
 Else roll forward, or use [Roll back with the _premigrate set](#roll-back-with-the-_premigrate-set) (ADR-0229 (j)).
-This text does not apply to a rollback from 0.10.1 (ADR-0238 (h)).
+This text does not apply to a rollback from 0.10.1 or from 0.10.2 (ADR-0238 (h), ADR-0242 (h)).
 
-The rules of a rollback from 0.9.0 to 0.8.0 stay below as the reference of ADR-0229. They do not apply to a rollback from 0.10.0 or from 0.10.1 (ADR-0234 (h), ADR-0238 (h)).
+The rules of a rollback from 0.9.0 to 0.8.0 stay below as the reference of ADR-0229. They do not apply to a rollback from 0.10.0, 0.10.1, or 0.10.2 (ADR-0234 (h), ADR-0238 (h), ADR-0242 (h)).
 The previous release of 0.9.0 is 0.8.0 (ADR-0229 (a)).
 The migrations `0017` to `0020` of 0.9.0 follow the expand pattern as one release (ADR-0229 (c)).
 A rollback from 0.9.0 to 0.8.0 can use [Roll back on the newer schema](#roll-back-on-the-newer-schema), but only when its three counts are 0 (ADR-0229 (g)).
@@ -2002,7 +2002,7 @@ In a rollback to 0.8.0, keep the adapters stopped while `app` of 0.8.0 runs. Ste
 
 ##### Start steps of both rollbacks
 
-Do these steps when your rollback needs no count, as the rollback from 0.10.1 to 0.10.0 does (ADR-0238 (f)).
+Do these steps when your rollback needs no count, as the rollback from 0.10.2 to 0.10.1 does (ADR-0238 (f), ADR-0242 (f)).
 A rollback to 0.9.0 or to 0.8.0 also uses these steps, but it first needs 0 for each of its counts.
 These steps apply to each rollback on the newer schema:
 
