@@ -31,6 +31,14 @@ def bash_fence(command):
 
 
 FALSE_STEP = "    4. After `false`, drop the INVALID index. Then do step 1 again:\n" + bash_fence(DROP)
+STEP_11_LEAD = (
+    "11. Wait for exit code 0 of `migrate` with `docker compose ps -a migrate`.",
+    (
+        "    If the index `parameter_plc_symbol_ci_unique` is INVALID after `_sqlx_migrations` "
+        "records version 23, `migrate` drops it. No migration creates it again."
+    ),
+    "    A manual catalog change or an interrupted manual drop causes this state (ADR-0233).",
+)
 INDEX_STEPS = f"""    After exit code 0, do these index steps in each upgrade (ADR-0242 (f)):
     1. Run the query below. It prints `true`, `false`, or `absent`:
 {bash_fence(QUERY)}
@@ -52,7 +60,11 @@ def index_steps(upgrade):
     steps = [step for step in rollback.path_text.runbook_numbered_steps(upgrade) if step.startswith("11. ")]
     if len(steps) != 1:
         rollback.fail(f"Upgrade needs one step 11. Found {len(steps)}.")
-    return "\n".join(steps[0].rstrip("\n").splitlines()[3:])
+    lines = steps[0].rstrip("\n").splitlines()
+    lead_length = len(STEP_11_LEAD)
+    if tuple(lines[:lead_length]) != STEP_11_LEAD:
+        rollback.fail("The first three lines of step 11 differ.")
+    return "\n".join(lines[lead_length:])
 
 
 def require_index_steps(steps):
@@ -74,6 +86,20 @@ class IndexStepsTextTests(unittest.TestCase):
     def test_step_11_has_exact_index_steps(self):
         upgrade = rollback.read_section(rollback.UPGRADE_HEADING, 3)
         require_index_steps(index_steps(upgrade))
+
+    def test_step_11_rejects_wait_for_backup_premigrate(self):
+        upgrade = rollback.read_section(rollback.UPGRADE_HEADING, 3)
+        mutant = rollback.replace_once(
+            upgrade, "`docker compose ps -a migrate`", "`docker compose ps -a backup-premigrate`"
+        )
+        with self.assertRaisesRegex(AssertionError, r"The first three lines of step 11 differ\."):
+            require_index_steps(index_steps(mutant))
+
+    def test_step_11_rejects_migrate_keeps_invalid_index(self):
+        upgrade = rollback.read_section(rollback.UPGRADE_HEADING, 3)
+        mutant = rollback.replace_once(upgrade, "`migrate` drops it", "`migrate` keeps it")
+        with self.assertRaisesRegex(AssertionError, r"The first three lines of step 11 differ\."):
+            require_index_steps(index_steps(mutant))
 
     def test_step_11_create_statement_matches_migration(self):
         upgrade = rollback.read_section(rollback.UPGRADE_HEADING, 3)
