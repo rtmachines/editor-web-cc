@@ -116,7 +116,9 @@ class IndexStepsTextTests(unittest.TestCase):
         require_create_statement(index_steps(upgrade))
 
     def test_index_steps_reject_missing_text(self):
-        require_index_steps(INDEX_STEPS)
+        upgrade = rollback.read_section(rollback.UPGRADE_HEADING, 3)
+        steps = index_steps(upgrade)
+        require_index_steps(steps)
         cases = (
             ("query", bash_fence(QUERY), ""),
             ("absent output", ", or `absent`", ""),
@@ -125,12 +127,14 @@ class IndexStepsTextTests(unittest.TestCase):
         )
         for name, old, new in cases:
             with self.subTest(case=name):
-                mutant = rollback.replace_once(INDEX_STEPS, old, new)
+                mutant = rollback.replace_once(steps, old, new)
                 with self.assertRaisesRegex(AssertionError, re.escape(INDEX_TEXT_ERROR)):
                     require_index_steps(mutant)
 
     def test_create_statement_rejects_sql_changes(self):
-        require_create_statement(INDEX_STEPS)
+        upgrade = rollback.read_section(rollback.UPGRADE_HEADING, 3)
+        steps = index_steps(upgrade)
+        require_create_statement(steps)
         cases = (
             ("qualified table", "ON parameter (", "ON public.parameter ("),
             ("case-sensitive index", "(recipe_version_id, lower(plc_symbol))", "(recipe_version_id, plc_symbol)"),
@@ -139,7 +143,7 @@ class IndexStepsTextTests(unittest.TestCase):
         )
         for name, old, new in cases:
             with self.subTest(case=name):
-                mutant = rollback.replace_once(INDEX_STEPS, CREATE, rollback.replace_once(CREATE, old, new))
+                mutant = rollback.replace_once(steps, old, new)
                 with self.assertRaisesRegex(AssertionError, re.escape(CREATE_SQL_ERROR)):
                     require_create_statement(mutant)
 

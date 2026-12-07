@@ -554,7 +554,7 @@ class PlcKeyRecoveryTextTests(unittest.TestCase):
                                  f"the section {NEW_KEY_HEADING!r} differs at item")
 
     def test_negative_case_new_key_entries_with_an_unprepared_shell_fail(self):
-        section = "\n".join(NEW_KEY_ITEMS)
+        section = self.new_key()
         differs = f"the section {NEW_KEY_HEADING!r} differs at item"
         needs = f"the section {NEW_KEY_HEADING!r} needs"
         for name, old, new, message in (
