@@ -121,9 +121,9 @@ def locate(blocks, pattern, label, skip=()):
 
 
 def locate_new(blocks):
-    """Return the index of the paragraph of 0.10.1. A reference text that cites ADR-0238 (h) is not that paragraph."""
+    """Return the index of the paragraph of 0.10.1. Skip the reference texts of ADR-0238 (h) and ADR-0242 (h)."""
     for index, (text, _) in enumerate(blocks):
-        if NEW_PATTERN.search(text) and REFERENCE_ADR not in text:
+        if NEW_PATTERN.search(text) and REFERENCE_ADR not in text and "ADR-0242 (h)" not in text:
             return index
     return fail(f"no paragraph of the section {ROLLBACK_HEADING!r} is the {NEW_LABEL}")
 
