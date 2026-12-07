@@ -4,7 +4,7 @@ ADR-0242 (h) keeps the rollback from 0.10.1 to 0.10.0 as a reference.
 The reference texts for the rollbacks to 0.9.0 and 0.8.0 also exclude a rollback from 0.10.2.
 The checks read the section "Rollback" of `docs/ops/runbook.md` and the section "Roll back the code" of
 `docs/ops/adapter-account.md`. They name no step number.
-Each negative case builds a good text from the sentences below and changes one item of it.
+Each negative case changes one item in a copy of valid text.
 The helpers come from `test_upgrade_path_text.py` and `test_runbook_text.py`. This file imports no test class.
 """
 
@@ -163,18 +163,22 @@ def require_paragraph_order(section):
 
 
 def require_reference_text(blocks, index, label, sentence):
-    """The paragraph holds its one fixed sentence about 0.10.1. No other sentence of it names 0.10.1."""
+    """Require the fixed exclusion. Reject other sentences that name an excluded release."""
     text = blocks[index][0]
     found = sentences(text)
     if sentence not in found:
         fail(f"the {label} lacks the sentence {sentence!r}: {text!r}")
+    excluded_releases = re.findall(r"\b\d+\.\d+\.\d+\b", sentence)
     for line in found:
-        if line != sentence and names_release(line, NEW_RELEASE):
-            fail(f"the {label} has another sentence that names {NEW_RELEASE}: {line!r}")
+        if line == sentence:
+            continue
+        for release in excluded_releases:
+            if names_release(line, release):
+                fail(f"the {label} has another sentence that names {release}: {line!r}")
 
 
 def require_reference_texts(section):
-    """The paragraphs of the rollbacks to 0.9.0 and to 0.8.0 each say that they do not apply to 0.10.1."""
+    """Check the release exclusions in the rollback references for 0.9.0 and 0.8.0."""
     blocks = prose_blocks(rollback_intro(section))
     new = locate_new(blocks)
     older = locate(blocks, OLDER_PATTERN, OLDER_LABEL, skip=(new,))
@@ -198,14 +202,15 @@ def require_path_lead(section):
 
 
 def require_adapter_guide(guide_section):
-    """The adapter guide holds the exact sentence of 0.10.1 and the sentence of the route. No other sentence names 0.10.1."""
+    """The 0.10.1 paragraph holds exactly its two sentences. No other sentence names 0.10.1."""
     where = f"section {ADAPTER_GUIDE_HEADING!r} of the adapter guide"
     found = sentences(guide_section)
     named = [line for line in found if names_release(line, NEW_RELEASE)]
     if named != [GUIDE_SENTENCE]:
         fail(f"the {where} lacks the exact sentence {GUIDE_SENTENCE!r}. Its sentences with {NEW_RELEASE!r}: {named!r}")
-    if ROUTE_SENTENCE not in found:
-        fail(f"the {where} lacks the sentence {ROUTE_SENTENCE!r}")
+    expected = f"{GUIDE_SENTENCE} {ROUTE_SENTENCE}"
+    if expected not in (text for text, _ in prose_blocks(guide_section)):
+        fail(f"The {NEW_RELEASE} rollback paragraph must match this text.\n{expected}")
 
 
 # Good text for the negative cases. Each case changes one item of it.
@@ -424,6 +429,16 @@ class RollbackTextNegativeTests(unittest.TestCase):
                     require_adapter_guide(build_guide(**arguments))
                 self.assertIn(fragment, str(caught.exception))
 
+    def test_real_adapter_guide_rejects_route_changes(self):
+        section = runbook_heading_section(ADAPTER_GUIDE_HEADING, 2, path=ADAPTER_GUIDE)
+        paragraph = f"{GUIDE_SENTENCE} {ROUTE_SENTENCE}"
+        self.assertEqual(section.count(paragraph), 1)
+        for name, route in (("v1 route", " Use the v1 route."), ("route removed", "")):
+            with self.subTest(name):
+                mutant = section.replace(paragraph, f"{GUIDE_SENTENCE}{route}", 1)
+                with self.assertRaisesRegex(AssertionError, re.escape(ROUTE_SENTENCE)):
+                    require_adapter_guide(mutant)
+
 
 class RollbackTextTests(unittest.TestCase):
     """Check the real docs."""
@@ -439,6 +454,21 @@ class RollbackTextTests(unittest.TestCase):
 
     def test_reference_texts(self):
         require_reference_texts(self.rollback())
+
+    def test_reference_texts_reject_0_10_2_in_a_second_sentence(self):
+        section = self.rollback()
+        cases = (
+            ("0.9.0 reference names 0.10.2 in a second sentence", OLDER_SENTENCE,
+             "Use this restore for a rollback from 0.10.2 as well."),
+            ("0.8.0 reference names 0.10.2 in a second sentence", OLDEST_SENTENCE,
+             "Use these rules for a rollback from 0.10.2 as well."),
+        )
+        for name, anchor, sentence in cases:
+            with self.subTest(name):
+                self.assertEqual(section.count(anchor), 1)
+                mutant = section.replace(anchor, f"{anchor} {sentence}", 1)
+                with self.assertRaisesRegex(AssertionError, r"another sentence that names 0\.10\.2"):
+                    require_reference_texts(mutant)
 
     def test_path_lead(self):
         require_path_lead(self.rollback())
