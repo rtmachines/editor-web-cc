@@ -12,11 +12,15 @@ This file records the notable changes of the recipe editor. The format follows [
 - `POST /recipes` takes `machine_id` in place of `machine_code`. A body with `machine_code` gets `422 E-WEB-008` (`ADR-0239` (i), (j)).
 - The text of `E-PLT-019` changes to "The selected machine does not exist. Reload the page and select a machine again." `POST /recipes` with the `machine_id` of an archived machine gets `409 E-PLT-010` (`ADR-0239` (k)).
 - The flood check of the job `load` passes without a `503` answer when 100 to 103 logins get `401` and the other flood checks pass. It then writes a notice into the step summary. More than 103 answers `401` always fail the check (`ADR-0240`).
+- The flood check of the job `load` fails when `docker logs` of the flood window fails. It then writes no notice (`ADR-0240` (i)).
+- The flood check of the job `load` fails when `oha` exits with a status other than 0 (`ADR-0240` (k)).
+- The JSON report and the `Flood:` line of the flood check name the path. The value is `path=semaphore` or `path=budget` (`ADR-0240` (e)).
 - The flood check of the job `load` fails without a report when a time of the `oha` output has a negative sign, also `-0`. It also fails when the login rate is not finite or an object repeats a member name (`ADR-0241`).
 
 ### Security
 
 - A form under `/machines/{code}` gets `409 E-PLT-059` when its field `machine_id` names another machine (`ADR-0239`). This covers the rename, archive, data block, and STRING encoding forms, the unit forms, and the UDT form. The form for a new recipe names its machine by the machine id.
+- A `GET` request for the form of a new unit, a new type, or the connection gets `409 E-PLT-059`. This happens when its query value `machine_id` names another machine (`ADR-0239` (l)).
 
 ## [0.10.1] - 2026-12-04
 
