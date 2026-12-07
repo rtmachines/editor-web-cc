@@ -455,6 +455,15 @@ class RollbackTextTests(unittest.TestCase):
     def test_reference_texts(self):
         require_reference_texts(self.rollback())
 
+    def test_0_8_0_reference_requires_0_10_2(self):
+        section = self.rollback()
+        original = "They do not apply to a rollback from 0.10.0, 0.10.1, or 0.10.2"
+        shortened = "They do not apply to a rollback from 0.10.0 or 0.10.1"
+        self.assertEqual(section.count(original), 1)
+        mutant = section.replace(original, shortened, 1)
+        with self.assertRaisesRegex(AssertionError, re.escape(f"the {OLDEST_LABEL} lacks the sentence")):
+            require_reference_texts(mutant)
+
     def test_reference_texts_reject_0_10_2_in_a_second_sentence(self):
         section = self.rollback()
         cases = (
