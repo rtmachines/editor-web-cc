@@ -2645,8 +2645,21 @@ No other service mounts it. Compose reads the host file when it starts the conta
 A new key cannot open a stored PLC password of the old key. A person must enter each live machine's stored password again.
 One operator does this section. No other person writes to `RECIPE_SECRETS_DIR` during this section (ADR-0238 (s)).
 
-Run steps 1, 3, and 4 as `root`. Run them in the directory `deploy/` that step 6 names for the place where the check failed.
-First load the values of its `.env` with `. ./.env`.
+Run steps 1, 3, and 4 as `root` in one shell. First prepare that shell for the place where the check failed (ADR-0242 (a)):
+
+- After a failed check before step 1 of [Upgrade](#upgrade) or before the runbook of an older tag:
+  prepare the shell of `root` with the command before step 1 of [Upgrade](#upgrade).
+- After a stop in the text block "Key file of step 6":
+  run the command below in the directory `deploy/` of the new release.
+
+```bash
+unset RECIPE_SECRETS_DIR && . ./.env && test -n "${RECIPE_SECRETS_DIR:-}" && test "$(docker inspect --format '{{range .Mounts}}{{if eq .Destination "/run/secrets/login_hmac_key"}}{{.Source}}{{end}}{{end}}' "$(docker ps -q --filter label=com.docker.compose.project=recipe-editor --filter label=com.docker.compose.service=app)")" = "$RECIPE_SECRETS_DIR/login_hmac_key" && printf 'loaded %s\n' "$PWD" || printf 'not loaded\n'
+```
+
+Continue only when the output is `loaded` and the right directory.
+For the first item, it is the directory of the running `app`. For the second item, it is the directory `deploy/` of the new release.
+After `not loaded` or no output, run no step of this section. Do not use a value of `RECIPE_SECRETS_DIR` that the shell keeps.
+Fix the cause. Then prepare the shell again. When you cannot fix the cause, keep `app` running and tell the owner.
 
 1. Search each copy of the secret files for the key file `plc_credential_key`.
    For a copy of the key file, see [Copy the backups off site](#copy-the-backups-off-site).
@@ -2712,10 +2725,10 @@ The list holds only live machines with stored passwords, and no route opens any 
 
 6. Run the check of the PLC credential key again, at the place where it failed. Do the one item that applies:
    - The check failed before step 1 of [Upgrade](#upgrade) or before the runbook of an older tag.
-     Change into the directory `deploy/` that started the running `app`. Load the values of its `.env` with `. ./.env`.
-     Run the check there. Then do steps 1 to 3 of the text block "Key file of step 6".
+     Prepare the shell of `root` with the command before step 1 of [Upgrade](#upgrade). Continue only after `loaded`.
+     Run the check in that shell. Then do steps 1 to 3 of the text block "Key file of step 6".
    - Step 4 of the text block "Key file of step 6" stopped step 6 of "Upgrade".
-     Change into the directory `deploy/` of the new release. Load the values of its `.env` with `. ./.env`.
+     Change into the directory `deploy/` of the new release. Run the command at the start of this section there. Continue only after `loaded`.
      Then go back to step 1 of that block. Do not run the check of the PLC credential key.
      Steps 1 to 5 of "Upgrade" are done, and that `.env` holds the new tag.
 

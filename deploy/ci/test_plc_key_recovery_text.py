@@ -2,7 +2,7 @@
 
 The checks read the section "Upgrade" and the subsection of NEW_KEY_HEADING of `docs/ops/runbook.md`.
 The prepared shell and key check match their approved text line by line.
-The new key section equals the text of design D13.4 line by line. No test runs a command of the runbook.
+The new key section matches the approved text line by line. No test runs a command of the runbook.
 The runbook has no recovery of the key from the running app (ADR-0238 (o)).
 Every negative case changes one item of the key check text, of the new key section, or of the runbook.
 """
@@ -93,6 +93,29 @@ KEY_TEXT_LINES = (
 )
 
 NEW_KEY_KEY_PATH = '"${RECIPE_SECRETS_DIR:?}/plc_credential_key"'
+NEW_KEY_APP_ID = (
+    '$(docker ps -q --filter label=com.docker.compose.project=recipe-editor '
+    '--filter label=com.docker.compose.service=app)'
+)
+NEW_KEY_MOUNT_CHECK = SHELL_MOUNT_CHECK.replace('"$id"', f'"{NEW_KEY_APP_ID}"')
+NEW_KEY_SHELL_COMMAND = (
+    'unset RECIPE_SECRETS_DIR && . ./.env && test -n "${RECIPE_SECRETS_DIR:-}" && '
+    + NEW_KEY_MOUNT_CHECK + r""" && printf 'loaded %s\n' "$PWD" || printf 'not loaded\n'"""
+)
+NEW_KEY_SHELL_LEAD = (
+    "Run steps 1, 3, and 4 as `root` in one shell. "
+    "First prepare that shell for the place where the check failed (ADR-0242 (a)):"
+)
+NEW_KEY_STOP_ITEM = (
+    '- After a stop in the text block "Key file of step 6":',
+    '  run the command below in the directory `deploy/` of the new release.',
+)
+NEW_KEY_STEP_6_FIRST_PREPARE = (
+    "     Prepare the shell of `root` with the command before step 1 of [Upgrade](#upgrade). "
+    "Continue only after `loaded`."
+)
+NEW_KEY_STEP_6_NEW_DIRECTORY = "     Change into the directory `deploy/` of the new release."
+NEW_KEY_STEP_6_COMMAND = " Run the command at the start of this section there."
 NEW_KEY_FREE_COMMAND = (
     f"if test -e {NEW_KEY_KEY_PATH} || test -L {NEW_KEY_KEY_PATH}; "
     'then kept=$(mktemp -d "${RECIPE_SECRETS_DIR:?}/plc_credential_key.kept.XXXXXX") '
@@ -137,9 +160,17 @@ NEW_KEY_ITEMS = (
     f"### {NEW_KEY_HEADING}", "",
     "A new key cannot open a stored PLC password of the old key. A person must enter each live machine's stored password again.",
     "One operator does this section. No other person writes to `RECIPE_SECRETS_DIR` during this section (ADR-0238 (s)).", "",
-    ("Run steps 1, 3, and 4 as `root`. "
-    "Run them in the directory `deploy/` that step 6 names for the place where the check failed."),
-    "First load the values of its `.env` with `. ./.env`.", "",
+    NEW_KEY_SHELL_LEAD, "",
+    "- After a failed check before step 1 of [Upgrade](#upgrade) or before the runbook of an older tag:",
+    "  prepare the shell of `root` with the command before step 1 of [Upgrade](#upgrade).",
+    *NEW_KEY_STOP_ITEM, "",
+    "```bash", NEW_KEY_SHELL_COMMAND, "```", "",
+    "Continue only when the output is `loaded` and the right directory.",
+    ("For the first item, it is the directory of the running `app`. "
+     "For the second item, it is the directory `deploy/` of the new release."),
+    ("After `not loaded` or no output, run no step of this section. "
+     "Do not use a value of `RECIPE_SECRETS_DIR` that the shell keeps."),
+    "Fix the cause. Then prepare the shell again. When you cannot fix the cause, keep `app` running and tell the owner.", "",
     "1. Search each copy of the secret files for the key file `plc_credential_key`.",
     "   For a copy of the key file, see [Copy the backups off site](#copy-the-backups-off-site).",
     "   When `plc_credential_key` is a symbolic link, write down the file that the link names.",
@@ -182,11 +213,10 @@ NEW_KEY_ITEMS = (
     "that an archived machine keeps (ADR-0237).", "",
     "6. Run the check of the PLC credential key again, at the place where it failed. Do the one item that applies:",
     "   - The check failed before step 1 of [Upgrade](#upgrade) or before the runbook of an older tag.",
-    ("     Change into the directory `deploy/` that started the running `app`. "
-    "Load the values of its `.env` with `. ./.env`."),
-    f'     Run the check there. Then do steps 1 to 3 of the text block "{KEY_BLOCK}".',
+    NEW_KEY_STEP_6_FIRST_PREPARE,
+    f'     Run the check in that shell. Then do steps 1 to 3 of the text block "{KEY_BLOCK}".',
     NEW_KEY_STEP_6_RETURN,
-    "     Change into the directory `deploy/` of the new release. Load the values of its `.env` with `. ./.env`.",
+    NEW_KEY_STEP_6_NEW_DIRECTORY + NEW_KEY_STEP_6_COMMAND + " Continue only after `loaded`.",
     "     Then go back to step 1 of that block. Do not run the check of the PLC credential key.",
     '     Steps 1 to 5 of "Upgrade" are done, and that `.env` holds the new tag.', "",
     "   The new `app` reads the new key at its start (ADR-0236 (d)).",
@@ -273,7 +303,7 @@ def require_key_block_lead(upgrade):
 
 
 def require_new_key_section(section):
-    """The new key section equals the text of design D13.4, line by line. No test runs a command of it."""
+    """Compare the new key section with the approved text. Run no command of that section."""
     found = section.splitlines()
     while found and not found[-1]:
         found.pop()
@@ -444,7 +474,7 @@ class PlcKeyRecoveryTextTests(unittest.TestCase):
                          ("Restore only the key file of that copy to", "Restore the copy to"),
                          ('&& ln -T -- "${new:?}" "${RECIPE_SECRETS_DIR:?}', '&& ln -T -- "${new:?}" "$RECIPE_SECRETS_DIR'),
                          ("chmod 0400", "chmod 0440"), ("IS NOT NULL", "IS NULL"),
-                         ("or before the runbook of an older tag", "or before an older tag"),
+                         ("or before the runbook of an older tag.\n", "or before an older tag.\n"),
                          ("that last step is step 24", "that last step is step 23"),
                          ("again in the connection form", "again in the form"), ("(ADR-0236 (da))", "(ADR-0236)"),
                          ("Run the command of step 3 until", "Run the command of step 3 once"),
@@ -517,11 +547,29 @@ class PlcKeyRecoveryTextTests(unittest.TestCase):
     def test_negative_case_step_6_without_the_directory_of_the_new_release_fails(self):
         section = self.new_key()
         for old, new in (("Change into the directory `deploy/` of the new release.", "Stay in the directory of the check."),
-                         (" Load the values of its `.env` with `. ./.env`.\n     Then go back", "\n     Then go back"),
+                         (NEW_KEY_STEP_6_COMMAND, ""),
                          ("Then go back to step 1 of that block.", "Then run the check there.")):
             with self.subTest(old=old):
                 self.assertFails(require_new_key_section, replace_once(section, old, new),
                                  f"the section {NEW_KEY_HEADING!r} differs at item")
+
+    def test_negative_case_new_key_entries_with_an_unprepared_shell_fail(self):
+        section = "\n".join(NEW_KEY_ITEMS)
+        differs = f"the section {NEW_KEY_HEADING!r} differs at item"
+        needs = f"the section {NEW_KEY_HEADING!r} needs"
+        for name, old, new, message in (
+                ("old lead load", NEW_KEY_SHELL_LEAD,
+                 "First load the values of its `.env` with `. ./.env`.", differs),
+                ("no unset", "unset RECIPE_SECRETS_DIR && ", "", differs),
+                ("no mount compare", NEW_KEY_MOUNT_CHECK + " && ", "", differs),
+                ("old first item of step 6", NEW_KEY_STEP_6_FIRST_PREPARE,
+                 "     Change into the directory `deploy/` that started the running `app`. "
+                 "Load the values of its `.env` with `. ./.env`.", differs),
+                ("old second item of step 6", NEW_KEY_STEP_6_COMMAND,
+                 " Load the values of its `.env` with `. ./.env`.", differs),
+                ("no route from the key block", "\n".join((*NEW_KEY_STOP_ITEM, "")), "", needs)):
+            with self.subTest(name=name):
+                self.assertFails(require_new_key_section, replace_once(section, old, new), message)
 
     def test_negative_case_step_1_without_one_attempt_per_copy_fails(self):
         for old, new in (("Try the key file of each copy once. For each copy, do these sub-steps:", "For each copy, do these sub-steps:"),
