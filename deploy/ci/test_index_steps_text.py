@@ -112,23 +112,25 @@ class IndexStepsTextTests(unittest.TestCase):
         part = rollback.PART_4_BREAK.join((first, second, third, fourth))
         upgrade = f"{rollback.FAILED_UPGRADE_STEP}\n    4. {part}\n"
         rollback.require_failed_migrate_hint(upgrade)
-        prepare, repair, restart = rollback.sentences(third)
+        prepare, loaded, repair, restart = rollback.sentences(third)
         cases = (
             ("old schema text", "No migration changes the schema", "The schema stays unchanged"),
             ("old skip text", "skip the restore of this part", "skip this part too"),
             ("no third paragraph", rollback.PART_4_BREAK + third, ""),
-            ("restart before the index steps", third, f"{prepare} {restart} {repair}"),
+            ("restart before the index steps", third, f"{prepare} {loaded} {restart} {repair}"),
+            ("no loaded rule", f"{prepare} {loaded} ", f"{prepare} "),
         )
         for name, old, new in cases:
             with self.subTest(case=name):
                 mutant = rollback.replace_once(upgrade, old, new)
                 with self.assertRaisesRegex(AssertionError, "does not equal the four paragraphs"):
                     rollback.require_failed_migrate_hint(mutant)
+        rollback.require_failed_migrate_hint(rollback.read_section(rollback.UPGRADE_HEADING, 3))
 
     def test_step_11_failure_case_rejects_a_missing_or_wrong_recovery(self):
         case = rollback.STEP_11_CASE
         rollback.require_step_11_case(case)
-        recovery = case[case.index(" After exit code 0 of `migrate`"):]
+        recovery = case[len(rollback.STEP_11_PREFIX):case.index(" After a failed `migrate`")]
         cases = (
             ("no index recovery", recovery, ""),
             ("wrong recovery step", "do not follow step 12", "follow step 12"),
@@ -138,6 +140,7 @@ class IndexStepsTextTests(unittest.TestCase):
                 mutant = rollback.replace_once(case, old, new)
                 with self.assertRaisesRegex(AssertionError, "does not equal its text"):
                     rollback.require_step_11_case(mutant)
+        rollback.require_step_11_case(rollback.read_section(rollback.UPGRADE_HEADING, 3))
 
 
 if __name__ == "__main__":

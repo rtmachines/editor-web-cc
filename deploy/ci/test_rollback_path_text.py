@@ -108,7 +108,7 @@ PART_4_PARAGRAPHS = (
     "After a failed `migrate` of a release without a migration, skip the restore of this part. "
     "No migration changes the schema, and the running `app` keeps serving (ADR-0238 (f)). "
     "Find the cause of the failure in the output of `migrate`.",
-    "Then prepare the shell of `root` with the command before step 1 (ADR-0242 (a)). "
+    "Then prepare the shell of `root` with the command before step 1 (ADR-0242 (a)). Continue only after `loaded`. "
     "In that shell, do the index steps of step 11, because `migrate` can drop an INVALID index before it fails (ADR-0233, ADR-0242 (f)). "
     "Then start the upgrade again at step 1.",
     "After a failed `migrate` of a release with a migration, a `_premigrate` restore uses "
@@ -119,11 +119,11 @@ PART_4_PARAGRAPHS = (
 PART_4_BREAK = "\n\n       "
 STEP_11_PREFIX = "- Step 11 fails:"
 STEP_11_CASE = (
-    "- Step 11 fails: follow step 12. The guard function stays old. "
+    "- Step 11 fails: after exit code 0 of `migrate`, an error of an index step is not a failure of `migrate`. "
+    "Then do sub-step 5 of the index steps and do not follow step 12 (ADR-0242 (f)). "
+    "After a failed `migrate`, follow step 12. The guard function stays old. "
     "A release without a migration needs no restore (part 4 of step 12, ADR-0238 (f)). "
-    f"For a release with a migration, choose a forward fix or a restore with {RESTORE_LINK_TEXT} (ADR-0083). "
-    "After exit code 0 of `migrate`, an error of an index step is not a failure of `migrate`. "
-    "Then do sub-step 5 of the index steps and do not follow step 12 (ADR-0242 (f))."
+    f"For a release with a migration, choose a forward fix or a restore with {RESTORE_LINK_TEXT} (ADR-0083)."
 )
 FAILED_MIGRATE_PARAGRAPH = (
     "After a failed `backup-premigrate` or `migrate`, use step 12 of [Upgrade](#upgrade). "

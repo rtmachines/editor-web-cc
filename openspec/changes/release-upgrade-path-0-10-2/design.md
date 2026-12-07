@@ -8,7 +8,7 @@
 - This change does not edit the steps of the key recovery or the form check.
 - This change edits the new-key section only in its return-point sentence (D2) and in the entries of D1a.
 - This change edits step 11 of "Upgrade" only in its index steps (ADR-0242 (f), D4b).
-- This change edits the case "Step 11 fails" of the recovery list only by two sentences at its end (ADR-0242 (f), D4b).
+- This change edits the case "Step 11 fails" of the recovery list only at its start (ADR-0242 (f), D4b).
 - The text tests in `deploy/ci/` read `docs/ops/runbook.md`, `docs/ops/adapter-account.md`, and `CONTRIBUTING.md`. `deploy/ci/check.sh` runs each file `deploy/ci/test_*.py`.
 - A scratch copy of the docs and the tests at commit `677a862d` took the first texts of D1 to D4 and the constants of D5. Section D6 lists the result.
 
@@ -118,11 +118,15 @@ The two lead lines "Run steps 1, 3, and 4 as `root`. Run them in the directory .
 ```text
 Run steps 1, 3, and 4 as `root` in one shell. First prepare that shell for the place where the check failed (ADR-0242 (a)):
 
-- After a failed check before step 1 of [Upgrade](#upgrade) or before the runbook of an older tag:
-  prepare the shell of `root` with the command before step 1 of [Upgrade](#upgrade).
-- After a stop in the text block "Key file of step 6":
-  run the command below in the directory `deploy/` of the new release.
+- The check before step 1 of [Upgrade](#upgrade) or before the runbook of an older tag failed.
+  Then prepare the shell of `root` with the command before step 1 of [Upgrade](#upgrade).
+- Step 4 of the text block "Key file of step 6" stopped step 6 of [Upgrade](#upgrade).
+  Then run the command below in the directory `deploy/` of the new release.
 ```
+
+Each item holds a condition sentence and an action sentence.
+The second item uses the condition of the return item of step 6 of this section.
+So the early run of that text block before step 1 of "Upgrade" does not match it.
 
 A fence `bash` follows. It holds this command, on one line:
 
@@ -278,13 +282,16 @@ The text test reads `migrations/0023_parameter_plc_symbol_unique.sql`. The SQL o
 So a changed column, a missing `WHERE`, a missing `UNIQUE`, or a qualified table name fails the test.
 
 An error of an index command can occur after exit code 0 of `migrate`. Then step 12 does not apply, because `migrate` passed.
-The case "Step 11 fails" of the text block "Recovery after a failure between two steps" stays one line. Two sentences go at its end:
+The case "Step 11 fails" of the text block "Recovery after a failure between two steps" stays one line. The condition of exit code 0 comes first:
 
 ```text
-After exit code 0 of `migrate`, an error of an index step is not a failure of `migrate`. Then do sub-step 5 of the index steps and do not follow step 12 (ADR-0242 (f)).
+- Step 11 fails: after exit code 0 of `migrate`, an error of an index step is not a failure of `migrate`. Then do sub-step 5 of the index steps and do not follow step 12 (ADR-0242 (f)). After a failed `migrate`, follow step 12. The guard function stays old. A release without a migration needs no restore (part 4 of step 12, ADR-0238 (f)). For a release with a migration, choose a forward fix or a restore with [Roll back with the _premigrate set](#roll-back-with-the-_premigrate-set) (ADR-0083).
 ```
 
+The operator reads the condition of exit code 0 before the referral to step 12. In this case, only a failed `migrate` sends the operator to step 12.
+The last three sentences do not change.
 `STEP_11_CASE` of `test_rollback_path_text.py` takes the new line. Its cases that add a line or a nested item still find the prefix "- Step 11 fails:".
+The case of `test_index_steps_text.py` that removes the index recovery takes the first two sentences of the case.
 In each upgrade, the query also finds an index that a failed `migrate` of the runbook of tag `v0.10.1` dropped.
 
 Part 4 of step 12 of "Upgrade" then holds four paragraphs. The first and the last paragraph do not change. The second and the third paragraph are:
@@ -294,16 +301,18 @@ After a failed `migrate` of a release without a migration, skip the restore of t
 No migration changes the schema, and the running `app` keeps serving (ADR-0238 (f)).
 Find the cause of the failure in the output of `migrate`.
 
-Then prepare the shell of `root` with the command before step 1 (ADR-0242 (a)).
+Then prepare the shell of `root` with the command before step 1 (ADR-0242 (a)). Continue only after `loaded`.
 In that shell, do the index steps of step 11, because `migrate` can drop an INVALID index before it fails (ADR-0233, ADR-0242 (f)).
 Then start the upgrade again at step 1.
 ```
 
 The skip sentence names only the restore of part 4. The index steps come before the sentence that starts the upgrade again.
+The sentence "Continue only after `loaded`." follows the sentence of the shell, as in step 6 of the new-key section.
 The command of the shell changes into the directory `deploy/` that started the running `app` and loads its `.env`. The second paragraph of today does the same with two sentences, so the third paragraph replaces them.
 
 `PART_4_PARAGRAPHS` then holds four paragraphs. The new paragraph is the third.
 The tests of `test_rollback_path_text.py` that unpack three paragraphs (lines 577 and 599) or pick paragraphs by index (lines 608 and 609) change to four paragraphs.
+The case of `test_index_steps_text.py` that moves the new start before the index steps unpacks four sentences of the third paragraph.
 The message "does not equal the three paragraphs" and each regex that expects it name four paragraphs.
 The case "negated skip" at line 585 replaces "skip the restore of this part" in place of "skip this part too". Else the case does not change the text.
 

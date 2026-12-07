@@ -1637,7 +1637,7 @@ Before step 1, also run `perl -v`. The form check of the text block "Key file of
        No migration changes the schema, and the running `app` keeps serving (ADR-0238 (f)).
        Find the cause of the failure in the output of `migrate`.
 
-       Then prepare the shell of `root` with the command before step 1 (ADR-0242 (a)).
+       Then prepare the shell of `root` with the command before step 1 (ADR-0242 (a)). Continue only after `loaded`.
        In that shell, do the index steps of step 11, because `migrate` can drop an INVALID index before it fails (ADR-0233, ADR-0242 (f)).
        Then start the upgrade again at step 1.
 
@@ -1867,7 +1867,7 @@ Choose one of two actions (ADR-0083). The first is a forward fix. The second is 
 Recovery after a failure between two steps (ADR-0097 (h2)):
 
 - Step 8 or 9 fails: nothing changed. Set the previous tag in `.env` and stop. If the probe printed `no-check`, also do parts 2 and 3 of step 12.
-- Step 11 fails: follow step 12. The guard function stays old. A release without a migration needs no restore (part 4 of step 12, ADR-0238 (f)). For a release with a migration, choose a forward fix or a restore with [Roll back with the _premigrate set](#roll-back-with-the-_premigrate-set) (ADR-0083). After exit code 0 of `migrate`, an error of an index step is not a failure of `migrate`. Then do sub-step 5 of the index steps and do not follow step 12 (ADR-0242 (f)).
+- Step 11 fails: after exit code 0 of `migrate`, an error of an index step is not a failure of `migrate`. Then do sub-step 5 of the index steps and do not follow step 12 (ADR-0242 (f)). After a failed `migrate`, follow step 12. The guard function stays old. A release without a migration needs no restore (part 4 of step 12, ADR-0238 (f)). For a release with a migration, choose a forward fix or a restore with [Roll back with the _premigrate set](#roll-back-with-the-_premigrate-set) (ADR-0083).
 - A step from 13 to 17 fails: the schema is new and the guard function is old. Run steps 13 to 17 again. Run no `backup-now` until step 17 passes.
 - A step of the segment check fails: nothing changed, and the step wrote no file. Read the `ERROR` line. Stop the upgrade, except for the case without a complete segment and without a `.partial` file. The error `the file .system-identifier exists, but the sync of the directory failed` is the exception. The file exists, so a second run prints `The segment check does not run.` Check the disk of the WAL archive before the next step.
 - A command of the list of step 23 fails: keep the new `app` and every set. Read the `ERROR` line (ADR-0083 (f)).
@@ -2666,10 +2666,10 @@ One operator does this section. No other person writes to `RECIPE_SECRETS_DIR` d
 
 Run steps 1, 3, and 4 as `root` in one shell. First prepare that shell for the place where the check failed (ADR-0242 (a)):
 
-- After a failed check before step 1 of [Upgrade](#upgrade) or before the runbook of an older tag:
-  prepare the shell of `root` with the command before step 1 of [Upgrade](#upgrade).
-- After a stop in the text block "Key file of step 6":
-  run the command below in the directory `deploy/` of the new release.
+- The check before step 1 of [Upgrade](#upgrade) or before the runbook of an older tag failed.
+  Then prepare the shell of `root` with the command before step 1 of [Upgrade](#upgrade).
+- Step 4 of the text block "Key file of step 6" stopped step 6 of [Upgrade](#upgrade).
+  Then run the command below in the directory `deploy/` of the new release.
 
 ```bash
 unset RECIPE_SECRETS_DIR && . ./.env && test -n "${RECIPE_SECRETS_DIR:-}" && test "$(docker inspect --format '{{range .Mounts}}{{if eq .Destination "/run/secrets/login_hmac_key"}}{{.Source}}{{end}}{{end}}' "$(docker ps -q --filter label=com.docker.compose.project=recipe-editor --filter label=com.docker.compose.service=app)")" = "$RECIPE_SECRETS_DIR/login_hmac_key" && printf 'loaded %s\n' "$PWD" || printf 'not loaded\n'

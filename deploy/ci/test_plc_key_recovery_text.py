@@ -107,8 +107,8 @@ NEW_KEY_SHELL_LEAD = (
     "First prepare that shell for the place where the check failed (ADR-0242 (a)):"
 )
 NEW_KEY_STOP_ITEM = (
-    '- After a stop in the text block "Key file of step 6":',
-    '  run the command below in the directory `deploy/` of the new release.',
+    '- Step 4 of the text block "Key file of step 6" stopped step 6 of [Upgrade](#upgrade).',
+    '  Then run the command below in the directory `deploy/` of the new release.',
 )
 NEW_KEY_STEP_6_FIRST_PREPARE = (
     "     Prepare the shell of `root` with the command before step 1 of [Upgrade](#upgrade). "
@@ -161,8 +161,8 @@ NEW_KEY_ITEMS = (
     "A new key cannot open a stored PLC password of the old key. A person must enter each live machine's stored password again.",
     "One operator does this section. No other person writes to `RECIPE_SECRETS_DIR` during this section (ADR-0238 (s)).", "",
     NEW_KEY_SHELL_LEAD, "",
-    "- After a failed check before step 1 of [Upgrade](#upgrade) or before the runbook of an older tag:",
-    "  prepare the shell of `root` with the command before step 1 of [Upgrade](#upgrade).",
+    "- The check before step 1 of [Upgrade](#upgrade) or before the runbook of an older tag failed.",
+    "  Then prepare the shell of `root` with the command before step 1 of [Upgrade](#upgrade).",
     *NEW_KEY_STOP_ITEM, "",
     "```bash", NEW_KEY_SHELL_COMMAND, "```", "",
     "Continue only when the output is `loaded` and the right directory.",
