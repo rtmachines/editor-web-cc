@@ -97,6 +97,8 @@ def require_upgrade_fences(upgrade):
 
 
 class UpgradeHandoffTextTests(unittest.TestCase):
+    SELF_CHECK_LINE = "That runbook checks the file `plc_credential_key` itself before its step 1.\n"
+
     def test_upgrade_lead_has_the_citation_and_tags_in_their_sentences(self):
         require_lead_needles(path_text.read_section(path_text.UPGRADE_HEADING, 3))
 
@@ -114,6 +116,20 @@ class UpgradeHandoffTextTests(unittest.TestCase):
 
     def test_s7_handoffs_match_design(self):
         require_s7_handoffs(path_text.read_section(start_text.S7_HEADING, 2))
+
+    def test_removed_self_check_fails(self):
+        upgrade = path_text.read_section(path_text.UPGRADE_HEADING, 3)
+        mutant = path_text.replace_once(upgrade, self.SELF_CHECK_LINE)
+        with self.assertRaises(AssertionError):
+            require_upgrade_handoffs(mutant)
+
+    def test_moved_self_check_fails(self):
+        upgrade = path_text.read_section(path_text.UPGRADE_HEADING, 3)
+        without_self_check = path_text.replace_once(upgrade, self.SELF_CHECK_LINE)
+        older_handoff = "with the runbook of tag `v0.9.0` (ADR-0229 (a)).\n"
+        mutant = path_text.replace_once(without_self_check, older_handoff, older_handoff + self.SELF_CHECK_LINE)
+        with self.assertRaises(AssertionError):
+            require_upgrade_handoffs(mutant)
 
     def test_upgrade_handoff_mutants_fail(self):
         upgrade = path_text.read_section(path_text.UPGRADE_HEADING, 3)
