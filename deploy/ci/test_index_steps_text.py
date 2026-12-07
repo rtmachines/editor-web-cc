@@ -54,6 +54,7 @@ CREATE_SQL = re.compile(
 )
 INDEX_TEXT_ERROR = "The index steps of step 11 differ from design D4b."
 CREATE_SQL_ERROR = "The create SQL differs from migration 0023."
+RECOVERY_INTRO = "Recovery after a failure between two steps (ADR-0097 (h2)):"
 
 
 def index_steps(upgrade):
@@ -80,6 +81,15 @@ def require_create_statement(steps):
     statement = "\n".join(line for line in lines if not line.lstrip().startswith("--"))
     if commands[0] != statement.strip().removesuffix(";"):
         rollback.fail(CREATE_SQL_ERROR)
+
+
+def require_step_11_recovery(upgrade):
+    _, _, following = upgrade.partition(f"\n{RECOVERY_INTRO}\n\n")
+    if not following.startswith("- "):
+        rollback.fail("The recovery introduction must precede its list.")
+    # A new top-level paragraph ends the list. Blank lines between bullets can stay.
+    recovery_list = re.split(r"\n(?:[ \t]*\n)+(?=(?!- )\S)", following, maxsplit=1)[0]
+    rollback.require_step_11_case(recovery_list)
 
 
 class IndexStepsTextTests(unittest.TestCase):
@@ -166,7 +176,18 @@ class IndexStepsTextTests(unittest.TestCase):
                 mutant = rollback.replace_once(case, old, new)
                 with self.assertRaisesRegex(AssertionError, "does not equal its text"):
                     rollback.require_step_11_case(mutant)
-        rollback.require_step_11_case(rollback.read_section(rollback.UPGRADE_HEADING, 3))
+        require_step_11_recovery(rollback.read_section(rollback.UPGRADE_HEADING, 3))
+
+    def test_step_11_rejects_recovery_in_historical_example(self):
+        upgrade = rollback.read_section(rollback.UPGRADE_HEADING, 3)
+        case = rollback.STEP_11_CASE
+        without_case = rollback.replace_once(upgrade, f"{case}\n")
+        mutant = (
+            f"{without_case.rstrip()}\n\n"
+            f"Example of the recovery list of an older release:\n\n{case}\n"
+        )
+        with self.assertRaisesRegex(AssertionError, "does not equal its text"):
+            require_step_11_recovery(mutant)
 
 
 if __name__ == "__main__":
