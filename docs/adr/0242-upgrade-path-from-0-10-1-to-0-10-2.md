@@ -1,6 +1,6 @@
 # ADR-0242: Upgrade path from release 0.10.1 to release 0.10.2
 
-Status: Accepted. Amends ADR-0238 (the runbook of tag `v0.10.1` holds the upgrade steps from 0.10.0. The runbook of 0.10.2 keeps the rollback text to 0.10.0 as a reference). Amends ADR-0238 (a). In item (a), one prepared shell of `root` loads the `.env` of the running `app` before each key check and each runbook of an older tag. Amends ADR-0238 (f) (item (f): part 4 of step 12 sends the operator to the index steps of step 11 before the new start). Item (j) only changes the examples of a release tag to 0.10.2 and changes no rule of ADR-0238. Amended on 2026-12-07 after plan review round 2: item (a) changes by owner decision. Items (f) and (k) change as design details.
+Status: Accepted. Amends ADR-0238 (the runbook of tag `v0.10.1` holds the upgrade steps from 0.10.0. The runbook of 0.10.2 keeps the rollback text to 0.10.0 as a reference). Amends ADR-0238 (a). In item (a), one prepared shell of `root` loads the `.env` of the running `app` before each key check and each runbook of an older tag. Amends ADR-0238 (f) (item (f): part 4 of step 12 sends the operator to the index steps of step 11 before the new start). Amends ADR-0238 (r) (item (a): the entries of the new-key section prepare the shell and do not load `.env` with `. ./.env`). Item (j) only changes the examples of a release tag to 0.10.2 and changes no rule of ADR-0238. Amended on 2026-12-07 after plan review round 2: item (a) changes by owner decision. Items (f) and (k) change as design details. Amended on 2026-12-07 after plan review round 3: item (a) changes by owner decision. Items (d), (f), (k), and (l) change as design details.
 Date: 2026-12-07
 Deciders: project owner
 
@@ -31,6 +31,12 @@ Release 0.10.2 holds ADR-0239, ADR-0240, and ADR-0241. These facts shape the upg
 - A stale value can also name a directory without a key. Then the check of tag `v0.10.1` prints `exit 1`.
 - The new-key section of tag `v0.10.1` loads `.env` first and moves an existing key file before a restore. So a false `exit 1` can move a valid key.
 - A failed load of `.env` and a second shell of `root` keep the stale value.
+- A partial load of `.env` keeps the values that it read before the error. `unset` cannot remove a read-only variable.
+- The Compose file of each release from 0.7.1 on mounts `${RECIPE_SECRETS_DIR}/login_hmac_key` as `/run/secrets/login_hmac_key` in `app`.
+- `docker inspect` shows the host path of each mount of a container. The runbook reads the volume of `db` with the same form.
+- The lead of the section "Create a new PLC credential key" and both items of its step 6 load `.env` with `. ./.env` (ADR-0238 (r)).
+- The installation of step 2 unpacks only the directory `deploy/` of the new release. The image of `migrate` holds the migrations.
+  So the host has no file `migrations/0023_parameter_plc_symbol_unique.sql`.
 - Before `sqlx` runs, `migrate` drops an INVALID index of its list (ADR-0233). A later failure of `migrate` leaves that index absent.
 - A database of 0.10.0 and a database of 0.10.1 record version 23. No migration creates the dropped index `parameter_plc_symbol_ci_unique` again.
 - After a failed `migrate`, the runbook of tag `v0.10.1` starts the upgrade again at step 1. It names no step for an absent index.
@@ -77,6 +83,8 @@ The owner decided Option A, items (a), (f), (h), (i), (j), and (k), and the vers
 The owner also decided the key check of (a) and the open-page line of (k) on 2026-12-07.
 After the plan review of 2026-12-07, the owner decided that each run of the key check first loads the `.env` of the running `app` (item (a)).
 After plan review round 2, the owner decided the prepared shell of `root` of item (a) on 2026-12-07. It applies at each runbook of an older tag.
+After plan review round 3, the owner decided two rules of item (a) on 2026-12-07.
+The command of the shell compares its directory with the live secrets mount of `app`. The entries of the new-key section use the same preparation.
 Items (b), (c), (d), (e), (g), (l), and (m) are design details. They follow from the owner decisions, from the cited ADRs, and from the facts of the diff.
 The page list and the index steps of step 11 and of part 4 in (f) are design details too. So are the texts without a target release in (h).
 Items (a) to (k) use the topics and the letters of ADR-0238 (a) to (k). They set the rules of the upgrade to 0.10.2.
@@ -95,14 +103,23 @@ Only the runbook of 0.10.2 changes: it moves the upgrade from 0.10.0 to the runb
   - Before each of them, one command prepares that shell. The command first unsets `RECIPE_SECRETS_DIR`.
   - It reads the directory `deploy/` of the running `app` from the label `com.docker.compose.project.working_dir` with `docker inspect`.
   - It changes into that directory and loads its `.env` with `. ./.env`.
-  - It prints `loaded` and the directory only when each part passes and `RECIPE_SECRETS_DIR` is not empty. Else it prints `not loaded`.
+  - It prints `loaded` and the directory only when each part passes and `RECIPE_SECRETS_DIR` is not empty.
+  - It also needs `$RECIPE_SECRETS_DIR/login_hmac_key` to equal the host path of the mount `/run/secrets/login_hmac_key` of the running `app`. Else it prints `not loaded`.
+  - So a `.env` that names another directory than the live mount gives `not loaded`. A valid key in that directory cannot pass the check.
   - After `not loaded` or no output, the operator runs no key check and no runbook of an older tag.
+  - After `not loaded`, the shell can keep a value of `RECIPE_SECRETS_DIR`. The operator does not use that value.
   - That stop is not a failed key check. It does not lead to the new-key section.
   - Thus a stale value, a second shell, or a failed load of `.env` cannot pass the key check or make it fail. This rule amends the key check rule of ADR-0238 (a).
   - The rule applies to the check before step 1 and to the handoff to the runbook of tag `v0.9.0`, `v0.10.0`, or `v0.10.1`.
   - At the handoff of an installation of 0.10.0, the runbook of tag `v0.10.1` runs its own key check in the prepared shell.
   - The rule also applies to the handoff of an installation of 0.7.1 to the runbook of tag `v0.8.0`. Each `.env` from 0.7.1 on sets `RECIPE_SECRETS_DIR`.
   - The paragraph "When the output has no line `exit`" sends the operator back to the command that prepares the shell.
+  - The section "Create a new PLC credential key" prepares its shell for the place where the check failed. This amends ADR-0238 (r).
+  - Before step 1 of "Upgrade" or before the runbook of an older tag, its lead uses the command of the prepared shell.
+  - After a stop in step 6 of "Upgrade", its lead uses a second command in the directory `deploy/` of the new release.
+  - That command unsets `RECIPE_SECRETS_DIR`, loads that `.env`, and does the same two tests. The two items of its step 6 use the same commands.
+  - At step 6 of "Upgrade", `app` is still the container of the running release, so the compare reads the live mount.
+  - The lead of "Upgrade" names 0.10.0 in its referral to the runbook of tag `v0.10.1`.
   - Text tests pin the text of the prepared shell and the lead paragraphs of the handoffs by exact text. They also pin the chain of the S7 record check section.
   - The runbook of tag `v0.10.1` keeps its text. Its block "Key file of step 6" creates no key (ADR-0236 (b)).
   - After the check passes, the operator does steps 1 to 3 of the block "Key file of step 6", as in ADR-0238 (a).
@@ -113,9 +130,13 @@ Only the runbook of 0.10.2 changes: it moves the upgrade from 0.10.0 to the runb
   - After a rollback on the newer schema, `app` runs 0.10.1 and `.env` holds the new tag. Then the operator rolls forward and does not start the upgrade.
   - The upgrade from 0.10.1 skips the runbook section "Check the live S7 machines for a PLC connection record".
 - (c) Release 0.10.2 adds no migration. The service `migrate` runs in the upgrade and applies no file. The release notes say so.
-- (d) The upgrade has no manual superuser step beyond the guard step of the runbook section "Upgrade", steps 13 to 17. That step runs in every upgrade.
+- (d) The guard step of the runbook section "Upgrade", steps 13 to 17, is the only manual superuser step of every upgrade.
   - The guard function does not change, so its hash equals the value of 0.10.1.
   - The release notes name steps 13 to 17 as the "manual superuser step" (ADR-0097 (h3)).
+  - The query of the index steps of step 11 runs as `postgres` in every upgrade. It only reads the catalog and changes nothing.
+  - The create and the drop of the index steps change the schema as `postgres`. They run only after `absent` or `false`.
+  - They restore the index after a failed `migrate` (ADR-0233). They are not a step of every upgrade.
+  - The release notes name them as a manual superuser step that runs only after `absent` or `false`.
 - (e) The upgrade adds no Compose variable, no secret file, no database role, no role attribute, and no port.
   - The check of the file `plc_credential_key` before step 1, the form check of ADR-0238 (p), and `perl -v` before step 1 stay.
   - The check of the file `backup_manifest_key` before step 1 stays. The probe of the previous image prints `check` for `recipe-pgtools:0.10.1`.
@@ -136,10 +157,12 @@ Only the runbook of 0.10.2 changes: it moves the upgrade from 0.10.0 to the runb
   - Its skip sentence for a release without a migration names only the restore of part 4. This amends ADR-0238 (f) too.
   - A new paragraph of part 4 sends the operator to the index steps of step 11. It stands before the sentence that starts the upgrade again at step 1.
   - The index steps of step 11 run in each upgrade after exit code 0 of `migrate`. A query prints `true`, `false`, or `absent` for the index.
-  - After `absent`, the operator runs the statement of `migrations/0023_parameter_plc_symbol_unique.sql` outside a transaction. Then the operator runs the query again.
-  - After `false`, the operator runs `DROP INDEX CONCURRENTLY IF EXISTS` on the index (ADR-0233 (h)). Then the operator runs the query again.
+  - After `absent`, the operator runs a `psql -c` command with the statement of `migrations/0023_parameter_plc_symbol_unique.sql`. Then the operator runs the query again.
+  - Step 11 gives that statement inline, because the host has only the directory `deploy/`. A text test compares it with migration `0023`.
+  - After `false`, the operator runs a `psql -c` command with `DROP INDEX CONCURRENTLY IF EXISTS` on the index (ADR-0233 (h)). Then the operator runs the query again.
   - The index steps end only after `true`. After an error, the operator fixes the cause and runs the query again.
   - When the operator cannot fix the cause, the operator keeps `app` running and tells the owner.
+  - An error of an index command after exit code 0 of `migrate` is not a failure of `migrate`. The case "Step 11 fails" then sends the operator to these steps, not to step 12.
   - The lead of "Upgrade" names the same index steps for a failed `migrate` in the runbook of tag `v0.10.1`. They come before the new start of that runbook.
 - (g) The rollback to 0.10.1 has no adapter step. Release 0.10.1 has the same adapter routes, so each adapter keeps its route.
   - The section "Roll back the code" of `docs/ops/adapter-account.md` gets one sentence: a rollback from 0.10.2 uses no step of that section.
@@ -161,6 +184,7 @@ Only the runbook of 0.10.2 changes: it moves the upgrade from 0.10.0 to the runb
   1. A line that starts with "**BREAKING**" and names 0.10.1 as the only start release. A site of 0.10.0 first upgrades with the runbook of tag `v0.10.1`.
   2. A line that says that release 0.10.2 adds no migration.
   3. A "manual superuser step" line for steps 13 to 17. It says that the hash equals the value of 0.10.1.
+     It also names the create and the drop of the index steps of step 11 as a step after `absent` or `false` (item (d)).
   4. A line on the check of `plc_credential_key` before step 1 and before the runbook of tag `v0.9.0` or `v0.10.0` (item (a)).
      The line names no check before the runbook of tag `v0.8.0` or `v0.10.1`.
      It says that each run of the check and each runbook of an older tag runs in one prepared shell of `root`.
@@ -170,10 +194,11 @@ Only the runbook of 0.10.2 changes: it moves the upgrade from 0.10.0 to the runb
      A form request without HTMX gets the form of the live machine (ADR-0239), so the line does not name it.
 - (l) These rules stay:
   - ADR-0238 (a) to (s) for the upgrade from 0.10.0 to 0.10.1 with the runbook of tag `v0.10.1`.
-  - ADR-0238 (m) to (s) for the runbook of 0.10.2. This change does not edit the key recovery or the form check.
-  - This change edits the new-key section only in its return-point sentence (item (a)).
+  - ADR-0238 (m) to (s) for the runbook of 0.10.2, except the load of `.env` at the entries of the new-key section (item (a)).
+  - This change does not edit the steps of the key recovery or the form check.
+  - This change edits the new-key section only in its return-point sentence and in the entries of its lead and its step 6 (item (a)).
   - ADR-0236 (a) to (f) with the amendments of ADR-0237 and ADR-0238.
-- (m) ADR-0238 gets only a note "Amended by ADR-0242" on its Status line. The note names the amendments of items (a) and (f).
+- (m) ADR-0238 gets only a note "Amended by ADR-0242" on its Status line. The note names the amendments of items (a), (f), and (r).
 
 ## Consequences
 
@@ -191,7 +216,7 @@ Only the runbook of 0.10.2 changes: it moves the upgrade from 0.10.0 to the runb
 - An installation of 0.10.0 does two upgrades, first to 0.10.1 and then to 0.10.2. An installation of 0.8.0 does four upgrades.
 - The runbook of 0.10.2 holds the rollback text of four releases. The operator selects the text of the rollback that applies.
 - A page that stays open across the upgrade or across the rollback can refuse its next save. The person loads the page again.
-  - After the rollback, a person with an open new unit form or type form opens the form again through its link (item (f)).
+  - After the rollback, a person with an open new unit form or type form loads the page with the form link again. The person opens the form from that new page (item (f)).
 - Each upgrade runs the query of the index steps of step 11 once more.
 
 ### Risks and mitigations
@@ -207,8 +232,11 @@ Only the runbook of 0.10.2 changes: it moves the upgrade from 0.10.0 to the runb
   - Release 0.10.2 sends `machine_id` from the visible machine select of that form (`crates/recipe-web/templates/recipe-new.html`).
   - The recipe test of tag `v0.10.1` with `extra=1` sends it to the rename route as an Operator (`pages/recipes/page_tests.rs`). It asserts the refusal of the role, not of the field.
   - No test of that tag sends `machine_id` itself, so the rollback text says "can refuse".
-  - Mitigation: the rollback text tells the operator that each person loads the page again, or opens a form again through its link.
+  - Mitigation: the rollback text tells the operator that each person loads the page again. A person with an open form loads the page with the form link again and opens the form from there.
 - Risk: a stale value of `RECIPE_SECRETS_DIR` in the shell names another directory. Mitigation: each key check and each runbook of an older tag runs in one prepared shell of `root` (item (a)).
+- Risk: the `.env` of the running `app` names another directory than its secrets mount. Mitigation: the command of the shell compares the two and prints `not loaded` (item (a)).
+- Risk: the operator enters the new-key section in a new shell with a stale value. Mitigation: its lead prepares the shell before step 1 of that section (item (a)).
+- Risk: the host has no file of `migrations/`. Mitigation: step 11 gives the create statement inline, and a text test compares it with migration `0023` (item (f)).
 - Risk: a failed `migrate` dropped an INVALID index. Mitigation: part 4 of step 12 and the lead send the operator to the index steps of step 11 before the new start (item (f)).
   - Step 11 also runs the index steps in each upgrade. So the operator also creates an index that a failed `migrate` of tag `v0.10.1` dropped.
 - Risk: the operator of a rollback to 0.10.1 follows the text of the rollback to 0.10.0. Mitigation: that text says that it does not apply to a rollback from 0.10.2.

@@ -14,6 +14,7 @@ The runbook SHALL permit the upgrade to 0.10.2 only from a running 0.10.1. Else 
 - **WHEN** the operator does the start release check of the runbook section "Upgrade"
 - **THEN** the runbook stops the upgrade to 0.10.2
 - **AND** the runbook tells the operator to upgrade to 0.10.1 first with the directory `deploy/` and the runbook of tag `v0.10.1`
+- **AND** the referral to the runbook of tag `v0.10.1` names 0.10.0 as the start release of that upgrade
 - **AND** the runbook tells the operator to prepare the shell of `root` before that runbook
 
 #### Scenario: Upgrade from 0.9.0
@@ -40,7 +41,7 @@ The runbook SHALL permit the upgrade to 0.10.2 only from a running 0.10.1. Else 
 - **GIVEN** a copy of the runbook whose section "Upgrade" names 0.10.0 as the start release
 - **AND** another copy whose lead lacks the upgrade from 0.9.0 to 0.10.0 with the runbook of tag `v0.10.0`
 - **AND** another copy whose start sentence lacks `ADR-0242 (a)` while the text of the shell keeps it
-- **WHEN** the CI job runs `deploy/ci/test_upgrade_path_text.py`
+- **WHEN** the CI job runs `deploy/ci/test_upgrade_path_text.py` and `deploy/ci/test_upgrade_handoff_text.py`
 - **THEN** the test fails for each copy
 
 #### Scenario: Runbook text test of the start release values
@@ -52,7 +53,8 @@ The runbook SHALL permit the upgrade to 0.10.2 only from a running 0.10.1. Else 
 - **AND** another copy with that sentence in the paragraph of tag `v0.9.0` and not after the referral to tag `v0.10.1`
 - **AND** another copy whose lead or S7 chain names a wrong tag for one upgrade, such as tag `v0.10.0` for the upgrade from 0.8.0
 - **AND** another copy whose lead swaps the tags `v0.9.0` and `v0.10.0`, or whose S7 chain swaps the upgrades to 0.9.0 and to 0.10.0
-- **WHEN** the CI job runs `deploy/ci/test_start_release_text.py`
+- **AND** another copy whose referral to the runbook of tag `v0.10.1` does not name 0.10.0
+- **WHEN** the CI job runs `deploy/ci/test_start_release_text.py` and `deploy/ci/test_upgrade_handoff_text.py`
 - **THEN** the test fails for each copy
 
 ### Requirement: Rollback from 0.10.2 to 0.10.1
@@ -118,7 +120,8 @@ Before each key check and each upgrade with an older runbook, the operator SHALL
 - **GIVEN** a shell whose `RECIPE_SECRETS_DIR` names a directory with a valid key file
 - **AND** the directory `deploy/` of the running `app` has no `.env` that the shell can load
 - **WHEN** the operator runs the command of the shell
-- **THEN** the command prints `not loaded`, and the shell holds no `RECIPE_SECRETS_DIR`
+- **THEN** the command prints `not loaded`
+- **AND** the operator does not use a value of `RECIPE_SECRETS_DIR` that the shell keeps
 - **AND** the operator runs no key check and no runbook of an older tag
 - **AND** the operator does not go to the new-key section, because the stop is not a failed key check
 
@@ -145,6 +148,8 @@ Before each key check and each upgrade with an older runbook, the operator SHALL
 - **AND** another copy whose command loads the `.env` of the directory `deploy/` of the new release
 - **AND** another copy whose first sentence lacks "each upgrade with the runbook of an older tag"
 - **AND** another copy whose paragraph "When the output has no line `exit`" sends the operator to `. ./.env` in place of the command
+- **AND** another copy whose command lacks the compare with the mount `/run/secrets/login_hmac_key`
+- **AND** another copy whose text after the fence lacks the sentence on a value that the shell keeps
 - **WHEN** the CI job runs `deploy/ci/test_plc_key_recovery_text.py`
 - **THEN** the test fails for each copy
 
@@ -152,7 +157,47 @@ Before each key check and each upgrade with an older runbook, the operator SHALL
 - **GIVEN** a copy of the runbook whose lead paragraph of tag `v0.10.1` lacks the sentence of the shell
 - **AND** another copy whose lead of the S7 record check section lacks the paragraph of the shell after the chain
 - **AND** another copy whose fence of the key check holds the command as a comment while the fence of the shell comes first
-- **WHEN** the CI job runs `deploy/ci/test_start_release_text.py`
+- **WHEN** the CI job runs `deploy/ci/test_start_release_text.py` and `deploy/ci/test_upgrade_handoff_text.py`
+- **THEN** the test fails for each copy
+- **AND** a copy with the correct fence of the shell before the correct fence of the key check passes the test
+
+### Requirement: Secrets mount check of the prepared shell
+The command of the prepared shell SHALL print `loaded` only when `$RECIPE_SECRETS_DIR/login_hmac_key` equals the host path of the mount `/run/secrets/login_hmac_key` of the running `app`. After `not loaded`, the operator SHALL NOT use a value of `RECIPE_SECRETS_DIR` that the shell keeps. The operator SHALL correct the cause and run the command again (R31, R34, ADR-0242).
+
+#### Scenario: .env names another directory than the live mount
+- **GIVEN** a running `app` that mounts the file `login_hmac_key` of one directory
+- **AND** the `.env` of its directory `deploy/` names another directory with a valid file `plc_credential_key`
+- **WHEN** the operator runs the command of the shell
+- **THEN** the command prints `not loaded`
+- **AND** the operator runs no key check and no runbook of an older tag
+
+#### Scenario: Partial load of .env
+- **GIVEN** a `.env` of the running `app` that sets `RECIPE_SECRETS_DIR` and then holds a line that the shell cannot read
+- **WHEN** the operator runs the command of the shell
+- **THEN** the command prints `not loaded`, and the shell can keep the value that it read
+- **AND** the runbook tells the operator not to use that value
+
+### Requirement: Prepared shell at the entries of the new-key section
+The section "Create a new PLC credential key" SHALL prepare its shell of `root` for the place where the check failed. Before step 1 of "Upgrade" or before an older runbook, it SHALL use the command of the prepared shell. After a stop in step 6 of "Upgrade", it SHALL run a command in the new directory `deploy/`. That command SHALL unset `RECIPE_SECRETS_DIR`, load `.env`, and do the tests of the prepared shell. Its step 6 SHALL use the same commands (R31, R34, ADR-0238, ADR-0242).
+
+#### Scenario: Stale RECIPE_SECRETS_DIR at the entry of the new-key section
+- **GIVEN** a key check that failed before step 1 of the runbook section "Upgrade"
+- **AND** a new shell of `root` whose `RECIPE_SECRETS_DIR` names another directory with a valid file `plc_credential_key`
+- **WHEN** the operator starts the section "Create a new PLC credential key"
+- **THEN** the operator prepares the shell with the command before step 1 of "Upgrade"
+- **AND** after `not loaded`, the operator runs no step of the section, so step 3 moves no key file
+
+#### Scenario: Stop in the text block "Key file of step 6"
+- **GIVEN** a stop of step 6 of "Upgrade" in step 4 of the text block "Key file of step 6"
+- **WHEN** the operator starts the section "Create a new PLC credential key"
+- **THEN** the operator runs the command of that section in the directory `deploy/` of the new release
+- **AND** the operator continues only after `loaded` and that directory
+
+#### Scenario: Runbook text test of the entries of the new-key section
+- **GIVEN** a copy of the runbook whose lead of the new-key section loads `.env` with `. ./.env`
+- **AND** another copy whose command of that section lacks `unset RECIPE_SECRETS_DIR` or the compare with the mount
+- **AND** another copy whose first or second item of step 6 of that section loads `.env` with `. ./.env`
+- **WHEN** the CI job runs `deploy/ci/test_plc_key_recovery_text.py`
 - **THEN** the test fails for each copy
 
 ### Requirement: Index steps of the upgrade to 0.10.2
@@ -166,7 +211,7 @@ Step 11 of the runbook of 0.10.2 SHALL hold index steps for `parameter_plc_symbo
 #### Scenario: Absent index after exit code 0
 - **GIVEN** a database of 0.10.1 without the index `parameter_plc_symbol_ci_unique`, for example after a failed `migrate` of tag `v0.10.1`
 - **WHEN** `migrate` of 0.10.2 exits with code 0 and the operator does the index steps of step 11
-- **THEN** the query prints `absent`, and the operator runs the statement of `migrations/0023_parameter_plc_symbol_unique.sql` outside a transaction
+- **THEN** the query prints `absent`, and the operator runs the create command of step 11
 - **AND** the next query prints `true`
 
 #### Scenario: INVALID index after a failed create
@@ -174,6 +219,31 @@ Step 11 of the runbook of 0.10.2 SHALL hold index steps for `parameter_plc_symbo
 - **WHEN** the operator runs the query again
 - **THEN** the query prints `false`, and the operator runs `DROP INDEX CONCURRENTLY IF EXISTS` on the index
 - **AND** the next query prints `absent`, and the operator creates the index again
+
+### Requirement: Commands of the index steps
+Step 11 SHALL give the create and the drop of the index steps as `psql` commands, because the host holds only `deploy/`. The SQL of the create command SHALL equal the statement of migration `0023`. The case "Step 11 fails" SHALL send an index error after exit code 0 of `migrate` to sub-step 5 of the index steps. It SHALL NOT send it to step 12 (R31, ADR-0233, ADR-0242).
+
+#### Scenario: Absent index on a host with only the directory deploy/
+- **GIVEN** a host that holds only the directory `deploy/` of the new release
+- **AND** the query of the index steps prints `absent`
+- **WHEN** the operator does sub-step 3 of the index steps
+- **THEN** the operator runs the create command of step 11 and needs no file of `migrations/`
+- **AND** the next query prints `true`
+
+#### Scenario: Error of an index command after exit code 0 of migrate
+- **GIVEN** an upgrade from 0.10.1 whose `migrate` exits with code 0
+- **AND** a command of the index steps gives an error
+- **WHEN** the operator reads the case "Step 11 fails"
+- **THEN** the runbook sends the operator to sub-step 5 of the index steps and not to step 12
+- **AND** the operator corrects the cause and runs the query again, or keeps `app` running and tells the owner
+
+#### Scenario: Runbook text test of the commands of the index steps
+- **GIVEN** a copy of the runbook whose create command differs from the statement of migration `0023`
+- **AND** the copy names another column, lacks `WHERE` or `UNIQUE`, or names `public.parameter`
+- **AND** another copy whose step 11 lacks the drop command
+- **AND** another copy whose case "Step 11 fails" lacks the sentence of the index steps
+- **WHEN** the CI job runs `deploy/ci/test_index_steps_text.py`
+- **THEN** the test fails for each copy
 
 ### Requirement: Index steps after a failed migrate
 After a failed `migrate` of 0.10.2, part 4 of step 12 SHALL say that no migration changes the schema. Its skip sentence SHALL name only the restore of part 4. It SHALL send the operator to the index steps of step 11 before the sentence of the new start at step 1. The leads of "Upgrade" and of the S7 record check section SHALL name them for a failed `migrate` of tag `v0.10.1` (R31, ADR-0233, ADR-0238, ADR-0242).
@@ -197,7 +267,7 @@ After a failed `migrate` of 0.10.2, part 4 of step 12 SHALL say that no migratio
 - **AND** another copy whose part 4 says "The schema stays unchanged" or "skip this part too"
 - **AND** another copy whose part 4 starts the upgrade again at step 1 before the index steps, or lacks the index steps
 - **AND** another copy whose lead paragraph of tag `v0.10.1` or whose paragraph after the S7 chain lacks the sentence of the index steps
-- **WHEN** the CI job runs `deploy/ci/test_rollback_path_text.py` and `deploy/ci/test_start_release_text.py`
+- **WHEN** the CI job runs `deploy/ci/test_rollback_path_text.py`, `deploy/ci/test_index_steps_text.py`, and `deploy/ci/test_upgrade_handoff_text.py`
 - **THEN** the test fails for each copy
 
 
@@ -250,7 +320,8 @@ Before the runbook of tag `v0.9.0` or `v0.10.0`, the operator SHALL check the fi
 - **THEN** the check of the PLC credential key stops the operator before the runbook of tag `v0.10.0`
 - **AND** the key check and the stop write no key and change no `.env`, no image, and no database
 - **AND** the runbook sends the operator to step 1 of the section "Create a new PLC credential key"
-- **AND** when a copy of the key file exists, that step restores the saved bytes of each copy once and checks them
+- **AND** when a copy of the key file exists, that step restores and checks one copy at a time
+- **AND** that step stops at the first copy that passes, or after each copy fails
 - **AND** when no copy exists or each copy fails, a new key of that section needs the agreement of the owner
 
 #### Scenario: Key file with CRLF line ends before the runbook of an older tag
@@ -412,7 +483,79 @@ This rule applies to a failed `migrate` of a release without a migration. Part 4
 - **AND** another copy whose lead of "Roll back with the _premigrate set" holds "Use this restore for 0.10.2 as well."
 - **AND** another copy whose first paragraph of "Roll back with the _premigrate set" holds a fourth restore condition
 - **AND** another copy with a new paragraph "Use this restore after every failed upgrade." in that lead before "Use these placeholders"
-- **WHEN** the CI job runs `deploy/ci/test_rollback_path_text.py` and `deploy/ci/test_rollback_entry_text.py`
+- **AND** another copy with that paragraph after the last placeholder, directly before step 1
+- **WHEN** the CI job runs `deploy/ci/test_rollback_path_text.py`, `deploy/ci/test_rollback_entry_text.py`, and `deploy/ci/test_premigrate_lead_text.py`
+- **THEN** the test fails for each copy
+
+### Requirement: New PLC credential key after a lost key
+The runbook SHALL hold the section "Create a new PLC credential key". Its step 1 SHALL restore only the file `plc_credential_key` of one copy at a time, at most once per copy, as a regular file. Steps 1 to 3 of the block "Key file of step 6" SHALL check it. It SHALL restore no other file of a copy. Only when no copy passes and the owner agrees SHALL the section create a new key. It SHALL list each live machine with a stored PLC password (R31, R34, A47, ADR-0238, ADR-0242).
+
+#### Scenario: Output moved in the section
+- **GIVEN** a step of the section "Create a new PLC credential key" that prints `moved`
+- **WHEN** the operator reads the output
+- **THEN** the operator gives the owner the name of the kept directory
+
+#### Scenario: Return points of the section
+- **GIVEN** an operator who follows the section "Create a new PLC credential key"
+- **WHEN** a step of the section sends the operator back to a return point
+- **THEN** the return point names its directory `deploy/` and the command that prepares the shell of `root` there
+- **AND** after a stop in the block "Key file of step 6", the return point is step 1 of that block
+
+#### Scenario: A copy holds the key
+- **GIVEN** a host without the file `plc_credential_key` and a copy of the secret files that holds it
+- **WHEN** the operator follows step 1 of the section "Create a new PLC credential key"
+- **THEN** the operator restores only the file `plc_credential_key` of that copy
+- **AND** the operator checks it with steps 1 to 3 of the block "Key file of step 6"
+- **AND** no other file of `RECIPE_SECRETS_DIR` and no line of `deploy/.env` changes
+- **AND** the operator gives the owner the name of each kept directory
+- **AND** the operator creates no new key
+- **AND** the operator goes back to the place that step 6 of the section names
+
+#### Scenario: A copy that fails its check
+- **GIVEN** a copy of the secret files whose file `plc_credential_key` fails step 2 of the block "Key file of step 6"
+- **WHEN** the operator follows step 1 of the section "Create a new PLC credential key"
+- **THEN** the operator tries the next copy and does not restore that copy again
+- **AND** when no copy passes, step 4 runs only after the owner agrees to a new key
+
+#### Scenario: A copy that the form check cannot read
+- **GIVEN** a restored file `plc_credential_key` whose form check in step 1 of the section prints `unreadable`
+- **WHEN** the operator follows step 1 of the section "Create a new PLC credential key"
+- **THEN** the operator corrects the cause and checks the same file again, with no second restore of that copy
+- **AND** the operator does not do step 4 of the block "Key file of step 6"
+- **AND** when the operator cannot correct the cause, the copy fails
+- **AND** when no copy passes, the owner gets the name and the output of each copy that failed before step 4
+
+#### Scenario: A restore that gives an error
+- **GIVEN** a copy of the secret files on a disk that is not mounted
+- **WHEN** the restore of the key file of that copy in step 1 of the section gives an error
+- **THEN** the operator corrects the cause, frees the name `plc_credential_key` again, and restores the same copy again
+- **AND** that restore does not count as the one try of the copy
+- **AND** when the operator cannot correct the cause, the copy fails, and the operator tries the next copy
+
+#### Scenario: No copy holds the key
+- **GIVEN** a host without the file `plc_credential_key` and no copy of the secret files that holds it
+- **WHEN** the operator follows the section "Create a new PLC credential key"
+- **THEN** the operator creates a new key and gets the list of live machines with a stored PLC password
+- **AND** the operator runs the key check again at the place where it failed
+- **AND** after the upgrade, a person with `MachineManage` enters the PLC password again for each listed machine
+
+#### Scenario: Bad key file in the block of step 6
+- **GIVEN** an upgrade after step 5 whose form check of the block "Key file of step 6" prints `invalid`
+- **AND** no copy of the secret files holds the key
+- **WHEN** the operator follows step 4 of that block to the section "Create a new PLC credential key"
+- **THEN** step 3 of the section moves the bad file into a kept directory, and step 4 creates a new key
+- **AND** step 6 of the section tells the operator to change into the directory `deploy/` of the new release
+- **AND** step 6 of the section tells the operator to run the command of the section in that directory
+- **AND** step 6 of the section sends the operator back to step 1 of the block and not to step 1 of "Upgrade"
+- **AND** no step of that path checks the tag in `.env`
+
+#### Scenario: Runbook text test of the lost-key section
+- **GIVEN** a copy of the section "Create a new PLC credential key" that differs in one line from the text of the design
+- **AND** another copy whose step 6 goes back to the block without the change into the directory of the new release
+- **AND** another copy whose step 1 restores the whole copy of the secret files, or runs step 4 of the block
+- **AND** another copy without the notice to the owner after the output `moved`
+- **AND** another copy whose step 1 restores a file not as a regular file, or has no route after an error of the restore
+- **WHEN** the CI job runs `deploy/ci/test_plc_key_recovery_text.py`
 - **THEN** the test fails for each copy
 
 
