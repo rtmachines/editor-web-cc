@@ -565,15 +565,15 @@ The same code appears in the structured log of the request. A user can report th
 
 Some handlers run a command and then read the new state for the answer. ADR-0163 (a) and (b) name these handlers. The read runs in a new transaction after the commit.
 
-When that read fails, the command stored the change. The handler then gives a success answer and no error answer (ADR-0163):
+When that read fails, the command stored the change. The handler then gives a success answer and no error answer (ADR-0163). The same answer follows a render fault of `save` or a missing target name of `rebind` after the commit (ADR-0245). The answer has these parts:
 
 - An HTMX request gets `200` with a fixed notice in `#toast`. The `en` text is "The change is saved. Reload the page." (ADR-0163 (c), (j)).
 - The answer sets `HX-Retarget: #toast`, `HX-Reswap: innerHTML`, and `HX-Push-Url: false` (ADR-0163 (d)).
 - The answer also holds an empty `#error-panel` with `hx-swap-oob="innerHTML"`. A stale error line then goes away (ADR-0163 (e)).
 - Section 4 step 4 gives the rule of `HX-Trigger` for this answer.
-- The answer swaps no form out of band, because no read gives the saved form. This case is the only exception to ADR-0041 (h) (ADR-0163 (k)).
+- The answer swaps no form out of band. After a failed read, no saved form exists. After a fault of ADR-0245, the answer also has no form, even when the read gave the saved form. This case is the only exception to ADR-0041 (h) (ADR-0163 (k), ADR-0245).
 - A request without `HX-Request` gets `303` to the page of the changed object. The `GET` of that page reads the state again (ADR-0163 (h)).
-- `reliability.md` section 1.1 gives the log line of the failed read.
+- `reliability.md` section 1.1 gives the log line of a fault after the commit. Its message names no step, because the shared function gets only the error (ADR-0245 (d)).
 
 ## 6. Export document (v1 and v2) and connection document
 

@@ -9,7 +9,10 @@ Source: `docs/architecture/data-model.md` §1, §4 to §6, §8 and `reliability.
 - Time columns are `TIMESTAMPTZ`. All rows of one transaction share the value of `now()`.
 - A string column is `TEXT` with a `CHECK` on its length or pattern. No `VARCHAR(n)`.
 - An enumerated column is `TEXT` with `CHECK (... IN (...))`. No `CREATE TYPE ... AS ENUM`.
-- Every foreign key column has an index, unless a primary key or a unique constraint starts with that column.
+- Every foreign key has an index that covers it (ADR-0243 (d)). Only a valid index without a predicate and without an expression counts. A primary key and a unique constraint count.
+  - Layout 1: the first key columns of the index are the columns of the foreign key, in any order.
+  - Layout 2: the first key column of the index is a column of the foreign key. Its referenced column alone is a unique key of the parent.
+  - A composite foreign key that one of the two layouts covers needs no index on each of its columns. Examples are `plc_connection.plc_platform` and `unit.parent_path`.
 - Soft delete uses a nullable `deleted_at` or `archived_at` column (ADR-0021).
 - Every function sets `search_path = pg_catalog, public, pg_temp`. A `SECURITY DEFINER` function also schema-qualifies every table, function, operator, and type name. A type keyword such as `BIGINT` needs no schema (ADR-0098). The one exception is the event-trigger function `audit_guard.audit_objects_dropped()`, which the superuser owns and which sets `search_path = pg_catalog, pg_temp` (data-model §5.1, [ADR-0167](../../docs/adr/0167-search-path-of-the-audit-guard.md)).
 - §1.1 lists the tables that are exceptions. §1.2 maps Rust names to SQL names. §1.3 gives the text limits.

@@ -1,6 +1,6 @@
 # ADR-0207: Symbolic transfer on CODESYS and TwinCAT
 
-Status: Accepted Amended by ADR-0231 (item (a): the adapter writes each leaf below the symbol of a parameter).
+Status: Accepted. Amended by ADR-0231 (item (a): the adapter writes each leaf below the symbol of a parameter).
 Date: 2026-11-19
 Deciders: project owner
 

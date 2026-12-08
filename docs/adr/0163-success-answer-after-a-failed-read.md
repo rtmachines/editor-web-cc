@@ -1,6 +1,6 @@
 # ADR-0163: Success answer after a failed read
 
-Status: Accepted. Amends ADR-0041 (h)
+Status: Accepted. Amends ADR-0041 (h). Amended by ADR-0245 (item (c): the notice also follows a render fault of `save` and a missing target name of `rebind`)
 Date: 2026-11-14
 Deciders: project owner
 
