@@ -1,6 +1,6 @@
 # ADR-0245: Saved notice after a render fault or a missing name
 
-Status: Proposed. Amends ADR-0163 (c), `api.md` §5.4, and `reliability.md` §1.1
+Status: Accepted. Amends ADR-0163 (c), `api.md` §5.4, and `reliability.md` §1.1
 Date: 2026-12-08
 Deciders: project owner
 

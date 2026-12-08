@@ -4,8 +4,8 @@ The plan merges as its own docs pull request before the implementation. The plan
 
 ## 1. Status of the decisions
 
-- [ ] 1.1 (docs/adr) [mechanical] W-19, P18, Opus r2 finding 1. This task runs in the plan pull request, before task 1.2. The triage lists ten ADRs: 0019, 0031, 0041, 0050, 0109, 0154, 0156, 0202, 0207, and 0227. Copy the text of each Status line from its first "Amended by" or "Superseded by" into the row of the ADR in `docs/adr/README.md`. Files: `docs/adr/README.md`. Check: check A of `design.md` D15 lists no ADR, and ste-lint reports 0 hard violations on `docs/adr/`.
-- [ ] 1.2 (docs/adr) [mechanical] Opus finding 11. In the plan pull request, after the owner approves this file, set the Status of ADR-0243, ADR-0244, and ADR-0245 to "Accepted". Keep their amend lists. Change their three rows in `docs/adr/README.md` the same way. Files: the three ADR files and `docs/adr/README.md`. Check: checks A and B of `design.md` D15 pass, `openspec validate fix-review-lows-2026-12-08 --strict` passes, and ste-lint reports 0 hard violations on `docs/adr/`.
+- [x] 1.1 (docs/adr) [mechanical] W-19, P18, Opus r2 finding 1. This task runs in the plan pull request, before task 1.2. The triage lists ten ADRs: 0019, 0031, 0041, 0050, 0109, 0154, 0156, 0202, 0207, and 0227. Copy the text of each Status line from its first "Amended by" or "Superseded by" into the row of the ADR in `docs/adr/README.md`. Files: `docs/adr/README.md`. Check: check A of `design.md` D15 lists no ADR, and ste-lint reports 0 hard violations on `docs/adr/`.
+- [x] 1.2 (docs/adr) [mechanical] Opus finding 11. In the plan pull request, after the owner approves this file, set the Status of ADR-0243, ADR-0244, and ADR-0245 to "Accepted". Keep their amend lists. Change their three rows in `docs/adr/README.md` the same way. Files: the three ADR files and `docs/adr/README.md`. Check: checks A and B of `design.md` D15 pass, `openspec validate fix-review-lows-2026-12-08 --strict` passes, and ste-lint reports 0 hard violations on `docs/adr/`.
 
 ## 2. machine-link
 

@@ -1,6 +1,6 @@
 # ADR-0244: Leaf path check of the preview
 
-Status: Proposed. Amends ADR-0211 (c) and `reliability.md` §4.4
+Status: Accepted. Amends ADR-0211 (c) and `reliability.md` §4.4
 Date: 2026-12-08
 Deciders: project owner
 

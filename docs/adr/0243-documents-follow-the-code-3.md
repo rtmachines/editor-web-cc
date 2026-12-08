@@ -1,6 +1,6 @@
 # ADR-0243: Documents follow the code 3
 
-Status: Proposed. Amends ADR-0166 (aa), `overview.md` §4, `reliability.md` §4.3, and `data-model.md` §1
+Status: Accepted. Amends ADR-0166 (aa), `overview.md` §4, `reliability.md` §4.3, and `data-model.md` §1
 Date: 2026-12-08
 Deciders: project owner
 
