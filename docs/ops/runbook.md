@@ -306,10 +306,10 @@ To delete a rule of an old subnet, run its command again with `-D` in place of `
 
 ### Load the images
 
-The Git tag of a release has the form `vX.Y.Z`, for example `v0.10.1`.
-The image tag and the value of `RECIPE_VERSION` have the form `X.Y.Z` without `v`, for example `0.10.1`.
+The Git tag of a release has the form `vX.Y.Z`, for example `v0.10.2`.
+The image tag and the value of `RECIPE_VERSION` have the form `X.Y.Z` without `v`, for example `0.10.2`.
 `compose.yaml` builds the image names `recipe-server:${RECIPE_VERSION}` and `recipe-pgtools:${RECIPE_VERSION}`.
-In this runbook, a release tag such as `<new tag>` or `<previous tag>` is the image tag, for example `0.10.1`.
+In this runbook, a release tag such as `<new tag>` or `<previous tag>` is the image tag, for example `0.10.2`.
 `<version>` below is that image tag too.
 
 1. Run `sha256sum <image file>` for each image file of the release.
@@ -317,7 +317,7 @@ In this runbook, a release tag such as `<new tag>` or `<previous tag>` is the im
 3. Run `docker load -i <image file>` for each file.
 4. Run `docker image inspect --format '{{.Id}}' recipe-server:<version>`. Run the same command for `recipe-pgtools:<version>`.
 5. Compare each image ID with the release notes of the tag.
-6. Set `RECIPE_VERSION` in `.env` to the image tag, for example `0.10.1`. Never write the Git tag `v0.10.1`.
+6. Set `RECIPE_VERSION` in `.env` to the image tag, for example `0.10.2`. Never write the Git tag `v0.10.2`.
 7. Run steps 6 and 7 of the section "Create the environment file".
    Check that the image lines show `recipe-server:<version>` and `recipe-pgtools:<version>`.
 
@@ -1359,13 +1359,17 @@ The output has one column, `code`, ordered by `code`.
 An archived machine and a machine on `CodesysIec` or `TwinCat3` are not in the output.
 
 Release 0.7.1 is the only supported start release of the upgrade to 0.8.0 (ADR-0197).
-The upgrade to 0.10.1 starts only from 0.10.0, so it skips this section (ADR-0238 (a), (b)). Migration `0013` already ran on a database of 0.10.0.
+The upgrade to 0.10.2 starts only from 0.10.1, so it skips this section (ADR-0242 (a), (b)). Migration `0013` already ran on a database of 0.10.1.
 
-On a database of 0.7.1, first upgrade to 0.8.0. Use the directory `deploy/` and the runbook of tag `v0.8.0` for that upgrade (ADR-0229 (a)).
+On a database of 0.7.1, first upgrade to 0.8.0 with the directory `deploy/` and the runbook of tag `v0.8.0` (ADR-0229 (a)).
 Then upgrade to 0.9.0 with the runbook of tag `v0.9.0` (ADR-0234 (a)).
 Then upgrade to 0.10.0 with the runbook of tag `v0.10.0` (ADR-0238 (a)).
-Before each of the last two upgrades, run the check of the PLC credential key of [Upgrade](#upgrade) (ADR-0238 (a)).
+Then upgrade to 0.10.1 with the runbook of tag `v0.10.1` (ADR-0242 (a)).
+Before each upgrade with the runbook of tag `v0.9.0` or `v0.10.0`, run the check of the PLC credential key of [Upgrade](#upgrade) (ADR-0242 (a)).
 Stop the upgrade when that check fails.
+
+Prepare the shell of `root` of [Upgrade](#upgrade) before each of these upgrades (ADR-0242 (a)).
+When `migrate` of the upgrade to 0.10.1 fails, do the index steps of step 11 of [Upgrade](#upgrade) before its new start (ADR-0242 (f)).
 
 The text below stays as the reference of ADR-0197. Its steps for 0.7.1 apply only to the upgrade to 0.8.0.
 
@@ -1465,14 +1469,34 @@ A rollback needs the images of the previous release. See the section "Keep the i
 
 ### Upgrade
 
-An upgrade to 0.10.1 starts only from 0.10.0 (ADR-0238 (a)). Upgrade an older installation to 0.10.0 first.
-For that upgrade, use the directory `deploy/` and the runbook of tag `v0.10.0`.
+An upgrade to 0.10.2 starts only from 0.10.1 (ADR-0242 (a)). Upgrade an older installation to 0.10.1 first.
+For the upgrade from 0.10.0, use the directory `deploy/` and the runbook of tag `v0.10.1`.
+That runbook checks the file `plc_credential_key` itself before its step 1.
+Before that runbook, prepare the shell of `root` with the command below.
+When `migrate` of that runbook fails, do the index steps of step 11 below before its new start at step 1 (ADR-0242 (f)).
+
+A database of 0.9.0 first upgrades to 0.10.0 with the runbook of tag `v0.10.0` (ADR-0238 (a)).
 A database of 0.8.0 first upgrades to 0.9.0 with the runbook of tag `v0.9.0` (ADR-0229 (a)).
 On an installation of 0.8.0 or 0.9.0, run the check of the PLC credential key below before each of these upgrades.
 Stop the upgrade when that check fails (ADR-0236 (c), ADR-0237).
 
 A database of 0.7.1 first upgrades to 0.8.0 with the runbook of tag `v0.8.0` (ADR-0197, ADR-0229 (a)).
 A database of 0.7.1 has no PLC credential key. The runbook of tag `v0.8.0` creates its first key.
+
+Do each run of the key check and each upgrade with the runbook of an older tag in one shell of `root` (ADR-0242 (a)).
+Before each of them, prepare that shell with this command:
+
+```bash
+unset RECIPE_SECRETS_DIR && id=$(docker ps -q --filter label=com.docker.compose.project=recipe-editor --filter label=com.docker.compose.service=app) && dir=$(docker inspect --format '{{index .Config.Labels "com.docker.compose.project.working_dir"}}' "$id") && test -n "$dir" && cd -- "$dir" && . ./.env && test -n "${RECIPE_SECRETS_DIR:-}" && test "$(docker inspect --format '{{range .Mounts}}{{if eq .Destination "/run/secrets/login_hmac_key"}}{{.Source}}{{end}}{{end}}' "$id")" = "$RECIPE_SECRETS_DIR/login_hmac_key" && printf 'loaded %s\n' "$PWD" || printf 'not loaded\n'
+```
+
+The command prints `loaded` only when that `.env` names the directory of the secret files that the running `app` mounts.
+Continue only when the output is `loaded` and the directory of the running `app`.
+After `not loaded` or no output, run no key check and no runbook of an older tag.
+
+After `not loaded`, the shell can keep a value of `RECIPE_SECRETS_DIR`. Do not use that value.
+This stop is not a failed key check. Fix the cause. Then run the command again.
+When you cannot fix the cause, stop the upgrade and keep `app` running.
 
 Before step 1, run the check of the PLC credential key as `root`:
 
@@ -1484,7 +1508,7 @@ The check passes only when the output is `exit 0`. Stop the upgrade when the che
 The check runs before any change of `.env` or of the database.
 
 When the output has no line `exit`, the shell did not run the check, for example without the variable `RECIPE_SECRETS_DIR`.
-Change into the directory `deploy/` that started the running `app`. Load the values of `.env` with `. ./.env`. Then run the check again.
+Prepare the shell again with the command above. Then run the check again.
 
 After a failed check, do not stop, restart, or recreate `app`.
 For a copy of the key file, see [Copy the backups off site](#copy-the-backups-off-site).
@@ -1501,18 +1525,18 @@ When you cannot fix the cause, do the steps of a failed check above.
 A regular file that passes also passes the size check, the line count, and the owner check of the runbook of an older tag.
 
 Before step 1, do the check of the text block "Manifest key file before step 1" and run the "Probe of the previous image".
-Both are after step 24. An upgrade from 0.10.0 creates no secret file (ADR-0238 (e)).
+Both are after step 24. An upgrade from 0.10.1 creates no secret file (ADR-0242 (e)).
 
 Before step 1, also run `perl -v`. The form check of the text block "Key file of step 6" needs it. Install Perl from the distribution if the command fails.
 
 1. Read the release notes. Note whether the migration follows the expand pattern. Note the line "manual superuser step".
-   Note the new release tag. It is the image tag without `v`, for example `0.10.1` for the Git tag `v0.10.1` (section "Load the images").
+   Note the new release tag. It is the image tag without `v`, for example `0.10.2` for the Git tag `v0.10.2` (section "Load the images").
    Only command 1 of [Roll back with the _premigrate set](#roll-back-with-the-_premigrate-set) uses it, as `<new tag>`.
-2. Check that the running release is 0.10.0. Else stop the upgrade (ADR-0238 (a)). Run the two commands in the directory `deploy/` that started the running `app`.
-   `docker inspect --format '{{.Config.Image}}' "$(docker compose ps -q app)"` prints `recipe-server:0.10.0`.
-   `grep '^RECIPE_VERSION=' .env` prints `RECIPE_VERSION=0.10.0`.
+2. Check that the running release is 0.10.1. Else stop the upgrade (ADR-0242 (a)). Run the two commands in the directory `deploy/` that started the running `app`.
+   `docker inspect --format '{{.Config.Image}}' "$(docker compose ps -q app)"` prints `recipe-server:0.10.1`.
+   `grep '^RECIPE_VERSION=' .env` prints `RECIPE_VERSION=0.10.1`.
 
-   After [Roll back on the newer schema](#roll-back-on-the-newer-schema), `app` runs 0.10.0, and `.env` holds the new tag (ADR-0083 (c)).
+   After [Roll back on the newer schema](#roll-back-on-the-newer-schema), `app` runs 0.10.1, and `.env` holds the new tag (ADR-0083 (c)).
    In that case, do not start this upgrade. Roll forward with `docker compose up -d --no-deps app`.
 
    Three text blocks of this step stand below step 24. Do them now, in this order:
@@ -1531,7 +1555,7 @@ Before step 1, also run `perl -v`. The form check of the text block "Key file of
    3. Run the section "Check the stored data against the S7 layout rules" from the directory `deploy/` of the new release.
    Run it after the identifier check and before step 3.
    Continue only when the end criterion of that section holds. If a version to fix cannot get its fix, stop the upgrade.
-   The upgrade from 0.10.0 skips the section "Check the live S7 machines for a PLC connection record" (ADR-0238 (b)).
+   The upgrade from 0.10.1 skips the section "Check the live S7 machines for a PLC connection record" (ADR-0242 (b)).
 3. Run the restore test of the previous image in a new container. `.env` still holds the previous tag. Continue only after the test passes.
    Run only one of the two commands.
 
@@ -1548,7 +1572,7 @@ Before step 1, also run `perl -v`. The form check of the text block "Key file of
    ```
 
 4. Load the new images with steps 1 to 5 of the section "Load the images". Do not stop the running stack.
-5. Set `RECIPE_VERSION` in `.env` to the new release tag, for example `0.10.1`. Never write the Git tag `v0.10.1`.
+5. Set `RECIPE_VERSION` in `.env` to the new release tag, for example `0.10.2`. Never write the Git tag `v0.10.2`.
    Run [Leave the file compose.previous.yaml](#leave-the-file-composepreviousyaml) with `<write tag>` as the new release tag.
    The copied `.env` can hold `COMPOSE_FILE` from an earlier rollback. That section deletes it.
 
@@ -1578,23 +1602,44 @@ Before step 1, also run `perl -v`. The form check of the text block "Key file of
 11. Wait for exit code 0 of `migrate` with `docker compose ps -a migrate`.
     If the index `parameter_plc_symbol_ci_unique` is INVALID after `_sqlx_migrations` records version 23, `migrate` drops it. No migration creates it again.
     A manual catalog change or an interrupted manual drop causes this state (ADR-0233).
-    Then the operator creates the index by hand:
-    1. Check that the index does not exist. `migrate` dropped it.
-    2. Run the `CREATE UNIQUE INDEX CONCURRENTLY` statement of `migrations/0023_parameter_plc_symbol_unique.sql` outside a transaction.
-    3. Check that `pg_index.indisvalid` of the index is `true`.
+    After exit code 0, do these index steps in each upgrade (ADR-0242 (f)):
+    1. Run the query below. It prints `true`, `false`, or `absent`:
+
+       ```bash
+       docker compose exec -T -u postgres db psql -d recipe -Atc "SELECT coalesce((SELECT indisvalid::text FROM pg_catalog.pg_index WHERE indexrelid = pg_catalog.to_regclass('public.parameter_plc_symbol_ci_unique')), 'absent')"
+       ```
+
+    2. After `true`, the index steps end.
+    3. After `absent`, create the index with the statement of migration `0023`. Then do step 1 again:
+
+       ```bash
+       docker compose exec -T -u postgres db psql -d recipe -c "CREATE UNIQUE INDEX CONCURRENTLY parameter_plc_symbol_ci_unique ON parameter (recipe_version_id, lower(plc_symbol)) WHERE plc_symbol IS NOT NULL"
+       ```
+
+    4. After `false`, drop the INVALID index. Then do step 1 again:
+
+       ```bash
+       docker compose exec -T -u postgres db psql -d recipe -c "DROP INDEX CONCURRENTLY IF EXISTS public.parameter_plc_symbol_ci_unique"
+       ```
+
+    5. After an error of a command, fix the cause. Then do step 1 again.
+       When you cannot fix the cause, stop the upgrade and tell the owner.
 12. If `backup-premigrate` or `migrate` fails, stop. Do the parts below in this order.
     1. Set the previous tag in `.env`. Run steps 6 and 7 of the section "Create the environment file".
        Check that the image lines show `recipe-server:<previous tag>` and `recipe-pgtools:<previous tag>`.
-       After a failed upgrade from 0.10.0, they show `recipe-server:0.10.0` and `recipe-pgtools:0.10.0`.
+       After a failed upgrade from 0.10.1, they show `recipe-server:0.10.1` and `recipe-pgtools:0.10.1`.
     2. If the probe of the previous image printed `no-check`, add the line `COMPOSE_FILE=compose.yaml:compose.previous.yaml` to `.env`. Delete each older line `COMPOSE_FILE`.
     3. For the same probe result, run `docker compose up -d --no-deps --force-recreate backup`. The running `backup` then runs the previous image without the key and without the weekly `restore-test`.
     4. Skip this part after a failed `backup-premigrate`.
        Then the case "Step 8 or 9 fails" of the text block "Recovery after a failure between two steps" applies.
 
-       After a failed `migrate` of a release without a migration, skip this part too.
-       The schema stays unchanged, and the running `app` keeps serving (ADR-0238 (f)).
-       Find the cause of the failure in the output of `migrate`. Then change into the directory `deploy/` that started the running `app`.
-       Load the values of its `.env` with `. ./.env`. Then start the upgrade again at step 1.
+       After a failed `migrate` of a release without a migration, skip the restore of this part.
+       No migration changes the schema, and the running `app` keeps serving (ADR-0238 (f)).
+       Find the cause of the failure in the output of `migrate`.
+
+       Then prepare the shell of `root` with the command before step 1 (ADR-0242 (a)). Continue only after `loaded`.
+       In that shell, do the index steps of step 11, because `migrate` can drop an INVALID index before it fails (ADR-0233, ADR-0242 (f)).
+       Then start the upgrade again at step 1.
 
        After a failed `migrate` of a release with a migration, a `_premigrate` restore uses [Roll back with the _premigrate set](#roll-back-with-the-_premigrate-set).
        `<stamp>` there is the `_premigrate` set that step 8 of this upgrade wrote. `<new tag>` there is the tag that step 1 of "Upgrade" noted.
@@ -1629,9 +1674,9 @@ Before step 1, also run `perl -v`. The form check of the text block "Key file of
 23. Run the four commands of the list below, while the new `app` serves.
 24. Run the [Recovery drill](#recovery-drill) after the four commands pass (ADR-0106 (o)).
 
-Manifest key file before step 1 (ADR-0174, ADR-0238 (e)):
+Manifest key file before step 1 (ADR-0174, ADR-0242 (e)):
 The new Compose file mounts the secret `backup_manifest_key` in `backup`, `backup-premigrate`, and `restore-volume`.
-The file exists since 0.8.0, so an upgrade from 0.10.0 creates no key. Do not run step 2 of the section "Create the secret files".
+The file exists since 0.8.0, so an upgrade from 0.10.1 creates no key. Do not run step 2 of the section "Create the secret files".
 Check only that the file exists: stop the upgrade when `test -s "$RECIPE_SECRETS_DIR/backup_manifest_key"` does not end with exit code 0.
 Never replace an existing file. A new key makes a restore refuse each set of the old key (ADR-0174 (x)).
 
@@ -1648,7 +1693,7 @@ Each Compose command that runs `backup`, `backup-premigrate`, or `restore-volume
 After a failed upgrade and in a rollback with the result `no-check`, `COMPOSE_FILE` in `.env` names `compose.yaml` and `compose.previous.yaml` while `.env` holds that tag.
 The file `compose.previous.yaml` also turns off the weekly `restore-test` of the previous `backup` until the next upgrade.
 When the result is `check`, no step adds the file, and the previous image gets the key.
-The image `recipe-pgtools:0.10.0` holds the file, so the probe prints `check` in an upgrade from 0.10.0 (ADR-0238 (e)).
+The image `recipe-pgtools:0.10.1` holds the file, so the probe prints `check` in an upgrade from 0.10.1 (ADR-0242 (e)).
 
 Key file of step 6 (ADR-0236):
 The new `app` refuses to start when the file `plc_credential_key` is missing or has a wrong form.
@@ -1822,7 +1867,7 @@ Choose one of two actions (ADR-0083). The first is a forward fix. The second is 
 Recovery after a failure between two steps (ADR-0097 (h2)):
 
 - Step 8 or 9 fails: nothing changed. Set the previous tag in `.env` and stop. If the probe printed `no-check`, also do parts 2 and 3 of step 12.
-- Step 11 fails: follow step 12. The guard function stays old. A release without a migration needs no restore (part 4 of step 12, ADR-0238 (f)). For a release with a migration, choose a forward fix or a restore with [Roll back with the _premigrate set](#roll-back-with-the-_premigrate-set) (ADR-0083).
+- Step 11 fails: after exit code 0 of `migrate`, an error of an index step is not a failure of `migrate`. Then do sub-step 5 of the index steps and do not follow step 12 (ADR-0242 (f)). After a failed `migrate`, follow step 12. The guard function stays old. A release without a migration needs no restore (part 4 of step 12, ADR-0238 (f)). For a release with a migration, choose a forward fix or a restore with [Roll back with the _premigrate set](#roll-back-with-the-_premigrate-set) (ADR-0083).
 - A step from 13 to 17 fails: the schema is new and the guard function is old. Run steps 13 to 17 again. Run no `backup-now` until step 17 passes.
 - A step of the segment check fails: nothing changed, and the step wrote no file. Read the `ERROR` line. Stop the upgrade, except for the case without a complete segment and without a `.partial` file. The error `the file .system-identifier exists, but the sync of the directory failed` is the exception. The file exists, so a second run prints `The segment check does not run.` Check the disk of the WAL archive before the next step.
 - A command of the list of step 23 fails: keep the new `app` and every set. Read the `ERROR` line (ADR-0083 (f)).
@@ -1862,6 +1907,22 @@ Choose the path before you run a command. This section has two paths:
 
 After a failed `backup-premigrate` or `migrate`, use step 12 of [Upgrade](#upgrade). Step 12 names the rollback that applies, if any (ADR-0238 (f)).
 
+The previous release of 0.10.2 is 0.10.1 (ADR-0242 (a)).
+Release 0.10.2 adds no migration.
+A rollback from 0.10.2 to 0.10.1 skips every count and every adapter step (ADR-0242 (f), (g)).
+Check that the images of 0.10.1 exist, as above.
+Then do the steps of [Start steps of both rollbacks](#start-steps-of-both-rollbacks) (ADR-0242 (f)).
+
+Release 0.10.1 can refuse a save or a form link of 0.10.2 with the field or the query value `machine_id` (ADR-0242 (f)).
+The pages are the machine page, the unit tree page, the unit page, and the new unit form.
+They are also the type list, the type page, the type form, and the new recipe page.
+Tell each person with one of these pages open to load that page again (ADR-0242 (f)).
+When the address of the new unit form or of the type form holds `machine_id`, 0.10.1 can refuse a reload of that form.
+A person with one of these two forms open loads the page with the form link again and opens the form from there.
+
+The rules of a rollback from 0.10.1 to 0.10.0 stay below as the reference of ADR-0238.
+They do not apply to a rollback from 0.10.2 (ADR-0242 (h)).
+
 The previous release of 0.10.1 is 0.10.0 (ADR-0238 (a)).
 Release 0.10.1 adds no migration.
 A rollback from 0.10.1 to 0.10.0 skips every count and every adapter step (ADR-0238 (f), (g)).
@@ -1874,9 +1935,9 @@ The migrations `0021` to `0023` of 0.10.0 follow the expand pattern as one relea
 A rollback from 0.10.0 to 0.9.0 can use [Roll back on the newer schema](#roll-back-on-the-newer-schema) (ADR-0234 (f)).
 It needs 0 for both counts of [Counts of a rollback to 0.9.0](#counts-of-a-rollback-to-090).
 Else roll forward, or use [Roll back with the _premigrate set](#roll-back-with-the-_premigrate-set) (ADR-0229 (j)).
-This text does not apply to a rollback from 0.10.1 (ADR-0238 (h)).
+This text does not apply to a rollback from 0.10.1 or from 0.10.2 (ADR-0238 (h), ADR-0242 (h)).
 
-The rules of a rollback from 0.9.0 to 0.8.0 stay below as the reference of ADR-0229. They do not apply to a rollback from 0.10.0 or from 0.10.1 (ADR-0234 (h), ADR-0238 (h)).
+The rules of a rollback from 0.9.0 to 0.8.0 stay below as the reference of ADR-0229. They do not apply to a rollback from 0.10.0, 0.10.1, or 0.10.2 (ADR-0234 (h), ADR-0238 (h), ADR-0242 (h)).
 The previous release of 0.9.0 is 0.8.0 (ADR-0229 (a)).
 The migrations `0017` to `0020` of 0.9.0 follow the expand pattern as one release (ADR-0229 (c)).
 A rollback from 0.9.0 to 0.8.0 can use [Roll back on the newer schema](#roll-back-on-the-newer-schema), but only when its three counts are 0 (ADR-0229 (g)).
@@ -1899,6 +1960,9 @@ Never use it for a rollback from 0.8.0 to 0.7.1.
 The migrations `0017` to `0020` follow the expand pattern. A rollback from 0.9.0 to 0.8.0 has three more conditions (ADR-0229 (g)).
 
 The migrations `0021` to `0023` of 0.10.0 also follow the expand pattern (ADR-0234 (c)).
+
+For a rollback from 0.10.2, skip steps 1 to 9 and every count (ADR-0242 (f)).
+After that, do the [start steps](#start-steps-of-both-rollbacks) of the rollback from 0.10.2 (ADR-0242 (f)).
 
 For a rollback from 0.10.1 to 0.10.0, skip steps 1 to 9 and every count (ADR-0238 (f)).
 After that, do the [start steps](#start-steps-of-both-rollbacks) of the rollback from 0.10.1 (ADR-0238 (f)).
@@ -1938,7 +2002,7 @@ In a rollback to 0.8.0, keep the adapters stopped while `app` of 0.8.0 runs. Ste
 
 ##### Start steps of both rollbacks
 
-Do these steps when your rollback needs no count, as the rollback from 0.10.1 to 0.10.0 does (ADR-0238 (f)).
+Do these steps when your rollback needs no count, as the rollback from 0.10.2 to 0.10.1 does (ADR-0238 (f), ADR-0242 (f)).
 A rollback to 0.9.0 or to 0.8.0 also uses these steps, but it first needs 0 for each of its counts.
 These steps apply to each rollback on the newer schema:
 
@@ -2600,8 +2664,21 @@ No other service mounts it. Compose reads the host file when it starts the conta
 A new key cannot open a stored PLC password of the old key. A person must enter each live machine's stored password again.
 One operator does this section. No other person writes to `RECIPE_SECRETS_DIR` during this section (ADR-0238 (s)).
 
-Run steps 1, 3, and 4 as `root`. Run them in the directory `deploy/` that step 6 names for the place where the check failed.
-First load the values of its `.env` with `. ./.env`.
+Run steps 1, 3, and 4 as `root` in one shell. First prepare that shell for the place where the check failed (ADR-0242 (a)):
+
+- The check before step 1 of [Upgrade](#upgrade) or before the runbook of an older tag failed.
+  Then prepare the shell of `root` with the command before step 1 of [Upgrade](#upgrade).
+- Step 4 of the text block "Key file of step 6" stopped step 6 of [Upgrade](#upgrade).
+  Then run the command below in the directory `deploy/` of the new release.
+
+```bash
+unset RECIPE_SECRETS_DIR && . ./.env && test -n "${RECIPE_SECRETS_DIR:-}" && test "$(docker inspect --format '{{range .Mounts}}{{if eq .Destination "/run/secrets/login_hmac_key"}}{{.Source}}{{end}}{{end}}' "$(docker ps -q --filter label=com.docker.compose.project=recipe-editor --filter label=com.docker.compose.service=app)")" = "$RECIPE_SECRETS_DIR/login_hmac_key" && printf 'loaded %s\n' "$PWD" || printf 'not loaded\n'
+```
+
+Continue only when the output is `loaded` and the right directory.
+For the first item, it is the directory of the running `app`. For the second item, it is the directory `deploy/` of the new release.
+After `not loaded` or no output, run no step of this section. Do not use a value of `RECIPE_SECRETS_DIR` that the shell keeps.
+Fix the cause. Then prepare the shell again. When you cannot fix the cause, keep `app` running and tell the owner.
 
 1. Search each copy of the secret files for the key file `plc_credential_key`.
    For a copy of the key file, see [Copy the backups off site](#copy-the-backups-off-site).
@@ -2667,16 +2744,16 @@ The list holds only live machines with stored passwords, and no route opens any 
 
 6. Run the check of the PLC credential key again, at the place where it failed. Do the one item that applies:
    - The check failed before step 1 of [Upgrade](#upgrade) or before the runbook of an older tag.
-     Change into the directory `deploy/` that started the running `app`. Load the values of its `.env` with `. ./.env`.
-     Run the check there. Then do steps 1 to 3 of the text block "Key file of step 6".
+     Prepare the shell of `root` with the command before step 1 of [Upgrade](#upgrade). Continue only after `loaded`.
+     Run the check in that shell. Then do steps 1 to 3 of the text block "Key file of step 6".
    - Step 4 of the text block "Key file of step 6" stopped step 6 of "Upgrade".
-     Change into the directory `deploy/` of the new release. Load the values of its `.env` with `. ./.env`.
+     Change into the directory `deploy/` of the new release. Run the command at the start of this section there. Continue only after `loaded`.
      Then go back to step 1 of that block. Do not run the check of the PLC credential key.
      Steps 1 to 5 of "Upgrade" are done, and that `.env` holds the new tag.
 
    The new `app` reads the new key at its start (ADR-0236 (d)).
    After the last step of the upgrade, go back to step 7 of this section.
-   On an installation before 0.10.0, that last step is step 24 of the upgrade to 0.10.1.
+   On an installation before 0.10.1, that last step is step 24 of the upgrade to 0.10.2.
 7. Tell the persons with the permission `MachineManage` that the stop in step 2 ends now.
    After the upgrade, a person with `MachineManage` enters the PLC password again in the connection form of each listed machine.
 

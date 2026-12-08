@@ -145,7 +145,7 @@ LEVEL_3_HEADINGS = (UPGRADE_HEADING, SWITCH_HEADING, RESTORE_HEADING)
 # Fields: section loader, key line of the item, approved text, one old fragment, its changed text, where.
 PINNED_BLOCKS = (
     ("runbook", UPGRADE_HEADING, "5. Set `RECIPE_VERSION` in `.env` to the new release tag",
-     "5. Set `RECIPE_VERSION` in `.env` to the new release tag, for example `0.10.1`. Never write the Git tag `v0.10.1`. "
+     "5. Set `RECIPE_VERSION` in `.env` to the new release tag, for example `0.10.2`. Never write the Git tag `v0.10.2`. "
      "Run [Leave the file compose.previous.yaml](#leave-the-file-composepreviousyaml) with `<write tag>` as the new release tag. "
      "The copied `.env` can hold `COMPOSE_FILE` from an earlier rollback. That section deletes it.",
      "That section deletes it.", "That section keeps it.", "step 5 of Upgrade"),
