@@ -16,7 +16,10 @@ This document defines the PostgreSQL 16 schema. SQL names come from this documen
 - Time columns are `TIMESTAMPTZ`. `now()` is the transaction start time. All rows of one transaction get the same timestamp.
 - Strings are `TEXT` with a `CHECK` on length or pattern. No `VARCHAR(n)`.
 - Enumerated values are `TEXT` with a `CHECK (... IN (...))`. No `CREATE TYPE ... AS ENUM`.
-- Every foreign key column has an index, unless a unique constraint or a primary key already starts with that column.
+- Every foreign key has an index that covers it (ADR-0243 (d)). Only a valid index without a predicate and without an expression counts. A primary key and a unique constraint count.
+  - Layout 1: the first key columns of the index are the columns of the foreign key, in any order.
+  - Layout 2: the first key column of the index is a column of the foreign key. Its referenced column alone is a unique key of the parent.
+  - A composite foreign key that one of the two layouts covers needs no index on each of its columns. Examples are `plc_connection.plc_platform` and `unit.parent_path`.
 - Entity tables have `created_at TIMESTAMPTZ NOT NULL DEFAULT now()`. Tables that the application updates in place also have `updated_at`, set by trigger.
 - Soft delete uses a nullable `deleted_at` or `archived_at` column (ADR-0021).
 - Every function sets `search_path = pg_catalog, public, pg_temp`. A `SECURITY DEFINER` function also schema-qualifies every table, function, operator, and type name. A type keyword of the SQL standard, such as `BIGINT` or `INTERVAL`, needs no schema (ADR-0022, ADR-0098). The one exception is the event-trigger function `audit_guard.audit_objects_dropped()`, which the superuser owns and which sets `search_path = pg_catalog, pg_temp` (section 5.1, [ADR-0167](../adr/0167-search-path-of-the-audit-guard.md)).

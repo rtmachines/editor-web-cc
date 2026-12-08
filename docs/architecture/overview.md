@@ -75,6 +75,11 @@ flowchart LR
     PM -->|AuditEntry| AU
     IA -->|AuditEntry, SecurityEvent| AU
     RM -->|Approved version| EX[Export]
+    PM -->|MachineId, MachineCode| ML[Machine Link]
+    RM -->|Approved version, content_sha256| ML
+    EX -->|v1 loadable result| ML
+    IA -->|CurrentUser, Role| ML
+    ML -->|AuditEntry| AU
 ```
 
 Rules:
