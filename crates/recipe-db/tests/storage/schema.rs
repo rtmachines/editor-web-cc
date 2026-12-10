@@ -178,3 +178,96 @@ async fn the_audit_chain_head_has_its_one_row_before_the_first_entry() {
 
     assert_eq!(rows, vec![(true, 0, None)]);
 }
+
+/// The foreign keys of the schema `public` that no index covers (ADR-0243 (d), `data-model.md`
+/// section 1). Only a valid index without a predicate and without an expression counts. Layout 1
+/// matches the first key columns of the index with the foreign key columns in any order. Layout 2
+/// accepts an index whose first key column is a foreign key column, when the referenced column
+/// alone is a unique key of the parent. Each row is `table.constraint`.
+const UNCOVERED_FOREIGN_KEYS: &str = r"
+SELECT cl.relname || '.' || c.conname
+FROM pg_constraint c
+JOIN pg_class cl ON cl.oid = c.conrelid
+JOIN pg_namespace ns ON ns.oid = cl.relnamespace
+WHERE c.contype = 'f' AND ns.nspname = 'public'
+  AND NOT EXISTS (
+    SELECT 1
+    FROM pg_index i
+    WHERE i.indrelid = c.conrelid
+      AND i.indisvalid
+      AND i.indpred IS NULL
+      AND i.indexprs IS NULL
+      AND (
+        -- Layout 1
+        (SELECT array_agg(k ORDER BY k)
+           FROM unnest(i.indkey::int2[]) WITH ORDINALITY AS u(k, o)
+          WHERE o <= cardinality(c.conkey) AND o <= i.indnkeyatts)
+        = (SELECT array_agg(k ORDER BY k) FROM unnest(c.conkey) AS k)
+        OR
+        -- Layout 2
+        EXISTS (
+          SELECT 1
+          FROM unnest(c.conkey, c.confkey) AS f(col, ref)
+          WHERE f.col = (i.indkey::int2[])[0]
+            AND EXISTS (
+              SELECT 1
+              FROM pg_index p
+              WHERE p.indrelid = c.confrelid
+                AND p.indisunique AND p.indisvalid
+                AND p.indpred IS NULL AND p.indexprs IS NULL
+                AND p.indnkeyatts = 1 AND (p.indkey::int2[])[0] = f.ref
+            )
+        )
+      )
+  )
+ORDER BY 1";
+
+/// The test tables of design D14. `parent_a` has the key `(a, b)` only, so `a` alone is no unique
+/// key. `child_ba` has the covering index `(b, a)` and is no gap.
+const GAP_TABLES: [&str; 9] = [
+    "CREATE TABLE parent_one (id uuid PRIMARY KEY)",
+    "CREATE TABLE child_partial (parent_id uuid REFERENCES parent_one (id))",
+    "CREATE INDEX child_partial_idx ON child_partial (parent_id) WHERE parent_id IS NOT NULL",
+    "CREATE TABLE child_bare (parent_id uuid REFERENCES parent_one (id))",
+    "CREATE TABLE parent_ab (a int NOT NULL, b int NOT NULL, UNIQUE (a, b))",
+    "CREATE TABLE child_a (a int, b int, FOREIGN KEY (a, b) REFERENCES parent_ab (a, b))",
+    "CREATE INDEX child_a_idx ON child_a (a)",
+    "CREATE TABLE child_ba (a int, b int, FOREIGN KEY (a, b) REFERENCES parent_ab (a, b))",
+    "CREATE INDEX child_ba_idx ON child_ba (b, a)",
+];
+
+#[tokio::test]
+async fn every_foreign_key_of_the_shipped_schema_has_a_covering_index() {
+    let database = TestDatabase::create().await;
+    let mut conn = database.connect(Role::Superuser).await;
+
+    let gaps: Vec<String> = sqlx::query_scalar(UNCOVERED_FOREIGN_KEYS)
+        .fetch_all(&mut conn)
+        .await
+        .unwrap();
+
+    assert!(gaps.is_empty(), "foreign keys without an index: {gaps:?}");
+}
+
+#[tokio::test]
+async fn the_index_rule_finds_the_partial_the_bare_and_the_wrong_prefix_case_only() {
+    let database = TestDatabase::create().await;
+    let mut conn = database.connect(Role::Superuser).await;
+    for statement in GAP_TABLES {
+        sqlx::query(statement).execute(&mut conn).await.unwrap();
+    }
+
+    let gaps: Vec<String> = sqlx::query_scalar(UNCOVERED_FOREIGN_KEYS)
+        .fetch_all(&mut conn)
+        .await
+        .unwrap();
+
+    assert_eq!(
+        gaps,
+        vec![
+            "child_a.child_a_a_b_fkey".to_owned(),
+            "child_bare.child_bare_parent_id_fkey".to_owned(),
+            "child_partial.child_partial_parent_id_fkey".to_owned(),
+        ]
+    );
+}
