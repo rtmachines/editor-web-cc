@@ -26,7 +26,7 @@ pub enum Command {
         /// The path of the TOML file (`--config`).
         config: Option<PathBuf>,
     },
-    /// Start the web server. This build does not run it.
+    /// Start the web server and the background jobs.
     Serve,
     /// Create the first administrator.
     CreateAdmin {
