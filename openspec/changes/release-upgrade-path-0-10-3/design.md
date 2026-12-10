@@ -1,0 +1,166 @@
+# Design
+
+## Context
+
+ADR-0246 applies the items (a) to (m) of ADR-0242 to the upgrade to 0.10.3, with one release more.
+The change edits `docs/ops/runbook.md`, `docs/ops/adapter-account.md`, and the text tests in `deploy/ci/`.
+The archived change `openspec/changes/archive/2026-12-07-release-upgrade-path-0-10-2/` is the precedent. Its design D1 to D6 gives the form of each text.
+
+Each item of ADR-0242 falls into one of four groups:
+
+| Group | Items | Effect on the runbook of 0.10.3 |
+|---|---|---|
+| Shifts by one release | (a) start release and return point, (b), (c), (d) hash, (e) probe and images, (f) start-step example, (g), (i), (j), (k) lines 1 to 6 | 0.10.1 becomes 0.10.2, and 0.10.2 becomes 0.10.3 |
+| Stays as a standing rule | (a) prepared shell and new-key entries, (a) key check before tags `v0.9.0` and `v0.10.0`, (d) and (f) index steps and part 4 | No text change |
+| Gains a link | (a) tag chain, (h) reference texts | Tag `v0.10.2` joins the chain after tag `v0.10.1`. Each "does not apply" sentence also names 0.10.3 |
+| Dropped | (f) page list, (k) line 7 | The rollback text of 0.10.3 has no page list |
+
+## Goals and non-goals
+
+- Goal: the runbook of 0.10.3 permits the upgrade only from 0.10.2 and holds the rollback to 0.10.2.
+- Goal: each text test pins the texts of 0.10.3 with the least change of its rules.
+- Non-goal: a change of the key check, the prepared shell, the index steps, or part 4 of step 12.
+- Non-goal: a change of the new-key section other than its return point.
+- Non-goal: `CHANGELOG.md`, `README.md`, `Cargo.toml`, `Cargo.lock`, and `deploy/.env.example`. Other edits of the release write them.
+
+## Decisions
+
+### D1. Lead of the section "Upgrade"
+
+Two paragraphs replace the first paragraph of the section "Upgrade". The next paragraph (0.9.0 and 0.8.0) does not change.
+
+```text
+An upgrade to 0.10.3 starts only from 0.10.2 (ADR-0246 (a)). Upgrade an older installation to 0.10.2 first.
+For the upgrade from 0.10.1, use the directory `deploy/` and the runbook of tag `v0.10.2`.
+That runbook checks the file `plc_credential_key` itself before its step 1.
+Before that runbook, prepare the shell of `root` with the command below.
+
+A database of 0.10.0 first upgrades to 0.10.1 with the directory `deploy/` and the runbook of tag `v0.10.1` (ADR-0242 (a)).
+That runbook checks the file `plc_credential_key` itself before its step 1.
+Before that runbook, prepare the shell of `root` with the command below.
+When `migrate` of that runbook fails, do the index steps of step 11 below before its new start at step 1 (ADR-0242 (f)).
+```
+
+- The runbook of tag `v0.10.2` has its own index steps, so the first paragraph does not name them.
+- The runbook of tag `v0.10.1` has no index steps, so the second paragraph keeps the sentence of ADR-0242 (f).
+- One paragraph with both referrals has seven sentences. `.claude/rules/docs.md` permits six, so the text uses two paragraphs.
+
+### D2. Section "Check the live S7 machines for a PLC connection record"
+
+- The skip sentence becomes: "The upgrade to 0.10.3 starts only from 0.10.2, so it skips this section (ADR-0246 (a), (b)). Migration `0013` already ran on a database of 0.10.2."
+- In the chain, the line of tag `v0.10.1` becomes this line:
+
+  ```text
+  Then upgrade to 0.10.1 with the runbook of tag `v0.10.1`, and to 0.10.2 with the runbook of tag `v0.10.2` (ADR-0246 (a)).
+  ```
+
+- One sentence holds both upgrades, so the chain paragraph keeps six sentences. The key check sentence still follows the sentence with `v0.10.2`.
+- The key check sentence cites `ADR-0246 (a)` in place of `ADR-0242 (a)`, because its citation is the constant `START_ADR`.
+- The paragraph of the shell and of the index steps after the chain does not change.
+
+### D3. Values of the start release
+
+| Place in the runbook | New text |
+|---|---|
+| Lead, sentence before `perl -v` | "Both are after step 24. An upgrade from 0.10.2 creates no secret file (ADR-0246 (e))." |
+| Step 2, first line | "2. Check that the running release is 0.10.2. Else stop the upgrade (ADR-0246 (a))." The sentence after it does not change |
+| Step 2, the two outputs | `recipe-server:0.10.2` and `RECIPE_VERSION=0.10.2` |
+| Step 2, roll forward | "After [Roll back on the newer schema](#roll-back-on-the-newer-schema), `app` runs 0.10.2, and `.env` holds the new tag (ADR-0083 (c))." |
+| Skip of the S7 section in the steps | "The upgrade from 0.10.2 skips the section "Check the live S7 machines for a PLC connection record" (ADR-0246 (b))." |
+| Images of step 12 | "After a failed upgrade from 0.10.2, they show `recipe-server:0.10.2` and `recipe-pgtools:0.10.2`." |
+| Text block "Manifest key file before step 1" | Header: "Manifest key file before step 1 (ADR-0174, ADR-0246 (e)):". Its first sentence after the mount: "The file exists since 0.8.0, so an upgrade from 0.10.2 creates no key." |
+| Text block "Probe of the previous image" | "The image `recipe-pgtools:0.10.2` holds the file, so the probe prints `check` in an upgrade from 0.10.2 (ADR-0246 (e))." |
+| Step 6 of "Create a new PLC credential key" | "On an installation before 0.10.2, that last step is step 24 of the upgrade to 0.10.3." |
+
+### D4. Rollback texts
+
+1. A new paragraph stands directly before the paragraph "The previous release of 0.10.2 is 0.10.1":
+
+   ```text
+   The previous release of 0.10.3 is 0.10.2 (ADR-0246 (a)).
+   Release 0.10.3 adds no migration.
+   A rollback from 0.10.3 to 0.10.2 skips every count and every adapter step (ADR-0246 (f), (g)).
+   Check that the images of 0.10.2 exist, as above.
+   Then do the steps of [Start steps of both rollbacks](#start-steps-of-both-rollbacks) (ADR-0246 (f)).
+   ```
+
+2. A reference paragraph follows it and stands directly before the paragraphs of 0.10.2:
+
+   ```text
+   The rules of a rollback from 0.10.2 to 0.10.1 stay below as the reference of ADR-0242.
+   They do not apply to a rollback from 0.10.3 (ADR-0246 (h)).
+   ```
+
+3. The three paragraphs of 0.10.2 keep their text, with the page list. The reference sentences of the older texts become:
+   - 0.10.1: "They do not apply to a rollback from 0.10.2 or from 0.10.3 (ADR-0242 (h), ADR-0246 (h))."
+   - 0.10.0: "This text does not apply to a rollback from 0.10.1, 0.10.2, or 0.10.3 (ADR-0238 (h), ADR-0242 (h), ADR-0246 (h))."
+   - 0.9.0: "They do not apply to a rollback from 0.10.0, 0.10.1, 0.10.2, or 0.10.3 (ADR-0234 (h), ADR-0238 (h), ADR-0242 (h), ADR-0246 (h))."
+4. In "Roll back on the newer schema", a new lead paragraph stands directly before the lead of 0.10.2. It names no target release:
+
+   ```text
+   For a rollback from 0.10.3, skip steps 1 to 9 and every count (ADR-0246 (f)).
+   After that, do the [start steps](#start-steps-of-both-rollbacks) of the rollback from 0.10.3 (ADR-0246 (f)).
+   ```
+
+5. The first sentence of "Start steps of both rollbacks" becomes this sentence:
+
+   ```text
+   Do these steps when your rollback needs no count, as the rollback from 0.10.3 to 0.10.2 does (ADR-0238 (f), ADR-0246 (f)).
+   ```
+
+6. In the section "Roll back the code" of `docs/ops/adapter-account.md`, a new paragraph stands directly before the paragraph of 0.10.2:
+
+   ```text
+   A rollback from 0.10.3 uses no step of this section (ADR-0246 (g)). Each adapter keeps its route.
+   ```
+
+7. In its section "Related", a new item follows the item of ADR-0242:
+
+   ```text
+   - [ADR-0246](../adr/0246-upgrade-path-from-0-10-2-to-0-10-3.md): Upgrade path from release 0.10.2, item (g) says that a rollback to 0.10.2 has no adapter step
+   ```
+
+
+The rollback text of 0.10.3 has no page list. Release 0.10.3 changes no template, no fluent text, and no form field (ADR-0246 (f)).
+
+### D5. Release examples
+
+The six example lines of the runbook name `0.10.3` and `v0.10.3`. Three lines are in the section on release tags. The others are step 6 of "Load the images" and steps 1 and 5 of "Upgrade" (ADR-0246 (j)).
+
+### D6. Text tests
+
+The rules stay. The tests change their constants and the fixed texts of D1 to D5.
+
+| File | Change |
+|---|---|
+| `test_start_release_text.py` | `NEW_RELEASE = "0.10.3"`, `START_RELEASE = "0.10.2"`, `START_ADR = "ADR-0246 (a)"`, `PROBE_ADR = "ADR-0246 (e)"`, `SKIP_ADR_STEP = "ADR-0246 (b)"`, `SKIP_ADR_S7 = "ADR-0246 (a), (b)"`. `EXEMPT_TAGS = (OLDER_RELEASE, "0.10.1", START_RELEASE)` (owner decision D3). The docstring names 0.10.3 |
+| `test_upgrade_path_text.py` | `START_RELEASE = "0.10.2"`, `OLDER_RELEASE = "0.10.0"`, `OLDER_TAG = "v0.10.1"`, `OLDER_TARGET = "0.10.1"`, `START_ADR = "ADR-0246 (a)"`. The older hop is the second paragraph of D1 |
+| `test_upgrade_handoff_text.py` | `UPGRADE_HANDOFFS` holds the two paragraphs of D1 and the unchanged paragraph of 0.9.0 and 0.8.0. The referral to tag `v0.8.0` follows them. `S7_HANDOFFS` holds the chain of D2. The mutants that name "For the upgrade from 0.10.0" target the first paragraph of D1 |
+| `test_plc_key_recovery_text.py` | `KEY_TEXT_LINES` and the list of the new-key section get the two texts of D3 with 0.10.2 and 0.10.3 |
+| `test_rollback_0_10_2_text.py` | The third fixed paragraph gets the 0.10.1 sentence of D4 item 3. Its locator skips the paragraph that cites ADR-0246 (h). New checks pin D4 items 1, 2, 4, 6, and 7 |
+| `test_rollback_0_10_1_text.py` | `OLDER_SENTENCE` and `OLDEST_SENTENCE` get the texts of D4 item 3. The negative cases that drop 0.10.2 get a sibling case that drops 0.10.3 |
+| `test_rollback_path_text.py` | `START_STEPS_LEAD` gets the sentence of D4 item 5. `WITHOUT_MIGRATION_TEXT` also matches `0.10.3`, and its fail messages name 0.10.3 |
+| `test_premigrate_lead_text.py` | One more mutant: "Use this restore for 0.10.3 as well." |
+| `test_release_examples_text.py`, `test_failed_upgrade_state_text.py` | `NEW_RELEASE = "0.10.3"`, and the example of step 5 names `0.10.3` and `v0.10.3` |
+
+- `test_start_release_text.py` has 798 lines and `test_upgrade_path_text.py` has 789 lines. They get no new line. A new case of their rules goes into `test_upgrade_handoff_text.py`.
+- No changed file passes 800 lines.
+- The new checks of the rollback of 0.10.3 extend `test_rollback_0_10_2_text.py`. No new test file is necessary.
+- `test_rollback_entry_text.py`, `test_index_steps_text.py`, and the fixed negative texts of `test_premigrate_lead_text.py` do not change.
+
+### D7. Citations
+
+- A sentence that names 0.10.2 as the start release or 0.10.3 as the new release cites ADR-0246.
+- A sentence of a standing rule keeps its citation of ADR-0242. Examples are the prepared shell, the index steps, and part 4 of step 12.
+- The header of the text block "Manifest key file before step 1" cites `PROBE_ADR`, so it cites ADR-0246 (e) (D3).
+
+### D8. Work outside the change
+
+- The release check of ADR-0246 (i) is a `workflow_dispatch` of `ci.yml` with `upgrade_from=v0.10.2` on the final head commit of `release/0.10.3`. The maintainer starts a new run and does not rerun a failed run.
+- The release notes of ADR-0246 (k) and the section "Known gaps" go into `CHANGELOG.md` with the release section.
+
+## Risks and trade-offs
+
+- A changed constant can make an old negative case pass for a wrong reason. Mitigation: each task runs the changed file before the runbook edit and sees the cases fail on the runbook.
+- `OLDER_*` of `test_upgrade_path_text.py` read one older hop. The hop 0.9.0 to 0.10.0 then has no constant. Mitigation: `test_upgrade_handoff_text.py` pins its paragraph by exact text.
+- The probe of `recipe-pgtools:0.10.2` is not run in this change. Mitigation: `deploy/pgtools/` has no change since `v0.10.0` (ADR-0246, "Risks and mitigations").
