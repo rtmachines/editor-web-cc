@@ -11,7 +11,7 @@ use axum::extract::{Path, RawForm, State};
 use axum::response::{Html, Response};
 use recipe_app::auth::ParameterFormPurpose;
 use recipe_app::recipe::{
-    DraftOutput, ParameterForm, RetypeInput, UpdateParameterDefinition,
+    DraftOutput, ParameterForm, ParameterView, RetypeInput, UpdateParameterDefinition,
     UpdateParameterDefinitionInput,
 };
 use recipe_domain::audit::RequestId;
@@ -149,6 +149,11 @@ pub(super) fn saved_body<S: Template, F: Template, B: Template>(
     Ok(Html(text))
 }
 
+/// Return the address of the page of the parameter `key` of the target version.
+fn parameter_href(ctx: Ctx<'_>, key: ParameterKey) -> String {
+    format!("{}/parameters/{key}", ctx.target.version_href())
+}
+
 /// Answer a valid save: the summary and the clean form, or `303` to the page without HTMX.
 ///
 /// The clean form reads the parameter again, so it shows the canonical texts of the store and not
@@ -158,12 +163,50 @@ async fn saved(
     (form, definition): (&ParameterForm, &Definition),
     (key, output): (ParameterKey, DraftOutput),
 ) -> Result<Response, WebError> {
+    if !ctx.request.is_htmx() {
+        let page = parameter_href(ctx, key);
+        return see_other_path(&page, ctx.request.request_id(), []);
+    }
+    let stored = read_parameter(ctx).await;
+    committed_answer(ctx, (form, definition), (key, output), stored)
+}
+
+/// Build the whole answer of a committed save, or the saved notice when that fails.
+///
+/// The function solves one problem: the command is committed, so a fault of the read or of a
+/// render must not hide the change. Every error of the read, of `stored_shown`, and of
+/// `saved_body` goes to `saved_notice`, which writes the one `WARN` line (ADR-0245 (a), (e)).
+///
+/// # Errors
+///
+/// Returns the error of `saved_notice`, for example when its template cannot render.
+pub(super) fn committed_answer(
+    ctx: Ctx<'_>,
+    (form, definition): (&ParameterForm, &Definition),
+    (key, output): (ParameterKey, DraftOutput),
+    stored: Result<ParameterView, WebError>,
+) -> Result<Response, WebError> {
+    let page = parameter_href(ctx, key);
+    let built = stored.and_then(|view| saved_answer(ctx, (form, definition), (key, output), &view));
+    match built {
+        Ok(response) => Ok(response),
+        Err(fault) => {
+            let request_id = ctx.request.request_id();
+            let row_version = Some(output.row_version);
+            saved_notice(true, request_id, ctx.texts(), &fault, &page, row_version)
+        }
+    }
+}
+
+/// Render the summary, the clean form, and the base block of the stored parameter `view`.
+fn saved_answer(
+    ctx: Ctx<'_>,
+    (form, definition): (&ParameterForm, &Definition),
+    (key, output): (ParameterKey, DraftOutput),
+    view: &ParameterView,
+) -> Result<Response, WebError> {
     let request = ctx.request;
     let request_id = request.request_id();
-    let page = format!("{}/parameters/{key}", ctx.target.version_href());
-    if !request.is_htmx() {
-        return see_other_path(&page, request_id, []);
-    }
     let t = ctx.texts();
     let sentence = t.with_arg("parameter-saved", "tag", &definition.tag);
     let toast = with_change_number(t, &sentence, &output);
@@ -171,15 +214,7 @@ async fn saved(
         t,
         summary: SummaryView::saved(key, definition, toast),
     };
-    // The command is committed. A failed read gives the notice and not an error (ADR-0163).
-    let stored = match read_parameter(ctx).await {
-        Ok(stored) => stored,
-        Err(fault) => {
-            let row_version = Some(output.row_version);
-            return saved_notice(true, request_id, t, &fault, &page, row_version);
-        }
-    };
-    let mut clean = stored_shown(ctx, &stored)?;
+    let mut clean = stored_shown(ctx, view)?;
     // `HX-Trigger` sends this `row_version`. A newer write of another user then gives a conflict.
     clean.texts.row_version = output.row_version.to_string();
     let csrf = request.csrf_token();

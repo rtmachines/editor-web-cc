@@ -232,7 +232,8 @@ async fn rebind_with_failed_read_after_commit_shows_saved_notice() {
     );
     let logs = logs.text();
     assert_eq!(
-        logs.matches("read failed after a committed change").count(),
+        logs.matches("answer failed after a committed change")
+            .count(),
         1,
         "{logs}"
     );

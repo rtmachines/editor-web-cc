@@ -276,7 +276,8 @@ fn assert_saved_notice(reply: &crate::test_support::Reply, logs: &str) {
         reply.body
     );
     assert_eq!(
-        logs.matches("read failed after a committed change").count(),
+        logs.matches("answer failed after a committed change")
+            .count(),
         1,
         "{logs}"
     );

@@ -29,10 +29,10 @@ struct SavedNotice {
     text: String,
 }
 
-/// Write the one `WARN` line of a committed change whose read failed (ADR-0163 (i)).
+/// Write the one `WARN` line of a committed change whose answer failed (ADR-0163 (i), ADR-0245 (d)).
 ///
 /// The function solves one problem: the command is committed and the answer is a success, so no
-/// error mapping logs the read fault. This line is the one log place of that fault.
+/// error mapping logs the fault of the read or of the render. This line is the one log place.
 ///
 /// The field `chain` holds the `Display` chain of the fault, as the line of `log_error` does.
 fn log_failed_read(fault: &WebError, request_id: RequestId) {
@@ -40,7 +40,7 @@ fn log_failed_read(fault: &WebError, request_id: RequestId) {
         error_code = %fault.code(),
         request_id = %request_id,
         chain = %display_chain(fault),
-        "read failed after a committed change"
+        "answer failed after a committed change"
     );
 }
 

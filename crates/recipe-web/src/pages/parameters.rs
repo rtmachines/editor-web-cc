@@ -74,6 +74,8 @@ mod nest_page_tests;
 #[cfg(test)]
 mod nested_group_tests;
 #[cfg(test)]
+mod saved_render_tests;
+#[cfg(test)]
 pub(crate) mod tree_kit;
 
 /// Return the route rows of the parameter pages.
