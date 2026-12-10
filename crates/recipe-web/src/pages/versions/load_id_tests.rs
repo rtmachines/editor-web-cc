@@ -6,18 +6,24 @@
 
 use axum::http::StatusCode;
 use recipe_app::error::{AppError, TaskStage};
-use recipe_app::ports::{LinkPolicy, MachineLinkStore as _, StatusEntry, StatusReport};
+use recipe_app::ports::{
+    Isolation, LinkPolicy, LoadRequestRow, MachineLinkStore as _, StatusEntry, StatusReport,
+    Transaction as _,
+};
 use recipe_domain::audit::AuditAction;
 use recipe_domain::identity::UserId;
-use recipe_domain::machine_link::{AdapterRunId, LoadRequestId, MachineState, ReportSeq};
-use recipe_domain::plant::MachineCode;
-use recipe_domain::recipe::VersionState;
+use recipe_domain::machine_link::{
+    AdapterRunId, LoadRequestId, LoadRequestState, MachineState, ReportSeq,
+};
+use recipe_domain::plant::{MachineCode, MachineId};
+use recipe_domain::recipe::{RecipeVersionId, VersionState};
 use uuid::Uuid;
 
 use super::export_notice_tests::CURRENT_DATE_END;
 use super::parameter_table_value_tests::seed_date_world;
 use crate::pages::test_helpers::assert_htmx_error;
 use crate::test_support::plant::{World, world};
+use crate::test_support::recipes::date_world::{MACHINE_ID, VERSION_ID};
 
 /// The address of the load route of version 1 of `R-400`.
 const LOAD_PATH: &str = "/recipes/R-400/versions/1/load";
@@ -98,13 +104,41 @@ async fn load_id_failure_before_the_command_gives_500_and_stores_no_request() {
     assert_eq!(world.fixture.snapshot(), before);
 }
 
+/// Count the rows of `load_request` in the committed state of the store.
+fn stored_request_count(world: &World) -> usize {
+    format!("{:?}", world.fixture.store.state())
+        .matches("LoadRequestRow {")
+        .count()
+}
+
+/// Read the request `FORM_ID` through the port, like the contract cases of `recipe-db`.
+async fn stored_form_request(world: &World) -> Option<LoadRequestRow> {
+    let mut tx = world
+        .fixture
+        .store
+        .begin_memory(Isolation::ReadOnly)
+        .unwrap();
+    tx.machine_link_reads()
+        .load_request(LoadRequestId::from(Uuid::from_u128(FORM_ID)))
+        .await
+        .unwrap()
+}
+
 #[tokio::test]
 async fn load_id_function_is_not_called_for_a_request_without_htmx() {
     let world = world_without_random_bytes().await;
+
+    assert_eq!(stored_request_count(&world), 0);
 
     let reply = send(&world, false).await;
 
     assert_eq!(reply.status, StatusCode::SEE_OTHER, "{}", reply.body);
     assert_eq!(reply.header("location"), "/machines/M30");
     assert_eq!(audit_actions(&world), [AuditAction::RecipeLoadRequested]);
+    assert_eq!(stored_request_count(&world), 1);
+    let stored = stored_form_request(&world).await.unwrap();
+    assert_eq!(stored.id, LoadRequestId::from(Uuid::from_u128(FORM_ID)));
+    assert_eq!(stored.machine, MachineId::from(MACHINE_ID));
+    assert_eq!(stored.version, RecipeVersionId::from(VERSION_ID));
+    assert_eq!(stored.state, LoadRequestState::Pending);
 }
