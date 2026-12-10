@@ -59,24 +59,20 @@ impl LoadForm {
     /// The form carries `load_request_id`, a new id, so one render stands for one request
     /// (ADR-0227 (bk)). The caller makes the id, so a failed read of random bytes stops the caller
     /// before it commits anything.
-    ///
-    /// # Errors
-    ///
-    /// Returns `E-WEB-004` when the request has no session.
     pub(crate) fn fresh(
         t: Texts<'_>,
         request: &PageRequest,
         (reference, number): (&ReferenceNumber, u32),
         code: MachineCode,
         load_request_id: LoadRequestId,
-    ) -> Result<Self, WebError> {
-        Ok(Self {
+    ) -> Self {
+        Self {
             action: format!("/recipes/{reference}/versions/{number}/load"),
             csrf_token: request.csrf_token(),
             load_request_id,
             button: t.with_arg("version-load-button", "machine", code),
             requested: None,
-        })
+        }
     }
 }
 
@@ -131,6 +127,6 @@ pub(crate) fn load_part(
         (view.recipe.reference(), view.detail.number),
         machine.code(),
         new_load_request_id()?,
-    )?;
+    );
     Ok(Some(LoadPart::Form(form)))
 }

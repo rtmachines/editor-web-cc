@@ -131,7 +131,7 @@ pub(crate) async fn load(
         return see_other_path(&format!("/machines/{code}"), request.request_id(), []);
     };
     let target = (&reference, number);
-    let mut form = LoadForm::fresh(t, &request, target, code, fresh_id)?;
+    let mut form = LoadForm::fresh(t, &request, target, code, fresh_id);
     form.requested = Some(Box::new(requested_load(t, stored.state, target, code)));
     let page = LoadAnswer {
         t,
