@@ -305,9 +305,17 @@ async fn a_start_with_a_wrong_role_exits_with_code_1_and_one_error_line_and_open
     let text = text_of(&output);
     assert_eq!(output.status.code(), Some(1), "{text}");
     assert_eq!(lines_with(&output, "ERROR"), 1, "{text}");
-    assert!(text.contains(COMMAND_FAILED), "{text}");
+    // The message must be on the one ERROR line, not only somewhere in stdout or stderr.
     assert!(
-        text.contains("the role of the connection is not allowed"),
+        has_line(server.stdout_lines(), "ERROR", COMMAND_FAILED),
+        "{text}"
+    );
+    assert!(
+        has_line(
+            server.stdout_lines(),
+            "ERROR",
+            "the role of the connection is not allowed"
+        ),
         "{text}"
     );
     assert!(!text.contains(MIGRATOR_PASSWORD), "{text}");
@@ -387,13 +395,20 @@ fn a_key_file_fault_ends_the_start_with_code_1_and_one_error_line_that_holds_no_
             CLOSED_PORT,
             &[(variable, file.to_str().unwrap().to_owned())],
         );
-        let (_server, output) = run_failing_start(&environment, key);
+        let (mut server, output) = run_failing_start(&environment, key);
 
         let text = text_of(&output);
         assert_eq!(output.status.code(), Some(1), "{key}: {text}");
         assert_eq!(lines_with(&output, "ERROR"), 1, "{key}: {text}");
-        assert!(text.contains(COMMAND_FAILED), "{key}: {text}");
-        assert!(text.contains(key), "{key}: {text}");
+        // The key must be on the one ERROR line, not only somewhere in stdout or stderr.
+        assert!(
+            has_line(server.stdout_lines(), "ERROR", COMMAND_FAILED),
+            "{key}: {text}"
+        );
+        assert!(
+            has_line(server.stdout_lines(), "ERROR", key),
+            "{key}: {text}"
+        );
         assert!(!text.contains(KEY_MARKER), "{key}: {text}");
         assert!(!text.contains("abababab"), "{key}: {text}");
         assert!(!text.contains("cdcdcdcd"), "{key}: {text}");
