@@ -111,6 +111,13 @@ pub(crate) async fn load(
         number,
         request_id: fields.request_id()?,
     };
+    // The id of the fresh form comes before the command, so a failed read of random bytes leaves
+    // no committed request without its answer. A request without HTMX needs no id.
+    let fresh_id = if request.is_htmx() {
+        Some(state.next_load_request_id()?)
+    } else {
+        None
+    };
     let answer = RequestRecipeLoad::new(
         state.identity().app().clone(),
         LinkPolicy::default(),
@@ -120,11 +127,11 @@ pub(crate) async fn load(
     .await?;
     let (code, stored) = (answer.machine, answer.request);
     let t = Texts::new(state.bundles(), request.lang());
-    if !request.is_htmx() {
+    let Some(fresh_id) = fresh_id else {
         return see_other_path(&format!("/machines/{code}"), request.request_id(), []);
-    }
+    };
     let target = (&reference, number);
-    let mut form = LoadForm::fresh(t, &request, target, code)?;
+    let mut form = LoadForm::fresh(t, &request, target, code, fresh_id)?;
     form.requested = Some(Box::new(requested_load(t, stored.state, target, code)));
     let page = LoadAnswer {
         t,

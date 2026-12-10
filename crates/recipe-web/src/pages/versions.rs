@@ -175,6 +175,8 @@ mod list_tests;
 #[cfg(test)]
 mod load_form_tests;
 #[cfg(test)]
+mod load_id_tests;
+#[cfg(test)]
 mod load_route_tests;
 #[cfg(test)]
 mod outdated_tests;

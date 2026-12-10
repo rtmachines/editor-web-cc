@@ -4,9 +4,12 @@ use std::fmt;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use recipe_app::error::AppError;
 use recipe_app::identity::IdentityContext;
+use recipe_app::machine_link::new_load_request_id;
 use recipe_app::ports::{CredentialCipher, MachineLinkStore, ReadOnlySwitch, SecurityEventSink};
 use recipe_domain::identity::KeyRing;
+use recipe_domain::machine_link::LoadRequestId;
 use tokio::sync::Semaphore;
 
 use crate::i18n::{BundleReason, Bundles};
@@ -59,6 +62,11 @@ pub struct WebState {
     credential_cipher: Option<Arc<dyn CredentialCipher>>,
     machine_link_store: Option<Arc<dyn MachineLinkStore>>,
     value_body_permits: Arc<Semaphore>,
+    /// The function that gives the id of a fresh load form.
+    ///
+    /// The field solves one problem: a test must make the read of random bytes fail, and a plain
+    /// function pointer is the smallest seam for it. The default is `new_load_request_id`.
+    load_request_ids: fn() -> Result<LoadRequestId, AppError>,
 }
 
 impl WebState {
@@ -93,6 +101,7 @@ impl WebState {
             credential_cipher: None,
             machine_link_store: None,
             value_body_permits,
+            load_request_ids: new_load_request_id,
         })
     }
 
@@ -133,6 +142,31 @@ impl WebState {
     #[must_use]
     pub(crate) fn machine_link_store(&self) -> Option<Arc<dyn MachineLinkStore>> {
         self.machine_link_store.clone()
+    }
+
+    /// Return the state with `ids` as the function that gives the id of a fresh load form.
+    ///
+    /// The method exists only in test code, so no production caller replaces the function.
+    #[cfg(test)]
+    #[must_use]
+    pub(crate) fn with_load_request_ids(
+        self,
+        ids: fn() -> Result<LoadRequestId, AppError>,
+    ) -> Self {
+        Self {
+            load_request_ids: ids,
+            ..self
+        }
+    }
+
+    /// Return the id of a fresh load form, or the error of the read of random bytes.
+    ///
+    /// # Errors
+    ///
+    /// Returns `AppError::TaskFailed` with the stage `Token` (`E-WEB-011`) when the read of the
+    /// random bytes fails.
+    pub(crate) fn next_load_request_id(&self) -> Result<LoadRequestId, AppError> {
+        (self.load_request_ids)()
     }
 
     /// Return the keys that sign the pre-session CSRF cookie.
