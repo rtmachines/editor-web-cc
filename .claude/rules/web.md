@@ -54,7 +54,7 @@ default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; o
 - `POST /login` and `POST /lang` without a session use the pre-session token `csrf_pre`. A bad token gives `403 E-WEB-007`.
 - A mutating request needs a matching `Origin` header or `Sec-Fetch-Site: same-origin`. A rejection writes a `csrf_rejected` security event. Only the adapter routes are exempt (section "Adapter routes").
 - A guard on `/export/` and on `/adapter/v1/` refuses a `Sec-Fetch-Site` other than `same-origin` or `none`, and `HX-Request: true`. It gives `403 E-WEB-007` as JSON and a `csrf_rejected` event (ADR-0055, ADR-0227 (l)).
-- Every form on a draft page has the hidden field `row_version`. Every mutating request on a draft sends it.
+- Every form that mutates the version has the hidden field `row_version` (`api.md` §4 step 1). Every mutating request on a draft sends it.
 - A success sets `HX-Trigger: {"rowVersion": <new>}`. A mismatch gives `409 E-WEB-001` with `conflict.html`.
 - Every error fragment shows its code `E-<CTX>-<nnn>`, one sentence in the UI language, and the `request_id`. The fragment of `E-WEB-015` (a lost answer: the server renders its template and `request-state.js` copies it into `#error-panel`) has no `request_id` (ADR-0158).
 - An HTMX error response sets `HX-Retarget: #error-panel` and `HX-Reswap: innerHTML show:#error-panel:top` (ADR-0036). It also sets `HX-Push-Url: false` (ADR-0037 (z)).
