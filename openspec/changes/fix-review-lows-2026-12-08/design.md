@@ -88,7 +88,7 @@ Race test (owner decision 1). The block lives only in the test database of the t
 
 - `check_and_hash` in `crates/recipe-app/src/recipe/approve_version/prepare.rs` gets an extracted hash step. The step maps the error of `HashedBody::build` to `ExportError::Serialize` (`E-EXP-004`).
 - The row `ApproveVersion` of `data-model.md` §6 and the requirement "Content hash at approval" already state this code.
-- The mapping uses `serde_json::Error::custom` with a fixed text, like `year_out_of_range` in `crates/recipe-domain/src/export/facts.rs`. The text holds no value of the draft.
+- The mapping uses `serde_json::Error::custom` with a fixed text, like `year_out_of_range` in `crates/recipe-domain/src/export/facts.rs`. The text ends with the code of the dropped build error and holds no value of the draft.
 - `check_for_approval` runs first and checks the same units and types as `HashedBody::build` (`crates/recipe-domain/src/export/body.rs`). No input of the command thus reaches the mapping.
 - Red step: the unit test calls the extracted step with `LiveUnits` that lack the unit of a parameter. The step does not exist, so the test does not compile today.
 - A second assertion pins that a fault of `check_for_approval` keeps `E-RCP-020`.
@@ -187,6 +187,7 @@ Race test (owner decision 1). The block lives only in the test database of the t
   - Mutation proof: the test fails when the migrator retries once.
 - The connect timeout test of the same file and `crates/recipe-server/tests/pg_env.rs` keep the lower bound.
   - Their upper bound only guards against a hang. It is a slack of at least 30 s in `migrate.rs` and `CHILD_LIMIT` in `pg_env.rs`.
+  - The connect timeout test of `migrate.rs` also asserts a time below the default `connect_timeout`. A migrator that ignores the setting then fails.
   - These changes remove a bound and have no red step. The kept lower bound still fails when the connect timeout ends early.
 - Other upper bounds, for example in `crates/recipe-server/src/probe/tests.rs`, are not part of W-25.
 
