@@ -16,6 +16,9 @@ The change satisfies R31 (data safety over performance) and R34 (long-term opera
 - The requirement "Rollback from 0.10.2 to 0.10.1" keeps that text as a reference that does not apply to a rollback from 0.10.3.
 - The requirement "Index steps of the upgrade to 0.10.2" becomes "Index steps of each upgrade". Its rule does not change.
 - Seven more requirements get the values of 0.10.3 in their text or their scenarios. A referral to tag `v0.10.2` needs no key check.
+- The new requirement "Index steps after a successful migrate of tag v0.10.1". Step 11 of that tag uses the file of migration `0023`, which the host lacks.
+  Both handoffs to that tag send the operator to the index steps of step 11 after exit code 0 of `migrate`.
+- A text test pins the commands of step 2 by exact text.
 - The examples of a release tag in the runbook name 0.10.3.
 
 ## Capabilities
@@ -26,7 +29,7 @@ None.
 
 ### Modified Capabilities
 
-- `operations`: the delta adds one requirement, modifies nine requirements, and renames two of them.
+- `operations`: the delta adds two requirements, modifies nine requirements, and renames two of them.
 
 ## Impact
 
@@ -37,7 +40,8 @@ None.
 
 ## Out of scope
 
-- The key check, the prepared shell, the index steps, part 4 of step 12, and the new-key section except its return point (ADR-0246 (l)).
+- The key check, the prepared shell, the index steps of step 11, and part 4 of step 12 (ADR-0246 (l)).
+- The new-key section, except its return point (ADR-0246 (l)).
 - The runbook of each tag.
 - `CHANGELOG.md`, `README.md`, `Cargo.toml`, `Cargo.lock`, and `deploy/.env.example`. Other edits of the release write them, with the release notes of ADR-0246 (k) and the known gaps.
 - The release check with `upgrade_from=v0.10.2` (ADR-0246 (i)). The maintainer runs it on the final head commit.

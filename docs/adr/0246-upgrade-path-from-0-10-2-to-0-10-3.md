@@ -51,21 +51,31 @@ Release 0.10.3 holds ADR-0243, ADR-0244, and ADR-0245. These facts shape the upg
 ## Decision
 
 The project uses **Option A2** and the version number 0.10.3. The owner decided Option A2, items (a), (f), (h), (i), (j), and (k), and the version number on 2026-12-10.
-Items (a) to (m) of ADR-0242 apply to the upgrade to 0.10.3 with 0.10.2 in place of 0.10.1 and 0.10.3 in place of 0.10.2.
-The items below use the letters of ADR-0242 and state each difference. The other items are design details that follow from ADR-0242 and from the diff.
+Items (a) to (m) of ADR-0242 apply to the upgrade to 0.10.3. Each item below states the values of 0.10.3 and each difference from ADR-0242.
+A sentence of ADR-0242 about an older hop stays unchanged, except where item (a) says otherwise. Item (a) also adds the index steps after exit code 0 of `migrate` of tag `v0.10.1`.
+The items below use the letters of ADR-0242. The other items are design details that follow from ADR-0242 and from the diff.
 
 - (a) Release 0.10.2 is the only supported start release of the upgrade to 0.10.3.
   - An installation of 0.10.1 first upgrades to 0.10.2 with the directory `deploy/` and the runbook of tag `v0.10.2`.
   - An installation of 0.10.0 first upgrades to 0.10.1 with the runbook of tag `v0.10.1`. The older chain of ADR-0242 (a) stays.
   - A referral to the runbook of tag `v0.10.1` or `v0.10.2` needs no key check before it. Each of these runbooks runs the key check before its step 1.
   - The key check before the runbook of tag `v0.9.0` or `v0.10.0` and the prepared shell of `root` of ADR-0242 (a) stay.
+  - The shift by one release does not apply to the hop from 0.10.0. That referral keeps tag `v0.10.1`, and the lead keeps the name 0.10.0 in it.
+  - The new referral of the lead names 0.10.1 and tag `v0.10.2`. It names no index steps, because the runbook of that tag holds them.
+  - The last sentence of ADR-0242 (f) applies only to the referral to tag `v0.10.1`. It does not shift to tag `v0.10.2`.
+  - Step 11 of the runbook of tag `v0.10.1` creates the index by hand after exit code 0 of `migrate`. It uses the file of migration `0023`, and the host holds only `deploy/`.
+  - So the lead of "Upgrade" names the index steps of step 11 also after exit code 0 of `migrate` of tag `v0.10.1`. The operator does them in place of the index steps of that runbook.
+  - The paragraph after the chain of the S7 record check section names them in the same way.
+  - The query of the next upgrade also finds the absent index. But the operator can stop at step 11 of the runbook of tag `v0.10.1`, and the index stays absent until then.
+  - The key check sentence of the S7 record check section is a standing rule. It keeps its citation of ADR-0242 (a).
+  - The chain sentence of that section with tags `v0.10.1` and `v0.10.2` cites ADR-0242 (a) and ADR-0246 (a).
   - The return point of the section "Create a new PLC credential key" names step 24 of the upgrade to 0.10.3. This applies to an installation before 0.10.2.
 - (b) Step 2 checks that `app` runs 0.10.2 and that `.env` holds 0.10.2. The upgrade from 0.10.2 skips the S7 record check section.
 - (c) Release 0.10.3 adds no migration. The service `migrate` runs in the upgrade and applies no file.
 - (d) The guard step, steps 13 to 17, stays the only manual superuser step of every upgrade. Its hash equals the value of 0.10.2.
   - The index steps of step 11 of ADR-0242 (d) and (f) stay unchanged.
 - (e) The upgrade adds no Compose variable, no secret file, no database role, no role attribute, and no port.
-  - The probe of the previous image prints `check` for `recipe-pgtools:0.10.2`. After a failed upgrade, step 12 shows the images of 0.10.2.
+  - The expected result of the probe of the previous image is `check` for `recipe-pgtools:0.10.2`. After a failed upgrade, step 12 shows the images of 0.10.2.
 - (f) A rollback from 0.10.3 to 0.10.2 has no count, no adapter step, and no restore. It uses the subsection "Start steps of both rollbacks".
   - The lead of that subsection names this rollback as its example of a rollback without a count.
   - The rollback text has no list of pages. Release 0.10.3 changes no template, no fluent text, and no form field.
@@ -77,13 +87,16 @@ The items below use the letters of ADR-0242 and state each difference. The other
   - The new lead of the rollback from 0.10.3 in the section "Roll back on the newer schema" names no target release. The new sentence of the adapter guide names none either.
 - (i) The release check is one run of `.github/workflows/ci.yml` by `workflow_dispatch` with `upgrade_from=v0.10.2`.
   - It runs on the final head commit of the branch `release/0.10.3` before the merge and the tag `v0.10.3`. A new commit needs a new run.
+  - The maintainer records the line `CI: previous manifest probe: check.` of that run as the evidence of item (e).
 - (j) The examples of a release tag in the runbook name 0.10.3 as the new release.
 - (k) The release notes hold lines 1 to 6 of ADR-0242 (k) with 0.10.2 as the start release and 0.10.3 as the new release.
   - Line 1 sends a site of 0.10.1 to the runbook of tag `v0.10.2` first. Line 4 names no key check before the runbook of tag `v0.10.2`.
   - The release notes have no line 7, because no form changes.
 - (l) These rules stay:
   - ADR-0242 (a) to (m) for the upgrade from 0.10.1 to 0.10.2 with the runbook of tag `v0.10.2`.
-  - ADR-0242 (a) for the prepared shell and the new-key entries, and ADR-0242 (d) and (f) for the index steps, in the runbook of 0.10.3.
+  - ADR-0242 (a) for the prepared shell and the new-key entries, in the runbook of 0.10.3.
+  - ADR-0242 (d) and (f) for the index steps of step 11 and for part 4 of step 12.
+  - ADR-0242 (f) for the index sentence after a failed `migrate` of tag `v0.10.1`.
   - ADR-0238 (m) to (s) as ADR-0242 (l) keeps them.
 - (m) ADR-0242 gets only a note "Amended by ADR-0246" on its Status line.
 
@@ -106,7 +119,8 @@ The items below use the letters of ADR-0242 and state each difference. The other
 
 - Risk: a rollback to 0.10.2 removes the fixes of ADR-0244 and ADR-0245 and the other fixes of 0.10.3. Mitigation: the operator rolls forward after the operator fixes the cause of the rollback.
 - Risk: no CI run upgraded a volume of the tag `v0.10.2` to the release commit. Mitigation: the release check of item (i) runs on the final head commit before the tag.
-- Risk: the probe of `recipe-pgtools:0.10.2` prints `no-check`. Mitigation: `deploy/pgtools/` has no change since `v0.10.0`, and ADR-0238 (e) found `check` for the image of that code.
+- Risk: the probe of `recipe-pgtools:0.10.2` prints `no-check`. Mitigation: `deploy/pgtools/` has no change since `v0.10.0`, and ADR-0238 (e) found `check` for the image of that code. The release check of item (i) prints the probe result, and the maintainer records it.
+- Risk: the `migrate` of tag `v0.10.1` drops an INVALID index and exits with code 0. Mitigation: the lead sends the operator to the index steps of step 11, so the host needs no file of `migrations/` (item (a)).
 - Risk: the operator of a rollback to 0.10.2 follows the text of the rollback to 0.10.1. Mitigation: that text says that it does not apply to a rollback from 0.10.3.
 
 ## Related
