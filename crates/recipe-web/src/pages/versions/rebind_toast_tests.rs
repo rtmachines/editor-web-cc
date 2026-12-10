@@ -11,6 +11,7 @@ use crate::pages::recipes::test_world::recipe_world;
 use crate::test_support::capture_logs;
 use crate::test_support::plant::World;
 use crate::test_support::recipes::ZONES_KEY;
+use crate::test_support::toast::toast_content;
 
 /// The four elements of `ZONES`.
 const ALL: [u32; 4] = [1, 2, 3, 4];
@@ -30,14 +31,6 @@ fn zones_element(world: &World) -> PlcTypeId {
         _other => None,
     };
     element.unwrap()
-}
-
-/// Return the content of the out-of-band `#toast` of a success answer: the text up to the panel.
-fn toast_of(body: &str) -> &str {
-    let (_before, rest) = body
-        .split_once("<div id=\"toast\" hx-swap-oob=\"innerHTML\">")
-        .unwrap();
-    rest.split("<div id=\"error-panel\"").next().unwrap()
 }
 
 #[tokio::test]
@@ -61,7 +54,7 @@ async fn toast_of_a_rebind_by_a_stale_form_names_the_target_and_holds_no_uuid() 
     let reply = world.post(&world.engineer, REBIND, &body, true).await;
     assert_eq!(zones_element(&world), zone_v3, "the commit uses ST_Zone@3");
     assert_eq!(reply.status, StatusCode::OK, "{}", reply.body);
-    let toast = toast_of(&reply.body);
+    let toast = toast_content(&reply.body).unwrap();
     assert!(toast.contains("ST_Zone@3"), "{}", reply.body);
     assert!(!toast.contains(&zone_v3.to_string()), "{toast}");
     assert!(!toast.contains(&world.ids.zone_v2.to_string()), "{toast}");
