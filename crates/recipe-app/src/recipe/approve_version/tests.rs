@@ -387,6 +387,14 @@ fn a_hashed_body_that_fails_to_build_gives_exp_004() {
         matches!(error, AppError::Export(ExportError::Serialize(_))),
         "{error:?}"
     );
+    let AppError::Export(ExportError::Serialize(cause)) = &error else {
+        return;
+    };
+    let text = cause.to_string();
+    assert!(
+        text.contains("failed to build after a valid approval check (E-RCP-020)"),
+        "{text}"
+    );
 }
 
 #[tokio::test]

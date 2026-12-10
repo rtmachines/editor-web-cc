@@ -166,17 +166,19 @@ fn check_and_hash(snapshot: Snapshot) -> Result<(ApprovalReady, Sha256), AppErro
 /// The function solves one problem: `check_for_approval` already checks the units and the
 /// types that the build reads. A failed build is thus a fault of the server, not an error of
 /// the input, and it must give `E-EXP-004`, not `E-RCP-020`. The text of the error is fixed
-/// and holds no value of the draft.
+/// and holds no value of the draft. It ends with the stable code of the dropped build error,
+/// so that the one log line shows which check failed.
 pub(super) fn hash_body<'a>(
     header: &ExportHeader,
     parameters: impl IntoIterator<Item = &'a Parameter>,
     units: &LiveUnits,
     trees: &TypeTrees,
 ) -> Result<Sha256, AppError> {
-    let body = HashedBody::build(header, parameters, units, trees).map_err(|_| {
-        ExportError::Serialize(serde_json::Error::custom(
-            "the hashed body failed to build after a valid approval check",
-        ))
+    let body = HashedBody::build(header, parameters, units, trees).map_err(|error| {
+        ExportError::Serialize(serde_json::Error::custom(format!(
+            "the hashed body failed to build after a valid approval check ({})",
+            error.code()
+        )))
     })?;
     Ok(body.sha256()?)
 }
