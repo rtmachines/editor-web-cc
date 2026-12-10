@@ -95,29 +95,23 @@ const HOLDS_CLAIM: &str = "\
 SELECT EXISTS (SELECT 1 FROM load_request \
                WHERE id = $1 AND machine_id = $2 AND state = 'claimed' AND claimed_by = $3)";
 
-/// Write the statement that reads the request of a machine for an answer (ADR-0227 (t)).
+/// Statement 7: the open request of a machine for an answer (ADR-0227 (t)).
 ///
-/// The reference and the number come from the version of the request. The unique index
-/// `load_request_machine_id_active_unique` allows one `pending` or `claimed` request per machine.
-macro_rules! open_request {
-    ($condition:literal) => {
-        concat!(
-            "SELECT l.id, r.reference_number, v.number, l.content_sha256, l.result_deadline \
-             FROM load_request l \
-             JOIN recipe_version v ON v.id = l.recipe_version_id \
-             JOIN recipe r ON r.id = v.recipe_id \
-             WHERE l.machine_id = $1 AND ",
-            $condition,
-            " ORDER BY l.requested_at, l.id LIMIT 1"
-        )
-    };
-}
-
-/// Statement 7: the request in the effective state `pending`, which is before its `claim_deadline`.
-const PENDING_REQUEST: &str = open_request!("l.state = 'pending' AND now() < l.claim_deadline");
-
-/// Statement 8: the request in the stored state `claimed` by `$2`. This includes `unknown`.
-const CLAIMED_REQUEST: &str = open_request!("l.state = 'claimed' AND l.claimed_by = $2");
+/// One statement reads both fields on one snapshot. The group holds the request in the effective
+/// state `pending`, which is before its `claim_deadline`, and the request in the stored state
+/// `claimed` by `$2`, which includes `unknown`. Both alternatives stay under the machine
+/// predicate. The reference and the number come from the version of the request. The unique
+/// index `load_request_machine_id_active_unique` allows one `pending` or `claimed` request per
+/// machine, so the statement returns at most one row. A claim that commits during two separate
+/// reads could show the request in both fields.
+const OPEN_REQUEST: &str = "\
+SELECT l.id, l.state, r.reference_number, v.number, l.content_sha256, l.result_deadline \
+FROM load_request l \
+JOIN recipe_version v ON v.id = l.recipe_version_id \
+JOIN recipe r ON r.id = v.recipe_id \
+WHERE l.machine_id = $1 \
+  AND ((l.state = 'pending' AND now() < l.claim_deadline) \
+       OR (l.state = 'claimed' AND l.claimed_by = $2))";
 
 /// The columns of statement 1.
 #[derive(sqlx::FromRow)]
@@ -231,10 +225,11 @@ async fn upsert(
     }))
 }
 
-/// The columns of statements 7 and 8.
+/// The columns of statement 7.
 #[derive(sqlx::FromRow)]
 struct OpenRecord {
     id: Uuid,
+    state: String,
     reference_number: String,
     number: i32,
     content_sha256: String,
@@ -288,26 +283,33 @@ async fn lease(
 }
 
 /// Step 4: read `pending` and `claimed` of one applied entry, after its lease.
+///
+/// The one row of statement 7 goes into the field that its stored state names.
 async fn open_requests(
     conn: &mut PgConnection,
     (machine, account): (Uuid, UserId),
     entry: &StatusEntry,
 ) -> Result<(Option<OpenRequest>, Option<OpenRequest>), StorageError> {
-    let pending = sqlx::query_as::<_, OpenRecord>(PENDING_REQUEST)
-        .bind(machine)
-        .fetch_optional(&mut *conn)
-        .await
-        .map_err(map_error)?;
-    let claimed = sqlx::query_as::<_, OpenRecord>(CLAIMED_REQUEST)
+    let record = sqlx::query_as::<_, OpenRecord>(OPEN_REQUEST)
         .bind(machine)
         .bind(*account.as_uuid())
         .fetch_optional(conn)
         .await
         .map_err(map_error)?;
-    Ok((
-        pending.map(|record| record.into_open(entry)).transpose()?,
-        claimed.map(|record| record.into_open(entry)).transpose()?,
-    ))
+    let Some(record) = record else {
+        return Ok((None, None));
+    };
+    let is_pending = match record.state.as_str() {
+        "pending" => true,
+        "claimed" => false,
+        other => return Err(corrupt(REQUEST_TABLE, format!("unexpected state {other}"))),
+    };
+    let open = record.into_open(entry)?;
+    Ok(if is_pending {
+        (Some(open), None)
+    } else {
+        (None, Some(open))
+    })
 }
 
 /// Build the refusal of an entry without a live machine.
