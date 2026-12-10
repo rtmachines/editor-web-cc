@@ -16,7 +16,7 @@ use axum::extract::connect_info::MockConnectInfo;
 use axum::http::{Method, StatusCode};
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
-use recipe_app::ports::LoadRequestRow;
+use recipe_app::ports::{Isolation, LinkStateRow, LoadRequestRow, Transaction};
 use recipe_domain::error_codes::ErrorCode;
 use recipe_domain::export::Sha256;
 use recipe_domain::identity::{Role, UserId};
@@ -180,10 +180,53 @@ fn parsed(reply: &Reply) -> Value {
     serde_json::from_str(&reply.body).expect("the body is JSON")
 }
 
-/// Check that a fresh body of `field` still applies: no refusal stored a link state, a lease, a
-/// load request, or an audit entry.
-async fn assert_stored_nothing(fixture: &Fixture, router: &Router, field: Field) {
-    assert_eq!(fixture.store.audit_entries().len(), 0, "no audit entry");
+/// The stored state that a refused body must leave alone.
+#[derive(Debug, PartialEq, Eq)]
+struct StoredState {
+    link: Option<LinkStateRow>,
+    request: Option<LoadRequestRow>,
+    audit_entries: usize,
+}
+
+/// Read the machine-link state, the claimed load request, and the audit count of the store.
+/// The transaction drops without a commit, so the read changes nothing.
+async fn stored_state(fixture: &Fixture) -> StoredState {
+    let mut tx = fixture
+        .store
+        .begin_memory(Isolation::ReadCommitted)
+        .expect("the memory store begins");
+    let link = tx
+        .load_requests()
+        .link_state(MachineId::from(M7_ID))
+        .await
+        .expect("the link state reads");
+    let request = tx
+        .load_requests()
+        .lock_request(LoadRequestId::from(Uuid::from_u128(REQUEST)))
+        .await
+        .expect("the request reads")
+        .map(|locked| locked.state);
+    StoredState {
+        link,
+        request,
+        audit_entries: fixture.store.audit_entries().len(),
+    }
+}
+
+/// Check that a refusal left the stored state as `before` and that a fresh body of `field` still
+/// applies. The state holds the link state, the lease deadline and state of the load request, and
+/// the audit count.
+async fn assert_stored_nothing(
+    fixture: &Fixture,
+    router: &Router,
+    field: Field,
+    before: &StoredState,
+) {
+    assert_eq!(
+        &stored_state(fixture).await,
+        before,
+        "a refusal changed stored state"
+    );
     let fresh = match field {
         Field::Seq | Field::LoadedVersion => {
             format!(
@@ -207,6 +250,7 @@ async fn assert_stored_nothing(fixture: &Fixture, router: &Router, field: Field)
 async fn assert_every_value_is_refused(field: Field, values: &[&str], path_suffix: &str) {
     let fixture = fixture();
     let router = router_of(&fixture);
+    let before = stored_state(&fixture).await;
     for value in values {
         let reply = send(&router, field, field.body(value)).await;
 
@@ -224,7 +268,7 @@ async fn assert_every_value_is_refused(field: Field, values: &[&str], path_suffi
             "{value}"
         );
     }
-    assert_stored_nothing(&fixture, &router, field).await;
+    assert_stored_nothing(&fixture, &router, field, &before).await;
 }
 
 #[tokio::test]
