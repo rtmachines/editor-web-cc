@@ -4,7 +4,9 @@
 //! So the tests check the limit layer and the CSRF buffer without the pages of waves 4 and 5.
 
 use std::hint::black_box;
+use std::pin::{Pin, pin};
 use std::sync::Arc;
+use std::task::Poll;
 use std::time::Duration;
 
 use axum::Router;
@@ -12,6 +14,7 @@ use axum::body::{Body, Bytes};
 use axum::extract::connect_info::MockConnectInfo;
 use axum::http::{Method, StatusCode};
 use axum::routing::{MethodRouter, post};
+use http_body_util::channel::Channel;
 use recipe_app::auth::Operation;
 use recipe_domain::identity::Role;
 use tokio::sync::Semaphore;
@@ -601,6 +604,77 @@ async fn value_body_permits_are_held_until_the_handler_returns() {
         assert_eq!(reply.body, REACHED);
     }
     assert_eq!(permits.available_permits(), 4);
+}
+
+/// The paused time that the request waits for a permit before the test releases the permits.
+const PERMIT_HOLD: Duration = Duration::from_secs(6);
+/// The count of parts of the body, and the pause before each part.
+const BODY_PARTS: u32 = 3;
+const BODY_PAUSE: Duration = Duration::from_secs(2);
+/// The paused time that the body needs from the release to its end.
+const BODY_SPAN: Duration = BODY_PAUSE.saturating_mul(BODY_PARTS);
+/// The sum of the time of the permit wait and the time of the body.
+const REQUEST_SPAN: Duration = PERMIT_HOLD.saturating_add(BODY_SPAN);
+/// One part of the body, and the length of all parts together.
+const BODY_PART: &[u8] = b"ab";
+const BODY_LENGTH: usize = 6;
+
+/// Poll `future` once without a task switch. Return its answer when it is ready.
+async fn poll_once<F: Future>(mut future: Pin<&mut F>) -> Poll<F::Output> {
+    std::future::poll_fn(|context| Poll::Ready(future.as_mut().poll(context))).await
+}
+
+/// Send the parts of a body over `BODY_SPAN` of paused time. Then end the body.
+async fn stream_body(mut sender: http_body_util::channel::Sender<Bytes>) {
+    for _ in 0..BODY_PARTS {
+        tokio::time::sleep(BODY_PAUSE).await;
+        // A reader that is gone means a failed request. The assertion on the answer reports it.
+        if sender
+            .send_data(Bytes::from_static(BODY_PART))
+            .await
+            .is_err()
+        {
+            return;
+        }
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn value_body_deadline_starts_after_the_permit_wait() {
+    let (router, session, state) = permit_router(post(length_of));
+    let settings = state.settings();
+    // The request waits less than the permit bound, and the whole time stays inside both limits.
+    assert!(PERMIT_HOLD < settings.body_read_timeout);
+    assert!(BODY_SPAN < settings.body_read_timeout);
+    assert!(REQUEST_SPAN > settings.body_read_timeout);
+    assert!(REQUEST_SPAN < settings.request_timeout);
+    let held = Arc::clone(state.value_body_permits())
+        .try_acquire_many_owned(PERMITS)
+        .unwrap();
+    let (sender, channel) = Channel::<Bytes>::new(1);
+    let started = Instant::now();
+    let mut request = pin!(send_body(
+        &router,
+        &session,
+        VALUE_PATHS[2],
+        (&[], Body::new(channel))
+    ));
+    // Poll the request until it waits at the permit. Without this, the request could take the
+    // permit after the release, and the swapped layers would pass too. The clock does not move.
+    for _ in 0..POLL_LIMIT {
+        assert!(
+            poll_once(request.as_mut()).await.is_pending(),
+            "the request waits for a permit"
+        );
+        tokio::task::yield_now().await;
+    }
+    assert_eq!(started.elapsed(), Duration::ZERO);
+    tokio::time::advance(PERMIT_HOLD).await;
+    assert!(poll_once(request.as_mut()).await.is_pending());
+    drop(held);
+    let (reply, ()) = tokio::join!(request.as_mut(), stream_body(sender));
+    assert_accepted(&reply, BODY_LENGTH, "the body after the permit wait");
+    assert!(started.elapsed() >= REQUEST_SPAN);
 }
 
 #[tokio::test(start_paused = true)]
