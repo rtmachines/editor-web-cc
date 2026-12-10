@@ -223,8 +223,9 @@ WHERE c.contype = 'f' AND ns.nspname = 'public'
 ORDER BY 1";
 
 /// The test tables of design D14. `parent_a` has the key `(a, b)` only, so `a` alone is no unique
-/// key. `child_ba` has the covering index `(b, a)` and is no gap.
-const GAP_TABLES: [&str; 9] = [
+/// key. `child_ba` has the covering index `(b, a)` and is no gap. `child_inc` has only the index
+/// `(a) INCLUDE (b)`. An `INCLUDE` column is no key column, so `child_inc` is a gap.
+const GAP_TABLES: [&str; 11] = [
     "CREATE TABLE parent_one (id uuid PRIMARY KEY)",
     "CREATE TABLE child_partial (parent_id uuid REFERENCES parent_one (id))",
     "CREATE INDEX child_partial_idx ON child_partial (parent_id) WHERE parent_id IS NOT NULL",
@@ -234,6 +235,8 @@ const GAP_TABLES: [&str; 9] = [
     "CREATE INDEX child_a_idx ON child_a (a)",
     "CREATE TABLE child_ba (a int, b int, FOREIGN KEY (a, b) REFERENCES parent_ab (a, b))",
     "CREATE INDEX child_ba_idx ON child_ba (b, a)",
+    "CREATE TABLE child_inc (a int, b int, FOREIGN KEY (a, b) REFERENCES parent_ab (a, b))",
+    "CREATE INDEX child_inc_idx ON child_inc (a) INCLUDE (b)",
 ];
 
 #[tokio::test]
@@ -250,7 +253,7 @@ async fn every_foreign_key_of_the_shipped_schema_has_a_covering_index() {
 }
 
 #[tokio::test]
-async fn the_index_rule_finds_the_partial_the_bare_and_the_wrong_prefix_case_only() {
+async fn the_index_rule_finds_the_partial_the_bare_the_include_and_the_wrong_prefix_case_only() {
     let database = TestDatabase::create().await;
     let mut conn = database.connect(Role::Superuser).await;
     for statement in GAP_TABLES {
@@ -267,6 +270,7 @@ async fn the_index_rule_finds_the_partial_the_bare_and_the_wrong_prefix_case_onl
         vec![
             "child_a.child_a_a_b_fkey".to_owned(),
             "child_bare.child_bare_parent_id_fkey".to_owned(),
+            "child_inc.child_inc_a_b_fkey".to_owned(),
             "child_partial.child_partial_parent_id_fkey".to_owned(),
         ]
     );
