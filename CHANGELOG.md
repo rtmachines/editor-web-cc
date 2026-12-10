@@ -7,12 +7,12 @@ This file records the notable changes of the recipe editor. The format follows [
 ### Fixed
 
 - The adapter report reads the open load requests of a machine in one statement. This closes a race with the claim of a load request.
-- The server draws the id of a new load request before the command runs. A failed draw gives `E-WEB-011` and writes no load request.
-- An adapter report refuses a number object of `serde_json` in `seq`, `version`, or `vendor_code`. The answer is `E-LNK-009` with the path of the field.
+- The server draws the id of the next load form before the load command runs. A failed draw gives `E-WEB-011` and writes no load request.
+- An adapter body refuses a number object of `serde_json` in `seq` or `version` of a report, or in `vendor_code` of a load result. The answer is `E-LNK-009` with the path of the field.
 - A failed hash of the draft body at approval gives `E-EXP-004`.
 - The `403` answer for the list of deleted recipes names the operation `List deleted recipes` and not `List recipes`.
 - The `rebind-done` notice names the target type. When no source names the target, the page shows the saved notice (`ADR-0245`).
-- `serve` refuses at startup a session timeout above the `bigint` microsecond bound. PostgreSQL refuses timestamps for timeouts above about `2.1e11` s.
+- `serve` refuses at startup a session timeout above the `bigint` microsecond bound. Above about `2.1e11` s, PostgreSQL refuses the timestamp that it computes from the absolute timeout.
 - A failed answer after a committed definition save shows the saved notice. The log line holds `answer failed after a committed change` (`ADR-0245`).
 - The preview checks the leaf path bytes of added array rows and shows `E-PLT-018` before a save (`ADR-0244`).
 

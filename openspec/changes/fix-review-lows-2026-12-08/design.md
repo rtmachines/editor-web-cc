@@ -76,7 +76,7 @@ Race test (owner decision 1). The block lives only in the test database of the t
 - With the feature `arbitrary_precision`, a JSON number and the object `{"$serde_json::private::Number": "7"}` both reach the visitor `visit_map` of `serde_json::Number`. A visitor cannot tell them apart.
 - Mechanism (owner decision Q8): `integer` reads the field as `Box<serde_json::value::RawValue>` with the feature `raw_value`. It refuses a text that does not start with `-` or a digit. Then it parses the text as an `i128`.
 - `serde_path_to_error` 0.1.20 passes the name of `deserialize_newtype_struct` unchanged, so the path of the field stays.
-- `RawValue` has its own private key `$serde_json::private::RawValue`. A test sends that object as `seq` and expects `422 E-LNK-009` at `$.seq.$serde_json::private::RawValue`. The path ends with the key of the client, as before the fix (owner decision of 2026-12-10).
+- `RawValue` has its own private key `$serde_json::private::RawValue`. A test sends that object as `seq` and expects `422 E-LNK-009` at `$.seq`. The fault path drops a last segment with a private key of `serde_json`. Reason: `api.md` §10 permits no name that the client sent (owner decision of 2026-12-10).
 - Required behavior: every refusal gives `422 E-LNK-009` with the path of the field. The paths of `reports_tests.rs` for `1042.0`, `1.042e3`, `3.0`, and `3e0` do not change.
 - Further cases: a fraction such as `1042.5`, an exponent such as `1e3`, and a value outside the range of the field.
 - A refusal changes no link state, lease, load request, or audit entry. The Basic check before the body still records its login attempt (ADR-0109).
