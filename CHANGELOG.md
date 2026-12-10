@@ -16,6 +16,14 @@ This file records the notable changes of the recipe editor. The format follows [
 - A failed answer after a committed definition save shows the saved notice. The log line holds `answer failed after a committed change` (`ADR-0245`).
 - The preview checks the leaf path bytes of added array rows and shows `E-PLT-018` before a save (`ADR-0244`).
 
+### Changed
+
+- Each push to `main` gets its own concurrency group for the CI run and the browser run. A later push no longer replaces the run of an earlier push. A pull request still cancels its older run.
+
+### Security
+
+- `Cargo.lock` holds `serde` 1.0.230 in place of the yanked 1.0.229. The shipped binary also gets 1.0.230.
+
 ## [0.10.2] - 2026-12-07
 
 ### Changed
