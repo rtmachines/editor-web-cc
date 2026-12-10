@@ -32,6 +32,7 @@ const PREVIEW_ID_BASE: u128 = 0xFFFF_FFFF_FFFF_FFFF_0000_0000_0000_0000;
 struct PreviewTypes {
     machine: MachineId,
     platform: PlcPlatform,
+    encoding: StringEncoding,
     rows: Vec<PlcType>,
     added: u64,
 }
@@ -43,20 +44,38 @@ impl PreviewTypes {
         self.wrap_arrays(base, expr.arrays())
     }
 
-    /// Wrap `element` in the array levels, the innermost level first.
+    /// Wrap `element` in the array levels, the innermost level first, and check the final tree.
+    ///
+    /// The check refuses a leaf path above `budget.leaf_path_bytes` (ADR-0244). It runs only when
+    /// this call adds an array row, as `EnsureDerivedType` does. A stored type with a longer leaf
+    /// path stays readable.
     fn wrap_arrays(
         &mut self,
         element: PlcTypeId,
         levels: &[ArrayDimensions],
     ) -> Result<PlcTypeId, AppError> {
         let mut current = element;
+        let rows_before = self.rows.len();
         for dimensions in levels.iter().rev() {
             current = self.ensure_row(RecordShape::Array {
                 element: current,
                 dimensions: dimensions.clone(),
             })?;
         }
+        if self.rows.len() > rows_before {
+            TypeTree::resolve(current, &self.platform_types()?)?.check_leaf_path_bytes()?;
+        }
         Ok(current)
+    }
+
+    /// Collect the rows of the machine and the preview rows for the platform.
+    fn platform_types(&self) -> Result<PlatformTypes, PlantError> {
+        PlatformTypes::collect(
+            self.machine,
+            self.platform,
+            self.encoding,
+            self.rows.iter().cloned(),
+        )
     }
 
     /// Resolve the base of an expression: a primitive, a string, or a struct.
@@ -182,7 +201,8 @@ fn invalid(expr: &TypeExpr, reason: DerivedTypeReason) -> AppError {
 /// # Errors
 ///
 /// Returns `E-PLT-013` for a type that is not on the platform, a length out of range, or an
-/// unknown struct revision. Returns `E-PLT-018` when the tree is above a size limit.
+/// unknown struct revision. Returns `E-PLT-018` when the tree is above a size limit, or when a
+/// preview that adds an array row has a leaf path above `budget.leaf_path_bytes` (ADR-0244).
 pub(super) fn preview_tree(
     machine: MachineId,
     (platform, encoding): (PlcPlatform, StringEncoding),
@@ -192,10 +212,10 @@ pub(super) fn preview_tree(
     let mut types = PreviewTypes {
         machine,
         platform,
+        encoding,
         rows,
         added: 0,
     };
     let root = types.resolve(expr)?;
-    let platform_types = PlatformTypes::collect(machine, platform, encoding, types.rows)?;
-    Ok(TypeTree::resolve(root, &platform_types)?)
+    Ok(TypeTree::resolve(root, &types.platform_types()?)?)
 }
