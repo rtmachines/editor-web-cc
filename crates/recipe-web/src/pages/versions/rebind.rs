@@ -355,14 +355,28 @@ pub(crate) async fn rebind(
             return Err(refusal(&state, &request, error, parts).await);
         }
     };
+    let posted = form.map(|form| form.to_text);
+    let parts = (&output, posted.as_deref(), hidden.to);
+    committed_answer(&state, &request, (&reference, number), parts).await
+}
+
+/// Answers a rebind after the command committed.
+///
+/// A plain request gets a redirect. An HTMX request gets the rebuilt table and the toast. A
+/// fault of the render gives the saved notice with the new `rowVersion`, so the page never
+/// shows a failure for a committed change.
+async fn committed_answer(
+    state: &WebState,
+    request: &PageRequest,
+    (reference, number): (&ReferenceNumber, u32),
+    parts: (&DraftOutput, Option<&str>, PlcTypeId),
+) -> Result<Response, WebError> {
     let page = format!("/recipes/{reference}/versions/{number}");
     if !request.is_htmx() {
         return see_other_path(&page, request.request_id(), []);
     }
-    let posted = form.map(|form| form.to_text);
-    let parts = (&output, posted.as_deref(), hidden.to);
-    let answer = rebound(&state, &request, (&reference, number), parts).await;
-    match answer {
+    let output = parts.0;
+    match rebound(state, request, (reference, number), parts).await {
         Ok(response) => Ok(response),
         Err(fault) => {
             let t = Texts::new(state.bundles(), request.lang());

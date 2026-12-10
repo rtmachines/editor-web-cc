@@ -21,6 +21,7 @@ use super::tree_kit::line_tree;
 use crate::client::ClientAddr;
 use crate::pages::PageRequest;
 use crate::pages::recipes::test_world::recipe_world;
+use crate::state::WebState;
 use crate::test_support::PEER;
 use crate::test_support::capture_logs;
 use crate::test_support::recipes::SPEED_KEY;
@@ -32,10 +33,8 @@ const COMMITTED_ROW_VERSION: i64 = 7;
 /// The upper limit of the bytes of the answer that the test reads.
 const BODY_LIMIT: usize = 64 * 1024;
 
-#[tokio::test]
-async fn render_fault_after_a_committed_save_gives_the_saved_notice() {
-    let world = recipe_world();
-    let state = &world.fixture.state;
+/// Builds the request of the seeded ProcessEngineer session for the definition route.
+async fn engineer_request(state: &WebState) -> PageRequest {
     let token = SessionToken::from_bytes([ENGINEER_SESSION; 16]);
     let auth = recipe_app::identity::authenticate(state.identity(), &token)
         .await
@@ -46,15 +45,27 @@ async fn render_fault_after_a_committed_save_gives_the_saved_notice() {
     let (mut parts, ()) = request.body(()).unwrap().into_parts();
     parts.extensions.insert(ClientAddr::of(PEER.ip()));
     parts.extensions.insert(Some(auth));
-    let page = PageRequest::from_request_parts(&mut parts, state)
+    PageRequest::from_request_parts(&mut parts, state)
         .await
         .map_err(|_rejection| "rejected")
-        .unwrap();
-    let target = Target {
+        .unwrap()
+}
+
+/// Names the speed parameter of version 3 of recipe R-100.
+fn speed_target() -> Target {
+    Target {
         reference: ReferenceNumber::parse("R-100").unwrap(),
         number: 3,
         key: Some(ParameterKey::from(SPEED_KEY)),
-    };
+    }
+}
+
+#[tokio::test]
+async fn render_fault_after_a_committed_save_gives_the_saved_notice() {
+    let world = recipe_world();
+    let state = &world.fixture.state;
+    let page = engineer_request(state).await;
+    let target = speed_target();
     let ctx = Ctx {
         state,
         request: &page,
