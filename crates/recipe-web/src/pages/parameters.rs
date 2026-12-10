@@ -207,6 +207,8 @@ mod page_tests;
 #[cfg(test)]
 mod plc_symbol_tests;
 #[cfg(test)]
+mod preview_leaf_path_tests;
+#[cfg(test)]
 mod remove_tests;
 #[cfg(test)]
 pub(crate) mod route_tests;
