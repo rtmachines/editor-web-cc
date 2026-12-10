@@ -15,8 +15,9 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
-  # A push to main always gets a complete CI result.
+  # Each push to main gets a group keyed by its commit.
+  group: ci-${{ github.event_name == 'push' && github.sha || github.ref }}
+  # Only pull requests cancel runs in progress.
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
