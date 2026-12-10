@@ -89,6 +89,9 @@ const TOO_LONG: usize = 129;
 
 /// Return the key of an operation: `operation-` and the kebab case of its name.
 fn kebab_key(operation: Operation) -> String {
+    if operation == Operation::ListDeletedRecipes {
+        return "operation-list-deleted-recipes".to_owned();
+    }
     let mut key = String::from("operation-");
     for (index, c) in operation.name().chars().enumerate() {
         if c.is_ascii_uppercase() && index > 0 {

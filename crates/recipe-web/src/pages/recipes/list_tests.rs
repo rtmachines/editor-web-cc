@@ -9,7 +9,7 @@ use recipe_domain::identity::Role;
 
 use super::test_world::{recipe_world, seed_many_recipes};
 use crate::pages::test_helpers::{assert_clean_html, assert_error};
-use crate::test_support::plant::main_of;
+use crate::test_support::plant::{ENGLISH, HTMX, POLISH, main_of};
 use crate::test_support::{Fixture, get_page, icon_tag};
 
 /// The row of `R-100`: the link, the name, the machine, the approved version, and the draft.
@@ -225,6 +225,33 @@ async fn recipes_list_show_deleted_of_a_process_engineer_gives_e_web_002() {
             .last()
             .is_some_and(|event| event.kind() == SecurityEventKind::Forbidden)
     );
+}
+
+#[tokio::test]
+async fn recipes_list_show_deleted_of_an_operator_names_the_operation_in_both_languages() {
+    let world = recipe_world();
+    let cases = [
+        (ENGLISH, "List deleted recipes"),
+        (POLISH, "Lista usuniętych receptur"),
+    ];
+    for (language, text) in cases {
+        let before = world.fixture.sink.events().len();
+        let reply = world
+            .get(
+                &world.operator,
+                "/recipes?show_deleted=1",
+                &[language, HTMX],
+            )
+            .await;
+        assert_error(&reply, StatusCode::FORBIDDEN, "E-WEB-002", text);
+        assert!(reply.body.contains(text), "{text}: {}", reply.body);
+        let events = world.fixture.sink.events();
+        assert_eq!(events.len(), before.checked_add(1).unwrap());
+        let event = events.last().unwrap();
+        assert_eq!(event.kind(), SecurityEventKind::Forbidden);
+        let operation = event.detail().and_then(|detail| detail.get("operation"));
+        assert_eq!(operation, Some(&serde_json::json!("ListRecipes")));
+    }
 }
 
 #[tokio::test]
