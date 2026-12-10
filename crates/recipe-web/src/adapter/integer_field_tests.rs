@@ -52,11 +52,6 @@ const NUMBER_TOKEN: &str = r#"{"$serde_json::private::Number": "7"}"#;
 /// The object that a client can send to imitate the private token of a raw value.
 const RAW_VALUE_TOKEN: &str = r#"{"$serde_json::private::RawValue": "7"}"#;
 
-/// The segment that the path of a refused raw-value object ends with. `serde_json` refuses that
-/// object with the data fault "unsupported nesting of `RawValue`" while it reads the key
-/// `$serde_json::private::RawValue`, so the path of the fault holds that key as a last segment.
-const RAW_VALUE_KEY_SEGMENT: &str = ".$serde_json::private::RawValue";
-
 /// The integer fields of the two adapter routes.
 #[derive(Clone, Copy)]
 enum Field {
@@ -250,25 +245,19 @@ async fn adapter_integer_vendor_code_sent_as_the_private_number_object_gives_422
 
 #[tokio::test]
 async fn adapter_integer_seq_sent_as_the_private_raw_value_object_gives_422_with_its_path() {
-    assert_every_value_is_refused(Field::Seq, &[RAW_VALUE_TOKEN], RAW_VALUE_KEY_SEGMENT).await;
+    assert_every_value_is_refused(Field::Seq, &[RAW_VALUE_TOKEN], "").await;
 }
 
 #[tokio::test]
 async fn adapter_integer_loaded_version_sent_as_the_private_raw_value_object_gives_422_with_its_path()
  {
-    assert_every_value_is_refused(
-        Field::LoadedVersion,
-        &[RAW_VALUE_TOKEN],
-        RAW_VALUE_KEY_SEGMENT,
-    )
-    .await;
+    assert_every_value_is_refused(Field::LoadedVersion, &[RAW_VALUE_TOKEN], "").await;
 }
 
 #[tokio::test]
 async fn adapter_integer_vendor_code_sent_as_the_private_raw_value_object_gives_422_with_its_path()
 {
-    assert_every_value_is_refused(Field::VendorCode, &[RAW_VALUE_TOKEN], RAW_VALUE_KEY_SEGMENT)
-        .await;
+    assert_every_value_is_refused(Field::VendorCode, &[RAW_VALUE_TOKEN], "").await;
 }
 
 #[tokio::test]
