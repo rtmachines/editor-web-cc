@@ -2652,6 +2652,7 @@ dependencies = [
  "getrandom 0.4.3",
  "parking_lot",
  "recipe-domain",
+ "serde",
  "serde_json",
  "thiserror",
  "time",
