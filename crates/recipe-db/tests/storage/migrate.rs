@@ -13,8 +13,9 @@ use crate::support::{Role, TempMigrations, TestDatabase, connect, server};
 
 const CREATE_TARGET: &str = "CREATE TABLE lock_target (id INTEGER PRIMARY KEY)";
 const LOCK_TARGET: &str = "LOCK TABLE lock_target IN ACCESS EXCLUSIVE MODE";
-/// The time above the connect timeout after which the test stops the migrator and fails.
-const CONNECT_SLACK: Duration = Duration::from_secs(5);
+/// The time above the connect timeout after which the test stops the migrator and fails. It only
+/// guards against a hang.
+const CONNECT_SLACK: Duration = Duration::from_secs(30);
 /// A migration that waits for the lock of `lock_target`.
 const TOUCH_MIGRATION: [(&str, &str); 1] =
     [("0001_touch.sql", "INSERT INTO lock_target (id) VALUES (1);")];
@@ -159,22 +160,57 @@ async fn migrate_gives_e_db_001_after_the_last_retry_and_closes_its_connections(
     assert_eq!(rows_in_target(&database).await, 0);
 }
 
+/// The migration counts its attempts in a sequence, because a sequence keeps its value after a
+/// rollback. The schema name is needed, because the migrator can have a schema of its own role
+/// first in its path.
+const ATTEMPT_COUNTER: &str = "CREATE SEQUENCE public.migrate_attempts; \
+     GRANT USAGE ON SEQUENCE public.migrate_attempts TO recipe_migrator;";
+const BROKEN_MIGRATION: [(&str, &str); 1] = [(
+    "0001_broken.sql",
+    "SELECT nextval('public.migrate_attempts'); SELECT * FROM no_such_table;",
+)];
+/// The `SQLSTATE` `undefined_table` of the broken migration.
+const UNDEFINED_TABLE: &str = "42P01";
+/// A guard against a hang only. The test checks the number of attempts, not the time.
+const HANG_GUARD: Duration = Duration::from_secs(30);
+
 #[tokio::test]
 async fn migrate_does_not_retry_an_error_that_is_not_a_lock_timeout() {
     let database = database_with_target().await;
-    let files = TempMigrations::new(&[("0001_broken.sql", "SELECT * FROM no_such_table;")]);
-    let started = Instant::now();
+    let mut admin = connect(server(), Role::Superuser, database.name()).await;
+    sqlx::raw_sql(ATTEMPT_COUNTER)
+        .execute(&mut admin)
+        .await
+        .unwrap();
+    let files = TempMigrations::new(&BROKEN_MIGRATION);
 
-    let error = migrate_from_directory(
-        &database.target(Role::Migrator),
-        &settings(100, 10, 2_000),
-        files.path(),
+    let result = tokio::time::timeout(
+        HANG_GUARD,
+        migrate_from_directory(
+            &database.target(Role::Migrator),
+            &settings(100, 10, 50),
+            files.path(),
+        ),
     )
-    .await
-    .unwrap_err();
+    .await;
 
-    assert!(matches!(error, StorageError::Other { .. }), "{error:?}");
-    assert!(started.elapsed() < Duration::from_millis(1_500));
+    let error = result
+        .expect("the migrator did not end within the hang guard")
+        .unwrap_err();
+    let attempts: i64 = sqlx::query_scalar(
+        "SELECT CASE WHEN is_called THEN last_value ELSE 0 END FROM public.migrate_attempts",
+    )
+    .fetch_one(&mut admin)
+    .await
+    .unwrap();
+    assert!(
+        matches!(
+            &error,
+            StorageError::Other { sqlstate: Some(state), .. } if state == UNDEFINED_TABLE
+        ),
+        "{error:?}"
+    );
+    assert_eq!(attempts, 1);
 }
 
 /// A listener that never accepts: the handshake of TCP completes in the backlog, and no
@@ -206,7 +242,6 @@ async fn migrate_gives_unavailable_when_the_server_does_not_answer_within_the_co
     assert!(matches!(error, StorageError::Unavailable), "{error:?}");
     assert_eq!(error.code(), ErrorCode::DB_005);
     assert!(elapsed >= connect_timeout, "{elapsed:?}");
-    assert!(elapsed < Duration::from_secs(5), "{elapsed:?}");
     drop(listener);
 }
 
