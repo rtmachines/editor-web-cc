@@ -412,13 +412,14 @@ fn a_session_timeout_above_the_bigint_bound_ends_the_start_with_code_1_and_opens
         )],
     );
 
-    let (_server, output) = run_failing_start(&environment, key);
+    let (mut server, output) = run_failing_start(&environment, key);
 
     let text = text_of(&output);
     assert_eq!(output.status.code(), Some(1), "{text}");
     assert_eq!(lines_with(&output, "ERROR"), 1, "{text}");
     assert!(text.contains(COMMAND_FAILED), "{text}");
-    assert!(text.contains(key), "{text}");
+    // The key must be on the one ERROR line, not only somewhere in stdout or stderr.
+    assert!(has_line(server.stdout_lines(), "ERROR", key), "{text}");
 }
 
 #[cfg(unix)]
