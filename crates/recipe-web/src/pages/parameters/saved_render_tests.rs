@@ -8,8 +8,10 @@ use axum::body::to_bytes;
 use axum::extract::FromRequestParts as _;
 use axum::http::{Method, Request, StatusCode};
 use recipe_app::recipe::DraftOutput;
+use recipe_domain::audit::RequestId;
 use recipe_domain::identity::SessionToken;
 use recipe_domain::recipe::{ParameterKey, ReferenceNumber};
+use uuid::Uuid;
 
 use super::definition::check;
 use super::edit::committed_answer;
@@ -21,6 +23,7 @@ use super::tree_kit::line_tree;
 use crate::client::ClientAddr;
 use crate::pages::PageRequest;
 use crate::pages::recipes::test_world::recipe_world;
+use crate::pipeline::HX_REQUEST;
 use crate::state::WebState;
 use crate::test_support::PEER;
 use crate::test_support::capture_logs;
@@ -32,6 +35,8 @@ const ENGINEER_SESSION: u8 = 2;
 const COMMITTED_ROW_VERSION: i64 = 7;
 /// The upper limit of the bytes of the answer that the test reads.
 const BODY_LIMIT: usize = 64 * 1024;
+/// The distinct, non-nil id of the request of the test.
+const REQUEST_ID: u128 = 0x5a17_ed00_0000_0000_0000_0000_0000_0042;
 
 /// Builds the request of the seeded ProcessEngineer session for the definition route.
 async fn engineer_request(state: &WebState) -> PageRequest {
@@ -41,10 +46,16 @@ async fn engineer_request(state: &WebState) -> PageRequest {
         .unwrap()
         .unwrap();
     let uri = parameter_path(SPEED_KEY, "/definition");
-    let request = Request::builder().method(Method::POST).uri(uri);
+    let request = Request::builder()
+        .method(Method::POST)
+        .uri(uri)
+        .header(HX_REQUEST, "true");
     let (mut parts, ()) = request.body(()).unwrap().into_parts();
     parts.extensions.insert(ClientAddr::of(PEER.ip()));
     parts.extensions.insert(Some(auth));
+    parts
+        .extensions
+        .insert(RequestId::from(Uuid::from_u128(REQUEST_ID)));
     PageRequest::from_request_parts(&mut parts, state)
         .await
         .map_err(|_rejection| "rejected")
@@ -101,10 +112,9 @@ async fn render_fault_after_a_committed_save_gives_the_saved_notice() {
     assert_eq!(lines.len(), 1, "{logs}");
     let line = lines.first().unwrap();
     assert!(line.contains("WARN"), "{line}");
-    assert!(
-        line.contains(&format!("request_id={}", page.request_id())),
-        "{line}"
-    );
+    let expected = format!("request_id={}", Uuid::from_u128(REQUEST_ID));
+    assert!(line.contains(&expected), "{line}");
+    assert!(!line.contains(&Uuid::nil().to_string()), "{line}");
     assert!(
         line.contains("answer failed after a committed change"),
         "{line}"
