@@ -290,3 +290,147 @@ async fn an_array_above_the_leaf_limit_gives_plt_018() {
 
     assert_eq!(error.code(), ErrorCode::PLT_018);
 }
+
+/// The member name of the inner struct of the leaf path tests.
+const INNER_MEMBER_LEN: usize = 61;
+
+/// The member name of the outer struct of the leaf path tests.
+const OUTER_MEMBER_LEN: usize = 63;
+
+/// Build a struct row of the machine `M1` with one member.
+fn struct_with_member(id: u128, name: &str, member: (&str, u128)) -> PlcType {
+    PlcType::try_from(PlcTypeRecord {
+        id: tid(id),
+        machine: Some(mid(1)),
+        platforms: BTreeSet::from([PLATFORM]),
+        shape: RecordShape::Struct {
+            name: TypeName::parse(name).unwrap(),
+            revision: 1,
+            supersedes: None,
+            members: vec![TypeMember {
+                name: MemberName::parse(member.0).unwrap(),
+                type_id: tid(member.1),
+            }],
+        },
+    })
+    .unwrap()
+}
+
+/// Add `ST_Long@1` to `fixture`. A leaf path of `ARRAY[1..2] OF ST_Long@1` has 129 bytes.
+///
+/// The leaf path of the struct alone has 126 bytes. The index segment `[1]` adds 3 bytes.
+fn seed_long_struct(fixture: &Fixture) {
+    let inner = struct_with_member(
+        960,
+        "ST_LongInner",
+        (&"n".repeat(INNER_MEMBER_LEN), seed_int_id()),
+    );
+    let outer = struct_with_member(961, "ST_Long", (&"m".repeat(OUTER_MEMBER_LEN), 960));
+    fixture.store.seed_type(&inner);
+    fixture.store.seed_type(&outer);
+}
+
+fn seed_int_id() -> u128 {
+    seed_type_id(Primitive::Int, None)
+        .unwrap()
+        .as_uuid()
+        .as_u128()
+}
+
+/// Add the stored array `ARRAY[1..2] OF ST_Long@1` to `fixture`.
+fn seed_long_array(fixture: &Fixture) {
+    let dimensions = expr("ARRAY[1..2] OF INT").arrays().first().unwrap().clone();
+    let array = PlcType::try_from(PlcTypeRecord {
+        id: tid(962),
+        machine: Some(mid(1)),
+        platforms: BTreeSet::from([PLATFORM]),
+        shape: RecordShape::Array {
+            element: tid(961),
+            dimensions,
+        },
+    })
+    .unwrap();
+    fixture.store.seed_type(&array);
+}
+
+#[tokio::test]
+async fn a_new_array_row_above_the_leaf_path_limit_gives_plt_018() {
+    let fixture = scenarios::zone_draft();
+    seed_long_struct(&fixture);
+    let rows = rows_of(&fixture).await;
+
+    let error = preview_tree(
+        mid(1),
+        (PLATFORM, StringEncoding::Latin1),
+        rows,
+        &expr("ARRAY[1..2] OF ST_Long@1"),
+    )
+    .unwrap_err();
+
+    assert_eq!(
+        failure(&error),
+        (ErrorCode::PLT_018, None, Some(TypeLimit::LeafPathBytes))
+    );
+}
+
+#[tokio::test]
+async fn a_stored_array_row_with_a_long_leaf_path_gives_its_tree() {
+    let fixture = scenarios::zone_draft();
+    seed_long_struct(&fixture);
+    seed_long_array(&fixture);
+    let rows = rows_of(&fixture).await;
+
+    let tree = preview_tree(
+        mid(1),
+        (PLATFORM, StringEncoding::Latin1),
+        rows,
+        &expr("ARRAY[1..2] OF ST_Long@1"),
+    )
+    .unwrap();
+
+    assert_eq!(tree.longest_leaf_path_bytes(), 129);
+}
+
+#[tokio::test]
+async fn a_new_array_row_with_a_short_leaf_path_gives_its_tree() {
+    let fixture = scenarios::zone_draft();
+    seed_long_struct(&fixture);
+    let rows = rows_of(&fixture).await;
+
+    let tree = preview_tree(
+        mid(1),
+        (PLATFORM, StringEncoding::Latin1),
+        rows,
+        &expr("ARRAY[1..2] OF INT"),
+    )
+    .unwrap();
+
+    assert_eq!(tree.leaf_count(), 2);
+}
+
+#[tokio::test]
+async fn a_new_array_row_with_a_leaf_path_of_the_limit_gives_its_tree() {
+    let fixture = scenarios::zone_draft();
+    let inner = struct_with_member(
+        960,
+        "ST_LongInner",
+        (
+            &"n".repeat(INNER_MEMBER_LEN.saturating_sub(1)),
+            seed_int_id(),
+        ),
+    );
+    let outer = struct_with_member(961, "ST_Long", (&"m".repeat(OUTER_MEMBER_LEN), 960));
+    fixture.store.seed_type(&inner);
+    fixture.store.seed_type(&outer);
+    let rows = rows_of(&fixture).await;
+
+    let tree = preview_tree(
+        mid(1),
+        (PLATFORM, StringEncoding::Latin1),
+        rows,
+        &expr("ARRAY[1..2] OF ST_Long@1"),
+    )
+    .unwrap();
+
+    assert_eq!(tree.longest_leaf_path_bytes(), 128);
+}

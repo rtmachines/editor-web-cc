@@ -32,6 +32,11 @@ const JSON_MEDIA_TYPE: &str = "application/json";
 const UNKNOWN_FIELD: &str = "unknown field `";
 /// The start of the message that serde gives for a missing field.
 const MISSING_FIELD: &str = "missing field `";
+/// The prefix of the keys that `serde_json` reserves for its private tokens, for example
+/// `$serde_json::private::RawValue`. A client can send such a key and the path of the fault then
+/// ends with it. An error path names only paths of the schema (`api.md` §10), so the fault path
+/// drops that last segment.
+const PRIVATE_TOKEN_KEY_PREFIX: &str = "$serde_json::private::";
 
 /// A request body that the extractor read and parsed as JSON.
 ///
@@ -150,14 +155,15 @@ fn parse<T: DeserializeOwned>(bytes: &[u8]) -> Result<T, WebError> {
 ///
 /// A syntax fault, and a text that ends early, have the path `$`. A fault of the shape has the
 /// path of the field. The path of an unknown field ends with the key that the client sent, so the
-/// function drops that key and gives the path of the parent object. A missing field adds its name,
-/// which the schema gave and the client did not send.
+/// function drops that key and gives the path of the parent object. A last key that imitates a
+/// private token of `serde_json` is dropped the same way. A missing field adds its name, which
+/// the schema gave and the client did not send.
 fn fault_path(fault: serde_path_to_error::Error<serde_json::Error>) -> WebError {
     let mut path = String::from(ROOT);
     if fault.inner().classify() == Category::Data {
         let message = fault.inner().to_string();
         let segments: Vec<&Segment> = fault.path().iter().collect();
-        let kept = if message.starts_with(UNKNOWN_FIELD) {
+        let kept = if message.starts_with(UNKNOWN_FIELD) || ends_with_private_token(&segments) {
             segments.len().saturating_sub(1)
         } else {
             segments.len()
@@ -171,6 +177,14 @@ fn fault_path(fault: serde_path_to_error::Error<serde_json::Error>) -> WebError 
         }
     }
     bad_body(path)
+}
+
+/// Tell whether the last segment is a key that imitates a private token of `serde_json`.
+fn ends_with_private_token(segments: &[&Segment]) -> bool {
+    matches!(
+        segments.last(),
+        Some(Segment::Map { key }) if key.starts_with(PRIVATE_TOKEN_KEY_PREFIX)
+    )
 }
 
 /// Add one segment of the serde path to the text path.

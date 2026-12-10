@@ -400,6 +400,28 @@ fn a_key_file_fault_ends_the_start_with_code_1_and_one_error_line_that_holds_no_
     }
 }
 
+#[test]
+fn a_session_timeout_above_the_bigint_bound_ends_the_start_with_code_1_and_opens_no_listener() {
+    let setup = Setup::new();
+    let key = "session.absolute_timeout";
+    let environment = setup.environment_with(
+        CLOSED_PORT,
+        &[(
+            "RECIPE_SESSION__ABSOLUTE_TIMEOUT",
+            "9223372036855".to_owned(),
+        )],
+    );
+
+    let (mut server, output) = run_failing_start(&environment, key);
+
+    let text = text_of(&output);
+    assert_eq!(output.status.code(), Some(1), "{text}");
+    assert_eq!(lines_with(&output, "ERROR"), 1, "{text}");
+    assert!(text.contains(COMMAND_FAILED), "{text}");
+    // The key must be on the one ERROR line, not only somewhere in stdout or stderr.
+    assert!(has_line(server.stdout_lines(), "ERROR", key), "{text}");
+}
+
 #[cfg(unix)]
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn sigterm_stops_a_started_server_with_code_0_and_the_stopped_line() {

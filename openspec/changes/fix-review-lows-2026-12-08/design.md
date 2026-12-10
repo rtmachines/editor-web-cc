@@ -76,7 +76,7 @@ Race test (owner decision 1). The block lives only in the test database of the t
 - With the feature `arbitrary_precision`, a JSON number and the object `{"$serde_json::private::Number": "7"}` both reach the visitor `visit_map` of `serde_json::Number`. A visitor cannot tell them apart.
 - Mechanism (owner decision Q8): `integer` reads the field as `Box<serde_json::value::RawValue>` with the feature `raw_value`. It refuses a text that does not start with `-` or a digit. Then it parses the text as an `i128`.
 - `serde_path_to_error` 0.1.20 passes the name of `deserialize_newtype_struct` unchanged, so the path of the field stays.
-- `RawValue` has its own private key `$serde_json::private::RawValue`. A test sends that object as `seq` and expects `422 E-LNK-009` at `$.seq`.
+- `RawValue` has its own private key `$serde_json::private::RawValue`. A test sends that object as `seq` and expects `422 E-LNK-009` at `$.seq`. The fault path drops a last segment with a private key of `serde_json`. Reason: `api.md` §10 permits no name that the client sent (owner decision of 2026-12-10).
 - Required behavior: every refusal gives `422 E-LNK-009` with the path of the field. The paths of `reports_tests.rs` for `1042.0`, `1.042e3`, `3.0`, and `3e0` do not change.
 - Further cases: a fraction such as `1042.5`, an exponent such as `1e3`, and a value outside the range of the field.
 - A refusal changes no link state, lease, load request, or audit entry. The Basic check before the body still records its login attempt (ADR-0109).
@@ -88,7 +88,7 @@ Race test (owner decision 1). The block lives only in the test database of the t
 
 - `check_and_hash` in `crates/recipe-app/src/recipe/approve_version/prepare.rs` gets an extracted hash step. The step maps the error of `HashedBody::build` to `ExportError::Serialize` (`E-EXP-004`).
 - The row `ApproveVersion` of `data-model.md` §6 and the requirement "Content hash at approval" already state this code.
-- The mapping uses `serde_json::Error::custom` with a fixed text, like `year_out_of_range` in `crates/recipe-domain/src/export/facts.rs`. The text holds no value of the draft.
+- The mapping uses `serde_json::Error::custom` with a fixed text, like `year_out_of_range` in `crates/recipe-domain/src/export/facts.rs`. The text ends with the code of the dropped build error and holds no value of the draft.
 - `check_for_approval` runs first and checks the same units and types as `HashedBody::build` (`crates/recipe-domain/src/export/body.rs`). No input of the command thus reaches the mapping.
 - Red step: the unit test calls the extracted step with `LiveUnits` that lack the unit of a parameter. The step does not exist, so the test does not compile today.
 - A second assertion pins that a fault of `check_for_approval` keeps `E-RCP-020`.
@@ -187,6 +187,7 @@ Race test (owner decision 1). The block lives only in the test database of the t
   - Mutation proof: the test fails when the migrator retries once.
 - The connect timeout test of the same file and `crates/recipe-server/tests/pg_env.rs` keep the lower bound.
   - Their upper bound only guards against a hang. It is a slack of at least 30 s in `migrate.rs` and `CHILD_LIMIT` in `pg_env.rs`.
+  - The connect timeout test of `migrate.rs` also asserts a time below the default `connect_timeout`. A migrator that ignores the setting then fails.
   - These changes remove a bound and have no red step. The kept lower bound still fails when the connect timeout ends early.
 - Other upper bounds, for example in `crates/recipe-server/src/probe/tests.rs`, are not part of W-25.
 

@@ -24,6 +24,7 @@ use recipe_domain::plant::MachineCode;
 use recipe_domain::recipe::ReferenceNumber;
 use serde::de::Error as _;
 use serde::{Deserialize, Deserializer, Serialize};
+use serde_json::value::RawValue;
 
 use crate::adapter_json_body::{AdapterJson, Object};
 use crate::basic_auth::BasicUser;
@@ -131,13 +132,18 @@ fn run_id<'de, D: Deserializer<'de>>(deserializer: D) -> Result<AdapterRunId, D:
 
 /// Read a JSON number as an integer that can exceed `i64`.
 ///
-/// The type `Number` refuses a text with a data fault, so the path of the fault names the field.
-/// A number with a fraction or an exponent is no integer and is a value outside its grammar.
+/// With the feature `arbitrary_precision`, `serde_json::Number` also reads the object
+/// `{"$serde_json::private::Number": "7"}` as a number. The function reads the raw text of the
+/// value instead and accepts only a text that starts with `-` or a digit. A number with a
+/// fraction or an exponent is no integer and is a value outside its grammar. The refusal is a
+/// data fault, so the path of the fault names the field.
 pub(super) fn integer<'de, D: Deserializer<'de>>(deserializer: D) -> Result<i128, D::Error> {
-    let number = serde_json::Number::deserialize(deserializer)?;
-    number
-        .to_string()
-        .parse::<i128>()
+    let raw = Box::<RawValue>::deserialize(deserializer)?;
+    let text = raw.get();
+    if !text.starts_with(|first: char| first == '-' || first.is_ascii_digit()) {
+        return Err(D::Error::custom(BAD_VALUE));
+    }
+    text.parse::<i128>()
         .map_err(|_refusal| D::Error::custom(BAD_VALUE))
 }
 

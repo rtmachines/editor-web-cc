@@ -2,7 +2,8 @@
 //!
 //! A valid HTMX rebind gets the parameter table, the new outdated list out of band, the toast, and
 //! `HX-Trigger` with the new `row_version`. A rebind without HTMX gets `303` to the version page.
-//! A read that fails after the commit gets the saved notice (ADR-0163).
+//! A read that fails after the commit, or a toast without a name of the target, gets the saved
+//! notice (ADR-0163, ADR-0245 (b)).
 //! A list of `E-RCP-028`, `E-RCP-029`, or `E-RCP-005` gets one line per entry and the form with
 //! the sent texts out of band (ADR-0041). A stale `row_version` gets the conflict.
 
@@ -17,8 +18,9 @@ use recipe_app::error::AppError;
 use recipe_app::ports::NonEmpty;
 use recipe_app::recipe::{
     DraftOutput, GetParameterForm, GetParameterFormInput, GetVersion, GetVersionInput,
-    ListParameters, ListParametersInput, RebindTypeRevision, RebindTypeRevisionInput,
+    ListParameters, ListParametersInput, RebindTypeRevision, RebindTypeRevisionInput, VersionView,
 };
+use recipe_domain::audit::RequestId;
 use recipe_domain::plant::{LeafPath, PlcTypeId};
 use recipe_domain::recipe::{MemberValue, ParameterKey, ReferenceNumber};
 use uuid::Uuid;
@@ -246,12 +248,37 @@ async fn refusal(
     })
 }
 
+/// Return the name of the target for the toast: `<type_name>@<current>`.
+///
+/// The posted form gives it when it found its group. Else the version view that follows the
+/// commit gives it: the outdated entry whose `from` is the sent `to` names the target at its
+/// current revision. The function never formats a `PlcTypeId` (ADR-0245 (c)).
+///
+/// # Errors
+///
+/// Returns `WebError::Internal` (`E-WEB-010`) when no source names the target. The caller then
+/// gives the saved notice (ADR-0245 (b)).
+fn target_name(
+    posted: Option<&str>,
+    view: &VersionView,
+    (to, request_id): (PlcTypeId, RequestId),
+) -> Result<String, WebError> {
+    if let Some(text) = posted {
+        return Ok(text.to_owned());
+    }
+    view.outdated
+        .iter()
+        .find(|item| item.from == to)
+        .map(|item| format!("{}@{}", item.type_name, item.current))
+        .ok_or(WebError::Internal { request_id })
+}
+
 /// Answer a valid HTMX rebind: the table, the new list out of band, the toast, and `HX-Trigger`.
 async fn rebound(
     state: &WebState,
     request: &PageRequest,
     (reference, number): (&ReferenceNumber, u32),
-    (output, to_text): (&DraftOutput, &str),
+    (output, posted, to): (&DraftOutput, Option<&str>, PlcTypeId),
 ) -> Result<Response, WebError> {
     let user = request.auth()?.user();
     let ctx = state.identity().app().clone();
@@ -263,6 +290,7 @@ async fn rebound(
     let view = GetVersion::new(ctx.clone())
         .execute(user, &request.meta(), target)
         .await?;
+    let to_text = target_name(posted, &view, (to, request.request_id()))?;
     let lang = request
         .lang()
         .translation_lang_or_internal(request.request_id())?;
@@ -284,7 +312,7 @@ async fn rebound(
         t,
         form: None,
         outdated: version_list(request, &view, t)?.out_of_band(),
-        toast: with_change_number(t, &t.with_arg("rebind-done", "to", to_text), output),
+        toast: with_change_number(t, &t.with_arg("rebind-done", "to", &to_text), output),
     };
     let Html(mut body) = render(&TableFragment { t, table }, request.request_id())?;
     body.push_str(&render(&fragment, request.request_id())?.0);
@@ -327,13 +355,28 @@ pub(crate) async fn rebind(
             return Err(refusal(&state, &request, error, parts).await);
         }
     };
+    let posted = form.map(|form| form.to_text);
+    let parts = (&output, posted.as_deref(), hidden.to);
+    committed_answer(&state, &request, (&reference, number), parts).await
+}
+
+/// Answers a rebind after the command committed.
+///
+/// A plain request gets a redirect. An HTMX request gets the rebuilt table and the toast. A
+/// fault of the render gives the saved notice with the new `rowVersion`, so the page never
+/// shows a failure for a committed change.
+async fn committed_answer(
+    state: &WebState,
+    request: &PageRequest,
+    (reference, number): (&ReferenceNumber, u32),
+    parts: (&DraftOutput, Option<&str>, PlcTypeId),
+) -> Result<Response, WebError> {
     let page = format!("/recipes/{reference}/versions/{number}");
     if !request.is_htmx() {
         return see_other_path(&page, request.request_id(), []);
     }
-    let to_text = form.map_or_else(|| hidden.to.to_string(), |form| form.to_text);
-    let answer = rebound(&state, &request, (&reference, number), (&output, &to_text)).await;
-    match answer {
+    let output = parts.0;
+    match rebound(state, request, (reference, number), parts).await {
         Ok(response) => Ok(response),
         Err(fault) => {
             let t = Texts::new(state.bundles(), request.lang());

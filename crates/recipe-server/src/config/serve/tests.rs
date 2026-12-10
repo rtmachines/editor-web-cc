@@ -474,6 +474,22 @@ fn serve_zero_and_bad_numbers_name_the_key() {
     assert!(message.contains("session.idle_timeout"), "{message}");
 }
 
+/// The largest timeout in seconds that `micros` of `recipe-db` can hold as `bigint` (W-22).
+const MAX_TIMEOUT_SECONDS: u64 = 9_223_372_036_854;
+
+#[test]
+fn serve_timeouts_pass_at_the_bigint_bound_and_name_the_key_one_second_above_it() {
+    let dir = Sandbox::new();
+    for key in ["session.idle_timeout", "session.absolute_timeout"] {
+        load(set(base(&dir), key, MAX_TIMEOUT_SECONDS)).unwrap();
+
+        let message = refusal(set(base(&dir), key, MAX_TIMEOUT_SECONDS + 1));
+
+        assert!(message.contains(key), "{key}: {message}");
+        assert!(message.contains("9223372036854"), "{key}: {message}");
+    }
+}
+
 const PORT_KEYS: [&str; 2] = ["http.public_port", "http.internal_port"];
 
 #[test]

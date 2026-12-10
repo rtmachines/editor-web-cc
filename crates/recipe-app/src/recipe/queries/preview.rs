@@ -32,8 +32,10 @@ const PREVIEW_ID_BASE: u128 = 0xFFFF_FFFF_FFFF_FFFF_0000_0000_0000_0000;
 struct PreviewTypes {
     machine: MachineId,
     platform: PlcPlatform,
+    encoding: StringEncoding,
     rows: Vec<PlcType>,
     added: u64,
+    added_arrays: bool,
 }
 
 impl PreviewTypes {
@@ -44,17 +46,24 @@ impl PreviewTypes {
     }
 
     /// Wrap `element` in the array levels, the innermost level first.
+    ///
+    /// The call records in `added_arrays` that it added an array row. `preview_tree` then checks
+    /// the leaf path of the final tree, as `EnsureDerivedType` does (ADR-0244).
     fn wrap_arrays(
         &mut self,
         element: PlcTypeId,
         levels: &[ArrayDimensions],
     ) -> Result<PlcTypeId, AppError> {
         let mut current = element;
+        let rows_before = self.rows.len();
         for dimensions in levels.iter().rev() {
             current = self.ensure_row(RecordShape::Array {
                 element: current,
                 dimensions: dimensions.clone(),
             })?;
+        }
+        if self.rows.len() > rows_before {
+            self.added_arrays = true;
         }
         Ok(current)
     }
@@ -176,13 +185,14 @@ fn invalid(expr: &TypeExpr, reason: DerivedTypeReason) -> AppError {
 /// Resolve the tree of `expr` over `rows` without a write.
 ///
 /// `rows` are the rows of `TypeCatalog::type_rows` for `machine`. `platform` and `encoding` come
-/// from the same `Machine`. The function adds each missing
-/// derived row in memory, then resolves the tree of the root row.
+/// from the same `Machine`. The function adds each missing derived row in memory, then resolves
+/// the tree of the root row once.
 ///
 /// # Errors
 ///
 /// Returns `E-PLT-013` for a type that is not on the platform, a length out of range, or an
-/// unknown struct revision. Returns `E-PLT-018` when the tree is above a size limit.
+/// unknown struct revision. Returns `E-PLT-018` when the tree is above a size limit, or when a
+/// preview that adds an array row has a leaf path above `budget.leaf_path_bytes` (ADR-0244).
 pub(super) fn preview_tree(
     machine: MachineId,
     (platform, encoding): (PlcPlatform, StringEncoding),
@@ -192,10 +202,17 @@ pub(super) fn preview_tree(
     let mut types = PreviewTypes {
         machine,
         platform,
+        encoding,
         rows,
         added: 0,
+        added_arrays: false,
     };
     let root = types.resolve(expr)?;
-    let platform_types = PlatformTypes::collect(machine, platform, encoding, types.rows)?;
-    Ok(TypeTree::resolve(root, &platform_types)?)
+    let platform_types =
+        PlatformTypes::collect(types.machine, types.platform, types.encoding, types.rows)?;
+    let tree = TypeTree::resolve(root, &platform_types)?;
+    if types.added_arrays {
+        tree.check_leaf_path_bytes()?;
+    }
+    Ok(tree)
 }

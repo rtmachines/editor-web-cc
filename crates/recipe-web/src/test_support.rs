@@ -7,6 +7,7 @@ pub(crate) mod heap;
 pub(crate) mod plant;
 pub(crate) mod recipes;
 pub(crate) mod source_walk;
+pub(crate) mod toast;
 pub(crate) mod visible_text;
 
 use std::cell::RefCell;

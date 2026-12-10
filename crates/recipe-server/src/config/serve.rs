@@ -450,10 +450,22 @@ fn parse_langs(text: &str) -> Result<(Vec<String>, Vec<LangCode>)> {
     Ok((items, codes))
 }
 
-/// Turn whole seconds into a duration. A timeout of zero ends every session at once.
+/// The microseconds in one second, the unit of `PostgreSQL` time.
+const MICROS_PER_SECOND: u64 = 1_000_000;
+
+/// The longest timeout in seconds. `recipe-db` stores a timeout as `bigint` microseconds.
+const MAX_TIMEOUT_SECONDS: u64 = i64::MAX.cast_unsigned() / MICROS_PER_SECOND;
+
+/// Turn whole seconds into a duration.
+///
+/// A timeout of zero ends every session at once. A timeout above the `bigint` range of
+/// microseconds would fail later, inside a command, so the start refuses it.
 fn seconds(key: &str, value: u64) -> Result<Duration> {
     if value == 0 {
         bail!("the value of {key} must be at least 1 second");
+    }
+    if value > MAX_TIMEOUT_SECONDS {
+        bail!("the value of {key} must be at most {MAX_TIMEOUT_SECONDS} seconds");
     }
     Ok(Duration::from_secs(value))
 }

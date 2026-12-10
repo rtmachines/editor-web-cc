@@ -17,8 +17,9 @@ use recipe_domain::plant::MachineCode;
 use time::OffsetDateTime;
 use uuid::Uuid;
 
+use crate::support::Role;
 use crate::support::app::{App, Seeded};
-use crate::support::fixtures::TWIN_CAT;
+use crate::support::fixtures::{self, TWIN_CAT};
 use crate::support::hold::{bounded, wait_until_app_session_waits};
 
 /// The run, the number, and the state that the row of a machine holds.
@@ -201,4 +202,69 @@ async fn machine_link_store_rules_a_report_that_waits_for_a_lock_does_not_move_r
         (*run.as_uuid(), 2, "stopped".to_owned())
     );
     assert_eq!(received_at(&mut app, &machine).await, later);
+}
+
+/// Insert an approved version for `machine` and a request of it that `account` claimed.
+async fn seed_claimed(app: &mut App, machine: &Seeded, account: Uuid) -> Uuid {
+    let user = *app.user.user().as_uuid();
+    let recipe = fixtures::recipe(app.migrator(), machine.id, TWIN_CAT, user).await;
+    let version = fixtures::draft_version(app.migrator(), recipe, TWIN_CAT, 1, user).await;
+    fixtures::approve(app.migrator(), version, user).await;
+    let id = Uuid::new_v4();
+    sqlx::query(
+        "INSERT INTO load_request \
+             (id, machine_id, recipe_version_id, content_sha256, requested_by, requested_at, \
+              claim_deadline, state) \
+         VALUES ($1, $2, $3, repeat('a', 64), $4, now(), now() + interval '60 seconds', 'pending')",
+    )
+    .bind(id)
+    .bind(machine.id)
+    .bind(version)
+    .bind(user)
+    .execute(app.migrator())
+    .await
+    .unwrap();
+    let mut session = app.session(Role::App).await;
+    sqlx::query(
+        "UPDATE load_request SET state = 'claimed', claimed_by = $2, claimed_at = now(), \
+             result_deadline = now() + interval '60 seconds' WHERE id = $1",
+    )
+    .bind(id)
+    .bind(account)
+    .execute(&mut session)
+    .await
+    .unwrap();
+    id
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn machine_link_store_rules_a_claim_on_another_machine_of_the_account_is_not_shown() {
+    let mut app = App::create().await;
+    let reported = app.seed_machine(TWIN_CAT, &[]).await;
+    let other = app.seed_machine(TWIN_CAT, &[]).await;
+    let account = *app.user.user().as_uuid();
+    seed_claimed(&mut app, &other, account).await;
+
+    let result = send(
+        &app,
+        &report(
+            &app,
+            (AdapterRunId::from(Uuid::new_v4()), 1),
+            reported.code,
+            MachineState::Running,
+        ),
+    )
+    .await;
+
+    assert!(
+        matches!(
+            result,
+            EntryResult::Applied {
+                pending: None,
+                claimed: None,
+                ..
+            }
+        ),
+        "the claim of the other machine is not shown: {result:?}"
+    );
 }

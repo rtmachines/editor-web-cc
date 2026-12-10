@@ -160,9 +160,16 @@ pub(super) fn task_stage_text(bundles: &Bundles, lang: Lang, stage: TaskStage) -
 }
 
 /// Return the key of an operation: `operation-` and its name in kebab case.
+///
+/// `ListDeletedRecipes` shares the name `ListRecipes`. It gets its own key, so the text of
+/// `E-WEB-002` names the operation that the user could not run.
 pub(super) fn operation_key(operation: Operation) -> String {
+    let name = match operation {
+        Operation::ListDeletedRecipes => "ListDeletedRecipes",
+        other => other.name(),
+    };
     let mut key = String::from("operation-");
-    for (index, c) in operation.name().chars().enumerate() {
+    for (index, c) in name.chars().enumerate() {
         if index > 0 && c.is_ascii_uppercase() {
             key.push('-');
         }

@@ -254,6 +254,8 @@ pub(crate) async fn csrf_layer(
 }
 
 #[cfg(test)]
+mod http_branch_tests;
+#[cfg(test)]
 mod lang_tests;
 #[cfg(test)]
 mod limit_tests;

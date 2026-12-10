@@ -56,25 +56,23 @@ pub(crate) struct RequestedLoad {
 impl LoadForm {
     /// Build the load form of version `number` of the recipe `reference` on the machine `code`.
     ///
-    /// The form gets a new `load_request_id`, so one render stands for one request (ADR-0227 (bk)).
-    ///
-    /// # Errors
-    ///
-    /// Returns `E-WEB-004` when the request has no session. Returns `E-WEB-011` when the system
-    /// gives no random bytes for the `load_request_id`.
+    /// The form carries `load_request_id`, a new id, so one render stands for one request
+    /// (ADR-0227 (bk)). The caller makes the id, so a failed read of random bytes stops the caller
+    /// before it commits anything.
     pub(crate) fn fresh(
         t: Texts<'_>,
         request: &PageRequest,
         (reference, number): (&ReferenceNumber, u32),
         code: MachineCode,
-    ) -> Result<Self, WebError> {
-        Ok(Self {
+        load_request_id: LoadRequestId,
+    ) -> Self {
+        Self {
             action: format!("/recipes/{reference}/versions/{number}/load"),
             csrf_token: request.csrf_token(),
-            load_request_id: new_load_request_id()?,
+            load_request_id,
             button: t.with_arg("version-load-button", "machine", code),
             requested: None,
-        })
+        }
     }
 }
 
@@ -128,6 +126,7 @@ pub(crate) fn load_part(
         request,
         (view.recipe.reference(), view.detail.number),
         machine.code(),
-    )?;
+        new_load_request_id()?,
+    );
     Ok(Some(LoadPart::Form(form)))
 }

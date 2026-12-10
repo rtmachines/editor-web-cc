@@ -3,6 +3,8 @@
 mod claim;
 #[cfg(test)]
 mod claim_tests;
+#[cfg(test)]
+mod integer_field_tests;
 mod reports;
 #[cfg(test)]
 mod reports_store_fault_tests;

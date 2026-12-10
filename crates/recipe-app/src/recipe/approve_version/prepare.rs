@@ -1,12 +1,13 @@
 //! Steps 1 to 3 of design D12: the reads before the transaction and the check with `Blocking`.
 
-use recipe_domain::export::{ExportHeader, HashedBody, Sha256};
+use recipe_domain::export::{ExportError, ExportHeader, HashedBody, Sha256};
 use recipe_domain::plant::{
     LiveUnits, Machine, MachineId, PlatformTypes, PlcType, StringEncoding, TypeTrees,
 };
 use recipe_domain::recipe::{
-    ApprovalOutcome, ApprovalReady, Draft, RecipeId, RecipeVersionId, StoredDraft,
+    ApprovalOutcome, ApprovalReady, Draft, Parameter, RecipeId, RecipeVersionId, StoredDraft,
 };
+use serde::ser::Error as _;
 
 use super::ApproveVersionInput;
 use crate::context::AppContext;
@@ -156,9 +157,30 @@ fn check_and_hash(snapshot: Snapshot) -> Result<(ApprovalReady, Sha256), AppErro
     let types = PlatformTypes::collect(machine, header.platform, string_encoding, types)?;
     let trees = TypeTrees::resolve(draft.parameters().iter().map(|p| p.plc_type()), &types);
     let token = draft.check_for_approval(&units, &trees, allow_outdated)?;
-    let body = HashedBody::build(&header, token.draft().parameters(), &units, &trees)?;
-    let hash = body.sha256()?;
+    let hash = hash_body(&header, token.draft().parameters(), &units, &trees)?;
     Ok((token, hash))
+}
+
+/// Build the hashed body of a checked draft and return its content hash.
+///
+/// The function solves one problem: `check_for_approval` already checks the units and the
+/// types that the build reads. A failed build is thus a fault of the server, not an error of
+/// the input, and it must give `E-EXP-004`, not `E-RCP-020`. The text of the error is fixed
+/// and holds no value of the draft. It ends with the stable code of the dropped build error,
+/// so that the one log line shows which check failed.
+pub(super) fn hash_body<'a>(
+    header: &ExportHeader,
+    parameters: impl IntoIterator<Item = &'a Parameter>,
+    units: &LiveUnits,
+    trees: &TypeTrees,
+) -> Result<Sha256, AppError> {
+    let body = HashedBody::build(header, parameters, units, trees).map_err(|error| {
+        ExportError::Serialize(serde_json::Error::custom(format!(
+            "the hashed body failed to build after a valid approval check ({})",
+            error.code()
+        )))
+    })?;
+    Ok(body.sha256()?)
 }
 
 /// Run the steps before the transaction (design D12 steps 1 to 3).
