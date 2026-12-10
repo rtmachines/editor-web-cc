@@ -242,6 +242,10 @@ async fn migrate_gives_unavailable_when_the_server_does_not_answer_within_the_co
     assert!(matches!(error, StorageError::Unavailable), "{error:?}");
     assert_eq!(error.code(), ErrorCode::DB_005);
     assert!(elapsed >= connect_timeout, "{elapsed:?}");
+    // The hang guard above allows for a slow CI host. This bound proves that the migrator uses
+    // the configured timeout and not the default.
+    let default_timeout = MigrateSettings::default().connect_timeout;
+    assert!(elapsed < default_timeout, "{elapsed:?}");
     drop(listener);
 }
 
