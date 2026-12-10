@@ -35,6 +35,7 @@ struct PreviewTypes {
     encoding: StringEncoding,
     rows: Vec<PlcType>,
     added: u64,
+    added_arrays: bool,
 }
 
 impl PreviewTypes {
@@ -44,11 +45,10 @@ impl PreviewTypes {
         self.wrap_arrays(base, expr.arrays())
     }
 
-    /// Wrap `element` in the array levels, the innermost level first, and check the final tree.
+    /// Wrap `element` in the array levels, the innermost level first.
     ///
-    /// The check refuses a leaf path above `budget.leaf_path_bytes` (ADR-0244). It runs only when
-    /// this call adds an array row, as `EnsureDerivedType` does. A stored type with a longer leaf
-    /// path stays readable.
+    /// The call records in `added_arrays` that it added an array row. `preview_tree` then checks
+    /// the leaf path of the final tree, as `EnsureDerivedType` does (ADR-0244).
     fn wrap_arrays(
         &mut self,
         element: PlcTypeId,
@@ -63,19 +63,9 @@ impl PreviewTypes {
             })?;
         }
         if self.rows.len() > rows_before {
-            TypeTree::resolve(current, &self.platform_types()?)?.check_leaf_path_bytes()?;
+            self.added_arrays = true;
         }
         Ok(current)
-    }
-
-    /// Collect the rows of the machine and the preview rows for the platform.
-    fn platform_types(&self) -> Result<PlatformTypes, PlantError> {
-        PlatformTypes::collect(
-            self.machine,
-            self.platform,
-            self.encoding,
-            self.rows.iter().cloned(),
-        )
     }
 
     /// Resolve the base of an expression: a primitive, a string, or a struct.
@@ -195,8 +185,8 @@ fn invalid(expr: &TypeExpr, reason: DerivedTypeReason) -> AppError {
 /// Resolve the tree of `expr` over `rows` without a write.
 ///
 /// `rows` are the rows of `TypeCatalog::type_rows` for `machine`. `platform` and `encoding` come
-/// from the same `Machine`. The function adds each missing
-/// derived row in memory, then resolves the tree of the root row.
+/// from the same `Machine`. The function adds each missing derived row in memory, then resolves
+/// the tree of the root row once.
 ///
 /// # Errors
 ///
@@ -215,7 +205,14 @@ pub(super) fn preview_tree(
         encoding,
         rows,
         added: 0,
+        added_arrays: false,
     };
     let root = types.resolve(expr)?;
-    Ok(TypeTree::resolve(root, &types.platform_types()?)?)
+    let platform_types =
+        PlatformTypes::collect(types.machine, types.platform, types.encoding, types.rows)?;
+    let tree = TypeTree::resolve(root, &platform_types)?;
+    if types.added_arrays {
+        tree.check_leaf_path_bytes()?;
+    }
+    Ok(tree)
 }
