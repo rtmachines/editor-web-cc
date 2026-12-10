@@ -75,11 +75,28 @@ fn input_of(body: &str, name: &str) -> String {
     format!("<input{head}{marker}{tail}>")
 }
 
-/// Assert the line under the input `type` and the link to that input.
+/// Return the content of the element `<div class="field-error" id="type-error">`, up to its end tag.
+fn type_error_element(body: &str) -> &str {
+    let (_, after) = body
+        .split_once("<div class=\"field-error\" id=\"type-error\">")
+        .unwrap();
+    after.split_once("</div>").unwrap().0
+}
+
+/// Count the leaf rows of the grid: the inputs named `value`, `value[..]`, or `value.`.
+fn leaf_row_count(body: &str) -> usize {
+    body.split("name=\"value")
+        .skip(1)
+        .filter(|rest| rest.starts_with(['"', '[', '.']))
+        .count()
+}
+
+/// Assert the code `E-PLT-018` inside the line under the input `type`, and the link to that input.
 fn assert_type_line(body: &str) {
+    let line = type_error_element(body);
     assert!(
-        body.contains("<div class=\"field-error\" id=\"type-error\">"),
-        "{body}"
+        line.contains("<span class=\"field-error-code\">E-PLT-018</span>"),
+        "{line}"
     );
     assert!(body.contains("href=\"#type\""), "{body}");
 }
@@ -104,7 +121,7 @@ async fn preview_leaf_path_a_new_array_row_without_a_previous_type_gives_the_lin
 
     assert_panel_error(&reply, StatusCode::UNPROCESSABLE_ENTITY, "E-PLT-018");
     assert_type_line(&reply.body);
-    assert!(!reply.body.contains("name=\"value["), "{}", reply.body);
+    assert_eq!(leaf_row_count(&reply.body), 0, "{}", reply.body);
     assert_eq!(world.fixture.snapshot(), before);
 }
 
