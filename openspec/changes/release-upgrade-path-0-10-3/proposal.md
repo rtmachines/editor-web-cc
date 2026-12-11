@@ -18,7 +18,7 @@ The change satisfies R31 (data safety over performance) and R34 (long-term opera
 - Seven more requirements get the values of 0.10.3 in their text or their scenarios. A referral to tag `v0.10.2` needs no key check.
 - The new requirement "Index steps after a successful migrate of tag v0.10.1". Step 11 of that tag uses the file of migration `0023`, which the host lacks.
   Both handoffs to that tag send the operator to the index steps of step 11 after exit code 0 of `migrate`.
-- A text test pins the first paragraph of step 2 by exact text.
+- A text test pins the first paragraph of step 2 by exact text. Another rule refuses `.env.example` anywhere in step 2.
 - The examples of a release tag in the runbook name 0.10.3.
 
 ## Capabilities

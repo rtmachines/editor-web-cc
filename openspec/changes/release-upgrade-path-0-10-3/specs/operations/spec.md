@@ -127,6 +127,7 @@ The runbook SHALL permit the upgrade to 0.10.3 only from a running 0.10.2. Else 
 - **AND** another copy whose step 2 reads `.env.example`, or names `RECIPE_VERSION=0.10.20` or `recipe-server:0.10.20` as the output
 - **AND** another copy whose step 2 runs its commands in the directory `deploy/` of the new release
 - **AND** another copy with a fourth line in the first paragraph of step 2 that reads `.env.example`
+- **AND** another copy with a separate paragraph of step 2 after the roll-forward line that reads `.env.example`
 - **WHEN** the CI job runs `deploy/ci/test_start_release_text.py` and `deploy/ci/test_upgrade_handoff_text.py`
 - **THEN** the test fails for each copy
 

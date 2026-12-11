@@ -149,7 +149,7 @@ The rules stay. The tests change their constants and the fixed texts of D1 to D5
 |---|---|
 | `test_start_release_text.py` | `NEW_RELEASE = "0.10.3"`, `START_RELEASE = "0.10.2"`, `START_ADR = "ADR-0246 (a)"`, `PROBE_ADR = "ADR-0246 (e)"`, `SKIP_ADR_STEP = "ADR-0246 (b)"`, `SKIP_ADR_S7 = "ADR-0246 (a), (b)"`. `EXEMPT_TAGS = (OLDER_RELEASE, "0.10.1", START_RELEASE)` (owner decision D3). The new fixed constant `S7_KEY_ADR = "ADR-0242 (a)"` replaces `START_ADR` in `S7_KEY_TEXTS` and `S7_KEY_SENTENCE`. The docstring names 0.10.3 and lists `S7_KEY_ADR` with the fixed constants |
 | `test_upgrade_path_text.py` | `START_RELEASE = "0.10.2"`, `OLDER_RELEASE = "0.10.0"`, `OLDER_TAG = "v0.10.1"`, `OLDER_TARGET = "0.10.1"`, `START_ADR = "ADR-0246 (a)"`. The older hop is the second paragraph of D1 |
-| `test_upgrade_handoff_text.py` | `UPGRADE_HANDOFFS` holds the two paragraphs of D1 and the unchanged paragraph of 0.9.0 and 0.8.0. `require_upgrade_handoffs` reads paragraphs 1 to 3, and the referral to tag `v0.8.0` follows them. `S7_HANDOFFS` holds the chain and the shell paragraph of D2. A new rule pins the first paragraph of step 2 by exact text. The mutants are in the list below this table |
+| `test_upgrade_handoff_text.py` | `UPGRADE_HANDOFFS` holds the two paragraphs of D1 and the unchanged paragraph of 0.9.0 and 0.8.0. `require_upgrade_handoffs` reads paragraphs 1 to 3, and the referral to tag `v0.8.0` follows them. `S7_HANDOFFS` holds the chain and the shell paragraph of D2. A new pin compares the first paragraph of step 2 with an exact text. A second rule rejects `.env.example` anywhere in step 2. The mutants are in the list below this table |
 | `test_plc_key_recovery_text.py` | `KEY_TEXT_LINES` and the list of the new-key section get the two texts of D3 with 0.10.2 and 0.10.3 |
 | `test_rollback_0_10_2_text.py` | The third fixed paragraph gets the 0.10.1 sentence of D4 item 3. Its locator skips the paragraph that cites ADR-0246 (h). New checks pin D4 items 1, 2, 4, 6, and 7 |
 | `test_rollback_0_10_1_text.py` | `OLDER_SENTENCE` and `OLDEST_SENTENCE` get the texts of D4 item 3. Two existing anchors change with them, else the module stops at import (also in `test_rollback_0_10_2_text.py`, which imports it). The fixture "0.9.0 reference omits 0.10.2" (near line 361) drops 0.10.2 from "0.10.1, 0.10.2, or 0.10.3". The literals of `test_0_8_0_reference_requires_0_10_2` (near line 460) become "0.10.0, 0.10.1, 0.10.2, or 0.10.3" and "0.10.0, 0.10.1, or 0.10.3". Then each negative case that drops 0.10.2 gets a sibling case that drops 0.10.3 |
@@ -161,8 +161,8 @@ The rules stay. The tests change their constants and the fixed texts of D1 to D5
 - `test_upgrade_path_text.py` has 789 lines and gets no new line. `test_upgrade_runbook.py` has 800 lines and does not change.
 - A new case of these rules goes into `test_upgrade_handoff_text.py`. No changed Python test file passes 800 lines.
 
-The new rule of step 2 compares the first paragraph of step 2 with this text. That paragraph ends at the first blank line of step 2.
-So one more line before that blank line also fails the compare. The rules of `test_start_release_text.py` and `test_upgrade_path_text.py` accept a step 2 that reads `.env.example` or prints `RECIPE_VERSION=0.10.20`. The exact compare refuses both.
+The pin of step 2 compares the first paragraph of step 2 with this text. That paragraph ends at the first blank line of step 2.
+So one more line before that blank line also fails the compare. The rules of `test_start_release_text.py` and `test_upgrade_path_text.py` accept a step 2 that reads `.env.example` or prints `RECIPE_VERSION=0.10.20`. The exact compare rejects both.
 
 ```text
 2. Check that the running release is 0.10.2. Else stop the upgrade (ADR-0246 (a)). Run the two commands in the directory `deploy/` that started the running `app`.
@@ -170,10 +170,15 @@ So one more line before that blank line also fails the compare. The rules of `te
    `grep '^RECIPE_VERSION=' .env` prints `RECIPE_VERSION=0.10.2`.
 ```
 
+The pin does not read the later paragraphs of step 2. So the `.env.example` rule of step 2 reads all of step 2.
+Step 2 starts at the line that starts with "2. " in "Upgrade". It ends before the line that starts with "3. ".
+The rule rejects each occurrence of `.env.example` in that text. Step 2 with the texts of D3 and D6 holds no `.env.example`.
+
 A mutant of the lead of "Upgrade" selects its paragraph before it removes, moves, or changes a sentence.
 The selector reads only paragraphs 1 to 3 of "Upgrade" and matches the full phrase "runbook of tag" with the tag.
 Until task 4.1, steps 1 and 5 of "Upgrade" name tag `v0.10.2` as an example. So the bare tag occurs in three paragraphs of the section.
-Each case asserts the message of the rule under test with `assertRaisesRegex`. The exact pins are the rules under test:
+Each case asserts the message of the rule under test with `assertRaisesRegex`.
+The exact pins and the `.env.example` rule of step 2 are the rules under test:
 
 - `require_upgrade_handoffs`: the paragraph of tag `v0.10.2` or of tag `v0.10.1` without its self-check sentence, or without its shell sentence.
 - `require_upgrade_handoffs`: the self-check sentence moved from the paragraph of tag `v0.10.1` to the paragraph of tag `v0.9.0`.
@@ -183,8 +188,10 @@ Each case asserts the message of the rule under test with `assertRaisesRegex`. T
 - `require_s7_handoffs`: the chain with `v0.10.1` in place of `v0.10.2`, and the key check sentence with `ADR-0246 (a)`.
 - `require_s7_handoffs`: the shell paragraph without its sentence after exit code 0.
 - `require_upgrade_handoffs` and `require_s7_handoffs`: the paragraph of tag `v0.10.1` or the shell paragraph without its return sentence.
-- The rule of step 2: a command that reads `.env.example`, the output `RECIPE_VERSION=0.10.20` or `recipe-server:0.10.20`, and the directory of the new release.
-- The rule of step 2: a fourth line in the first paragraph of step 2 that reads `.env.example`.
+- The pin of step 2: a command that reads `.env.example`, the output `RECIPE_VERSION=0.10.20` or `recipe-server:0.10.20`, and the directory of the new release.
+- The pin of step 2: a fourth line in the first paragraph of step 2 that reads `.env.example`.
+- The `.env.example` rule of step 2: a separate paragraph after the line "Roll forward with ..." of step 2.
+  The paragraph reads "On a new host, `grep '^RECIPE_VERSION=' .env.example` prints the same line."
 - The new checks of the rollback of 0.10.3 extend `test_rollback_0_10_2_text.py`. No new test file is necessary.
 - `test_rollback_entry_text.py`, `test_index_steps_text.py`, and the fixed negative texts of `test_premigrate_lead_text.py` do not change.
 
@@ -205,11 +212,14 @@ Each case asserts the message of the rule under test with `assertRaisesRegex`. T
 - The release notes of ADR-0246 (k) and the section "Known gaps" go into `CHANGELOG.md` with the release section.
 - The section "Known gaps" names the owner decision on W-22 of the archived change `2026-12-10-fix-review-lows-2026-12-08` ("Risks / Trade-offs" of its `design.md`).
 - `serve` accepts a session timeout up to the bound 9223372036854 s. A value of `session.absolute_timeout` from about 2.1e11 s up to that bound passes the start check and still breaks every session.
-- The session query subtracts `session.absolute_timeout` from `now()`. PostgreSQL refuses `now() - 2.2e11 s` as out of range. The owner keeps the bound.
+  A value of `session.idle_timeout` from about 9.2225e12 s up to that bound also passes the start check and breaks every session.
+- The session query subtracts `session.absolute_timeout` from `now()`. PostgreSQL rejects `now() - 2.2e11 s` as out of range.
+  The same query adds `session.idle_timeout` to `now()` (`crates/recipe-db/src/session_store.rs`:24). The owner keeps the bound.
 
 ## Risks and trade-offs
 
 - A changed constant can make an old negative case pass for a wrong reason. Mitigation: each task runs the changed file before the runbook edit and sees its exact pins fail on the runbook.
-  After the edit, each negative case must fail on its mutant.
+  After the edit, each rule must reject its mutant with the expected message.
+- The fix rounds of the plan review change the body of ADR-0246. Its Status stays Accepted with no amendment note, because `main` does not hold the ADR yet (owner decision).
 - `OLDER_*` of `test_upgrade_path_text.py` read one older hop. The hop 0.9.0 to 0.10.0 then has no constant. Mitigation: `test_upgrade_handoff_text.py` pins its paragraph by exact text.
 - The probe of `recipe-pgtools:0.10.2` is not run in this change, so `check` is the expected result. Mitigation: `deploy/pgtools/` has no change since `v0.10.0` (ADR-0246, "Risks and mitigations"). The release check of D8 prints the result, and the maintainer records it.

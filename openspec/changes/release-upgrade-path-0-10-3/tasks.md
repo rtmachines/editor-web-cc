@@ -23,7 +23,9 @@ Task 1.1 is complete. Task 5.1 runs the final gates and starts with no test.
   - In `test_upgrade_handoff_text.py`, set `UPGRADE_HANDOFFS` to the two paragraphs of D1 and the unchanged paragraph of 0.9.0 and 0.8.0.
   - Let `require_upgrade_handoffs` read paragraphs 1 to 3 and the referral to tag `v0.8.0` after them.
   - Set `S7_HANDOFFS` to the chain and the shell paragraph of D2. Retarget the mutant "missing start release" to "For the upgrade from 0.10.1".
-  - Add the rule of step 2. It compares the first paragraph of step 2, up to its first blank line, with the exact text of D6.
+  - Add the pin of step 2. It compares the first paragraph of step 2, up to its first blank line, with the exact text of D6.
+  - Add the `.env.example` rule of step 2. It refuses `.env.example` anywhere in step 2 of "Upgrade", from the line "2. " up to the line "3. ".
+  - This rule passes on the runbook before and after the edit.
   - Add the mutants of the list in D6.
   - Fix three existing cases: `test_removed_self_check_fails`, `test_moved_self_check_fails`, and the case "missing shell sentence" of `test_upgrade_handoff_mutants_fail`.
   - On the text of D1, these cases stop with "exactly once, found 2", because D1 holds their sentence twice.
