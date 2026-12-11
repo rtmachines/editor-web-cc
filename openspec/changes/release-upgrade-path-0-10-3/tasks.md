@@ -69,7 +69,7 @@ Task 1.1 is complete. Task 5.1 runs the final gates and starts with no test.
 
 ## 5. Final gates
 
-- [ ] 5.1 (workspace) Run each gate and show its output:
+- [x] 5.1 (workspace) Run each gate and show its output:
   - `cargo test --workspace --all-features --locked`
   - `python3 -I -B` on each changed `deploy/ci/test_*.py`
   - `wc -l deploy/ci/test_*.py`: no changed Python test file has more than 800 lines
