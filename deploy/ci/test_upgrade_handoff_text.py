@@ -23,12 +23,17 @@ LEAD_NEEDLES = (
 )
 
 UPGRADE_HANDOFFS = (
-    "An upgrade to 0.10.2 starts only from 0.10.1 (ADR-0242 (a)). Upgrade an older installation to 0.10.1 first.\n"
-    "For the upgrade from 0.10.0, use the directory `deploy/` and the runbook of tag `v0.10.1`.\n"
+    "An upgrade to 0.10.3 starts only from 0.10.2 (ADR-0246 (a)). Upgrade an older installation to 0.10.2 first.\n"
+    "For the upgrade from 0.10.1, use the directory `deploy/` and the runbook of tag `v0.10.2`.\n"
+    "That runbook checks the file `plc_credential_key` itself before its step 1.\n"
+    "Before that runbook, prepare the shell of `root` with the command below.",
+    "A database of 0.10.0 first upgrades to 0.10.1 with the directory `deploy/` and the runbook of tag `v0.10.1` (ADR-0242 (a)).\n"
     "That runbook checks the file `plc_credential_key` itself before its step 1.\n"
     "Before that runbook, prepare the shell of `root` with the command below.\n"
     "When `migrate` of that runbook fails, do the index steps of step 11 below "
-    "before its new start at step 1 (ADR-0242 (f)).",
+    "before its new start at step 1 (ADR-0242 (f)).\n"
+    "After exit code 0 of `migrate` of that runbook, do the index steps of step 11 below, not its own index steps (ADR-0246 (a)).\n"
+    "Then continue that runbook after its step 11.",
     "A database of 0.9.0 first upgrades to 0.10.0 with the runbook of tag `v0.10.0` (ADR-0238 (a)).\n"
     "A database of 0.8.0 first upgrades to 0.9.0 with the runbook of tag `v0.9.0` (ADR-0229 (a)).\n"
     "On an installation of 0.8.0 or 0.9.0, run the check of the PLC credential key below "
@@ -46,14 +51,28 @@ S7_HANDOFFS = (
     "and the runbook of tag `v0.8.0` (ADR-0229 (a)).\n"
     "Then upgrade to 0.9.0 with the runbook of tag `v0.9.0` (ADR-0234 (a)).\n"
     "Then upgrade to 0.10.0 with the runbook of tag `v0.10.0` (ADR-0238 (a)).\n"
-    "Then upgrade to 0.10.1 with the runbook of tag `v0.10.1` (ADR-0242 (a)).\n"
+    "Then upgrade to 0.10.1 with the runbook of tag `v0.10.1`, "
+    "and to 0.10.2 with the runbook of tag `v0.10.2` (ADR-0242 (a), ADR-0246 (a)).\n"
     "Before each upgrade with the runbook of tag `v0.9.0` or `v0.10.0`, "
     "run the check of the PLC credential key of [Upgrade](#upgrade) (ADR-0242 (a)).\n"
     "Stop the upgrade when that check fails.",
     "Prepare the shell of `root` of [Upgrade](#upgrade) before each of these upgrades (ADR-0242 (a)).\n"
     "When `migrate` of the upgrade to 0.10.1 fails, do the index steps of step 11 of [Upgrade](#upgrade) "
-    "before its new start (ADR-0242 (f)).",
+    "before its new start (ADR-0242 (f)).\n"
+    "After exit code 0 of that `migrate`, do the same index steps in place of the index steps of its runbook (ADR-0246 (a)).\n"
+    "Then continue that runbook after its step 11.",
 )
+
+STEP_TWO_FIRST_PARAGRAPH = (
+    "2. Check that the running release is 0.10.2. Else stop the upgrade (ADR-0246 (a)). "
+    "Run the two commands in the directory `deploy/` that started the running `app`.\n"
+    "   `docker inspect --format '{{.Config.Image}}' \"$(docker compose ps -q app)\"` prints `recipe-server:0.10.2`.\n"
+    "   `grep '^RECIPE_VERSION=' .env` prints `RECIPE_VERSION=0.10.2`."
+)
+UPGRADE_HANDOFF_ERROR = "The first three paragraphs of Upgrade must match D1 in order."
+S7_HANDOFF_ERROR = "The two D2 paragraphs must follow the S7 skip paragraph in order."
+STEP_TWO_PIN_ERROR = "The first paragraph of step 2 must match D6."
+STEP_TWO_ENV_ERROR = "Step 2 of Upgrade contains .env.example."
 
 
 def require_lead_needles(upgrade):
@@ -66,20 +85,53 @@ def require_lead_needles(upgrade):
 
 
 def require_upgrade_handoffs(upgrade):
-    """Check the first two paragraphs of Upgrade against D1."""
+    """Check the first three paragraphs of Upgrade against D1."""
     paragraphs = start_text.PARAGRAPH_SPLIT.split(upgrade)
-    if tuple(paragraphs[1:3]) != UPGRADE_HANDOFFS:
-        raise AssertionError("The first two paragraphs of Upgrade must match D1 in order.")
-    if path_text.squash(start_text.at(paragraphs, 3)) != start_text.REFERRAL_PARAGRAPH:
+    if tuple(paragraphs[1:4]) != UPGRADE_HANDOFFS:
+        raise AssertionError(UPGRADE_HANDOFF_ERROR)
+    if path_text.squash(start_text.at(paragraphs, 4)) != start_text.REFERRAL_PARAGRAPH:
         raise AssertionError("The runbook referral to tag `v0.8.0` must follow the D1 paragraphs.")
 
 
 def require_s7_handoffs(s7):
-    """Check the chain and the paragraph after it against D3."""
+    """Check the chain and the paragraph after it against D2."""
     paragraphs = start_text.PARAGRAPH_SPLIT.split(s7)
     skip = [index for index, paragraph in enumerate(paragraphs) if start_text.S7_SKIP_SENTENCE in paragraph]
     if len(skip) != 1 or tuple(paragraphs[skip[0] + 1:skip[0] + 3]) != S7_HANDOFFS:
-        raise AssertionError("The two D3 paragraphs must follow the S7 skip paragraph in order.")
+        raise AssertionError(S7_HANDOFF_ERROR)
+
+
+def step_two(upgrade):
+    """Read step 2 up to the start of step 3."""
+    match = re.search(r"^2\. .*?(?=^3\. )", upgrade, re.MULTILINE | re.DOTALL)
+    if match is None:
+        raise AssertionError("Upgrade must have step 2 followed by step 3.")
+    return match[0]
+
+
+def require_step_two_first_paragraph(upgrade):
+    first = start_text.PARAGRAPH_SPLIT.split(step_two(upgrade), maxsplit=1)[0]
+    if first != STEP_TWO_FIRST_PARAGRAPH:
+        raise AssertionError(STEP_TWO_PIN_ERROR)
+
+
+def require_step_two_env(upgrade):
+    if ".env.example" in step_two(upgrade):
+        raise AssertionError(STEP_TWO_ENV_ERROR)
+
+
+def upgrade_handoff_paragraph(upgrade, tag):
+    """Find the tag in the first three paragraphs of Upgrade."""
+    paragraphs = start_text.PARAGRAPH_SPLIT.split(upgrade)[1:4]
+    matches = [paragraph for paragraph in paragraphs if f"runbook of tag `{tag}`" in paragraph]
+    if len(matches) != 1:
+        raise AssertionError(f"The lead of Upgrade must have one paragraph with the runbook of tag `{tag}`.")
+    return matches[0]
+
+
+def replace_in_upgrade_handoff(upgrade, tag, old, new=""):
+    paragraph = upgrade_handoff_paragraph(upgrade, tag)
+    return path_text.replace_once(upgrade, paragraph, path_text.replace_once(paragraph, old, new))
 
 
 def require_upgrade_fences(upgrade):
@@ -119,39 +171,59 @@ class UpgradeHandoffTextTests(unittest.TestCase):
 
     def test_removed_self_check_fails(self):
         upgrade = path_text.read_section(path_text.UPGRADE_HEADING, 3)
-        mutant = path_text.replace_once(upgrade, self.SELF_CHECK_LINE)
-        with self.assertRaises(AssertionError):
-            require_upgrade_handoffs(mutant)
+        for tag in ("v0.10.2", "v0.10.1"):
+            with self.subTest(tag=tag):
+                mutant = replace_in_upgrade_handoff(upgrade, tag, self.SELF_CHECK_LINE)
+                with self.assertRaisesRegex(AssertionError, re.escape(UPGRADE_HANDOFF_ERROR)):
+                    require_upgrade_handoffs(mutant)
 
     def test_moved_self_check_fails(self):
         upgrade = path_text.read_section(path_text.UPGRADE_HEADING, 3)
-        without_self_check = path_text.replace_once(upgrade, self.SELF_CHECK_LINE)
+        without_self_check = replace_in_upgrade_handoff(upgrade, "v0.10.1", self.SELF_CHECK_LINE)
         older_handoff = "with the runbook of tag `v0.9.0` (ADR-0229 (a)).\n"
-        mutant = path_text.replace_once(without_self_check, older_handoff, older_handoff + self.SELF_CHECK_LINE)
-        with self.assertRaises(AssertionError):
+        mutant = replace_in_upgrade_handoff(
+            without_self_check, "v0.9.0", older_handoff, older_handoff + self.SELF_CHECK_LINE)
+        with self.assertRaisesRegex(AssertionError, re.escape(UPGRADE_HANDOFF_ERROR)):
             require_upgrade_handoffs(mutant)
+
+    def test_swapped_upgrade_handoff_tags_fail(self):
+        upgrade = path_text.read_section(path_text.UPGRADE_HEADING, 3)
+        for first_tag, second_tag in (("v0.10.2", "v0.10.1"), ("v0.10.0", "v0.9.0")):
+            with self.subTest(first_tag=first_tag, second_tag=second_tag):
+                first_referral = f"runbook of tag `{first_tag}`"
+                second_referral = f"runbook of tag `{second_tag}`"
+                swapped = {first_referral: second_referral, second_referral: first_referral}
+                referral = re.compile("|".join(map(re.escape, swapped)))
+                paragraphs = {upgrade_handoff_paragraph(upgrade, tag) for tag in (first_tag, second_tag)}
+                changed = upgrade
+                for paragraph in paragraphs:
+                    changed = path_text.replace_once(
+                        changed, paragraph, referral.sub(lambda match: swapped[match[0]], paragraph))
+                with self.assertRaisesRegex(AssertionError, re.escape(UPGRADE_HANDOFF_ERROR)):
+                    require_upgrade_handoffs(changed)
 
     def test_upgrade_handoff_mutants_fail(self):
         upgrade = path_text.read_section(path_text.UPGRADE_HEADING, 3)
         older_handoff = "with the runbook of tag `v0.9.0` (ADR-0229 (a)).\n"
-        newer_handoff = "with the runbook of tag `v0.10.0` (ADR-0238 (a)).\n"
-        older_start = "A database of 0.8.0 first upgrades to 0.9.0 "
+        shell = "\nBefore that runbook, prepare the shell of `root` with the command below."
         cases = (
-            ("extra key check", older_handoff,
-             older_handoff + "That runbook checks the file `plc_credential_key` itself before its step 1.\n"),
-            ("swapped tags", newer_handoff + older_start + older_handoff,
-             newer_handoff.replace("v0.10.0", "v0.9.0") + older_start + older_handoff.replace("v0.9.0", "v0.10.0")),
-            ("missing shell sentence",
-             "Before that runbook, prepare the shell of `root` with the command below.\n", ""),
-            ("missing index sentence",
+            ("extra key check", "v0.9.0", older_handoff, older_handoff + self.SELF_CHECK_LINE),
+            ("missing shell sentence", "v0.10.2", shell, ""),
+            ("missing shell sentence", "v0.10.1", shell, ""),
+            ("missing index sentence", "v0.10.1",
              "When `migrate` of that runbook fails, do the index steps of step 11 below "
              "before its new start at step 1 (ADR-0242 (f)).\n", ""),
-            ("missing start release", "For the upgrade from 0.10.0", "For that upgrade"),
+            ("missing index sentence after exit code 0", "v0.10.1",
+             "After exit code 0 of `migrate` of that runbook, do the index steps of step 11 below, "
+             "not its own index steps (ADR-0246 (a)).\n", ""),
+            ("missing return sentence", "v0.10.1", "\nThen continue that runbook after its step 11.", ""),
+            ("missing start release", "v0.10.2", "For the upgrade from 0.10.1", "For that upgrade"),
+            ("missing start release", "v0.10.1", "A database of 0.10.0", "An older database"),
         )
-        for case, old, new in cases:
-            with self.subTest(case=case):
-                text = path_text.replace_once(upgrade, old, new)
-                with self.assertRaises(AssertionError):
+        for case, tag, old, new in cases:
+            with self.subTest(case=case, tag=tag):
+                text = replace_in_upgrade_handoff(upgrade, tag, old, new)
+                with self.assertRaisesRegex(AssertionError, re.escape(UPGRADE_HANDOFF_ERROR)):
                     require_upgrade_handoffs(text)
 
     def test_s7_handoff_mutants_fail(self):
@@ -161,16 +233,56 @@ class UpgradeHandoffTextTests(unittest.TestCase):
         cases = (
             ("swapped sentences", second + third, third + second),
             ("wrong tag", second, second.replace("`v0.9.0`", "`v0.10.0`")),
+            ("wrong start tag", "to 0.10.2 with the runbook of tag `v0.10.2`",
+             "to 0.10.2 with the runbook of tag `v0.10.1`"),
+            ("wrong key check citation", start_text.S7_KEY_SENTENCE,
+             start_text.S7_KEY_SENTENCE.replace(start_text.S7_KEY_ADR, start_text.START_ADR)),
             ("missing shell sentence",
              "Prepare the shell of `root` of [Upgrade](#upgrade) before each of these upgrades (ADR-0242 (a)).\n", ""),
             ("missing index sentence", "When `migrate` of the upgrade to 0.10.1 fails, do the index steps of step 11 "
              "of [Upgrade](#upgrade) before its new start (ADR-0242 (f)).\n", ""),
+            ("missing index sentence after exit code 0",
+             "After exit code 0 of that `migrate`, do the same index steps in place of the index steps of its runbook "
+             "(ADR-0246 (a)).\n", ""),
+            ("missing return sentence", "\nThen continue that runbook after its step 11.", ""),
         )
         for case, old, new in cases:
             with self.subTest(case=case):
                 text = path_text.replace_once(s7, old, new)
-                with self.assertRaises(AssertionError):
+                with self.assertRaisesRegex(AssertionError, re.escape(S7_HANDOFF_ERROR)):
                     require_s7_handoffs(text)
+
+    def test_step_two_first_paragraph_matches_design(self):
+        require_step_two_first_paragraph(path_text.read_section(path_text.UPGRADE_HEADING, 3))
+
+    def test_step_two_has_no_env_example(self):
+        require_step_two_env(path_text.read_section(path_text.UPGRADE_HEADING, 3))
+
+    def test_step_two_first_paragraph_mutants_fail(self):
+        upgrade = path_text.read_section(path_text.UPGRADE_HEADING, 3)
+        version_line = "   `grep '^RECIPE_VERSION=' .env` prints `RECIPE_VERSION=0.10.2`."
+        cases = (
+            (".env` prints", ".env.example` prints"),
+            ("RECIPE_VERSION=0.10.2", "RECIPE_VERSION=0.10.20"),
+            ("recipe-server:0.10.2", "recipe-server:0.10.20"),
+            ("that started the running `app`", "of the new release"),
+            (version_line, version_line + "\n   Run `grep '^RECIPE_VERSION=' .env.example`."),
+        )
+        for old, new in cases:
+            with self.subTest(replacement=new):
+                changed = path_text.replace_once(STEP_TWO_FIRST_PARAGRAPH, old, new)
+                mutant = path_text.replace_once(upgrade, STEP_TWO_FIRST_PARAGRAPH, changed)
+                with self.assertRaisesRegex(AssertionError, re.escape(STEP_TWO_PIN_ERROR)):
+                    require_step_two_first_paragraph(mutant)
+
+    def test_step_two_env_example_after_roll_forward_fails(self):
+        upgrade = path_text.read_section(path_text.UPGRADE_HEADING, 3)
+        roll_forward = f"Roll forward with `{path_text.ROLL_FORWARD_COMMAND}`."
+        extra = "On a new host, `grep '^RECIPE_VERSION=' .env.example` prints the same line."
+        mutant = path_text.replace_once(upgrade, roll_forward, f"{roll_forward}\n\n   {extra}")
+        require_step_two_first_paragraph(mutant)
+        with self.assertRaisesRegex(AssertionError, re.escape(STEP_TWO_ENV_ERROR)):
+            require_step_two_env(mutant)
 
     def test_key_fence_passes_after_the_prepared_shell_fence(self):
         require_upgrade_fences(path_text.read_section(path_text.UPGRADE_HEADING, 3))
