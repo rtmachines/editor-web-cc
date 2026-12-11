@@ -60,6 +60,13 @@ class PremigrateLeadTextTests(unittest.TestCase):
         with self.assertRaisesRegex(AssertionError, "names a release without a migration"):
             require_premigrate_lead(mutant)
 
+    def test_lead_rejects_restore_for_0_10_3(self):
+        third = rollback.PREMIGRATE_LEAD_THIRD
+        mutant = rollback.replace_once(
+            self.section, third, third + "\nUse this restore for 0.10.3 as well.")
+        with self.assertRaisesRegex(AssertionError, "names a release without a migration"):
+            require_premigrate_lead(mutant)
+
     def test_lead_rejects_fourth_restore_condition(self):
         third = rollback.PREMIGRATE_LEAD_THIRD
         mutant = rollback.replace_once(

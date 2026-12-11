@@ -45,19 +45,19 @@ RELEASE_MERGE = "merge the pull request"
 RELEASE_TAG = re.compile(r"^\d+\. tag\b", re.IGNORECASE | re.MULTILINE)
 RELEASE_PHRASES = ("head commit", "new dispatch")
 
-START_RELEASE = "0.10.1"
+START_RELEASE = "0.10.2"
 ROLLBACK_090_RELEASE = "0.9.0"
 UPGRADE_HEADING = "Upgrade"
-OLDER_RELEASE = "0.9.0"
-OLDER_TAG = "v0.10.0"
-START_ADR = "ADR-0242 (a)"
+OLDER_RELEASE = "0.10.0"
+OLDER_TAG = "v0.10.1"
+START_ADR = "ADR-0246 (a)"
 ADAPTER_ADR = "ADR-0234 (g)"
 ROLLBACK_LINK = "#roll-back-on-the-newer-schema"
 UPGRADE_FIRST_LABEL = f"Upgrade an older installation to {START_RELEASE} first"
 UPGRADE_FIRST = re.compile(rf"\bupgrade\b.*\bto {re.escape(START_RELEASE)} first\b", re.IGNORECASE)
 USE_START_LABEL = f"use the directory `deploy/` and the runbook of tag `v{START_RELEASE}`"
 USE_START_TAG = re.compile(rf"\buse the directory `deploy/` and the runbook of tag `v{re.escape(START_RELEASE)}`")
-OLDER_TARGET = "0.10.0"
+OLDER_TARGET = "0.10.1"
 OLDER_UPGRADE_LABEL = f"{OLDER_RELEASE} first upgrades to {OLDER_TARGET} with the runbook of tag `{OLDER_TAG}`"
 OLDER_UPGRADE = re.compile(
     rf"\bfirst upgrades to {re.escape(OLDER_TARGET)}\b.*\brunbook of tag `{re.escape(OLDER_TAG)}`")

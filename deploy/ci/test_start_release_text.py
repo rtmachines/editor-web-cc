@@ -1,7 +1,7 @@
-"""Check the start release of the upgrade to 0.10.1 in the runbook without Docker.
+"""Check the start release of the upgrade to 0.10.3 in the runbook without Docker.
 
-The next release changes NEW_RELEASE, START_RELEASE, START_ADR, PROBE_ADR, SKIP_ADR_STEP, and SKIP_ADR_S7.
-STOP_ADR, KEY_CHECK_RELEASE, and OLDER_RELEASE stay fixed: they pin the key check of an installation of 0.8.0 or 0.9.0.
+The next release changes NEW_RELEASE, START_RELEASE, START_ADR, PROBE_ADR, SKIP_ADR_STEP, SKIP_ADR_S7, and EXEMPT_TAGS.
+STOP_ADR, S7_KEY_ADR, KEY_CHECK_RELEASE, and OLDER_RELEASE stay fixed and pin the key check of an installation of 0.8.0 or 0.9.0.
 The ADR of the next release decides the fate of that key check and of its checks.
 Every paragraph of the runbook with a referral to the runbook of an older tag needs the key check, except the tags of EXEMPT_TAGS.
 The checks name no step number. A failed check gives the missing or unexpected text.
@@ -34,14 +34,15 @@ drop = path_text.drop
 UPGRADE_HEADING = path_text.UPGRADE_HEADING
 ROLLBACK_LINK = path_text.ROLLBACK_LINK
 
-NEW_RELEASE = "0.10.2"
-START_RELEASE = "0.10.1"
-START_ADR = "ADR-0242 (a)"
-PROBE_ADR = "ADR-0242 (e)"
-SKIP_ADR_STEP = "ADR-0242 (b)"
-SKIP_ADR_S7 = "ADR-0242 (a), (b)"
+NEW_RELEASE = "0.10.3"
+START_RELEASE = "0.10.2"
+START_ADR = "ADR-0246 (a)"
+PROBE_ADR = "ADR-0246 (e)"
+SKIP_ADR_STEP = "ADR-0246 (b)"
+SKIP_ADR_S7 = "ADR-0246 (a), (b)"
 
 STOP_ADR = "ADR-0236 (c)"
+S7_KEY_ADR = "ADR-0242 (a)"
 KEY_CHECK_RELEASE = "0.9.0"
 OLDER_RELEASE = "0.8.0"
 S7_HEADING = "Check the live S7 machines for a PLC connection record"
@@ -56,11 +57,11 @@ KEY_FENCE_LEAD = "Before step 1, run"
 KEY_FENCE_ROOT = " as `root`:"
 KEY_FENCE_LINE = f"Before step 1, run the check of the PLC credential key{KEY_FENCE_ROOT}"
 S7_KEY_BEFORE = "Before each upgrade with the runbook of tag `v0.9.0` or `v0.10.0`"
-S7_KEY_TEXTS = (KEY_CHECK_TEXT, S7_KEY_BEFORE, "[Upgrade](#upgrade)", START_ADR)
+S7_KEY_TEXTS = (KEY_CHECK_TEXT, S7_KEY_BEFORE, "[Upgrade](#upgrade)", S7_KEY_ADR)
 STOP_START = "Stop the upgrade when"
 STOP_END = "fails"
 TAG_REFERRAL = re.compile(r"\brunbook of tag `v(\d+\.\d+\.\d+)`", re.IGNORECASE)
-EXEMPT_TAGS = (OLDER_RELEASE, START_RELEASE)
+EXEMPT_TAGS = (OLDER_RELEASE, "0.10.1", START_RELEASE)
 RUNNING = re.compile(r"\bthe running release is\b", re.IGNORECASE)
 NO_SECRET = "creates no secret file"
 MANIFEST_BLOCK = "Manifest key file before step 1"
@@ -406,7 +407,7 @@ def require_probe_bound_to_upgrade(upgrade):
 LEAD_KEY_SENTENCE = ("On an installation of 0.8.0 or 0.9.0, run the check of the PLC credential key below "
                      "before each of these upgrades.")
 LEAD_STOP_SENTENCE = "Stop the upgrade when that check fails (ADR-0236 (c), ADR-0237)."
-S7_KEY_SENTENCE = f"{S7_KEY_BEFORE}, {KEY_CHECK_TEXT} of [Upgrade](#upgrade) ({START_ADR})."
+S7_KEY_SENTENCE = f"{S7_KEY_BEFORE}, {KEY_CHECK_TEXT} of [Upgrade](#upgrade) ({S7_KEY_ADR})."
 S7_STOP_SENTENCE = "Stop the upgrade when that check fails."
 S7_CHAIN_SENTENCE_LIMIT = 6
 KEY_CHECK_OF = re.compile(r"check of the PLC credential key", re.IGNORECASE)

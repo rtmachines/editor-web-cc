@@ -148,6 +148,8 @@ This section gives the steps of two rollbacks of the image only:
 - A rollback from 0.10.0 to 0.9.0 uses step 1 and step 11 (ADR-0234 (g)). Its two counts are in the runbook subsection [Counts of a rollback to 0.9.0](runbook.md#counts-of-a-rollback-to-090).
 - A rollback from 0.9.0 to 0.8.0 uses steps 1 to 10. The runbook keeps it as the reference of ADR-0229 (ADR-0234 (h)).
 
+A rollback from 0.10.3 uses no step of this section (ADR-0246 (g)). Each adapter keeps its route.
+
 A rollback from 0.10.2 uses no step of this section (ADR-0242 (g)). Each adapter keeps its route.
 
 A rollback from 0.10.1 to 0.10.0 uses no step of this section (ADR-0238 (g)). Each adapter keeps its route.
@@ -204,6 +206,7 @@ Keep the writers stopped until the previous image starts. The writers are the ad
 - [ADR-0234](../adr/0234-upgrade-path-from-0-9-0-to-0-10-0.md): Upgrade path from release 0.9.0, item (g) gives the adapter step of a rollback to 0.9.0
 - [ADR-0238](../adr/0238-upgrade-path-from-0-10-0-to-0-10-1.md): Upgrade path from release 0.10.0, item (g) says that a rollback to 0.10.0 has no adapter step
 - [ADR-0242](../adr/0242-upgrade-path-from-0-10-1-to-0-10-2.md): Upgrade path from release 0.10.1, item (g) says that a rollback to 0.10.1 has no adapter step
+- [ADR-0246](../adr/0246-upgrade-path-from-0-10-2-to-0-10-3.md): Upgrade path from release 0.10.2, item (g) says that a rollback to 0.10.2 has no adapter step
 - [ADR-0109](../adr/0109-export-api-for-transfer-clients.md): Export API for transfer clients with HTTP Basic
 - [ADR-0202](../adr/0202-string-encoding-of-a-machine.md): String encoding of a machine, item (q) gives the rule of the rollback count
 - [Transfer client guide](transfer-client.md): the four export routes and the rotation of a password
