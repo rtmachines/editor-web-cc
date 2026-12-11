@@ -22,7 +22,7 @@ runbook_heading_section = runbook_text.runbook_heading_section
 runbook_numbered_steps = runbook_text.runbook_numbered_steps
 
 # The next release changes this constant.
-NEW_RELEASE = "0.10.2"
+NEW_RELEASE = "0.10.3"
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 CONTRIBUTING = ROOT / "CONTRIBUTING.md"

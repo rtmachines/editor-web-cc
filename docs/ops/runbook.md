@@ -306,10 +306,10 @@ To delete a rule of an old subnet, run its command again with `-D` in place of `
 
 ### Load the images
 
-The Git tag of a release has the form `vX.Y.Z`, for example `v0.10.2`.
-The image tag and the value of `RECIPE_VERSION` have the form `X.Y.Z` without `v`, for example `0.10.2`.
+The Git tag of a release has the form `vX.Y.Z`, for example `v0.10.3`.
+The image tag and the value of `RECIPE_VERSION` have the form `X.Y.Z` without `v`, for example `0.10.3`.
 `compose.yaml` builds the image names `recipe-server:${RECIPE_VERSION}` and `recipe-pgtools:${RECIPE_VERSION}`.
-In this runbook, a release tag such as `<new tag>` or `<previous tag>` is the image tag, for example `0.10.2`.
+In this runbook, a release tag such as `<new tag>` or `<previous tag>` is the image tag, for example `0.10.3`.
 `<version>` below is that image tag too.
 
 1. Run `sha256sum <image file>` for each image file of the release.
@@ -317,7 +317,7 @@ In this runbook, a release tag such as `<new tag>` or `<previous tag>` is the im
 3. Run `docker load -i <image file>` for each file.
 4. Run `docker image inspect --format '{{.Id}}' recipe-server:<version>`. Run the same command for `recipe-pgtools:<version>`.
 5. Compare each image ID with the release notes of the tag.
-6. Set `RECIPE_VERSION` in `.env` to the image tag, for example `0.10.2`. Never write the Git tag `v0.10.2`.
+6. Set `RECIPE_VERSION` in `.env` to the image tag, for example `0.10.3`. Never write the Git tag `v0.10.3`.
 7. Run steps 6 and 7 of the section "Create the environment file".
    Check that the image lines show `recipe-server:<version>` and `recipe-pgtools:<version>`.
 
@@ -1538,7 +1538,7 @@ Both are after step 24. An upgrade from 0.10.2 creates no secret file (ADR-0246 
 Before step 1, also run `perl -v`. The form check of the text block "Key file of step 6" needs it. Install Perl from the distribution if the command fails.
 
 1. Read the release notes. Note whether the migration follows the expand pattern. Note the line "manual superuser step".
-   Note the new release tag. It is the image tag without `v`, for example `0.10.2` for the Git tag `v0.10.2` (section "Load the images").
+   Note the new release tag. It is the image tag without `v`, for example `0.10.3` for the Git tag `v0.10.3` (section "Load the images").
    Only command 1 of [Roll back with the _premigrate set](#roll-back-with-the-_premigrate-set) uses it, as `<new tag>`.
 2. Check that the running release is 0.10.2. Else stop the upgrade (ADR-0246 (a)). Run the two commands in the directory `deploy/` that started the running `app`.
    `docker inspect --format '{{.Config.Image}}' "$(docker compose ps -q app)"` prints `recipe-server:0.10.2`.
@@ -1580,7 +1580,7 @@ Before step 1, also run `perl -v`. The form check of the text block "Key file of
    ```
 
 4. Load the new images with steps 1 to 5 of the section "Load the images". Do not stop the running stack.
-5. Set `RECIPE_VERSION` in `.env` to the new release tag, for example `0.10.2`. Never write the Git tag `v0.10.2`.
+5. Set `RECIPE_VERSION` in `.env` to the new release tag, for example `0.10.3`. Never write the Git tag `v0.10.3`.
    Run [Leave the file compose.previous.yaml](#leave-the-file-composepreviousyaml) with `<write tag>` as the new release tag.
    The copied `.env` can hold `COMPOSE_FILE` from an earlier rollback. That section deletes it.
 
