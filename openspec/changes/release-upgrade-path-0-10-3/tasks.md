@@ -16,7 +16,7 @@ Task 1.1 is complete. Task 5.1 runs the final gates and starts with no test.
 
 ## 2. Upgrade path
 
-- [ ] 2.1 (deploy/ci, docs/ops) Start release 0.10.2 and the handoffs (ADR-0246 (a), (b), (e), design D1, D2, D3, D6, D7).
+- [x] 2.1 (deploy/ci, docs/ops) Start release 0.10.2 and the handoffs (ADR-0246 (a), (b), (e), design D1, D2, D3, D6, D7).
   - First change the constants of D6 in `test_start_release_text.py`, `test_upgrade_path_text.py`, and `test_plc_key_recovery_text.py`. `EXEMPT_TAGS` becomes `(OLDER_RELEASE, "0.10.1", START_RELEASE)`.
   - In `test_start_release_text.py`, add `S7_KEY_ADR = "ADR-0242 (a)"`. Use it in place of `START_ADR` in `S7_KEY_TEXTS` and `S7_KEY_SENTENCE`.
   - In `test_plc_key_recovery_text.py`, change only the two texts of D3 with 0.10.2 and 0.10.3.
@@ -40,7 +40,7 @@ Task 1.1 is complete. Task 5.1 runs the final gates and starts with no test.
 
 ## 3. Rollback path
 
-- [ ] 3.1 (deploy/ci, docs/ops) Rollback from 0.10.3 to 0.10.2 (ADR-0246 (f), (g), (h), design D4 items 1, 2, 4, 6, and 7).
+- [x] 3.1 (deploy/ci, docs/ops) Rollback from 0.10.3 to 0.10.2 (ADR-0246 (f), (g), (h), design D4 items 1, 2, 4, 6, and 7).
   - First extend `deploy/ci/test_rollback_0_10_2_text.py`. Pin the two paragraphs of D4 items 1 and 2 and their order directly before the paragraphs of 0.10.2.
   - In the same file, set the second sentence of the third fixed paragraph to the 0.10.1 sentence of D4 item 3. Let its locator skip the paragraph that cites ADR-0246 (h).
   - Also pin the lead of D4 item 4 before the lead of 0.10.2.
@@ -49,7 +49,7 @@ Task 1.1 is complete. Task 5.1 runs the final gates and starts with no test.
   - Run the file and `test_rollback_0_10_1_text.py`. See the file fail on the runbook.
   - Then write D4 items 1, 2, and 4 and the 0.10.1 sentence of D4 item 3 into `docs/ops/runbook.md`. Write D4 items 6 and 7 into `docs/ops/adapter-account.md`.
   - Run both files and `bash deploy/ci/check.sh`.
-- [ ] 3.2 (deploy/ci, docs/ops) Reference texts and start steps (ADR-0246 (f), (h), design D4 items 3 and 5).
+- [x] 3.2 (deploy/ci, docs/ops) Reference texts and start steps (ADR-0246 (f), (h), design D4 items 3 and 5).
   - First change `OLDER_SENTENCE` and `OLDEST_SENTENCE` of `test_rollback_0_10_1_text.py` to the texts of D4 item 3.
   - In the same edit, retarget the two existing anchors of D6. Else the file and `test_rollback_0_10_2_text.py`, which imports it, stop at import.
   - The anchors are the fixture "0.9.0 reference omits 0.10.2" (near line 361) and the literals of `test_0_8_0_reference_requires_0_10_2` (near line 460).
@@ -62,7 +62,7 @@ Task 1.1 is complete. Task 5.1 runs the final gates and starts with no test.
 
 ## 4. Release examples
 
-- [ ] 4.1 (deploy/ci, docs/ops) [mechanical] Example tags 0.10.3 (ADR-0246 (j), design D5).
+- [x] 4.1 (deploy/ci, docs/ops) [mechanical] Example tags 0.10.3 (ADR-0246 (j), design D5).
   - First set `NEW_RELEASE = "0.10.3"` in `test_release_examples_text.py`. Then change the example tags of step 5 in `test_failed_upgrade_state_text.py` to `0.10.3` and `v0.10.3`.
   - Run both files and see them fail. Then change the six example lines of `docs/ops/runbook.md` from 0.10.2 to 0.10.3.
   - Run both files and `bash deploy/ci/check.sh`.
