@@ -1915,6 +1915,15 @@ Choose the path before you run a command. This section has two paths:
 
 After a failed `backup-premigrate` or `migrate`, use step 12 of [Upgrade](#upgrade). Step 12 names the rollback that applies, if any (ADR-0238 (f)).
 
+The previous release of 0.10.3 is 0.10.2 (ADR-0246 (a)).
+Release 0.10.3 adds no migration.
+A rollback from 0.10.3 to 0.10.2 skips every count and every adapter step (ADR-0246 (f), (g)).
+Check that the images of 0.10.2 exist, as above.
+Then do the steps of [Start steps of both rollbacks](#start-steps-of-both-rollbacks) (ADR-0246 (f)).
+
+The rules of a rollback from 0.10.2 to 0.10.1 stay below as the reference of ADR-0242.
+They do not apply to a rollback from 0.10.3 (ADR-0246 (h)).
+
 The previous release of 0.10.2 is 0.10.1 (ADR-0242 (a)).
 Release 0.10.2 adds no migration.
 A rollback from 0.10.2 to 0.10.1 skips every count and every adapter step (ADR-0242 (f), (g)).
@@ -1929,7 +1938,7 @@ When the address of the new unit form or of the type form holds `machine_id`, 0.
 A person with one of these two forms open loads the page with the form link again and opens the form from there.
 
 The rules of a rollback from 0.10.1 to 0.10.0 stay below as the reference of ADR-0238.
-They do not apply to a rollback from 0.10.2 (ADR-0242 (h)).
+They do not apply to a rollback from 0.10.2 or from 0.10.3 (ADR-0242 (h), ADR-0246 (h)).
 
 The previous release of 0.10.1 is 0.10.0 (ADR-0238 (a)).
 Release 0.10.1 adds no migration.
@@ -1968,6 +1977,9 @@ Never use it for a rollback from 0.8.0 to 0.7.1.
 The migrations `0017` to `0020` follow the expand pattern. A rollback from 0.9.0 to 0.8.0 has three more conditions (ADR-0229 (g)).
 
 The migrations `0021` to `0023` of 0.10.0 also follow the expand pattern (ADR-0234 (c)).
+
+For a rollback from 0.10.3, skip steps 1 to 9 and every count (ADR-0246 (f)).
+After that, do the [start steps](#start-steps-of-both-rollbacks) of the rollback from 0.10.3 (ADR-0246 (f)).
 
 For a rollback from 0.10.2, skip steps 1 to 9 and every count (ADR-0242 (f)).
 After that, do the [start steps](#start-steps-of-both-rollbacks) of the rollback from 0.10.2 (ADR-0242 (f)).
