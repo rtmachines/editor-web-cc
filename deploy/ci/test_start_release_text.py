@@ -1,6 +1,6 @@
 """Check the start release of the upgrade to 0.10.3 in the runbook without Docker.
 
-The next release changes NEW_RELEASE, START_RELEASE, START_ADR, PROBE_ADR, SKIP_ADR_STEP, and SKIP_ADR_S7.
+The next release changes NEW_RELEASE, START_RELEASE, START_ADR, PROBE_ADR, SKIP_ADR_STEP, SKIP_ADR_S7, and EXEMPT_TAGS.
 STOP_ADR, S7_KEY_ADR, KEY_CHECK_RELEASE, and OLDER_RELEASE stay fixed and pin the key check of an installation of 0.8.0 or 0.9.0.
 The ADR of the next release decides the fate of that key check and of its checks.
 Every paragraph of the runbook with a referral to the runbook of an older tag needs the key check, except the tags of EXEMPT_TAGS.

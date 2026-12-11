@@ -1,6 +1,7 @@
 """Check the upgrade handoffs and the prepared shell and key fences."""
 
 import importlib.util
+from itertools import zip_longest
 import pathlib
 import re
 import unittest
@@ -46,6 +47,11 @@ UPGRADE_REFERRAL = (
     "A database of 0.7.1 has no PLC credential key. The runbook of tag `v0.8.0` creates its first key."
 )
 
+S7_SKIP_PARAGRAPH = (
+    "Release 0.7.1 is the only supported start release of the upgrade to 0.8.0 (ADR-0197).\n"
+    f"{start_text.S7_SKIP_SENTENCE} Migration `0013` already ran on a database of 0.10.2."
+)
+
 S7_HANDOFFS = (
     "On a database of 0.7.1, first upgrade to 0.8.0 with the directory `deploy/` "
     "and the runbook of tag `v0.8.0` (ADR-0229 (a)).\n"
@@ -70,6 +76,7 @@ STEP_TWO_FIRST_PARAGRAPH = (
     "   `grep '^RECIPE_VERSION=' .env` prints `RECIPE_VERSION=0.10.2`."
 )
 UPGRADE_HANDOFF_ERROR = "The first three paragraphs of Upgrade must match D1 in order."
+S7_SKIP_ERROR = "The S7 skip paragraph must match the expected text."
 S7_HANDOFF_ERROR = "The two D2 paragraphs must follow the S7 skip paragraph in order."
 STEP_TWO_PIN_ERROR = "The first paragraph of step 2 must match D6."
 STEP_TWO_ENV_ERROR = "Step 2 of Upgrade contains .env.example."
@@ -84,21 +91,34 @@ def require_lead_needles(upgrade):
             raise AssertionError(f"The upgrade lead needs one sentence with {selector!r} and {needle!r}.")
 
 
+def require_exact_text(found, expected, message):
+    """Report the first line that differs from the expected text."""
+    lines = zip_longest(found.split("\n"), expected.split("\n"))
+    for number, (found_line, expected_line) in enumerate(lines, start=1):
+        if found_line == expected_line:
+            continue
+        if found_line is None:
+            raise AssertionError(f"{message} The checked text ends before line {number}.")
+        raise AssertionError(f"{message} Found this text on line {number}.\n{found_line}")
+
+
 def require_upgrade_handoffs(upgrade):
     """Check the first three paragraphs of Upgrade against D1."""
     paragraphs = start_text.PARAGRAPH_SPLIT.split(upgrade)
-    if tuple(paragraphs[1:4]) != UPGRADE_HANDOFFS:
-        raise AssertionError(UPGRADE_HANDOFF_ERROR)
+    require_exact_text("\n\n".join(paragraphs[1:4]), "\n\n".join(UPGRADE_HANDOFFS), UPGRADE_HANDOFF_ERROR)
     if path_text.squash(start_text.at(paragraphs, 4)) != start_text.REFERRAL_PARAGRAPH:
         raise AssertionError("The runbook referral to tag `v0.8.0` must follow the D1 paragraphs.")
 
 
 def require_s7_handoffs(s7):
-    """Check the chain and the paragraph after it against D2."""
+    """Check the skip paragraph and the two D2 handoffs in order."""
     paragraphs = start_text.PARAGRAPH_SPLIT.split(s7)
     skip = [index for index, paragraph in enumerate(paragraphs) if start_text.S7_SKIP_SENTENCE in paragraph]
-    if len(skip) != 1 or tuple(paragraphs[skip[0] + 1:skip[0] + 3]) != S7_HANDOFFS:
-        raise AssertionError(S7_HANDOFF_ERROR)
+    if len(skip) != 1:
+        raise AssertionError(f"{S7_SKIP_ERROR} Found {len(skip)} paragraphs with the S7 skip sentence.")
+    require_exact_text(paragraphs[skip[0]], S7_SKIP_PARAGRAPH, S7_SKIP_ERROR)
+    handoffs = paragraphs[skip[0] + 1:skip[0] + 3]
+    require_exact_text("\n\n".join(handoffs), "\n\n".join(S7_HANDOFFS), S7_HANDOFF_ERROR)
 
 
 def step_two(upgrade):
@@ -110,12 +130,13 @@ def step_two(upgrade):
 
 
 def require_step_two_first_paragraph(upgrade):
+    """Check the first paragraph of step 2 against D6."""
     first = start_text.PARAGRAPH_SPLIT.split(step_two(upgrade), maxsplit=1)[0]
-    if first != STEP_TWO_FIRST_PARAGRAPH:
-        raise AssertionError(STEP_TWO_PIN_ERROR)
+    require_exact_text(first, STEP_TWO_FIRST_PARAGRAPH, STEP_TWO_PIN_ERROR)
 
 
 def require_step_two_env(upgrade):
+    """Reject references to .env.example anywhere in step 2."""
     if ".env.example" in step_two(upgrade):
         raise AssertionError(STEP_TWO_ENV_ERROR)
 
@@ -130,6 +151,7 @@ def upgrade_handoff_paragraph(upgrade, tag):
 
 
 def replace_in_upgrade_handoff(upgrade, tag, old, new=""):
+    """Replace text in the upgrade handoff paragraph for the given tag."""
     paragraph = upgrade_handoff_paragraph(upgrade, tag)
     return path_text.replace_once(upgrade, paragraph, path_text.replace_once(paragraph, old, new))
 
@@ -226,6 +248,20 @@ class UpgradeHandoffTextTests(unittest.TestCase):
                 with self.assertRaisesRegex(AssertionError, re.escape(UPGRADE_HANDOFF_ERROR)):
                     require_upgrade_handoffs(text)
 
+    def test_s7_skip_mutants_fail(self):
+        s7 = path_text.read_section(start_text.S7_HEADING, 2)
+        migration = " Migration `0013` already ran on a database of 0.10.2."
+        cases = (
+            ("reversed migration history", " Migration `0013` has never run on a database of 0.10.2."),
+            ("wrong database release", " Migration `0013` already ran on a database of 0.10.1."),
+            ("missing migration sentence", ""),
+        )
+        for case, replacement in cases:
+            with self.subTest(case=case):
+                text = path_text.replace_once(s7, migration, replacement)
+                with self.assertRaisesRegex(AssertionError, re.escape(S7_SKIP_ERROR)):
+                    require_s7_handoffs(text)
+
     def test_s7_handoff_mutants_fail(self):
         s7 = path_text.read_section(start_text.S7_HEADING, 2)
         second = "Then upgrade to 0.9.0 with the runbook of tag `v0.9.0` (ADR-0234 (a)).\n"
@@ -272,8 +308,9 @@ class UpgradeHandoffTextTests(unittest.TestCase):
             with self.subTest(replacement=new):
                 changed = path_text.replace_once(STEP_TWO_FIRST_PARAGRAPH, old, new)
                 mutant = path_text.replace_once(upgrade, STEP_TWO_FIRST_PARAGRAPH, changed)
-                with self.assertRaisesRegex(AssertionError, re.escape(STEP_TWO_PIN_ERROR)):
+                with self.assertRaisesRegex(AssertionError, re.escape(STEP_TWO_PIN_ERROR)) as error:
                     require_step_two_first_paragraph(mutant)
+                self.assertIn(new.splitlines()[-1], str(error.exception))
 
     def test_step_two_env_example_after_roll_forward_fails(self):
         upgrade = path_text.read_section(path_text.UPGRADE_HEADING, 3)

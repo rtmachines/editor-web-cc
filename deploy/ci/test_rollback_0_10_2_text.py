@@ -20,7 +20,12 @@ ROLLBACK_LABEL = f"rollback paragraph of {RELEASE}"
 ROLLBACK_PATTERN = prior.rollback_pattern(prior.NEW_RELEASE, RELEASE)
 LATEST_ROLLBACK_LABEL = f"rollback paragraph of {LATEST_RELEASE}"
 LATEST_ROLLBACK_PATTERN = prior.rollback_pattern(RELEASE, LATEST_RELEASE)
+LATEST_REFERENCE_LABEL = f"reference paragraph of {RELEASE}"
 LATEST_REFERENCE_ADR = "ADR-0246 (h)"
+FAILED_UPGRADE_PARAGRAPH = (
+    "After a failed `backup-premigrate` or `migrate`, use step 12 of [Upgrade](#upgrade). "
+    "Step 12 names the rollback that applies, if any (ADR-0238 (f))."
+)
 LATEST_ROLLBACK_PARAGRAPHS = (
     (
         "The previous release of 0.10.3 is 0.10.2 (ADR-0246 (a)).",
@@ -89,6 +94,7 @@ LATEST_RELATED_ITEM = (
 )
 ROLLBACK_ORDER_ERROR = "The three paragraphs of 0.10.2 must stand directly before the rollback paragraph of 0.10.1."
 LATEST_ROLLBACK_ORDER_ERROR = "The two paragraphs of 0.10.3 must stand directly before the rollback paragraph of 0.10.2."
+FAILED_UPGRADE_ORDER_ERROR = "The 0.10.3 rollback paragraph must directly follow the fixed paragraph for a failed upgrade."
 RELATED_ERROR = "The adapter guide needs the fixed item of ADR-0242 directly after the item of ADR-0238."
 LATEST_RELATED_ERROR = "The adapter guide needs the fixed item of ADR-0246 directly after the item of ADR-0242."
 LEAD_LABEL = "lead of 'Roll back on the newer schema'"
@@ -97,7 +103,8 @@ GUIDE_LABEL = "section 'Roll back the code' of the adapter guide"
 
 def locate_reference_rollback(blocks: list[tuple[str, bool]]) -> int:
     """Find the 0.10.2 rollback paragraph after the reference notice."""
-    skip = [index for index, (text, _) in enumerate(blocks) if LATEST_REFERENCE_ADR in text]
+    reference = prior.squash(LATEST_REFERENCE_PARAGRAPH)
+    skip = [index for index, (text, _) in enumerate(blocks) if text == reference]
     return prior.locate(blocks, ROLLBACK_PATTERN, ROLLBACK_LABEL, skip=skip)
 
 
@@ -106,12 +113,21 @@ def require_latest_rollback_paragraphs(section: str) -> None:
     blocks = prior.prose_blocks(prior.rollback_intro(section))
     first = prior.locate(blocks, LATEST_ROLLBACK_PATTERN, LATEST_ROLLBACK_LABEL)
     previous = locate_reference_rollback(blocks)
+    # A changed reference notice can match the rollback locator.
+    if previous == first + 1:
+        text, _ = blocks[previous]
+        reference = LATEST_ROLLBACK_PARAGRAPHS[1]
+        if text.startswith(reference[0]):
+            prior.require_exact_sentences(text, reference, LATEST_REFERENCE_LABEL, ordered=True)
     if previous - first != len(LATEST_ROLLBACK_PARAGRAPHS):
         prior.fail(LATEST_ROLLBACK_ORDER_ERROR)
-    for (text, fenced), expected in zip(blocks[first:previous], LATEST_ROLLBACK_PARAGRAPHS):
-        prior.require_exact_sentences(text, expected, LATEST_ROLLBACK_LABEL, ordered=True)
+    if first == 0 or blocks[first - 1] != (FAILED_UPGRADE_PARAGRAPH, False):
+        prior.fail(FAILED_UPGRADE_ORDER_ERROR)
+    labels = (LATEST_ROLLBACK_LABEL, LATEST_REFERENCE_LABEL)
+    for (text, fenced), expected, label in zip(blocks[first:previous], LATEST_ROLLBACK_PARAGRAPHS, labels):
+        prior.require_exact_sentences(text, expected, label, ordered=True)
         if fenced:
-            prior.fail(f"The {LATEST_ROLLBACK_LABEL} has a fence.")
+            prior.fail(f"The {label} has a fence.")
 
 
 def require_rollback_paragraphs(section: str) -> None:
@@ -182,6 +198,7 @@ LATEST_GUIDE_PARAGRAPH = " ".join(LATEST_GUIDE_SENTENCES)
 ROLLBACK_FIXTURE = prior.replaced(
     prior.replaced(
         prior.build_rollback(), prior.NEW_PARAGRAPH,
+        f"{FAILED_UPGRADE_PARAGRAPH}\n\n"
         f"{LATEST_MAIN_PARAGRAPH}\n\n{LATEST_REFERENCE_PARAGRAPH}\n\n{ROLLBACK_TEXT}\n\n{prior.NEW_PARAGRAPH}",
     ),
     prior.LEAD_PARAGRAPH, f"{LATEST_LEAD_PARAGRAPH}\n\n{LEAD_PARAGRAPH}\n\n{prior.LEAD_PARAGRAPH}",
@@ -211,10 +228,21 @@ ROLLBACK_CASES = (
      f"{REFERENCE_PARAGRAPH}\n\n{PAGE_PARAGRAPH}", "The rules of a rollback from 0.10.1"),
 )
 LATEST_ROLLBACK_CASES = (
+    ("0.10.3 restore paragraph without an ADR citation", LATEST_MAIN_PARAGRAPH,
+     f"For a rollback from 0.10.3, restore the `_premigrate` set.\n\n{LATEST_MAIN_PARAGRAPH}",
+     FAILED_UPGRADE_ORDER_ERROR),
+    ("0.10.3 restore paragraph with an ADR citation", LATEST_MAIN_PARAGRAPH,
+     (f"For a rollback from 0.10.3, restore the `_premigrate` set ({LATEST_REFERENCE_ADR}).\n\n"
+      f"{LATEST_MAIN_PARAGRAPH}"), FAILED_UPGRADE_ORDER_ERROR),
+    ("restore paragraph before the 0.10.3 rollback", LATEST_MAIN_PARAGRAPH,
+     f"A rollback from 0.10.2 to 0.10.1 restores the `_premigrate` set ({LATEST_REFERENCE_ADR}).\n\n"
+     f"{LATEST_MAIN_PARAGRAPH}", LATEST_ROLLBACK_ORDER_ERROR),
     ("missing rollback text", f"{LATEST_MAIN_PARAGRAPH}\n\n", "", LATEST_ROLLBACK_LABEL),
     ("count added", LATEST_MAIN_PARAGRAPH, f"{LATEST_MAIN_PARAGRAPH}\nRun both counts.", "Run both counts."),
     ("SQL fence added", LATEST_MAIN_PARAGRAPH, f"{LATEST_MAIN_PARAGRAPH}\n\n{prior.FENCE}", "has a fence"),
     ("extra sentence", LATEST_MAIN_PARAGRAPH, f"{LATEST_MAIN_PARAGRAPH}\nRead the release notes.", "Read the release notes."),
+    ("wrong release in the reference notice", f"from 0.10.3 ({LATEST_REFERENCE_ADR}).",
+     f"from 0.10.2 ({LATEST_REFERENCE_ADR}).", "the reference paragraph of 0.10.2 holds the sentence"),
     ("missing reference paragraph", f"{LATEST_REFERENCE_PARAGRAPH}\n\n", "", LATEST_ROLLBACK_ORDER_ERROR),
     ("paragraph after reference", LATEST_REFERENCE_PARAGRAPH,
      f"{LATEST_REFERENCE_PARAGRAPH}\n\nRead the release notes.", LATEST_ROLLBACK_ORDER_ERROR),
