@@ -33,7 +33,7 @@ The runbook SHALL hold a text for the rollback from 0.10.3 to 0.10.2. The text S
 - **THEN** the test fails for each copy
 
 ### Requirement: Index steps after a successful migrate of tag v0.10.1
-The lead of "Upgrade" and the S7 record check section SHALL name the index steps of step 11 for an installation of 0.10.0. The operator SHALL do them after exit code 0 of `migrate` of the runbook of tag `v0.10.1`. They SHALL replace the index steps of that runbook. The host SHALL need no file of `migrations/` (R31, ADR-0233, ADR-0242, ADR-0246).
+The lead of "Upgrade" and the S7 record check section SHALL name the index steps of step 11 for an installation of 0.10.0. The operator SHALL do them after exit code 0 of `migrate` of the runbook of tag `v0.10.1`. They SHALL replace the index steps of that runbook. Then the operator SHALL continue that runbook after its step 11. The host SHALL need no file of `migrations/` (R31, ADR-0233, ADR-0242, ADR-0246).
 
 #### Scenario: Exit code 0 of the upgrade to 0.10.1 after a drop of the INVALID index
 - **GIVEN** an installation of 0.10.0 that follows the lead of 0.10.3 to the runbook of tag `v0.10.1`
@@ -53,6 +53,7 @@ The lead of "Upgrade" and the S7 record check section SHALL name the index steps
 #### Scenario: Runbook text test of the index steps after exit code 0 of tag v0.10.1
 - **GIVEN** a copy of the runbook whose lead paragraph of tag `v0.10.1` lacks the sentence of the index steps after exit code 0
 - **AND** another copy whose paragraph after the S7 chain lacks that sentence
+- **AND** another copy without the sentence "Then continue that runbook after its step 11." in one of these two paragraphs
 - **WHEN** the CI job runs `deploy/ci/test_upgrade_handoff_text.py`
 - **THEN** the test fails for each copy
 
@@ -125,6 +126,7 @@ The runbook SHALL permit the upgrade to 0.10.3 only from a running 0.10.2. Else 
 - **AND** another copy whose referral to the runbook of tag `v0.10.2` does not name 0.10.1
 - **AND** another copy whose step 2 reads `.env.example`, or names `RECIPE_VERSION=0.10.20` or `recipe-server:0.10.20` as the output
 - **AND** another copy whose step 2 runs its commands in the directory `deploy/` of the new release
+- **AND** another copy with a fourth line in the first paragraph of step 2 that reads `.env.example`
 - **WHEN** the CI job runs `deploy/ci/test_start_release_text.py` and `deploy/ci/test_upgrade_handoff_text.py`
 - **THEN** the test fails for each copy
 
@@ -238,7 +240,7 @@ Before the runbook of `v0.9.0` or `v0.10.0`, the operator SHALL check `plc_crede
 - **AND** another copy whose stop sentence names another check, or whose S7 key check applies only to a site with a key file
 - **AND** another copy with one more sentence in the paragraph of the referral to tag `v0.8.0`, or with a changed probe sentence of `recipe-pgtools:0.10.2`
 - **AND** another copy whose S7 key check sentence cites `ADR-0246 (a)` in place of `ADR-0242 (a)`
-- **WHEN** the CI job runs `deploy/ci/test_start_release_text.py`
+- **WHEN** the CI job runs `deploy/ci/test_start_release_text.py` and `deploy/ci/test_upgrade_handoff_text.py`
 - **THEN** the test fails for each copy
 - **AND** a referral to the runbook of tag `v0.10.1` or `v0.10.2` without a key check passes the test
 

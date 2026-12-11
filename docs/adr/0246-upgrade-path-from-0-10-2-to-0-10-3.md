@@ -63,9 +63,13 @@ The items below use the letters of ADR-0242. The other items are design details 
   - The shift by one release does not apply to the hop from 0.10.0. That referral keeps tag `v0.10.1`, and the lead keeps the name 0.10.0 in it.
   - The new referral of the lead names 0.10.1 and tag `v0.10.2`. It names no index steps, because the runbook of that tag holds them.
   - The last sentence of ADR-0242 (f) applies only to the referral to tag `v0.10.1`. It does not shift to tag `v0.10.2`.
-  - Step 11 of the runbook of tag `v0.10.1` creates the index by hand after exit code 0 of `migrate`. It uses the file of migration `0023`, and the host holds only `deploy/`.
+  - Step 11 of the runbook of tag `v0.10.1` creates the index by hand only after `migrate` drops the INVALID index and exits with code 0.
+  - That step uses the file of migration `0023`, and the host holds only `deploy/`.
   - So the lead of "Upgrade" names the index steps of step 11 also after exit code 0 of `migrate` of tag `v0.10.1`. The operator does them in place of the index steps of that runbook.
   - The paragraph after the chain of the S7 record check section names them in the same way.
+  - After `migrate` drops the INVALID index, the index steps of step 11 create the index with an inline statement.
+  - An index that is still valid needs only the query of these index steps.
+  - After the index steps, the operator continues the runbook of tag `v0.10.1` after its step 11.
   - The query of the next upgrade also finds the absent index. But the operator can stop at step 11 of the runbook of tag `v0.10.1`, and the index stays absent until then.
   - The key check sentence of the S7 record check section is a standing rule. It keeps its citation of ADR-0242 (a).
   - The chain sentence of that section with tags `v0.10.1` and `v0.10.2` cites ADR-0242 (a) and ADR-0246 (a).
