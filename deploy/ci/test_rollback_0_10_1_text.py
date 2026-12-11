@@ -1,7 +1,7 @@
 """Check the text of the rollback from 0.10.1 to 0.10.0 in the docs without Docker.
 
 ADR-0242 (h) keeps the rollback from 0.10.1 to 0.10.0 as a reference.
-The reference texts for the rollbacks to 0.9.0 and 0.8.0 also exclude a rollback from 0.10.2.
+The reference texts for the rollbacks to 0.9.0 and 0.8.0 also exclude rollbacks from 0.10.2 and 0.10.3.
 The checks read the section "Rollback" of `docs/ops/runbook.md` and the section "Roll back the code" of
 `docs/ops/adapter-account.md`. They name no step number.
 Each negative case changes one item in a copy of valid text.
@@ -230,14 +230,14 @@ NEW_SENTENCES = (
 NEW_PARAGRAPH = "\n".join(NEW_SENTENCES)
 IMAGES_SENTENCE = NEW_SENTENCES[3]
 START_SENTENCE = NEW_SENTENCES[4]
-OLDER_SENTENCE = (f"This text does not apply to a rollback from {NEW_RELEASE} or from 0.10.2 "
-                  f"({REFERENCE_ADR}, ADR-0242 (h)).")
+OLDER_SENTENCE = (f"This text does not apply to a rollback from {NEW_RELEASE}, 0.10.2, or 0.10.3 "
+                  f"({REFERENCE_ADR}, ADR-0242 (h), ADR-0246 (h)).")
 OLDER_PARAGRAPH = "\n".join((
     f"The previous release of {PREVIOUS_RELEASE} is {OLDER_RELEASE} (ADR-0234 (a)).",
     f"A rollback from {PREVIOUS_RELEASE} to {OLDER_RELEASE} needs 0 for both counts.",
     OLDER_SENTENCE))
-OLDEST_SENTENCE = (f"They do not apply to a rollback from {PREVIOUS_RELEASE}, {NEW_RELEASE}, or 0.10.2 "
-                   f"(ADR-0234 (h), {REFERENCE_ADR}, ADR-0242 (h)).")
+OLDEST_SENTENCE = (f"They do not apply to a rollback from {PREVIOUS_RELEASE}, {NEW_RELEASE}, 0.10.2, or 0.10.3 "
+                   f"(ADR-0234 (h), {REFERENCE_ADR}, ADR-0242 (h), ADR-0246 (h)).")
 OLDEST_PARAGRAPH = "\n".join((
     f"The rules of a rollback from {OLDER_RELEASE} to {OLDEST_RELEASE} stay below as a reference.",
     OLDEST_SENTENCE,
@@ -358,7 +358,9 @@ ROLLBACK_CASES: tuple[tuple[str, RollbackCase, str], ...] = (
     ("paragraph moved after the paragraph of 0.9.0", {"new_after_older": True}, "comes after"),
     ("0.9.0 reference sentence removed", {"older": without(OLDER_PARAGRAPH, OLDER_SENTENCE)}, OLDER_LABEL),
     ("0.9.0 reference omits 0.10.2",
-     {"older": replaced(OLDER_PARAGRAPH, " or from 0.10.2", "")}, OLDER_LABEL),
+     {"older": replaced(OLDER_PARAGRAPH, "0.10.1, 0.10.2, or 0.10.3", "0.10.1 or 0.10.3")}, OLDER_LABEL),
+    ("0.9.0 reference omits 0.10.3",
+     {"older": replaced(OLDER_PARAGRAPH, "0.10.1, 0.10.2, or 0.10.3", "0.10.1 or 0.10.2")}, OLDER_LABEL),
     ("0.9.0 reference sentence not negated",
      {"older": replaced(OLDER_PARAGRAPH, "does not apply", "does apply")},
      OLDER_LABEL),
@@ -457,8 +459,17 @@ class RollbackTextTests(unittest.TestCase):
 
     def test_0_8_0_reference_requires_0_10_2(self):
         section = self.rollback()
-        original = "They do not apply to a rollback from 0.10.0, 0.10.1, or 0.10.2"
-        shortened = "They do not apply to a rollback from 0.10.0 or 0.10.1"
+        original = "They do not apply to a rollback from 0.10.0, 0.10.1, 0.10.2, or 0.10.3"
+        shortened = "They do not apply to a rollback from 0.10.0, 0.10.1, or 0.10.3"
+        self.assertEqual(section.count(original), 1)
+        mutant = section.replace(original, shortened, 1)
+        with self.assertRaisesRegex(AssertionError, re.escape(f"the {OLDEST_LABEL} lacks the sentence")):
+            require_reference_texts(mutant)
+
+    def test_0_8_0_reference_requires_0_10_3(self):
+        section = self.rollback()
+        original = "They do not apply to a rollback from 0.10.0, 0.10.1, 0.10.2, or 0.10.3"
+        shortened = "They do not apply to a rollback from 0.10.0, 0.10.1, or 0.10.2"
         self.assertEqual(section.count(original), 1)
         mutant = section.replace(original, shortened, 1)
         with self.assertRaisesRegex(AssertionError, re.escape(f"the {OLDEST_LABEL} lacks the sentence")):

@@ -1,7 +1,7 @@
 """Check the path of a rollback in the runbook without Docker (ADR-0238 (f)).
 
 ROLLBACK_ADR, COUNT_RELEASES, and START_COMMAND stay fixed.
-START_STEPS_LEAD and WITHOUT_MIGRATION_TEXT follow ADR-0242 (f), (h).
+START_STEPS_LEAD and WITHOUT_MIGRATION_TEXT follow ADR-0246 (f), (h).
 The checks read the section "Rollback" before its first subsection, the leads of "Roll back on the newer schema"
 and "Roll back with the _premigrate set", the subsection "Start steps of both rollbacks", and the lead of
 "Start app after a rollback" of `docs/ops/runbook.md`.
@@ -52,13 +52,13 @@ NO_MIGRATION = re.compile(r"\brelease adds no migration\b", re.IGNORECASE)
 NO_EXPAND = re.compile(r"\ba migration that does not follow the expand pattern\b", re.IGNORECASE)
 EVERY_OTHER_CASE = "every other case"
 OTHER_CASE = re.compile(r"\b(?:every|each) other case\b", re.IGNORECASE)
-WITHOUT_MIGRATION_TEXT = re.compile(r"\b(?:no migration|without a migration|0\.10\.1|0\.10\.2)\b", re.IGNORECASE)
+WITHOUT_MIGRATION_TEXT = re.compile(r"\b(?:no migration|without a migration|0\.10\.1|0\.10\.2|0\.10\.3)\b", re.IGNORECASE)
 NO_COUNT = re.compile(r"\bneeds no count\b", re.IGNORECASE)
 COUNT_RULE = re.compile(r"\bneeds 0 for each of its counts\b", re.IGNORECASE)
 COUNT_DIRECTION = re.compile(r"\brollback to 0\.9\.0 or to 0\.8\.0\b", re.IGNORECASE)
 START_STEPS_LEAD = (
-    "Do these steps when your rollback needs no count, as the rollback from 0.10.2 to 0.10.1 does "
-    "(ADR-0238 (f), ADR-0242 (f)).",
+    "Do these steps when your rollback needs no count, as the rollback from 0.10.3 to 0.10.2 does "
+    "(ADR-0238 (f), ADR-0246 (f)).",
     "A rollback to 0.9.0 or to 0.8.0 also uses these steps, but it first needs 0 for each of its counts.",
     "These steps apply to each rollback on the newer schema:",
 )
@@ -158,10 +158,10 @@ def path_bullet(intro, link):
 
 
 def reject_without_migration(text, where):
-    """Reject sentences that name a release without a migration, including 0.10.1 and 0.10.2."""
+    """Reject sentences that name a release without a migration, including 0.10.1, 0.10.2, and 0.10.3."""
     for line in sentences(text):
         if WITHOUT_MIGRATION_TEXT.search(line):
-            fail(f"{where} has a sentence that names a release without a migration or 0.10.1 or 0.10.2: {line!r}")
+            fail(f"{where} has a sentence that names a release without a migration or 0.10.1 or 0.10.2 or 0.10.3: {line!r}")
 
 
 def permit_sentences(text, where):
@@ -200,7 +200,7 @@ def require_newer_schema_lead(section):
     permit_sentences(lead, where)
     for line in sentences(lead):
         if NEGATION.search(line) and WITHOUT_MIGRATION_TEXT.search(line):
-            fail(f"{where} has a negated sentence that names a release without a migration or 0.10.1 or 0.10.2: {line!r}")
+            fail(f"{where} has a negated sentence that names a release without a migration or 0.10.1 or 0.10.2 or 0.10.3: {line!r}")
 
 
 def require_premigrate_lead(section):
